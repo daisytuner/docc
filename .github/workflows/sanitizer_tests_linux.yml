@@ -12,6 +12,9 @@ permissions:
   contents: read
 
 jobs:
+  checks:
+    uses: ./.github/workflows/format_and_typecheck.yml
+
   sanitizer-linux:
     if: inputs.suite == 'unit'
     timeout-minutes: 60
