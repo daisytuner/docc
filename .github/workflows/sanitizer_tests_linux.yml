@@ -11,6 +11,9 @@ on:
 permissions:
   contents: read
 
+permissions:
+  contents: read
+
 jobs:
   sanitizer-linux:
     if: inputs.suite == 'unit'

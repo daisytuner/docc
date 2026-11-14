@@ -17,6 +17,9 @@ on:
 permissions:
   contents: read
 
+permissions:
+  contents: read
+
 jobs:
   formatting:
     uses: ./.github/workflows/format_check.yml
