@@ -7,9 +7,6 @@ permissions:
   contents: read
 
 jobs:
-  checks:
-    uses: ./.github/workflows/format_and_typecheck.yml
-
   cpp-tests-linux:
     timeout-minutes: 60
     runs-on:

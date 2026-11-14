@@ -7,9 +7,6 @@ permissions:
   contents: read
 
 jobs:
-  checks:
-    uses: ./.github/workflows/format_and_typecheck.yml
-
   release-linux:
     timeout-minutes: 30
     runs-on:
