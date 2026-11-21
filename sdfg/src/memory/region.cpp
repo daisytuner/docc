@@ -50,6 +50,18 @@ void complete(symbolic::Assumptions& assumptions, const symbolic::MultiExpressio
     }
 }
 
+/// Whether @p first and @p second index one index space.
+bool same_space(const Box& first, const Box& second) {
+    bool same = first.lower.size() == second.lower.size() &&
+                first.layout.shape().size() == second.layout.shape().size() &&
+                symbolic::eq(first.layout.offset(), second.layout.offset());
+    for (size_t d = 0; same && d < first.layout.shape().size(); ++d) {
+        same = symbolic::eq(first.layout.shape().at(d), second.layout.shape().at(d)) &&
+               symbolic::eq(first.layout.strides().at(d), second.layout.strides().at(d));
+    }
+    return same;
+}
+
 } // namespace
 
 Elements elements(const Box& box, bool linear, const symbolic::Assumptions& scope, size_t& counters) {
@@ -98,15 +110,51 @@ void share(symbolic::Assumptions& first, symbolic::Assumptions& second) {
     }
 }
 
+bool contains(const Box& outer, const Box& inner, const symbolic::Assumptions& scope) {
+    auto le = [&](const symbolic::Expression& a, const symbolic::Expression& b) {
+        return symbolic::is_le(a, b, {}, scope, true) || symbolic::is_le(a, b, {}, scope, false);
+    };
+    if (same_space(outer, inner)) {
+        for (size_t d = 0; d < outer.lower.size(); ++d) {
+            if (!le(outer.lower.at(d), inner.lower.at(d)) || !le(inner.upper.at(d), outer.upper.at(d))) {
+                return false;
+            }
+        }
+        return true;
+    }
+    // By linear address, only a dense outer box holds every address between its first and last.
+    auto& layout = outer.layout;
+    symbolic::Expression dense = symbolic::one();
+    for (int d = static_cast<int>(layout.shape().size()) - 1; d >= 0; --d) {
+        bool whole = symbolic::eq(outer.lower.at(d), symbolic::zero()) &&
+                     symbolic::
+                         eq(symbolic::expand(symbolic::sub(outer.upper.at(d), outer.lower.at(d))),
+                            symbolic::expand(symbolic::sub(layout.shape().at(d), symbolic::one())));
+        bool unit = symbolic::eq(layout.shape().at(d), symbolic::one());
+        if (!unit && (!whole || !symbolic::eq(symbolic::expand(layout.strides().at(d)), symbolic::expand(dense)))) {
+            return false;
+        }
+        dense = symbolic::mul(dense, layout.shape().at(d));
+    }
+    auto address = [](const Box& box, const data_flow::Subset& at) {
+        auto result = box.layout.offset();
+        for (size_t d = 0; d < at.size(); ++d) {
+            result = symbolic::add(result, symbolic::mul(box.layout.strides().at(d), at.at(d)));
+        }
+        return symbolic::expand(result);
+    };
+    for (auto& stride : inner.layout.strides()) {
+        if (!symbolic::is_nonneg(stride, {}, scope, false)) {
+            return false;
+        }
+    }
+    return le(address(outer, outer.lower), address(inner, inner.lower)) &&
+           le(address(inner, inner.upper), address(outer, outer.upper));
+}
+
 bool may_overlap(const Box& first, const Box& second, const symbolic::Assumptions& scope) {
     // Boxes of one index space compare per index; others by linear address.
-    bool same_space = first.lower.size() == second.lower.size() &&
-                      first.layout.shape().size() == second.layout.shape().size() &&
-                      symbolic::eq(first.layout.offset(), second.layout.offset());
-    for (size_t d = 0; same_space && d < first.layout.shape().size(); ++d) {
-        same_space = symbolic::eq(first.layout.shape().at(d), second.layout.shape().at(d)) &&
-                     symbolic::eq(first.layout.strides().at(d), second.layout.strides().at(d));
-    }
+    bool same_space = memory::same_space(first, second);
     size_t counters = 0;
     auto first_elements = elements(first, !same_space, scope, counters);
     auto second_elements = elements(second, !same_space, scope, counters);
