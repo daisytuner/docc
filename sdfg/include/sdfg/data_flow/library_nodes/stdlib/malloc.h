@@ -26,6 +26,9 @@ public:
 
     const symbolic::Expression size() const;
 
+    /// The container @p graph allocates, if it holds nothing but a malloc of one; empty otherwise.
+    static std::string allocated(const data_flow::DataFlowGraph& graph);
+
     void validate(const Function& function) const override;
 
     symbolic::SymbolSet symbols() const override;

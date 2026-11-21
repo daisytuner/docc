@@ -261,6 +261,52 @@ void collect_descendant_guard_conditions(
 }
 } // namespace
 
+std::optional<std::vector<std::optional<size_t>>> dimensions_in(const Layout& access, const Layout& from) {
+    if (!symbolic::eq(symbolic::expand(access.offset()), symbolic::expand(from.offset()))) {
+        return std::nullopt;
+    }
+    std::vector<std::optional<size_t>> dimensions(access.shape().size());
+    std::vector<bool> taken(from.shape().size(), false);
+    for (size_t d = 0; d < access.shape().size(); ++d) {
+        if (symbolic::eq(access.shape().at(d), symbolic::one())) {
+            continue;
+        }
+        for (size_t k = 0; k < from.shape().size() && !dimensions[d]; ++k) {
+            if (!taken[k] && !symbolic::eq(from.shape().at(k), symbolic::one()) &&
+                symbolic::eq(symbolic::expand(access.strides().at(d)), symbolic::expand(from.strides().at(k)))) {
+                taken[k] = true;
+                dimensions[d] = k;
+            }
+        }
+        if (!dimensions[d]) {
+            return std::nullopt;
+        }
+    }
+    return dimensions;
+}
+
+Layout relocate(const Layout& access, const std::vector<std::optional<size_t>>& dimensions, const Layout& to) {
+    // An extent-one dimension takes the stride it would have dense, so 2-D operands keep their orientation.
+    symbolic::MultiExpression strides(access.shape().size());
+    symbolic::Expression running = symbolic::one();
+    for (int d = static_cast<int>(access.shape().size()) - 1; d >= 0; --d) {
+        strides[d] = dimensions[d] ? to.strides().at(*dimensions[d]) : running;
+        running = symbolic::mul(strides[d], access.shape().at(d));
+    }
+    return Layout(access.shape(), strides, to.offset());
+}
+
+symbolic::Expression
+relocate(const data_flow::Subset& index, const std::vector<std::optional<size_t>>& dimensions, const Layout& to) {
+    auto address = to.offset();
+    for (size_t d = 0; d < index.size(); ++d) {
+        if (dimensions[d]) {
+            address = symbolic::add(address, symbolic::mul(to.strides().at(*dimensions[d]), index.at(d)));
+        }
+    }
+    return symbolic::expand(address);
+}
+
 std::optional<Layout> operand_layout(const data_flow::Memlet& memlet, OperandAccess access) {
     // A consumed operand is a bare base pointer: an empty-subset input memlet
     // (AccessNode -> LibraryNode) whose connector selects the operand.
