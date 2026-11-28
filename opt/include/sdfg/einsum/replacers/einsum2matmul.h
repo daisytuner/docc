@@ -20,7 +20,8 @@ namespace sdfg::einsum {
  * sequence + block after the original computation.
  *
  * POC limitations: only the canonical, non-transposed form C[i,j] += A[i,k] * B[k,j] with
- * exactly two multiplicand inputs and zero initialization is supported.
+ * exactly two multiplicand inputs of one element type and zero initialization is supported. Operands widened before
+ * they multiply, as an Int8 x Int8 contraction summed in Int32, become the MatMul's ContractionTypes.
  */
 class Einsum2MatMul : public EinsumReplacer {
 public:
@@ -68,6 +69,9 @@ public:
         /// This is just so we use the stride matching the indvars
         types::PrimitiveType input_type = types::PrimitiveType::Void;
         types::PrimitiveType output_type = types::PrimitiveType::Void;
+        /// The type the products are summed in if the operands are widened first (EinsumCluster::compute_type), the
+        /// output's; Void if they are multiplied as they are read.
+        types::PrimitiveType accumulator_type = types::PrimitiveType::Void;
     };
 
     /**
