@@ -212,7 +212,7 @@ void register_transformations(py::module& m) {
     // TileFusion transformation
     py::class_<TileFusion, Transformation>(m, "TileFusion")
         .def(
-            py::init<Map&, Map&>(),
+            py::init<StructuredLoop&, StructuredLoop&>(),
             py::arg("first_map"),
             py::arg("second_map"),
             "Create a tile fusion transformation.\n\n"
