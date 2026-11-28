@@ -32,6 +32,62 @@ bool is_constant(const data_flow::DataFlowNode* node) {
     return dynamic_cast<const data_flow::ConstantNode*>(node) != nullptr;
 }
 
+/// Bits of precision a floating-point type carries, its significand's with the implicit bit; 0 for other types.
+int precision(types::PrimitiveType type) {
+    switch (type) {
+        case types::PrimitiveType::Half:
+            return 11;
+        case types::PrimitiveType::BFloat:
+            return 8;
+        case types::PrimitiveType::Float:
+            return 24;
+        case types::PrimitiveType::Double:
+            return 53;
+        case types::PrimitiveType::X86_FP80:
+            return 64;
+        case types::PrimitiveType::FP128:
+            return 113;
+        default:
+            return 0;
+    }
+}
+
+/// Bits of exponent a floating-point type carries; 0 for other types.
+int exponent_bits(types::PrimitiveType type) {
+    switch (type) {
+        case types::PrimitiveType::Half:
+            return 5;
+        case types::PrimitiveType::BFloat:
+        case types::PrimitiveType::Float:
+            return 8;
+        case types::PrimitiveType::Double:
+            return 11;
+        case types::PrimitiveType::X86_FP80:
+        case types::PrimitiveType::FP128:
+            return 15;
+        default:
+            return 0;
+    }
+}
+
+/// Whether converting @p from to @p to keeps every value: a wider integer of a sign that holds it, a floating-point
+/// type whose precision holds an integer's bits, or a floating-point type at least as precise and wide.
+bool widens_exactly(types::PrimitiveType from, types::PrimitiveType to) {
+    if (types::is_integer(from)) {
+        int bits = static_cast<int>(types::bit_width(from)) - (types::is_signed(from) ? 1 : 0);
+        if (types::is_integer(to)) {
+            int room = static_cast<int>(types::bit_width(to)) - (types::is_signed(to) ? 1 : 0);
+            return room >= bits && (types::is_signed(to) || !types::is_signed(from));
+        }
+        return precision(to) >= bits;
+    }
+    return precision(from) > 0 && precision(to) >= precision(from) && exponent_bits(to) >= exponent_bits(from);
+}
+
+bool is_integer_code(data_flow::TaskletCode code) {
+    return code == data_flow::TaskletCode::int_add || code == data_flow::TaskletCode::int_mul;
+}
+
 // Determine how `indvar` contributes to a single operand's access subset. It contributes
 // iff it appears in exactly one index position as an integer-scaled linear term.
 struct Contribution {
@@ -290,7 +346,7 @@ EinsumCluster* EinsumDetection::try_lift(structured_control_flow::Block& block, 
     data_flow::Memlet* out_edge = nullptr;
     bool subtraction = false;
 
-    if (tasklet.code() == data_flow::TaskletCode::fp_add) {
+    if (tasklet.code() == data_flow::TaskletCode::fp_add || tasklet.code() == data_flow::TaskletCode::int_add) {
         auto& oedge = *dfg.out_edges(tasklet).begin();
         auto& out = static_cast<data_flow::AccessNode&>(oedge.dst());
         output_node = &out;
@@ -439,6 +495,8 @@ bool EinsumDetection::try_extend(BlockState& state, EinsumCluster& cluster) {
     }
 
     auto& dfg = cluster.block->dataflow();
+    auto* core = dynamic_cast<data_flow::Tasklet*>(cluster.consumed_nodes.front());
+    bool integer = core && is_integer_code(core->code());
 
     bool applied = false;
 
@@ -452,7 +510,9 @@ bool EinsumDetection::try_extend(BlockState& state, EinsumCluster& cluster) {
             !state.consumed_nodes.contains(access)) {
             for (auto& aedge : dfg.in_edges(*access)) {
                 auto* tasklet = dynamic_cast<data_flow::Tasklet*>(&aedge.src());
-                if (tasklet && tasklet->code() == data_flow::TaskletCode::fp_mul && dfg.out_degree(*tasklet) == 1) {
+                // The product is of the core's kind: integer products feed integer sums.
+                auto mul_code = integer ? data_flow::TaskletCode::int_mul : data_flow::TaskletCode::fp_mul;
+                if (tasklet && tasklet->code() == mul_code && dfg.out_degree(*tasklet) == 1) {
                     mul = tasklet;
                     break;
                 }
@@ -480,6 +540,39 @@ bool EinsumDetection::try_extend(BlockState& state, EinsumCluster& cluster) {
             }
             cluster.consumed_nodes.push_back(mul);
             state.consumed_nodes.insert(mul);
+            cluster.consumed_nodes.push_back(access);
+            state.consumed_nodes.insert(access);
+            continue;
+        }
+
+        // An operand widened from an element without losing its value, e.g. Int8 to Int32, multiplies as the
+        // element does in the wider type.
+        data_flow::Memlet* converted = nullptr;
+        data_flow::Tasklet* assign = nullptr;
+        if (access && !is_constant(access) && dfg.in_degree(*access) == 1 && dfg.out_degree(*access) == 1 &&
+            !state.consumed_nodes.contains(access)) {
+            auto& aedge = *dfg.in_edges(*access).begin();
+            auto* tasklet = dynamic_cast<data_flow::Tasklet*>(&aedge.src());
+            if (tasklet && tasklet->code() == data_flow::TaskletCode::assign && dfg.in_degree(*tasklet) == 1 &&
+                dfg.out_degree(*tasklet) == 1) {
+                auto& source = *dfg.in_edges(*tasklet).begin();
+                auto from = source.base_type().primitive_type();
+                auto to = aedge.base_type().primitive_type();
+                bool agrees = cluster.compute_type == types::PrimitiveType::Void || cluster.compute_type == to;
+                if (dynamic_cast<data_flow::AccessNode*>(&source.src()) && !is_constant(&source.src()) &&
+                    from != types::PrimitiveType::Void && from != to && widens_exactly(from, to) && agrees) {
+                    converted = &source;
+                    assign = tasklet;
+                    cluster.compute_type = to;
+                }
+            }
+        }
+        if (converted) {
+            applied = true;
+            cluster.in_edges[i] = std::make_unique<EinsumEdgeOriginal>(converted);
+            cluster.input_nodes[conn] = &converted->src();
+            cluster.consumed_nodes.push_back(assign);
+            state.consumed_nodes.insert(assign);
             cluster.consumed_nodes.push_back(access);
             state.consumed_nodes.insert(access);
         }
