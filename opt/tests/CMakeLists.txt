@@ -60,6 +60,7 @@ set(TEST_FILES
     loops/transformations/trivial_loop_elimination_test.cpp
     loops/transformations/unroll_transform_test.cpp
     loops/transformations/vectorize_transform_test.cpp
+    code_motion/transformations/block_fission_test.cpp
     code_motion/transformations/hoist_child_test.cpp
     code_motion/transformations/move_child_test.cpp
     parallelization/analysis/parallel_patterns_test.cpp
@@ -69,6 +70,7 @@ set(TEST_FILES
     reordering/passes/loop_fusion/loop_fusion_by_domain_pass_test.cpp
     reordering/passes/loop_fusion/loop_fusion_pass_test.cpp
     reordering/passes/map_fusion_test.cpp
+    reordering/passes/component_distribution_test.cpp
     reordering/passes/perfect_loop_distribution_test.cpp
     reordering/passes/stride_minimization_test.cpp
     reordering/transformations/map_fusion_test.cpp
