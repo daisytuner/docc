@@ -144,16 +144,21 @@ bool Einsum2MatMul::analyze(const EinsumCluster& cluster, MatMulAnalysis& analys
     }
 
     // Determine and check the element type from the reduction core.
-    for (auto& iedge : cluster.in_edges) {
-        analysis.input_type = iedge->base_type().primitive_type();
-        break;
-    }
-    if (analysis.input_type == types::PrimitiveType::Void) {
+    analysis.input_type = cluster.in_edges.at(analysis.a_idx)->base_type().primitive_type();
+    if (analysis.input_type == types::PrimitiveType::Void ||
+        cluster.in_edges.at(analysis.b_idx)->base_type().primitive_type() != analysis.input_type) {
         return false;
     }
     analysis.output_type = cluster.output_edge->base_type().primitive_type();
     if (analysis.output_type == types::PrimitiveType::Void) {
         return false;
+    }
+    // Widened operands sum in the type they are widened to, which must be the output's.
+    if (cluster.compute_type != types::PrimitiveType::Void) {
+        if (cluster.compute_type != analysis.output_type) {
+            return false;
+        }
+        analysis.accumulator_type = cluster.compute_type;
     }
 
 
@@ -220,19 +225,31 @@ ReplaceOutcome Einsum2MatMul::replace(EinsumReplacementContext& context, const E
     auto& b_access = standalone->add_indirect_read_access(block, static_cast<size_t>(analysis.b_idx));
     auto& y_access = standalone->add_output_access(block, 0);
 
-    auto& matmul_node = builder.add_library_node<math::tensor::MatMulNode>(
-        block,
-        cluster.block->debug_info(),
-        analysis.layout_a.value(),
-        analysis.layout_b.value(),
-        analysis.input_type,
-        &analysis.layout_y.value()
-    );
+    auto& matmul_node =
+        analysis.accumulator_type == types::PrimitiveType::Void
+            ? builder.add_library_node<math::tensor::MatMulNode>(
+                  block,
+                  cluster.block->debug_info(),
+                  analysis.layout_a.value(),
+                  analysis.layout_b.value(),
+                  analysis.input_type,
+                  &analysis.layout_y.value()
+              )
+            : builder.add_library_node<math::tensor::MatMulNode>(
+                  block,
+                  cluster.block->debug_info(),
+                  analysis.layout_a.value(),
+                  analysis.layout_b.value(),
+                  math::tensor::ContractionTypes{analysis.input_type, analysis.accumulator_type, analysis.output_type},
+                  &analysis.layout_y.value()
+              );
 
     types::Scalar scalar_type = types::Scalar(analysis.input_type);
     types::Pointer tensor_a(scalar_type);
     types::Pointer tensor_b(scalar_type);
-    types::Pointer tensor_y(scalar_type);
+    types::Pointer tensor_y(
+        types::Scalar(analysis.accumulator_type == types::PrimitiveType::Void ? analysis.input_type : analysis.output_type)
+    );
     builder.add_computational_memlet(block, y_access, matmul_node, "Y", {}, tensor_y, cluster.block->debug_info());
     builder.add_computational_memlet(block, a_access, matmul_node, "A", {}, tensor_a, cluster.block->debug_info());
     builder.add_computational_memlet(block, b_access, matmul_node, "B", {}, tensor_b, cluster.block->debug_info());
