@@ -30,8 +30,8 @@ namespace transformations {
  * This is the structural enabler for diamond tiling on multi-kernel stencils.
  */
 class TileFusion : public Transformation {
-    structured_control_flow::Map& first_map_;
-    structured_control_flow::Map& second_map_;
+    structured_control_flow::StructuredLoop& first_map_;
+    structured_control_flow::StructuredLoop& second_map_;
     bool applied_ = false;
 
     structured_control_flow::StructuredLoop* fused_loop_ = nullptr;
@@ -65,10 +65,11 @@ class TileFusion : public Transformation {
 public:
     /**
      * @brief Construct a tile fusion transformation
-     * @param first_map The first (producer) outer tile Map
-     * @param second_map The second (consumer) outer tile Map
+     * @param first_map The first (producer) outer tile loop
+     * @param second_map The second (consumer) outer tile loop; a sequential loop on either side fuses into a sequential
+     *        loop, which runs both in order, and only maps fuse with a halo
      */
-    TileFusion(structured_control_flow::Map& first_map, structured_control_flow::Map& second_map);
+    TileFusion(structured_control_flow::StructuredLoop& first_map, structured_control_flow::StructuredLoop& second_map);
 
     virtual std::string name() const override;
 
