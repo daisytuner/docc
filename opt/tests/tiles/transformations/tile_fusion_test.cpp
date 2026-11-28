@@ -1687,3 +1687,64 @@ TEST(TileFusionTest, IterationPrivateScratchFusesInParallel) {
     ASSERT_TRUE(tile_fusion.can_be_applied(builder, analysis_manager));
     EXPECT_FALSE(tile_fusion.sequential());
 }
+
+TEST(TileFusionTest, SequentialLoopFusesSequentially) {
+    // map t: B[t:t+32] = A[t:t+32]; for u: s += B[u:u+32]: the reduction keeps its order in a fused For.
+    builder::StructuredSDFGBuilder builder("sdfg_test", FunctionType_CPU);
+    types::Scalar index(types::PrimitiveType::Int64);
+    for (auto name : {"t", "i", "u", "j"}) {
+        builder.add_container(name, index);
+    }
+    types::Scalar elem(types::PrimitiveType::Double);
+    types::Pointer desc(elem);
+    builder.add_container("A", desc, true);
+    builder.add_container("B", desc, true);
+    builder.add_container("s", elem, true);
+    auto& root = builder.subject().root();
+    auto t = symbolic::symbol("t");
+    auto i = symbolic::symbol("i");
+    auto& first = builder.add_map(
+        root,
+        t,
+        symbolic::Lt(t, symbolic::integer(256)),
+        symbolic::zero(),
+        symbolic::add(t, symbolic::integer(32)),
+        structured_control_flow::ScheduleType_Sequential::create()
+    );
+    auto& points = builder.add_map(
+        first.root(),
+        i,
+        symbolic::Lt(i, symbolic::add(t, symbolic::integer(32))),
+        t,
+        symbolic::add(i, symbolic::one()),
+        structured_control_flow::ScheduleType_Sequential::create()
+    );
+    {
+        auto& block = builder.add_block(points.root());
+        auto& tasklet = builder.add_tasklet(block, data_flow::TaskletCode::assign, "_out", {"_in"});
+        builder.add_computational_memlet(block, builder.add_access(block, "A"), tasklet, "_in", {i}, desc);
+        builder.add_computational_memlet(block, tasklet, "_out", builder.add_access(block, "B"), {i}, desc);
+    }
+    auto u = symbolic::symbol("u");
+    auto j = symbolic::symbol("j");
+    auto& second = builder.add_for(
+        root, u, symbolic::Lt(u, symbolic::integer(256)), symbolic::zero(), symbolic::add(u, symbolic::integer(32))
+    );
+    auto& sum = builder.add_for(
+        second.root(), j, symbolic::Lt(j, symbolic::add(u, symbolic::integer(32))), u, symbolic::add(j, symbolic::one())
+    );
+    {
+        auto& block = builder.add_block(sum.root());
+        auto& tasklet = builder.add_tasklet(block, data_flow::TaskletCode::fp_add, "_out", {"_in1", "_in2"});
+        builder.add_computational_memlet(block, builder.add_access(block, "s"), tasklet, "_in1", {}, elem);
+        builder.add_computational_memlet(block, builder.add_access(block, "B"), tasklet, "_in2", {j}, desc);
+        builder.add_computational_memlet(block, tasklet, "_out", builder.add_access(block, "s"), {}, elem);
+    }
+    analysis::AnalysisManager analysis_manager(builder.subject());
+    transformations::TileFusion tile_fusion(first, second);
+    ASSERT_TRUE(tile_fusion.can_be_applied(builder, analysis_manager));
+    EXPECT_TRUE(tile_fusion.sequential());
+    tile_fusion.apply(builder, analysis_manager);
+    ASSERT_EQ(root.size(), 1u);
+    EXPECT_NE(dyn_cast<structured_control_flow::For*>(&root.at(0)), nullptr);
+}

@@ -419,7 +419,8 @@ halo(const Access& producer, const Access& consumer, const symbolic::Symbol& poi
 
 } // namespace
 
-TileFusion::TileFusion(structured_control_flow::Map& first_map, structured_control_flow::Map& second_map)
+TileFusion::
+    TileFusion(structured_control_flow::StructuredLoop& first_map, structured_control_flow::StructuredLoop& second_map)
     : first_map_(first_map), second_map_(second_map) {
 }
 
@@ -623,8 +624,11 @@ bool TileFusion::can_be_applied(builder::StructuredSDFGBuilder& builder, analysi
             forward = forward || later_overlap(first, second, k);
         }
     }
+    // A sequential loop runs its iterations in order: fused, its own dependences need the order too.
+    bool both_maps = dynamic_cast<structured_control_flow::Map*>(&first_map_) &&
+                     dynamic_cast<structured_control_flow::Map*>(&second_map_);
     if (reversed_containers.empty()) {
-        sequential_ = forward;
+        sequential_ = forward || !both_maps;
         return true;
     }
 
@@ -634,7 +638,7 @@ bool TileFusion::can_be_applied(builder::StructuredSDFGBuilder& builder, analysi
     // This needs the stencil structure (a tile map over one point map each), a producer whose recomputed iterations
     // write what the consumer does not, and inputs the consumer writes double-buffered (Criterion 8).
     // ==========================================================================
-    if (!reversed_flow || !identical) {
+    if (!reversed_flow || !identical || !both_maps) {
         return false;
     }
     for (auto& container : second_writes) {
@@ -1378,17 +1382,17 @@ TileFusion TileFusion::from_json(builder::StructuredSDFGBuilder& builder, const 
         );
     }
 
-    auto* first_map = dyn_cast<structured_control_flow::Map*>(first_element);
-    auto* second_map = dyn_cast<structured_control_flow::Map*>(second_element);
+    auto* first_map = dyn_cast<structured_control_flow::StructuredLoop*>(first_element);
+    auto* second_map = dyn_cast<structured_control_flow::StructuredLoop*>(second_element);
 
     if (first_map == nullptr) {
         throw InvalidTransformationDescriptionException(
-            "Element with ID " + std::to_string(first_map_id) + " is not a Map."
+            "Element with ID " + std::to_string(first_map_id) + " is not a structured loop."
         );
     }
     if (second_map == nullptr) {
         throw InvalidTransformationDescriptionException(
-            "Element with ID " + std::to_string(second_map_id) + " is not a Map."
+            "Element with ID " + std::to_string(second_map_id) + " is not a structured loop."
         );
     }
 
