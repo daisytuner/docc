@@ -67,6 +67,7 @@ set(SOURCE_FILES
     src/loops/transformations/unroll_transform.cpp
     src/loops/transformations/vectorize_transform.cpp
     src/code_motion/conflicts.cpp
+    src/code_motion/transformations/block_fission.cpp
     src/code_motion/transformations/hoist_child.cpp
     src/code_motion/transformations/move_child.cpp
     src/parallelization/analysis/parallel_patterns.cpp
@@ -76,6 +77,7 @@ set(SOURCE_FILES
     src/reordering/passes/loop_fusion/loop_fusion_by_access.cpp
     src/reordering/passes/loop_fusion/loop_fusion_pass.cpp
     src/reordering/passes/map_fusion.cpp
+    src/reordering/passes/component_distribution.cpp
     src/reordering/passes/perfect_loop_distribution.cpp
     src/reordering/passes/stride_minimization.cpp
     src/reordering/transformations/loop_interchange.cpp
