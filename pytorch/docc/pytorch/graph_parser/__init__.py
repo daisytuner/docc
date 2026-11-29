@@ -43,6 +43,7 @@ from docc.pytorch.graph_parser.utils import (
 
 import docc.pytorch.graph_parser.blas
 import docc.pytorch.graph_parser.builtin
+import docc.pytorch.graph_parser.control_flow
 import docc.pytorch.graph_parser.convolution
 import docc.pytorch.graph_parser.creation
 import docc.pytorch.graph_parser.elementwise
@@ -98,12 +99,23 @@ class GraphParser(GraphParserBase):
             result.append(arg)
         return result
 
+    def is_subgraph(self, node: torch.fx.Node) -> bool:
+        """
+        Whether the node is a subgraph, such as a scan's combine function, which a higher-order operation takes:
+        torch.export lifts parameters, buffers and constants to placeholders, so attributes are subgraphs only.
+        """
+        return node.op == "get_attr" and isinstance(
+            getattr(self.ep.graph_module, node.target), torch.fx.GraphModule
+        )
+
     def get_tensors_from_arg(self, arg: Argument) -> list[TensorName]:
         """
-        Returns a list of all tensor names form an argument. Recursively calls itself for lists and
+        Returns a list of all tensor names form an argument, subgraphs aside. Recursively calls itself for lists and
         tuples.
         """
-        return [node.name for node in self.flatten_arg(arg)]
+        return [
+            node.name for node in self.flatten_arg(arg) if not self.is_subgraph(node)
+        ]
 
     def parse(self) -> None:
         """
@@ -223,6 +235,8 @@ class GraphParser(GraphParserBase):
                 )
             elif node.op == "output":
                 self.parse_output(node)
+            elif self.is_subgraph(node):
+                continue  # parsed by the higher-order operation taking it
             else:
                 raise GraphParserError(self, node, "Unknown op kind: " + node.op)
 
