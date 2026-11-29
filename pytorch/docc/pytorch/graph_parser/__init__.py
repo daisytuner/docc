@@ -43,6 +43,7 @@ from docc.pytorch.graph_parser.utils import (
 
 import docc.pytorch.graph_parser.blas
 import docc.pytorch.graph_parser.builtin
+import docc.pytorch.graph_parser.control_flow
 import docc.pytorch.graph_parser.convolution
 import docc.pytorch.graph_parser.creation
 import docc.pytorch.graph_parser.elementwise
@@ -130,7 +131,12 @@ class GraphParser(GraphParserBase):
                 sdfg_tensors: tuple[Tensor | None, ...] = self.get_node_sdfg_tensors(
                     node
                 )
-                deps: list[TensorName] = self.get_tensors_from_arg(node.args)
+                # A higher-order operation's subgraph, such as a scan's combine function, is no tensor.
+                deps: list[TensorName] = [
+                    arg.name
+                    for arg in self.flatten_arg(node.args)
+                    if arg.op != "get_attr"
+                ]
                 if len(sdfg_tensors) == 1:
                     self.metadata.add_tensor(
                         node.name, TensorInfo(node.name, sdfg_tensors[0])
@@ -223,6 +229,8 @@ class GraphParser(GraphParserBase):
                 )
             elif node.op == "output":
                 self.parse_output(node)
+            elif node.op == "get_attr":
+                continue  # a subgraph, which the operation taking it parses
             else:
                 raise GraphParserError(self, node, "Unknown op kind: " + node.op)
 
