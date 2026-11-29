@@ -48,6 +48,7 @@
 #include "docc/passes/dumps/pass_report_collector.h"
 #include "docc/passes/function_to_sdfg_pass.h"
 #include "docc/passes/inlining/argument_expansion_pass.h"
+#include "docc/passes/scheduling/contraction_precision_pass.h"
 #include "docc/passes/scheduling/einsum_pass.h"
 #include "docc/passes/scheduling/scheduling_pass.h"
 #include "docc/passes/sdfg_simplify_pass.h"
@@ -170,10 +171,16 @@ extern "C" LLVM_ATTRIBUTE_WEAK ::llvm::PassPluginLibraryInfo llvmGetPassPluginIn
                 // Lift SDFGs from functions
                 MPM.addPass(docc::passes::createDOCCPass(docc::passes::FunctionToSDFGPass(docc::plugin_registry), AM));
 
-                // Einsum Pass
-                if (DOCC_Einsum) {
+                auto* target = docc::docc_context().get_target_handler(docc::DOCC_TUNE.getValue());
+
+                // Lift contractions before choosing their precision.
+                bool einsum = DOCC_Einsum.getNumOccurrences() ? DOCC_Einsum.getValue()
+                                                              : target && target->safe_get_lift_einsums();
+                if (einsum) {
                     MPM.addPass(docc::passes::createDOCCPass(docc::passes::EinsumPass(), AM));
                 }
+                // Lower contractions to required precision and emulate if necessary
+                MPM.addPass(docc::passes::createDOCCPass(docc::passes::ContractionPrecisionPass(), AM));
 
                 bool enable_offloading_transfer_opt = !docc::args::DOCC_NO_OFFLOADING_TRANSFER_OPT.getValue();
 

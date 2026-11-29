@@ -178,13 +178,20 @@ public:
 class OzakiMatMulExpander : public passes::CodeLibNodeExpander<OzakiMatMulNode> {
     int max_bits_;
     double min_normal_;
+    int a_slices_;
+    bool by_operand_precision_;
 
 public:
     /// @param max_bits the bits the target computes results in (see OzakiContraction); with them, A takes the slices
     /// its own precision needs, which may differ from B's, else as many as B
     /// @param min_normal the least scale of a row of A (see OzakiContraction)
-    explicit OzakiMatMulExpander(int max_bits = 0, double min_normal = 0)
-        : CodeLibNodeExpander(LibraryNodeType_OzakiMatMul), max_bits_(max_bits), min_normal_(min_normal) {
+    /// @param a_slices explicit slice count for A, or 0 for automatic selection
+    /// @param by_operand_precision select A's count by its type when max_bits is 0, rather than matching B
+    explicit OzakiMatMulExpander(
+        int max_bits = 0, double min_normal = 0, int a_slices = 0, bool by_operand_precision = false
+    )
+        : CodeLibNodeExpander(LibraryNodeType_OzakiMatMul), max_bits_(max_bits), min_normal_(min_normal),
+          a_slices_(a_slices), by_operand_precision_(by_operand_precision) {
     }
 
     using TypedLibNodeExpander<OzakiMatMulNode>::handle_expand;
@@ -197,11 +204,14 @@ public:
 /// Expands every OzakiMatMul node of the SDFG into the slicing of A, the Int8 MatMuls and the rescaling, and every
 /// OzakiSlice node into the slicing of its rows; whether any.
 /// @param max_bits, min_normal see OzakiMatMulExpander
+/// @param a_slices, by_operand_precision see OzakiMatMulExpander
 bool expand_ozaki_matmuls(
     builder::StructuredSDFGBuilder& builder,
     analysis::AnalysisManager& analysis_manager,
     int max_bits = 0,
-    double min_normal = 0
+    double min_normal = 0,
+    int a_slices = 0,
+    bool by_operand_precision = false
 );
 
 } // namespace fp_math

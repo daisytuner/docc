@@ -5,6 +5,7 @@
 #include <stdexcept>
 #include <unordered_set>
 
+#include "sdfg/fp_math/library_nodes/ozaki_matmul_node.h"
 #include "sdfg/fp_math/transformations/quantize_contraction.h"
 #include "sdfg/visitor/structured_sdfg_visitor.h"
 
@@ -77,7 +78,8 @@ public:
 
 } // namespace
 
-ContractionPrecisionPass::ContractionPrecisionPass(const ContractionPrecision& precision) : precision_(precision) {
+ContractionPrecisionPass::ContractionPrecisionPass(const ContractionPrecision& precision, bool require_precision)
+    : precision_(precision), require_precision_(require_precision) {
 }
 
 std::string ContractionPrecisionPass::name() {
@@ -101,6 +103,10 @@ bool ContractionPrecisionPass::
                 if (!detail::is_contraction(*node) || rejected.count(node->element_id())) {
                     continue;
                 }
+                if (!types::is_floating_point(detail::contraction_type(*node))) {
+                    continue;
+                }
+                auto description = require_precision_ ? node->toStr() : std::string();
                 bool done = false;
                 try {
                     if (precision_.kind == ContractionPrecision::Kind::Quantize) {
@@ -118,11 +124,36 @@ bool ContractionPrecisionPass::
                         );
                         done = transformation.try_apply(builder, analysis_manager);
                     }
-                } catch (const transformations::InvalidTransformationException&) {
+                } catch (const transformations::InvalidTransformationException& error) {
+                    if (require_precision_) {
+                        throw std::runtime_error(
+                            "Cannot apply contraction precision " + precision_.str() + " to " + description + ": " +
+                            error.what()
+                        );
+                    }
                     // Operands that could not be isolated leave the contraction native.
                     done = false;
                 }
                 if (!done) {
+                    if (require_precision_) {
+                        std::string reason;
+                        if (precision_.kind != ContractionPrecision::Kind::Quantize ||
+                            (precision_.parameter >= 2 && precision_.parameter <= 8)) {
+                            int magnitude = precision_.kind == ContractionPrecision::Kind::Quantize
+                                                ? (1 << (precision_.parameter - 1)) - 1
+                                                : (precision_.variant == OzakiVariant::Slicing ? 127 : 125);
+                            reason = detail::unsupported_contraction(
+                                *node,
+                                detail::exact_int32_reduction(magnitude),
+                                precision_.kind == ContractionPrecision::Kind::Quantize ||
+                                    precision_.rescaling == Rescaling::Direct
+                            );
+                        }
+                        throw std::runtime_error(
+                            "Cannot apply contraction precision " + precision_.str() + " to " + description +
+                            (reason.empty() ? ": unsupported precision parameters" : ": " + reason)
+                        );
+                    }
                     rejected.insert(node->element_id());
                     continue;
                 }
@@ -135,6 +166,38 @@ bool ContractionPrecisionPass::
         }
     }
     return applied;
+}
+
+bool lower_contractions(
+    builder::StructuredSDFGBuilder& builder,
+    analysis::AnalysisManager& analysis_manager,
+    const std::string& spec,
+    const docc::target::TargetPrecision& target
+) {
+    auto precision = ContractionPrecision::parse(spec);
+    if (target.direct_rescaling) {
+        if (spec.starts_with("ozaki2")) {
+            throw std::invalid_argument("ozaki2 requires exponent rescaling, which the target does not support");
+        }
+        precision.rescaling = Rescaling::Direct;
+        if (precision.kind == ContractionPrecision::Kind::Ozaki) {
+            precision.variant = OzakiVariant::Slicing;
+        }
+    }
+    precision.max_bits = target.contraction_bits;
+    precision.min_normal = target.contraction_min_normal;
+
+    bool ozaki = precision.kind == ContractionPrecision::Kind::Ozaki;
+    bool changed = expand_ozaki_matmuls(
+        builder,
+        analysis_manager,
+        ozaki && precision.parameter > 0 ? 0 : precision.max_bits,
+        precision.min_normal,
+        ozaki ? precision.parameter : 0,
+        ozaki && precision.parameter == 0
+    );
+    ContractionPrecisionPass pass(precision, true);
+    return pass.run(builder, analysis_manager) || changed;
 }
 
 } // namespace fp_math
