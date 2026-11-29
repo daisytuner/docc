@@ -20,7 +20,6 @@
 #include <sdfg/codegen/instrumentation/instrumentation_plan.h>
 #include <sdfg/codegen/loop_report.h>
 #include <sdfg/einsum/einsum.h>
-#include <sdfg/fp_math/library_nodes/ozaki_matmul_node.h>
 #include <sdfg/fp_math/passes/contraction_precision.h>
 #include <sdfg/fp_math/passes/fp_contraction.h>
 #include <sdfg/loops/passes/loop_normal_form.h>
@@ -231,26 +230,7 @@ void PyStructuredSDFG::expand(const docc::target::TargetOptions& options) {
     sdfg::passes::TensorAllocationSizeInference tensor_allocation_size_inference;
     tensor_allocation_size_inference.run(builder_opt, analysis_manager);
 
-    // Matmuls with prepared Ozaki slices of B leave Int8 matmuls as the precision pass does, before the targets map
-    // them.
-    sdfg::fp_math::expand_ozaki_matmuls(
-        builder_opt, analysis_manager, target_precision.contraction_bits, target_precision.contraction_min_normal
-    );
-
-    // Before the targets map matmuls, e.g. to BLAS; they map the Int8 matmuls the emulation leaves instead.
-    if (options.contraction_precision != "native") {
-        auto precision = sdfg::fp_math::ContractionPrecision::parse(options.contraction_precision);
-        if (target_precision.direct_rescaling) {
-            precision.rescaling = sdfg::fp_math::Rescaling::Direct;
-            if (precision.kind == sdfg::fp_math::ContractionPrecision::Kind::Ozaki) {
-                precision.variant = sdfg::fp_math::OzakiVariant::Slicing;
-            }
-        }
-        precision.max_bits = target_precision.contraction_bits;
-        precision.min_normal = target_precision.contraction_min_normal;
-        sdfg::fp_math::ContractionPrecisionPass contraction_precision_pass(precision);
-        contraction_precision_pass.run(builder_opt, analysis_manager);
-    }
+    sdfg::fp_math::lower_contractions(builder_opt, analysis_manager, options.contraction_precision, target_precision);
 
     // After the contraction precision, which slices by the operands' own types: FP8, which no code generator stores,
     // and the float types the target does not store compute in Float.

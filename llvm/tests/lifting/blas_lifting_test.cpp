@@ -1,11 +1,66 @@
 #include <gtest/gtest.h>
 
+#include "docc/analysis/sdfg_registry.h"
+#include "docc/cmd_args.h"
+#include "docc/docc.h"
 #include "docc/lifting/lifting.h"
+#include "docc/passes/scheduling/contraction_precision_pass.h"
 #include "lifting/test_utils.h"
 
 #include <sdfg/data_flow/library_nodes/math/math.h>
 
 using namespace docc;
+
+TEST(BLASLiftingTest, ContractionPrecisionPassLowersLiftedGemm) {
+    const std::string ir = R"(
+declare void @cblas_sgemm(i32, i32, i32, i32, i32, i32, float, ptr, i32, ptr, i32, float, ptr, i32)
+define void @foo(ptr %A, ptr %B, ptr %C) {
+  call void @cblas_sgemm(i32 101, i32 111, i32 111, i32 4, i32 6, i32 8, float 1.0, ptr %A, i32 8, ptr %B, i32 6, float 0.0, ptr %C, i32 6)
+  ret void
+}
+)";
+    llvm::LLVMContext context;
+    auto module = loadModuleFromIR(ir, context);
+    ASSERT_NE(module, nullptr);
+    llvm::TargetLibraryInfoImpl tli_impl(llvm::Triple(module->getTargetTriple()));
+    llvm::TargetLibraryInfo tli(tli_impl);
+    lifting::Lifting lifting(tli, *module->getFunction("foo"), sdfg::FunctionType_CPU);
+    auto lifted = lifting.run();
+    sdfg::builder::StructuredSDFGBuilder builder(*lifted);
+    std::list<std::unique_ptr<sdfg::StructuredSDFG>> sdfgs;
+    sdfgs.push_back(builder.move());
+
+    register_sdfg_dispatchers();
+    analysis::AnalysisManager am;
+    auto& registry = am.get<analysis::SDFGRegistry>();
+    registry.insert(*module, std::move(sdfgs));
+    llvm::ModuleAnalysisManager mam;
+    passes::ContractionPrecisionPass pass;
+
+    const auto old_target = DOCC_TUNE.getValue();
+    const auto old_precision = DOCC_CONTRACTION_PRECISION.getValue();
+    DOCC_TUNE = "none";
+    DOCC_CONTRACTION_PRECISION = "native";
+    pass.run(*module, mam, am);
+    bool has_ozaki = false;
+    registry.for_each_sdfg_const(*module, [&](const sdfg::StructuredSDFG& graph) {
+        for (const auto& name : graph.containers()) {
+            has_ozaki |= name.starts_with("_oz_");
+        }
+    });
+    EXPECT_FALSE(has_ozaki);
+
+    DOCC_CONTRACTION_PRECISION = "ozaki1:2";
+    pass.run(*module, mam, am);
+    registry.for_each_sdfg_const(*module, [&](const sdfg::StructuredSDFG& graph) {
+        for (const auto& name : graph.containers()) {
+            has_ozaki |= name.starts_with("_oz_");
+        }
+    });
+    EXPECT_TRUE(has_ozaki);
+    DOCC_TUNE = old_target;
+    DOCC_CONTRACTION_PRECISION = old_precision;
+}
 
 TEST(BLASLiftingTest, VisitBLASLifting_SDOT) {
     const std::string ir = R"(
