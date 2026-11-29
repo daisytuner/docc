@@ -5,6 +5,123 @@ import pytest
 from tests import check
 
 
+@pytest.mark.parametrize(
+    "op",
+    [
+        torch.exp,
+        torch.exp2,
+        torch.expm1,
+        torch.log,
+        torch.log2,
+        torch.log10,
+        torch.log1p,
+        torch.sqrt,
+        torch.tan,
+        torch.sinh,
+        torch.cosh,
+        torch.erfc,
+        # Clang 21 can crash while optimizing ROCm's lgamma device library.
+        pytest.param(torch.lgamma, marks=pytest.mark.unsupported_targets("rocm")),
+        torch.ceil,
+        torch.floor,
+        torch.trunc,
+        torch.round,
+    ],
+)
+def test_additional_unary_cmath(target: str, op) -> None:
+    torch._dynamo.reset()
+
+    class Net(nn.Module):
+        def forward(self, x: torch.Tensor) -> torch.Tensor:
+            return op(x)
+
+    check(
+        Net(), torch.tensor([0.0, 0.25, 0.75, 1.0, 2.0]), target=target, equal_nan=True
+    )
+
+
+@pytest.mark.parametrize(
+    "op", [torch.exp, torch.sqrt, torch.floor, torch.ceil, torch.trunc, torch.round]
+)
+def test_additional_unary_cmath_integer(target: str, op) -> None:
+    torch._dynamo.reset()
+
+    class Net(nn.Module):
+        def forward(self, x: torch.Tensor) -> torch.Tensor:
+            return op(x)
+
+    check(Net(), torch.tensor([0, 1, 2, 4], dtype=torch.int32), target=target)
+
+
+def test_div_scalar(target: str) -> None:
+    class Net(nn.Module):
+        def forward(self, x: torch.Tensor) -> torch.Tensor:
+            return torch.div(x, 2.0)
+
+    check(Net(), torch.tensor([0.0, 1.0, -3.0]), target=target)
+
+
+def test_div_scalar_integer_input(target: str) -> None:
+    class Net(nn.Module):
+        def forward(self, x: torch.Tensor) -> torch.Tensor:
+            return torch.div(x, 2.5)
+
+    check(Net(), torch.tensor([0, 1, -3], dtype=torch.int32), target=target)
+
+
+@pytest.mark.parametrize(
+    "op", [torch.atan2, torch.hypot, torch.copysign, torch.nextafter]
+)
+def test_binary_cmath_broadcast(target: str, op) -> None:
+    torch._dynamo.reset()
+
+    class Net(nn.Module):
+        def forward(self, x: torch.Tensor, y: torch.Tensor) -> torch.Tensor:
+            return op(x, y)
+
+    check(
+        Net(),
+        torch.tensor([[0.5], [-2.0]]),
+        torch.tensor([[1.0, -3.0]]),
+        target=target,
+        rtol=0 if op is torch.nextafter else 1e-4,
+        atol=0 if op is torch.nextafter else 1e-5,
+    )
+
+
+@pytest.mark.parametrize("dtype", [torch.float32, torch.float64])
+def test_round_ties(target: str, dtype: torch.dtype) -> None:
+    class Net(nn.Module):
+        def forward(self, x: torch.Tensor) -> torch.Tensor:
+            return torch.round(x)
+
+    check(
+        Net(),
+        torch.tensor(
+            [
+                -3.5,
+                -2.5,
+                -1.5,
+                -0.5,
+                0.5,
+                1.5,
+                2.5,
+                3.5,
+                0.49,
+                0.51,
+                float("inf"),
+                -float("inf"),
+                float("nan"),
+            ],
+            dtype=dtype,
+        ),
+        target=target,
+        rtol=0,
+        atol=0,
+        equal_nan=True,
+    )
+
+
 def test_acos_simple(target: str) -> None:
     class PointwiseCMathAcosSimpleNet(nn.Module):
         def forward(self, input: torch.Tensor) -> torch.Tensor:
@@ -210,6 +327,14 @@ def test_pow_tensor_tensor(target: str) -> None:
         target=target,
         equal_nan=True
     )
+
+
+def test_pow_scalar_tensor(target: str) -> None:
+    class Net(nn.Module):
+        def forward(self, x: torch.Tensor) -> torch.Tensor:
+            return torch.pow(2.5, x)
+
+    check(Net(), torch.tensor([-2.0, 0.0, 1.0, 2.0]), target=target)
 
 
 @pytest.mark.parametrize("exponent", [2, 3, -2, 2.5])

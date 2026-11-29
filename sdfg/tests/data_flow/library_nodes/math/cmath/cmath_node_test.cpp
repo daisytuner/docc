@@ -1,6 +1,7 @@
 #include "gtest/gtest.h"
 
 #include <functional>
+#include <tuple>
 
 #include "sdfg/analysis/analysis.h"
 #include "sdfg/builder/structured_sdfg_builder.h"
@@ -219,6 +220,19 @@ std::string dispatch_cmath(
 }
 
 } // namespace
+
+TEST(CMathNodeTest, RoundEvenDispatchUsesDeviceRint) {
+    for (const auto& [type, host_name, device_name] :
+         {std::tuple{types::PrimitiveType::Float, "roundevenf(", "rintf("},
+          std::tuple{types::PrimitiveType::Double, "roundeven(", "rint("}}) {
+        builder::StructuredSDFGBuilder builder("sdfg", FunctionType_CPU);
+        auto& node = add_unary_cmath(builder, math::cmath::CMathFunction::roundeven, type);
+        EXPECT_NE(dispatch_cmath(builder, node, "C").find(host_name), std::string::npos);
+        for (const auto& language : {"CUDA", "ROCM"}) {
+            EXPECT_NE(dispatch_cmath(builder, node, language).find(device_name), std::string::npos);
+        }
+    }
+}
 
 TEST(CMathNodeTest, Approximate_SerializationRoundTrip) {
     builder::StructuredSDFGBuilder builder("sdfg", FunctionType_CPU);
