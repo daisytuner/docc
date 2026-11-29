@@ -233,9 +233,16 @@ void PyStructuredSDFG::expand(const docc::target::TargetOptions& options) {
 
     // Matmuls with prepared Ozaki slices of B leave Int8 matmuls as the precision pass does, before the targets map
     // them.
-    sdfg::fp_math::expand_ozaki_matmuls(
-        builder_opt, analysis_manager, target_precision.contraction_bits, target_precision.contraction_min_normal
-    );
+    // A takes the slices its own type needs, unless the precision sets them (ozaki1:s), as for B's prepared slices.
+    int prepared_bits = target_precision.contraction_bits;
+    if (options.contraction_precision != "native") {
+        auto requested = sdfg::fp_math::ContractionPrecision::parse(options.contraction_precision);
+        if (requested.kind == sdfg::fp_math::ContractionPrecision::Kind::Ozaki && requested.parameter > 0) {
+            prepared_bits = 0;
+        }
+    }
+    sdfg::fp_math::
+        expand_ozaki_matmuls(builder_opt, analysis_manager, prepared_bits, target_precision.contraction_min_normal);
 
     // Before the targets map matmuls, e.g. to BLAS; they map the Int8 matmuls the emulation leaves instead.
     if (options.contraction_precision != "native") {
