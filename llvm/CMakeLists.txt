@@ -83,6 +83,7 @@ set(SOURCE_FILES
   src/passes/dumps/pass_report_collector.cpp
   src/passes/inlining/argument_expansion_pass.cpp
   src/passes/scheduling/docc_backend_context.cpp
+  src/passes/scheduling/contraction_precision_pass.cpp
   src/passes/scheduling/einsum_pass.cpp
   src/passes/scheduling/scheduling_pass.cpp
   src/passes/function_to_sdfg_pass.cpp

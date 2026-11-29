@@ -90,11 +90,19 @@ std::pair<int, int> OzakiContraction::operand_splits() const {
         result = std::min(result, max_bits_);
     }
     auto slices = [&](const std::string& connector) {
-        auto bits = operand_bits(connector);
-        bits = bits > 0 ? std::min(bits, result) : result;
-        return std::max(1, (bits + SLICE_BITS - 1) / SLICE_BITS);
+        return slices_for_bits(operand_bits(connector), result);
     };
     return {slices("A"), slices("B")};
+}
+
+int OzakiContraction::slices_for_bits(int operand_bits, int result_bits) {
+    int bits = operand_bits > 0 ? std::min(operand_bits, result_bits) : result_bits;
+    return std::max(1, (bits + SLICE_BITS - 1) / SLICE_BITS);
+}
+
+int OzakiContraction::slices_for_type(PrimitiveType type, int max_bits) {
+    int bits = target_bits(type);
+    return slices_for_bits(bits, max_bits > 0 ? std::min(bits, max_bits) : bits);
 }
 
 std::string OzakiContraction::name() const {

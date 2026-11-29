@@ -1251,6 +1251,53 @@ TEST(ContractionPrecisionTest, NativeChangesNothing) {
     EXPECT_FALSE(pass.run(builder, analysis_manager));
 }
 
+TEST(ContractionPrecisionTest, SharedLoweringUsesTheSamePrecisionForPreparedAndOrdinaryMatmuls) {
+    for (auto [spec, bits, products] :
+         {std::tuple{"ozaki1", 0, 14}, std::tuple{"ozaki1", 13, 5}, std::tuple{"ozaki1:1", 13, 2}}) {
+        builder::StructuredSDFGBuilder builder("shared_precision", FunctionType_CPU);
+        auto& sdfg = builder.subject();
+        add_matmul(builder, PrimitiveType::Float, symbolic::integer(M), symbolic::integer(N), symbolic::integer(K));
+        types::Pointer f32{types::Scalar(PrimitiveType::Float)};
+        types::Pointer i8{types::Scalar(PrimitiveType::Int8)};
+        for (auto name : {"ap", "sp", "yp"}) {
+            builder.add_container(name, f32, true);
+        }
+        builder.add_container("bp", i8, true);
+        auto& block = builder.add_block(sdfg.root());
+        auto& prepared = builder.add_library_node<fp_math::OzakiMatMulNode>(
+            block,
+            DebugInfo(),
+            math::tensor::TensorLayout({symbolic::integer(M), symbolic::integer(K)}),
+            math::tensor::TensorLayout({symbolic::integer(M), symbolic::integer(N)}),
+            PrimitiveType::Float,
+            1
+        );
+        for (auto [container, connector] : {std::pair{"yp", "Y"}, {"ap", "A"}, {"sp", "SB"}, {"bp", "B0"}}) {
+            builder.add_computational_memlet(
+                block, builder.add_access(block, container), prepared, connector, {}, container[0] == 'b' ? i8 : f32
+            );
+        }
+        analysis::AnalysisManager analysis_manager(sdfg);
+        docc::target::TargetPrecision target;
+        target.direct_rescaling = true;
+        target.contraction_bits = bits;
+        EXPECT_TRUE(fp_math::lower_contractions(builder, analysis_manager, spec, target));
+        EXPECT_EQ(matmuls(sdfg.root()).size(), products) << spec << " " << bits;
+        EXPECT_FALSE(fp_math::lower_contractions(builder, analysis_manager, spec, target));
+        EXPECT_NO_THROW(sdfg.validate());
+    }
+}
+
+TEST(ContractionPrecisionTest, SharedLoweringReportsUnsupportedPrecision) {
+    builder::StructuredSDFGBuilder builder("unsupported_precision", FunctionType_CPU);
+    add_matmul(builder, PrimitiveType::Float, symbolic::integer(M), symbolic::integer(N), symbolic::symbol("K"));
+    analysis::AnalysisManager analysis_manager(builder.subject());
+    docc::target::TargetPrecision target;
+    EXPECT_THROW(fp_math::lower_contractions(builder, analysis_manager, "ozaki1", target), std::runtime_error);
+    target.direct_rescaling = true;
+    EXPECT_THROW(fp_math::lower_contractions(builder, analysis_manager, "ozaki2:4", target), std::invalid_argument);
+}
+
 TEST(OzakiContractionTest, Gemm_RequiresConstantCoefficients) {
     // BLAS skips C for beta = 0 and A @ B for alpha = 0, which only constants reveal.
     auto applies = [](const std::string& alpha, const std::string& beta) {

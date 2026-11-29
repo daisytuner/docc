@@ -6,6 +6,7 @@
 #include "sdfg/builder/structured_sdfg_builder.h"
 #include "sdfg/fp_math/transformations/ozaki_contraction.h"
 #include "sdfg/passes/pass.h"
+#include "sdfg/plugins/targets.h"
 
 namespace sdfg {
 namespace fp_math {
@@ -48,14 +49,24 @@ struct ContractionPrecision {
 class ContractionPrecisionPass : public passes::Pass {
 private:
     ContractionPrecision precision_;
+    bool require_precision_;
 
 public:
-    explicit ContractionPrecisionPass(const ContractionPrecision& precision);
+    explicit ContractionPrecisionPass(const ContractionPrecision& precision, bool require_precision = false);
 
     virtual std::string name() override;
 
     virtual bool run_pass(builder::StructuredSDFGBuilder& builder, analysis::AnalysisManager& analysis_manager) override;
 };
+
+/// Lower prepared Ozaki nodes and ordinary contractions before target mapping and float widening.
+/// Throws if a floating-point contraction cannot use the requested precision.
+bool lower_contractions(
+    builder::StructuredSDFGBuilder& builder,
+    analysis::AnalysisManager& analysis_manager,
+    const std::string& spec,
+    const docc::target::TargetPrecision& target
+);
 
 } // namespace fp_math
 } // namespace sdfg

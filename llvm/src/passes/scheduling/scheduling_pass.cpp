@@ -38,6 +38,9 @@ llvm::PreservedAnalyses SchedulingPass::
     if (target == nullptr) {
         throw std::invalid_argument("Unknown target '" + options.target + "'");
     }
+    options.contraction_precision = DOCC_CONTRACTION_PRECISION.empty()
+                                        ? target->safe_get_precision().default_contraction
+                                        : DOCC_CONTRACTION_PRECISION.getValue();
 
     registry.for_each_sdfg_modifiable(Module, [&](analysis::SDFGHolder&, sdfg::StructuredSDFG& sdfg) {
         sdfg::builder::StructuredSDFGBuilder builder(sdfg);
