@@ -112,6 +112,9 @@ class TensorInfo:
         self._container: ContainerName | None = container
         self._depends_on: set[TensorName] = set()
         self._depended_by: set[TensorName] = set()
+        # The offset PyTorch's metadata gives the tensor, where it differs from the actual one, as for a scan's slice
+        # of a stacked tensor: the metadata's views of it are relative to it.
+        self._meta_offset: str | None = None
 
     def name(self) -> TensorName:
         """Returns the tensor name"""
@@ -155,6 +158,16 @@ class TensorInfo:
     def offset(self) -> str:
         """Returns the offset of the sdfg tensor type"""
         return self.sdfg_tensor_type().offset
+
+    def set_meta_offset(self, offset: str) -> None:
+        """Records the offset PyTorch's metadata gives the tensor, which differs from the actual one."""
+        self._meta_offset = offset
+
+    def offset_delta(self) -> str | None:
+        """What the actual offset adds to the metadata's, if they differ."""
+        if self._meta_offset is None:
+            return None
+        return f"({self.offset()}) - ({self._meta_offset})"
 
     def is_contiguous(self) -> bool:
         """True iff the tensor is contiguous, i.e., has C-strides"""
@@ -1392,6 +1405,19 @@ class GraphParserModule(GraphParserBase, ABC):
                 )
         else:
             info.set_container(ref_info.container())
+            # The metadata places the view relative to its source as the metadata places that.
+            delta: str | None = ref_info.offset_delta()
+            if delta is not None and info.has_sdfg_tensor_type():
+                view: Tensor = info.sdfg_tensor_type()
+                info.set_meta_offset(view.offset)
+                info.set_sdfg_tensor_type(
+                    Tensor(
+                        view.element_type,
+                        list(view.shape),
+                        list(view.strides),
+                        f"({view.offset}) + {delta}",
+                    )
+                )
         metadata.live(info.container())
 
     def create_result_view(
