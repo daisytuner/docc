@@ -1,40 +1,38 @@
+import pytest
 import torch
 import torch.nn as nn
+from torch._dynamo.exc import BackendCompilerFailed
 
 from tests import check
 
 
-def test_last_dim(target: str) -> None:
-    class ArgMaxLastDimNet(nn.Module):
-        def forward(self, input: torch.Tensor) -> torch.Tensor:
-            return torch.argmax(input, dim=-1)
+@pytest.mark.parametrize("dim,keepdim", [(-1, False), (0, True), (1, True)])
+def test_argmax_axis(target: str, dim: int, keepdim: bool) -> None:
+    torch._dynamo.reset()
 
-    check(ArgMaxLastDimNet(), torch.randn(4, 16), target=target)
+    class Net(nn.Module):
+        def forward(self, x: torch.Tensor) -> torch.Tensor:
+            return torch.argmax(x, dim=dim, keepdim=keepdim)
 
-
-def test_dim_0_keepdim(target: str) -> None:
-    class ArgMaxDim0KeepdimNet(nn.Module):
-        def forward(self, input: torch.Tensor) -> torch.Tensor:
-            return torch.argmax(input, dim=0, keepdim=True)
-
-    check(ArgMaxDim0KeepdimNet(), torch.randn(8, 5), target=target)
+    x = torch.tensor([[1.0, 3.0, 3.0, float("nan")], [5.0, 5.0, 0.0, 5.0]])
+    check(Net(), x, target=target)
 
 
-def test_vector(target: str) -> None:
-    class ArgMaxVectorNet(nn.Module):
-        def forward(self, input: torch.Tensor) -> torch.Tensor:
-            return torch.argmax(input)
+def test_argmax_vector(target: str) -> None:
+    class Net(nn.Module):
+        def forward(self, x: torch.Tensor) -> torch.Tensor:
+            return torch.argmax(x)
 
-    check(ArgMaxVectorNet(), torch.randn(32), target=target)
+    check(Net(), torch.tensor([1, 4, 4, 0], dtype=torch.int32), target=target)
 
 
-def test_first_of_equal_maxima(target: str) -> None:
-    class ArgMaxTiesNet(nn.Module):
-        def forward(self, input: torch.Tensor) -> torch.Tensor:
-            return torch.argmax(input, dim=1)
+def test_argmax_flattened_multidimensional_rejected(target: str) -> None:
+    class Net(nn.Module):
+        def forward(self, x: torch.Tensor) -> torch.Tensor:
+            return torch.argmax(x)
 
-    check(
-        ArgMaxTiesNet(),
-        torch.tensor([[1.0, 3.0, 3.0, 2.0], [5.0, 5.0, 0.0, 5.0]]),
-        target=target,
-    )
+    with pytest.raises(
+        BackendCompilerFailed,
+        match="argmax over a flattened 2-D tensor is unsupported",
+    ):
+        check(Net(), torch.randn(2, 3), target=target)

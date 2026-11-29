@@ -453,6 +453,10 @@ void CMathNodeDispatcher::dispatch_code(
 
     std::string callee = node.name();
     const auto& language = this->language_extension_.language();
+    if ((language == "CUDA" || language == "ROCM") && node.function() == CMathFunction::roundeven) {
+        // Device rint rounds to nearest even; roundeven is not a device function.
+        callee = get_cmath_intrinsic_name(CMathFunction::rint, node.primitive_type());
+    }
     if (node.approximate() && (language == "CUDA" || language == "ROCM")) {
         auto fast = get_cmath_approximate_intrinsic_name(node.function(), node.primitive_type());
         if (!fast.empty()) {

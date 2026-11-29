@@ -145,3 +145,7 @@ The resulting IR is then parsed by a custom graph parser, which translates it in
 
 The `GraphParser` class is located in [pytorch/docc/pytorch/graph_parser/__init__.py](./docc/pytorch/graph_parser/__init__.py#L60).
 It has a modular registry in which a `GraphParserModule` (located in [pytorch/docc/pytorch/graph_parser/utils.py](./docc/pytorch/graph_parser/utils.py#L1033)) can be registered for each Core ATen IR operation.
+
+The frontend maps common elementwise math, comparisons, bitwise operations, and reductions to SDFG operations.
+`argmax` supports a specified axis, or an omitted axis for a one-dimensional input; flattening a higher-rank input is not supported.
+`fmax` and `fmin` are supported; `maximum` and `minimum` are not mapped to them because their NaN behavior differs.

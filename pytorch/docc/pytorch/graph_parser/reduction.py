@@ -520,7 +520,9 @@ class ArgMaxParser(GraphParserModule):
         if dim is None:
             if rank != 1:
                 raise GraphParserError(
-                    self, node, f"argmax over a flattened {rank}-D tensor"
+                    self,
+                    node,
+                    f"argmax over a flattened {rank}-D tensor is unsupported",
                 )
             dim = 0
         if not isinstance(dim, int) or not -rank <= dim < rank:
