@@ -51,3 +51,32 @@ def test_scan_reads_additional_inputs_whole(target: str) -> None:
             return scan(step, init, xs)
 
     check(ScaledNet(), torch.randn(4), torch.randn(5, 4), target=target)
+
+
+def test_scan_reads_a_cache_updated_in_place_after(target: str) -> None:
+    """A scan over a cache's layers reads it, through a view, and the program then writes the scan's rows into it in
+    place, as a decoder's KV cache: the update writes into the cache's own container."""
+
+    class ScanThenUpdateNet(nn.Module):
+        def forward(self, position, cache, x):
+            def body(h, xs):
+                (layer,) = xs
+                return h + layer.sum(dim=(0, 1)).view(1, -1), (h * 2.0,)
+
+            h, (rows,) = scan(body, x, (cache,))
+            cache.index_copy_(2, position, rows.view(2, 1, 1, 8))
+            return h
+
+    model = ScanThenUpdateNet()
+    cache, x, position = torch.randn(2, 1, 16, 8), torch.randn(1, 8), torch.tensor([3])
+    expected_cache = cache.clone()
+    sdfgs = []
+    options = {"target": target, "on_compile": lambda info: sdfgs.append(info["sdfg"])}
+    program = torch.compile(model, backend="docc", dynamic=False, options=options)
+    with torch.no_grad():
+        expected = model(position, expected_cache, x)
+        actual = program(position, cache, x)
+    torch.testing.assert_close(actual, expected)
+    torch.testing.assert_close(cache, expected_cache)
+    (sdfg,) = sdfgs
+    assert '"index_put' not in sdfg.to_json()

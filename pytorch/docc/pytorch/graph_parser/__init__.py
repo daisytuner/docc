@@ -10,6 +10,7 @@ import torch.fx
 import torch.utils._pytree
 import torch._functorch._aot_autograd.descriptors
 from torch.fx.node import Argument
+from torch.multiprocessing.reductions import StorageWeakRef
 
 from typing import Any
 from typing_extensions import Buffer
@@ -375,11 +376,42 @@ class GraphParser(GraphParserBase):
 
     def update_in_place(self, nodes) -> None:
         """
-        An input's new value that writes into a copy of the input, which nothing else reads, such as
+        An input's new value that writes into a copy of the input, which nothing reads afterwards, such as
         ``index_put(cache, ...)`` for a cache's ``index_copy_``, is computed in the input's own container: the
-        program updates the input in place rather than copying all of it.
+        program updates the input in place rather than copying all of it. The input's values may be read before, as
+        a scan over a cache's layers reads them, directly or through views of it, but not after.
         """
         by_name: dict[str, torch.fx.Node] = {node.name: node for node in nodes}
+        order: dict[torch.fx.Node, int] = {node: i for i, node in enumerate(nodes)}
+
+        def storages(node: torch.fx.Node) -> set[StorageWeakRef] | None:
+            values = torch.utils._pytree.tree_leaves(node.meta.get("val"))
+            if any(not isinstance(v, torch.Tensor) for v in values):
+                return None
+            return {StorageWeakRef(v.untyped_storage()) for v in values}
+
+        def read_only_before(source: torch.fx.Node, producer: torch.fx.Node) -> bool:
+            """Whether every node reading ``source``'s values, directly or through its views, precedes ``producer``."""
+            base = storages(source)
+            if base is None:
+                return False
+            pending, seen = [source], {source}
+            while pending:
+                for user in pending.pop().users:
+                    if user is producer or user in seen:
+                        continue
+                    seen.add(user)
+                    results = storages(user)
+                    if (
+                        order.get(user, len(nodes)) >= order[producer]
+                        or results is None
+                    ):
+                        return False
+                    # A view of the input passes its values on to its own users.
+                    if base & results:
+                        pending.append(user)
+            return True
+
         for output, placeholder in self.mutated_inputs().items():
             producer = by_name.get(output)
             source = by_name.get(placeholder)
@@ -389,7 +421,7 @@ class GraphParser(GraphParserBase):
                 or producer.op != "call_function"
                 or get_node_target_name(producer.target) != "aten.index_put.default"
                 or producer.args[0] is not source
-                or set(source.users) != {producer}
+                or not read_only_before(source, producer)
                 or not self.metadata.has_tensor(output)
                 or self.metadata.tensor(output).has_container()
             ):
