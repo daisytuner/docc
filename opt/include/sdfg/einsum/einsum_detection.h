@@ -170,6 +170,9 @@ public:
     std::unordered_map<std::string, data_flow::DataFlowNode*> input_nodes;
     /// True if the core reduction was a subtraction (carries an implicit -1 factor).
     bool subtraction = false;
+    /// The type the operands are converted to before they are multiplied, if a conversion widening them exactly was
+    /// folded in, as an Int8 x Int8 contraction computes in Int32; Void if they are multiplied as they are read.
+    types::PrimitiveType compute_type = types::PrimitiveType::Void;
 
     /// Dataflow nodes folded into this cluster (reduction tasklet, mul tasklets, ...).
     std::list<data_flow::DataFlowNode*> consumed_nodes;

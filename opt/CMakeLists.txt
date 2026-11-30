@@ -66,6 +66,10 @@ set(SOURCE_FILES
     src/loops/transformations/trivial_loop_elimination.cpp
     src/loops/transformations/unroll_transform.cpp
     src/loops/transformations/vectorize_transform.cpp
+    src/code_motion/conflicts.cpp
+    src/code_motion/transformations/block_fission.cpp
+    src/code_motion/transformations/hoist_child.cpp
+    src/code_motion/transformations/move_child.cpp
     src/parallelization/analysis/parallel_patterns.cpp
     src/parallelization/passes/auto_parallelization.cpp
     src/parallelization/transformations/loop_parallelization.cpp
@@ -73,6 +77,7 @@ set(SOURCE_FILES
     src/reordering/passes/loop_fusion/loop_fusion_by_access.cpp
     src/reordering/passes/loop_fusion/loop_fusion_pass.cpp
     src/reordering/passes/map_fusion.cpp
+    src/reordering/passes/component_distribution.cpp
     src/reordering/passes/perfect_loop_distribution.cpp
     src/reordering/passes/stride_minimization.cpp
     src/reordering/transformations/loop_interchange.cpp
@@ -91,6 +96,7 @@ set(SOURCE_FILES
     src/tiles/library_nodes/tile_copy_node.cpp
     src/tiles/transformations/local_storage.cpp
     src/tiles/transformations/software_pipelining.cpp
+    src/tiles/transformations/tile_forwarding.cpp
     src/tiles/transformations/tile_fusion.cpp
     src/tiles/transformations/tile_guard_normalization.cpp
     src/tiles/transformations/tile_streaming_copy.cpp

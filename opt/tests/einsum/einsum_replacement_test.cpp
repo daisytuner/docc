@@ -7,14 +7,17 @@
 #include "sdfg/data_flow/library_nodes/math/tensor/matmul_node.h"
 #include "sdfg/einsum/einsum_detection.h"
 #include "sdfg/function.h"
+#include "sdfg/passes/expansion/library_node_expansion_pass.h"
 #include "sdfg/structured_control_flow/block.h"
 #include "sdfg/structured_control_flow/for.h"
 #include "sdfg/structured_control_flow/map.h"
 #include "sdfg/structured_control_flow/sequence.h"
 #include "sdfg/symbolic/symbolic.h"
 #include "sdfg/types/array.h"
+#include "sdfg/types/pointer.h"
 #include "sdfg/types/scalar.h"
 #include "sdfg/types/type.h"
+#include "sdfg/visitor/for_each.h"
 #include "sdfg_debug_dump.h"
 
 using namespace sdfg;
@@ -102,4 +105,76 @@ TEST(Einsum2MatMulTest, MatMul) {
     auto* matmul = dynamic_cast<math::tensor::MatMulNode*>(*matmul_block->dataflow().library_nodes().begin());
     EXPECT_TRUE(matmul);
     EXPECT_EQ(matmul_block->dataflow().data_nodes().size(), 3);
+}
+
+namespace {
+
+/// The loops of y[64, 128] = a[64, 256] @ b[256, 128] with element types @p types, as a MatMul expands.
+void expanded_matmul(builder::StructuredSDFGBuilder& builder, const math::tensor::ContractionTypes& types) {
+    auto& sdfg = builder.subject();
+    types::Pointer input{types::Scalar(types.input)};
+    types::Pointer output{types::Scalar(types.output)};
+    builder.add_container("a", input, true);
+    builder.add_container("b", input, true);
+    builder.add_container("y", output, true);
+    auto& block = builder.add_block(sdfg.root());
+    auto m = symbolic::integer(64), n = symbolic::integer(128), k = symbolic::integer(256);
+    auto& matmul = builder.add_library_node<math::tensor::MatMulNode>(
+        block, DebugInfo(), math::tensor::TensorLayout({m, k}), math::tensor::TensorLayout({k, n}), types
+    );
+    builder.add_computational_memlet(block, builder.add_access(block, "a"), matmul, "A", {}, input);
+    builder.add_computational_memlet(block, builder.add_access(block, "b"), matmul, "B", {}, input);
+    builder.add_computational_memlet(block, builder.add_access(block, "y"), matmul, "Y", {}, output);
+    passes::expansion::expand_single_math_node(builder, block, matmul);
+}
+
+} // namespace
+
+TEST(Einsum2MatMulTest, WidenedOperandsBecomeContractionTypes) {
+    // An Int8 MatMul summed in Int32 expands into loops widening each operand; they lift back into the same MatMul.
+    builder::StructuredSDFGBuilder builder("int8_matmul", FunctionType_CPU);
+    math::tensor::ContractionTypes types{
+        types::PrimitiveType::Int8, types::PrimitiveType::Int32, types::PrimitiveType::Int32
+    };
+    expanded_matmul(builder, types);
+    auto& root = builder.subject().root();
+
+    einsum::EinsumDetection detection;
+    ASSERT_EQ(detection.run(root), 1);
+    auto& cluster = *detection.einsums().at(0);
+    EXPECT_EQ(cluster.compute_type, types::PrimitiveType::Int32);
+    ASSERT_TRUE(einsum::Einsum2MatMul().can_be_applied(cluster));
+    ASSERT_TRUE(einsum::replace_einsum_cluster(builder, cluster, einsum::Einsum2MatMul()).applied);
+
+    math::tensor::MatMulNode* matmul = nullptr;
+    visitor::for_each_block(root, [&](structured_control_flow::Block& block) {
+        for (auto* node : block.dataflow().library_nodes()) {
+            if (auto* found = dynamic_cast<math::tensor::MatMulNode*>(node)) {
+                matmul = found;
+                for (auto& memlet : block.dataflow().in_edges(*found)) {
+                    auto expected = memlet.dst_conn() == "Y" ? types.output : types.input;
+                    EXPECT_EQ(memlet.base_type().primitive_type(), expected) << memlet.dst_conn();
+                }
+            }
+        }
+    });
+    ASSERT_NE(matmul, nullptr);
+    EXPECT_EQ(matmul->types(), types);
+}
+
+TEST(Einsum2MatMulTest, NarrowedOperandsStayLoops) {
+    // Int32 operands summed in Int8 lose their values when converted: no MatMul of the elements computes the same.
+    builder::StructuredSDFGBuilder builder("narrowed_matmul", FunctionType_CPU);
+    expanded_matmul(
+        builder,
+        math::tensor::ContractionTypes{
+            types::PrimitiveType::Int32, types::PrimitiveType::Int8, types::PrimitiveType::Int8
+        }
+    );
+    einsum::EinsumDetection detection;
+    ASSERT_EQ(detection.run(builder.subject().root()), 1);
+    for (auto& cluster : detection.einsums()) {
+        EXPECT_EQ(cluster->compute_type, types::PrimitiveType::Void);
+        EXPECT_FALSE(einsum::Einsum2MatMul().can_be_applied(*cluster));
+    }
 }
