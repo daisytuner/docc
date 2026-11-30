@@ -629,8 +629,7 @@ TEST(ArgumentsAnalysisTest, Block_Arguments_ReferencePointer) {
 namespace {
 
 types::Pointer float_pointer(const symbolic::Expression& allocation_size) {
-    types::StorageType
-        storage("CPU_Heap", allocation_size, types::StorageType::Unmanaged, types::StorageType::Unmanaged);
+    types::StorageType storage("CPU_Heap", allocation_size);
     return types::Pointer(storage, 0, "", types::Scalar(types::PrimitiveType::Float));
 }
 

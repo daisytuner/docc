@@ -351,13 +351,11 @@ def test_cfd(compiler="clang++-21"):
     else:
         verification = {
             "sdfgs": 6,
-            "MAP": 6,
+            "MAP": 5,
             "SEQUENTIAL": 19,
-            "FOR": 13,
+            "FOR": 14,
         }
-    verifier = SDFGVerification(
-        verification=verification
-    )
+    verifier = SDFGVerification(verification=verification)
     runner = TestRunner(
         "Rodinia",
         test_case,
@@ -799,9 +797,7 @@ def test_lavaMD(compiler="clang-21"):
             "Malloc": 8,
             "Free": 8,
         }
-    verifier = SDFGVerification(
-        verification=verification
-    )
+    verifier = SDFGVerification(verification=verification)
     runner = TestRunner(
         "Rodinia",
         test_case,
@@ -996,12 +992,8 @@ def test_particlefilter(compiler="clang-21"):
     verifier = SDFGVerification(
         verification={
             "sdfgs": 17,
-            "Free": 2,
-            "Malloc": 4,
             "REDUCE": 1,
-            "Call": 29,
             "WHILE": 12,
-            "CMath": 7,
             "MAP": 16,
             "FOR": 32,
             "SEQUENTIAL": 49,

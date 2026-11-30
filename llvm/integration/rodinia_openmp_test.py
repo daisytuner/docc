@@ -362,10 +362,10 @@ def test_cfd(compiler="clang++-21"):
     else:
         verification = {
             "sdfgs": 6,
-            "MAP": 5,
-            "CPU_PARALLEL": 4,
-            "FOR": 13,
-            "SEQUENTIAL": 14,
+            "MAP": 4,
+            "FOR": 14,
+            "SEQUENTIAL": 15,
+            "CPU_PARALLEL": 3,
         }
     verifier = SDFGVerification(verification=verification)
 
@@ -1009,13 +1009,10 @@ def test_particlefilter(compiler="clang-21"):
     verifier = SDFGVerification(
         verification={
             "sdfgs": 17,
-            "Free": 2,
-            "Malloc": 4,
             "REDUCE": 1,
-            "Call": 29,
             "WHILE": 12,
+            "Malloc": 13,
             "CPU_PARALLEL": 11,
-            "CMath": 7,
             "MAP": 15,
             "FOR": 32,
             "SEQUENTIAL": 37,

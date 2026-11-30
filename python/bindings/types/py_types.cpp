@@ -46,12 +46,7 @@ void register_types(py::module& m) {
         .def(py::init<const std::string&>(), py::arg("value"))
         .def(
             py::init([](const std::string& value, const std::string& allocation_size) {
-                return new StorageType(
-                    value,
-                    sdfg::symbolic::parse(allocation_size),
-                    StorageType::AllocationType::Unmanaged,
-                    StorageType::AllocationType::Unmanaged
-                );
+                return new StorageType(value, sdfg::symbolic::parse(allocation_size));
             }),
             py::arg("value"),
             py::arg("allocation_size")
