@@ -375,6 +375,188 @@ def _cosh(a):
     return np.cosh(a)
 
 
+def _arcsin(a):
+    return np.arcsin(a)
+
+
+def _arccos(a):
+    return np.arccos(a)
+
+
+def _arctan(a):
+    return np.arctan(a)
+
+
+def _arcsinh(a):
+    return np.arcsinh(a)
+
+
+def _arccosh(a):
+    return np.arccosh(a)
+
+
+def _arctanh(a):
+    return np.arctanh(a)
+
+
+def _ceil(a):
+    return np.ceil(a)
+
+
+def _floor(a):
+    return np.floor(a)
+
+
+def _trunc(a):
+    return np.trunc(a)
+
+
+def _rint(a):
+    return np.rint(a)
+
+
+def _asin_alias(a):
+    return np.asin(a)
+
+
+def _acos_alias(a):
+    return np.acos(a)
+
+
+def _atan_alias(a):
+    return np.atan(a)
+
+
+def _asinh_alias(a):
+    return np.asinh(a)
+
+
+def _acosh_alias(a):
+    return np.acosh(a)
+
+
+def _atanh_alias(a):
+    return np.atanh(a)
+
+
+@pytest.mark.parametrize(
+    "fn,name",
+    [
+        (_asin_alias, "asin"),
+        (_acos_alias, "acos"),
+        (_atan_alias, "atan"),
+        (_asinh_alias, "asinh"),
+        (_acosh_alias, "acosh"),
+        (_atanh_alias, "atanh"),
+    ],
+)
+def test_numpy_inverse_aliases(fn, name):
+    if not hasattr(np, name):
+        pytest.skip(f"NumPy does not provide {name}")
+    values = np.array([0.25, 0.5, 1.0], dtype=np.float64)
+    with np.errstate(invalid="ignore", divide="ignore"):
+        expected = getattr(np, name)(values)
+    np.testing.assert_allclose(native(fn)(values), expected, equal_nan=True)
+
+
+@pytest.mark.parametrize(
+    "fn,reference",
+    [
+        (_arcsin, np.arcsin),
+        (_arccos, np.arccos),
+        (_arctan, np.arctan),
+        (_arcsinh, np.arcsinh),
+        (_arccosh, np.arccosh),
+        (_arctanh, np.arctanh),
+        (_ceil, np.ceil),
+        (_floor, np.floor),
+        (_trunc, np.trunc),
+        (_rint, np.rint),
+    ],
+)
+@pytest.mark.parametrize("dtype", [np.float32, np.float64])
+def test_numpy_additional_unary_ufuncs(fn, reference, dtype):
+    values = np.array(
+        [[-2, 1, -0.5, 1, 0, 1, 0.5, 1, np.nan, 1, np.inf, 1]], dtype=dtype
+    )[:, ::2]
+    with np.errstate(invalid="ignore", divide="ignore"):
+        expected = reference(values)
+    result = native(fn)(values)
+    assert result.dtype == expected.dtype
+    assert result.shape == expected.shape
+    np.testing.assert_allclose(result, expected, rtol=1e-6, equal_nan=True)
+
+
+@pytest.mark.parametrize(
+    "fn,reference", [(_arctan, np.arctan), (_floor, np.floor), (_rint, np.rint)]
+)
+@pytest.mark.parametrize("dtype", [np.int8, np.int16, np.int32, np.int64])
+def test_numpy_additional_unary_integer_dtype(fn, reference, dtype):
+    values = np.array([-2, -1, 0, 1, 2], dtype=dtype)
+    expected = reference(values)
+    result = native(fn)(values)
+    assert result.dtype == expected.dtype
+    np.testing.assert_allclose(result, expected, rtol=1e-3)
+
+
+def test_numpy_rint_ties():
+    values = np.array([-2.5, -1.5, -0.5, 0.5, 1.5, 2.5])
+    result = native(_rint)(values)
+    expected = np.rint(values)
+    np.testing.assert_array_equal(result, expected)
+    np.testing.assert_array_equal(np.signbit(result), np.signbit(expected))
+
+
+@pytest.mark.parametrize(
+    "fn,reference,dtype",
+    [
+        (_sin, np.sin, np.int32),
+        (_exp2, np.exp2, np.int8),
+        (_log, np.log, np.int16),
+    ],
+)
+def test_existing_numpy_unary_integer_promotion(fn, reference, dtype):
+    values = np.array([1, 2, 4], dtype=dtype)
+    expected = reference(values)
+    result = native(fn)(values)
+    assert result.dtype == expected.dtype
+    np.testing.assert_allclose(result, expected, rtol=1e-3)
+
+
+def test_numpy_unary_scalar_and_literal():
+    @native
+    def scalar(a):
+        return np.arctan(a[0])
+
+    @native
+    def literal():
+        return np.arctan(1.0)
+
+    assert np.isclose(scalar(np.array([1.0], dtype=np.float64)), np.arctan(1.0))
+    assert np.isclose(literal(), np.arctan(1.0))
+
+
+def test_numpy_rounding_integer_does_not_alias_input():
+    @native
+    def rounded(a):
+        result = np.floor(a)
+        result[0] = 9
+        return a
+
+    values = np.array([1, 2, 3], dtype=np.int32)
+    np.testing.assert_array_equal(rounded(values), [1, 2, 3])
+    np.testing.assert_array_equal(values, [1, 2, 3])
+
+
+def test_numpy_unary_unsupported_keyword():
+    @native
+    def masked(a):
+        return np.arctan(a, where=a > 0)
+
+    with pytest.raises(NotImplementedError, match="keyword arguments"):
+        masked(np.array([1.0, 2.0]))
+
+
 @pytest.mark.parametrize(
     "fn, reference",
     [
