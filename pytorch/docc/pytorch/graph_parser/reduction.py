@@ -495,3 +495,49 @@ class TopKParser(GraphParserModule):
 
 
 register_module("aten.topk.default", TopKParser())
+
+
+class ArgMaxParser(GraphParserModule):
+    """``argmax(x, dim, keepdim)``: the Int64 indices of the first largest elements along ``dim``; without ``dim``,
+    of a one-dimensional ``x``."""
+
+    def parse(
+        self,
+        node: torch.fx.Node,
+        builder: StructuredSDFGBuilder,
+        metadata: TensorMetadata,
+    ) -> None:
+        if len(node.args) < 1 or len(node.args) > 3 or node.kwargs:
+            raise GraphParserError(
+                self, node, "Expected argmax(x, dim=None, keepdim=False)"
+            )
+        dim: Argument = node.args[1] if len(node.args) > 1 else None
+        keepdim: Argument = node.args[2] if len(node.args) > 2 else False
+        if not isinstance(keepdim, bool):
+            raise GraphParserError(self, node, "Expected keepdim to be a bool constant")
+        self_info: TensorInfo = self.get_arg_tensor_info(node, metadata, 0)
+        rank: int = len(self_info.shape())
+        if dim is None:
+            if rank != 1:
+                raise GraphParserError(
+                    self, node, f"argmax over a flattened {rank}-D tensor"
+                )
+            dim = 0
+        if not isinstance(dim, int) or not -rank <= dim < rank:
+            raise GraphParserError(
+                self, node, f"Expected dim to be an int constant within rank {rank}"
+            )
+        result_info: TensorInfo = self.get_result_tensor_info(node, builder, metadata)
+        builder.add_reduce_op(
+            "argmax",
+            self_info.container(),
+            self_info.sdfg_tensor_type(),
+            result_info.container(),
+            result_info.sdfg_tensor_type(),
+            [dim % rank],
+            keepdim,
+            self.get_debug_info(node),
+        )
+
+
+register_module("aten.argmax.default", ArgMaxParser())
