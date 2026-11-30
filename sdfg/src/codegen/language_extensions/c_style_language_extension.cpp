@@ -39,15 +39,7 @@ std::string CStyleLanguageExtension::return_statement(const std::string& value) 
 }
 
 void CStyleLanguageExtension::deallocation(PrettyPrinter& stream, const std::string& container, const types::IType& type) {
-    if (type.storage_type().deallocation() != types::StorageType::AllocationType::Managed) {
-        return;
-    }
-    if (type.storage_type().is_cpu_heap()) {
-        stream << this->external_prefix() << "free(" << container << ");" << std::endl;
-    } else if (type.storage_type().is_nv_generic()) {
-        stream << "cudaSetDevice(0);" << std::endl;
-        stream << "cudaFree(" << container << ");" << std::endl;
-    }
+    return;
 }
 
 std::string CStyleLanguageExtension::null_literal() {

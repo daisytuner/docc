@@ -61,13 +61,6 @@ void GPUOffloadMapDispatcher::dispatch_kernel_body(
                 kernel_source_stream << val;
                 kernel_source_stream << ";" << std::endl;
             }
-            auto& type = sdfg_.type(local);
-            if (type.storage_type().allocation() == types::StorageType::AllocationType::Managed) {
-                kernel_source_stream << local << " = ";
-                kernel_source_stream
-                    << "malloc(" << kernel_language_extension.expression(type.storage_type().allocation_size()) << ")";
-                kernel_source_stream << ";" << std::endl;
-            }
         }
     }
     // generate coverage loop
@@ -180,15 +173,6 @@ void GPUOffloadMapDispatcher::dispatch_kernel_body(
         kernel_language_extension, sdfg_, analysis_manager_, node_.root(), instrumentation_plan_, arg_capture_plan_
     );
     dispatcher.dispatch(kernel_source_stream, kernel_header_stream, library_snippet_factory);
-
-    // Free managed scope variables
-    for (auto& local : scope_variables) {
-        auto& type = sdfg_.type(local);
-        if (type.storage_type().deallocation() == types::StorageType::AllocationType::Managed) {
-            kernel_source_stream << "free(" << local << ")";
-            kernel_source_stream << ";" << std::endl;
-        }
-    }
 
     if (emit_guard) {
         kernel_source_stream.setIndent(kernel_source_stream.indent() - 4);

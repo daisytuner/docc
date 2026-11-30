@@ -33,7 +33,8 @@ public:
         sdfg::PassReportConsumer* report = nullptr
     )
         : builder_(builder), analysis_mgr_(analysis_mgr), scope_(scope), force_synchronous_(force_synchronous),
-          report_(report) {}
+          report_(report) {
+    }
 
     std::string name() const;
 
@@ -43,25 +44,18 @@ public:
 
 protected:
     virtual types::StorageType local_device_storage_type() {
-        return types::StorageType(
-            StorageType_Tenstorrent_Local.value(),
-            SymEngine::null,
-            types::StorageType::AllocationType::Unmanaged,
-            types::StorageType::AllocationType::Unmanaged
-        );
+        return types::StorageType(StorageType_Tenstorrent_Local.value());
     }
 
     virtual types::StorageType global_device_storage_type(symbolic::Expression arg_size, symbolic::Expression page_size) {
-        types::StorageType
-            st(StorageType_Tenstorrent_DRAM.value(),
-               arg_size,
-               types::StorageType::AllocationType::Unmanaged,
-               types::StorageType::AllocationType::Unmanaged);
+        types::StorageType st(StorageType_Tenstorrent_DRAM.value(), arg_size);
         st.arg1(page_size);
         return st;
     }
 
-    virtual std::string copy_prefix() { return TENSTORRENT_DEVICE_VAR_PREFIX; }
+    virtual std::string copy_prefix() {
+        return TENSTORRENT_DEVICE_VAR_PREFIX;
+    }
 
     void allocate_device_arg(
         builder::StructuredSDFGBuilder& builder,

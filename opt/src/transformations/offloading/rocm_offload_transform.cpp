@@ -33,21 +33,11 @@ ROCMOffloadTransform ROCMOffloadTransform::from_json(builder::StructuredSDFGBuil
 }
 
 types::StorageType ROCMOffloadTransform::local_device_storage_type() {
-    return types::StorageType(
-        "AMD_Generic",
-        SymEngine::null,
-        types::StorageType::AllocationType::Unmanaged,
-        types::StorageType::AllocationType::Unmanaged
-    );
+    return types::StorageType("AMD_Generic");
 }
 
 types::StorageType ROCMOffloadTransform::global_device_storage_type(symbolic::Expression arg_size) {
-    return types::StorageType(
-        "AMD_Generic",
-        arg_size,
-        types::StorageType::AllocationType::Unmanaged,
-        types::StorageType::AllocationType::Unmanaged
-    );
+    return types::StorageType("AMD_Generic", arg_size);
 }
 
 ScheduleType ROCMOffloadTransform::transformed_schedule_type() {

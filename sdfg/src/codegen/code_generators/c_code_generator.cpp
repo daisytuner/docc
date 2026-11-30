@@ -171,30 +171,6 @@ void CCodeGenerator::dispatch_schedule() {
                 this->main_stream_ << ";" << std::endl;
             }
         }
-
-        if (type.storage_type().allocation() == types::StorageType::AllocationType::Managed) {
-            assert(
-                !type.storage_type().allocation_size().is_null() &&
-                "Managed allocations must have a valid allocation size"
-            );
-            if (type.storage_type().is_cpu_stack()) {
-                this->main_stream_ << container << " = ";
-                this->main_stream_
-                    << "alloca(" << this->language_extension_.expression(type.storage_type().allocation_size()) << ")";
-                this->main_stream_ << ";" << std::endl;
-            } else if (type.storage_type().is_cpu_heap()) {
-                this->main_stream_ << container << " = ";
-                this->main_stream_ << this->externals_prefix_ << "malloc("
-                                   << this->language_extension_.expression(type.storage_type().allocation_size())
-                                   << ")";
-                this->main_stream_ << ";" << std::endl;
-            } else if (type.storage_type().is_nv_generic()) {
-                this->main_stream_ << "cudaSetDevice(0);" << std::endl;
-                this->main_stream_ << "cudaMalloc(&" << container << ", "
-                                   << this->language_extension_.expression(type.storage_type().allocation_size())
-                                   << ");" << std::endl;
-            }
-        }
     }
 
     auto dispatcher = create_dispatcher(
@@ -204,23 +180,6 @@ void CCodeGenerator::dispatch_schedule() {
 
     if (sdfg_.root().size() == 0 ||
         !dynamic_cast<const structured_control_flow::Return*>(&(sdfg_.root().at(sdfg_.root().size() - 1)))) {
-        // Free heap allocations
-        for (auto& container : sdfg_.containers()) {
-            if (sdfg_.is_external(container)) {
-                continue;
-            }
-            auto& type = sdfg_.type(container);
-
-            // Free if needed
-            if (type.storage_type().deallocation() == types::StorageType::AllocationType::Managed) {
-                if (type.storage_type().is_cpu_heap()) {
-                    this->main_stream_ << this->externals_prefix_ << "free(" << container << ");" << std::endl;
-                } else if (type.storage_type().is_nv_generic()) {
-                    this->main_stream_ << "cudaSetDevice(0);" << std::endl;
-                    this->main_stream_ << "cudaFree(" << container << ");" << std::endl;
-                }
-            }
-        }
         instrumentation_plan_.leaving_instrumentation_function(this->main_stream_, language_extension_);
     }
     this->main_stream_.changeIndent(-4);
