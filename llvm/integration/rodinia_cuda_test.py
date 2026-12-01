@@ -204,16 +204,12 @@ def test_backprop(compiler="clang-21"):
     verifier = SDFGVerification(
         verification={
             "sdfgs": 25,
-            "FOR": 37,
-            "Call": 60,
-            "Unreachable": 2,
             "WHILE": 6,
-            "Free": 6,
-            "Malloc": 5,
-            "CUDA_Offload": 14,
+            "FOR": 37,
+            "SEQUENTIAL": 58,
             "CUDAOffloading": 26,
             "MAP": 35,
-            "SEQUENTIAL": 58,
+            "CUDA_Offload": 14,
         },
     )
     runner = TestRunner(
@@ -369,12 +365,11 @@ def test_cfd(compiler="clang++-21"):
     verifier = SDFGVerification(
         verification={
             "sdfgs": 6,
-            "ExternalOffloading": 0,
             "CUDAOffloading": 66,
-            "MAP": 13,
-            "SEQUENTIAL": 16,
-            "FOR": 13,
+            "MAP": 11,
             "CUDA_Offload": 10,
+            "FOR": 14,
+            "SEQUENTIAL": 15,
         },
     )
     runner = TestRunner(
@@ -1027,14 +1022,10 @@ def test_particlefilter(compiler="clang-21"):
     verifier = SDFGVerification(
         verification={
             "sdfgs": 17,
-            "Free": 2,
-            "Malloc": 4,
             "CUDA_Offload": 22,
             "REDUCE": 1,
-            "Call": 29,
             "WHILE": 12,
-            "CMath": 7,
-            "CUDAOffloading": 37,
+            "CUDAOffloading": 35,
             "MAP": 28,
             "FOR": 32,
             "SEQUENTIAL": 39,

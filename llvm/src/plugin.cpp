@@ -47,7 +47,6 @@
 #include "docc/passes/dumps/opt_report_pass.h"
 #include "docc/passes/dumps/pass_report_collector.h"
 #include "docc/passes/function_to_sdfg_pass.h"
-#include "docc/passes/inlining/argument_expansion_pass.h"
 #include "docc/passes/scheduling/einsum_pass.h"
 #include "docc/passes/scheduling/scheduling_pass.h"
 #include "docc/passes/sdfg_simplify_pass.h"
@@ -207,9 +206,6 @@ extern "C" LLVM_ATTRIBUTE_WEAK ::llvm::PassPluginLibraryInfo llvmGetPassPluginIn
             PB.registerOptimizerLastEPCallback([](llvm::ModulePassManager& MPM,
                                                   llvm::OptimizationLevel Level,
                                                   llvm::ThinOrFullLTOPhase) {
-                // Minimize data transfers
-                MPM.addPass(docc::passes::createDOCCPass(docc::passes::ArgumentExpansionPass(), AM));
-
                 if (docc::DOCC_DUMP_GLBL_CFG_EN) {
                     std::string* path_opt = docc::DOCC_DUMP_GLBL_CFG.getValue().empty()
                                                 ? nullptr

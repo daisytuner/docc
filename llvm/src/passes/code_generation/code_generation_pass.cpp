@@ -905,22 +905,6 @@ std::list<std::unique_ptr<sdfg::StructuredSDFG>> CodeGenerationPass::
             break;
         }
 
-        // Disallow containers with managed types
-        bool managed = false;
-        for (auto* access_node : dfg.data_nodes()) {
-            if (dynamic_cast<sdfg::data_flow::ConstantNode*>(access_node)) {
-                continue;
-            }
-            if (sdfg.type(access_node->data()).storage_type().allocation() == sdfg::types::StorageType::Managed ||
-                sdfg.type(access_node->data()).storage_type().deallocation() == sdfg::types::StorageType::Managed) {
-                managed = true;
-                break;
-            }
-        }
-        if (managed) {
-            break;
-        }
-
         // Library node must be a copy-in or allocation
         auto* libnode = *dfg.library_nodes().begin();
         bool alloc = false, copy_in = false;
@@ -1316,22 +1300,6 @@ std::list<std::unique_ptr<sdfg::StructuredSDFG>> CodeGenerationPass::
             }
         }
         if (symbols_invalid) {
-            break;
-        }
-
-        // Disallow containers with managed types
-        bool managed = false;
-        for (auto* access_node : dfg.data_nodes()) {
-            if (dynamic_cast<sdfg::data_flow::ConstantNode*>(access_node)) {
-                continue;
-            }
-            if (sdfg.type(access_node->data()).storage_type().allocation() == sdfg::types::StorageType::Managed ||
-                sdfg.type(access_node->data()).storage_type().deallocation() == sdfg::types::StorageType::Managed) {
-                managed = true;
-                break;
-            }
-        }
-        if (managed) {
             break;
         }
 

@@ -163,14 +163,6 @@ Pipeline Pipeline::controlflow_simplification() {
     return p;
 };
 
-Pipeline Pipeline::memory() {
-    Pipeline p("Memory");
-
-    p.register_pass<AllocationManagementPass>();
-
-    return p;
-};
-
 Pipeline Pipeline::constant_elimination() {
     Pipeline p("ConstantElimination");
 

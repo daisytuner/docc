@@ -34,21 +34,11 @@ protected:
     bool reduction_buffers_supported(analysis::AnalysisManager& analysis_manager);
 
     types::StorageType local_device_storage_type() override {
-        return types::StorageType(
-            "NV_Generic",
-            SymEngine::null,
-            types::StorageType::AllocationType::Unmanaged,
-            types::StorageType::AllocationType::Unmanaged
-        );
+        return types::StorageType("NV_Generic");
     }
 
     types::StorageType global_device_storage_type(symbolic::Expression arg_size) override {
-        return types::StorageType(
-            "NV_Generic",
-            arg_size,
-            types::StorageType::AllocationType::Unmanaged,
-            types::StorageType::AllocationType::Unmanaged
-        );
+        return types::StorageType("NV_Generic", arg_size);
     }
 
     virtual ScheduleType transformed_schedule_type() override = 0;

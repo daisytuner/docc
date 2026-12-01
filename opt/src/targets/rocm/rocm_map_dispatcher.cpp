@@ -210,13 +210,6 @@ void ROCMMapDispatcher::dispatch_kernel_body(
                 library_stream << val;
                 library_stream << ";" << std::endl;
             }
-            auto& type = sdfg_.type(local);
-            if (type.storage_type().allocation() == types::StorageType::AllocationType::Managed) {
-                library_stream << local << " = ";
-                library_stream << "malloc(" << rocm_language_extension.expression(type.storage_type().allocation_size())
-                               << ")";
-                library_stream << ";" << std::endl;
-            }
         }
     }
     // Boundary Conditions
@@ -246,15 +239,6 @@ void ROCMMapDispatcher::dispatch_kernel_body(
         rocm_language_extension, sdfg_, analysis_manager_, node_.root(), instrumentation_plan_, arg_capture_plan_
     );
     dispatcher.dispatch(library_stream, library_stream, library_snippet_factory);
-
-    // Free managed scope variables
-    for (auto& local : scope_variables) {
-        auto& type = sdfg_.type(local);
-        if (type.storage_type().deallocation() == types::StorageType::AllocationType::Managed) {
-            library_stream << "free(" << local << ")";
-            library_stream << ";" << std::endl;
-        }
-    }
 
     if (!ScheduleType_ROCM::nested_sync(node_.schedule_type())) {
         library_stream.setIndent(library_stream.indent() - 4);
