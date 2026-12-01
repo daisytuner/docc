@@ -514,7 +514,6 @@ class ElementwiseTensorOpParserWithAlpha(GraphParserModule):
                 self, node, "Unsupported number of kwargs: " + str(len(node.kwargs))
             )
 
-        result_info: TensorInfo = self.get_result_tensor_info(node, builder, metadata)
         # Operands of different types compute in the result's, as PyTorch promotes them.
         self_info_or_const: TensorInfo | TensorConstant = self.cast_to(
             node, builder, metadata, self_info_or_const, result_info.element_type()
