@@ -50,12 +50,12 @@ jobs:
     uses: ./.github/workflows/unit_tests_release.yml
     secrets: inherit
 
-  integration-tests-cuda:
+  llvm-tests-cuda:
     needs: [formatting, typing, sanitizer-tests-linux]
     uses: ./.github/workflows/integration_tests_cuda.yml
     secrets: inherit
 
-  integration-tests-openmp:
+  llvm-tests-openmp:
     needs: [formatting, typing, sanitizer-tests-linux]
     uses: ./.github/workflows/integration_tests_openmp.yml
     secrets: inherit
@@ -70,8 +70,8 @@ jobs:
       - unit-tests-release
       - sanitizer-tests-linux
       - sanitizer-tests-macos
-      - integration-tests-cuda
-      - integration-tests-openmp
+      - llvm-tests-cuda
+      - llvm-tests-openmp
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
