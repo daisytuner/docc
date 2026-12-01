@@ -114,3 +114,19 @@ def test_le_broadcast(target: str) -> None:
         *(torch.randn(1, 1, 1, 15), torch.randn(1, 1, 15, 1)),
         target=target
     )
+
+
+def test_maximum_broadcast(target: str) -> None:
+    class MaximumBroadcastNet(nn.Module):
+        def forward(self, x: torch.Tensor, y: torch.Tensor) -> torch.Tensor:
+            return torch.maximum(x, y)
+
+    check(MaximumBroadcastNet(), torch.randn(3, 4), torch.randn(1, 4), target=target)
+
+
+def test_minimum_broadcast(target: str) -> None:
+    class MinimumBroadcastNet(nn.Module):
+        def forward(self, x: torch.Tensor, y: torch.Tensor) -> torch.Tensor:
+            return torch.minimum(x, y)
+
+    check(MinimumBroadcastNet(), torch.randn(3, 4), torch.randn(1, 4), target=target)

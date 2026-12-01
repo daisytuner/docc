@@ -191,6 +191,14 @@ def test_cos_simple(target: str) -> None:
     )
 
 
+def test_exp_simple(target: str) -> None:
+    class PointwiseCMathExpSimpleNet(nn.Module):
+        def forward(self, input: torch.Tensor) -> torch.Tensor:
+            return torch.exp(input)
+
+    check(PointwiseCMathExpSimpleNet(), torch.randn(4), target=target)
+
+
 def test_pow_tensor_tensor(target: str) -> None:
     class PointwiseCMathPowTensorNet(nn.Module):
         def forward(self, input: torch.Tensor, other: torch.Tensor) -> torch.Tensor:
