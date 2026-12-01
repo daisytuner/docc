@@ -1,0 +1,148 @@
+name: Tests - CUDA
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  tests-cuda:
+    timeout-minutes: 90
+    runs-on:
+      group: dahlia
+      labels: RTX5060
+    container:
+      image: daisytuner/docc-run-env-llvm21-ubuntu-24.04-cuda12.8:latest-amd64
+      options: >-
+        --cap-add=PERFMON
+        --gpus=all
+    env:
+      DOCC_CUDA_ARCH: sm_120
+
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+          lfs: true
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Create virtual environment
+        run: |
+          python -m venv .venv
+          echo "$PWD/.venv/bin" >> $GITHUB_PATH
+          echo "PYTHONPATH=$PWD/python:$PWD/mlir" >> $GITHUB_ENV
+
+      - name: Prepare workspace
+        uses: ./.github/actions/prepare-workspace
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install pybind11 coverage build scikit-build-core
+          pip install pytest pytest-xdist
+          pip install numpy pandas scipy ml_dtypes jsonschema cupy-cuda12x transformers
+
+          pip install -r mlir/requirements-cuda.txt
+
+      - name: Build
+        run: |
+          mkdir build
+          cd build
+          cmake -G Ninja \
+            -DCMAKE_C_COMPILER=clang-21 \
+            -DCMAKE_CXX_COMPILER=clang++-21 \
+            -DCMAKE_BUILD_TYPE=Debug \
+            -DLLVM_BUILD_FRONTEND=ON \
+            -DLLVM_BUILD_TESTS=ON \
+            -DPYTHON_BUILD_FRONTEND=ON \
+            -Dpybind11_DIR=$GITHUB_WORKSPACE/.venv/lib/python3.12/site-packages/pybind11/share/cmake/pybind11 \
+            -DMLIR_BUILD_FRONTEND=ON \
+            -DMLIR_DIR=/usr/lib/llvm-21/lib/cmake/mlir \
+            -DLLVM_EXTERNAL_LIT=/usr/lib/llvm-21/build/utils/lit/lit.py \
+            -DSDFG_BUILD_TESTS=OFF \
+            -DINSTALL_GTEST=OFF \
+            -DBUILD_TESTS:BOOL=OFF \
+            -DBUILD_BENCHMARKS:BOOL=OFF \
+            -DBUILD_BENCHMARKS_GOOGLE:BOOL=OFF \
+            ..
+          ninja -j$(nproc)
+          cpack -G DEB
+
+          apt-get install -y ./docc*.deb
+          apt-get install -y libhdf5-dev
+
+      - name: LLVM Tests
+        run: |
+          export CPATH=/usr/local/include:$CPATH
+          export LIBRARY_PATH=/usr/local/lib:$LIBRARY_PATH
+          export LD_LIBRARY_PATH=/usr/local/lib:$LD_LIBRARY_PATH
+          export PATH=/usr/local/bin:$PATH
+          export LLVM_SYMBOLIZER_PATH=$(which llvm-symbolizer-21)
+          export CPLUS_INCLUDE_PATH=$(pwd)/rtl/include/daisy_rtl:$CPLUS_INCLUDE_PATH
+
+          nvidia-smi
+
+          cd llvm/integration
+
+          # Basic tests
+          pytest -v -n auto -rx basic_test.py
+          pytest -v -n auto -rx rtl_test.py
+
+          # PolyBench
+          pytest -v -n auto -rx polybench_cuda_test.py
+
+          # Rodinia
+          pytest -v -n auto -rx rodinia_cuda_test.py
+
+      - name: LLVM Tests - Apps (nightly only)
+        if: github.event_name == 'schedule'
+        run: |
+          export CPATH=/usr/local/include:$CPATH
+          export LIBRARY_PATH=/usr/local/lib:$LIBRARY_PATH
+          export LD_LIBRARY_PATH=/usr/local/lib:$LD_LIBRARY_PATH
+          export PATH=/usr/local/bin:$PATH
+          export LLVM_SYMBOLIZER_PATH=$(which llvm-symbolizer-21)
+          export CPLUS_INCLUDE_PATH=$(pwd)/rtl/include/daisy_rtl:$CPLUS_INCLUDE_PATH
+
+          cd llvm/integration
+
+          pytest -v -n auto -rx apps_cuda_test.py
+
+      - name: Python Tests
+        env:
+          DOCC_ACCESS_TOKEN: ${{ secrets.DOCC_CI_TOKEN }}
+        run: |
+          export LD_LIBRARY_PATH=/usr/local/lib:$LD_LIBRARY_PATH
+
+          pytest -v -n auto python/tests/cuda -m "cuda"
+          pytest -v -n auto python/tests/python/ -m "cuda"
+          pytest -v -n auto python/tests/sdfg/ -m "cuda"
+
+          pytest -v -n auto python/benchmarks/ -k cuda
+
+      - name: MLIR Tests
+        env:
+          DOCC_ACCESS_TOKEN: ${{ secrets.DOCC_CI_TOKEN }}
+        run: |
+          export LD_LIBRARY_PATH=/usr/local/lib:$LD_LIBRARY_PATH
+
+          pytest -v -n auto mlir/integration -m "cuda"
+
+          # Segformer correctness test
+          # pytest -v -n auto mlir/benchmarks/torch/model_zoo/segformer.py -k "cuda"
+
+      - name: PyTorch Tests
+        run: |
+          # Separate venv: the PyTorch frontend pins a different torch/cupy
+          # build than MLIR. Same Python version, so the shared build is reused.
+          python -m venv .venv-pytorch
+          .venv-pytorch/bin/python -m pip install --upgrade pip
+          .venv-pytorch/bin/pip install -r pytorch/requirements-cuda.txt
+          export PYTHONPATH=$PWD/python:$PWD/pytorch
+
+          .venv-pytorch/bin/pytest -v -n auto pytorch/tests --target=cuda

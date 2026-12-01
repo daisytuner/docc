@@ -50,14 +50,24 @@ jobs:
     uses: ./.github/workflows/unit_tests_release.yml
     secrets: inherit
 
-  llvm-tests-cuda:
+  tests-cuda:
     needs: [formatting, typing, sanitizer-tests-linux]
-    uses: ./.github/workflows/integration_tests_cuda.yml
+    uses: ./.github/workflows/tests_cuda.yml
     secrets: inherit
 
-  llvm-tests-openmp:
+  tests-rocm:
     needs: [formatting, typing, sanitizer-tests-linux]
-    uses: ./.github/workflows/integration_tests_openmp.yml
+    uses: ./.github/workflows/tests_rocm.yml
+    secrets: inherit
+
+  tests-openmp:
+    needs: [formatting, typing, sanitizer-tests-linux]
+    uses: ./.github/workflows/tests_openmp.yml
+    secrets: inherit
+
+  tests-tenstorrent:
+    needs: [formatting, typing, sanitizer-tests-linux]
+    uses: ./.github/workflows/tests_tenstorrent.yml
     secrets: inherit
 
   ci-summary:
@@ -70,8 +80,10 @@ jobs:
       - unit-tests-release
       - sanitizer-tests-linux
       - sanitizer-tests-macos
-      - llvm-tests-cuda
-      - llvm-tests-openmp
+      - tests-cuda
+      - tests-rocm
+      - tests-openmp
+      - tests-tenstorrent
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
