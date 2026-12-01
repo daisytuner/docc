@@ -116,6 +116,8 @@ set(SOURCE_FILES
     src/data_flow/library_nodes/math/tensor/matmul_node.cpp
     src/data_flow/library_nodes/math/tensor/pooling_node.cpp
     src/data_flow/library_nodes/math/tensor/reduce_node.cpp
+    src/data_flow/library_nodes/math/tensor/reduce_ops/argmax_node.cpp
+    src/data_flow/library_nodes/math/tensor/reduce_ops/argsort_node.cpp
     src/data_flow/library_nodes/math/tensor/reduce_ops/max_node.cpp
     src/data_flow/library_nodes/math/tensor/reduce_ops/mean_node.cpp
     src/data_flow/library_nodes/math/tensor/reduce_ops/min_node.cpp
@@ -151,6 +153,7 @@ set(SOURCE_FILES
     src/passes/dataflow/byte_reference_elimination.cpp
     src/passes/dataflow/approximate_math.cpp
     src/passes/dataflow/constant_propagation.cpp
+    src/passes/dataflow/float_widening.cpp
     src/passes/dataflow/dead_data_elimination.cpp
     src/passes/dataflow/dead_reference_elimination.cpp
     src/passes/dataflow/memlet_linearization.cpp

@@ -46,6 +46,13 @@ std::string CPPLanguageExtension::primitive_type(const types::PrimitiveType prim
             return "__float128";
         case types::PrimitiveType::PPC_FP128:
             return "__float128";
+        case types::PrimitiveType::Float8E4M3:
+        case types::PrimitiveType::Float8E5M2:
+            // No C++ type: expansion widens FP8 to Float (passes::FloatWidening).
+            throw InvalidSDFGException(
+                std::string("Unsupported primitive type ") + types::primitive_type_to_string(prim_type) +
+                ": FP8 has no C++ type"
+            );
     }
 
     throw std::runtime_error("Unknown primitive type");
@@ -219,7 +226,7 @@ std::string CPPLanguageExtension::tasklet(const data_flow::Tasklet& tasklet) {
         case data_flow::TaskletCode::fp_ole:
             return tasklet.inputs().at(0) + " <= " + tasklet.inputs().at(1);
         case data_flow::TaskletCode::fp_ord:
-            return "std::isnan(" + tasklet.inputs().at(0) + ") && std::isnan(" + tasklet.inputs().at(1) + ")";
+            return "!std::isnan(" + tasklet.inputs().at(0) + ") && !std::isnan(" + tasklet.inputs().at(1) + ")";
         case data_flow::TaskletCode::fp_ueq:
             return "std::isnan(" + tasklet.inputs().at(0) + ") || std::isnan(" + tasklet.inputs().at(1) + ")" + " || " +
                    tasklet.inputs().at(0) + " == " + tasklet.inputs().at(1);
@@ -350,6 +357,9 @@ std::string CPPLanguageExtension::zero(const types::PrimitiveType prim_type) {
         case types::FP128:
             throw InvalidSDFGException("Currently unsupported");
         case types::PPC_FP128:
+            throw InvalidSDFGException("Currently unsupported");
+        case types::Float8E4M3:
+        case types::Float8E5M2:
             throw InvalidSDFGException("Currently unsupported");
     }
 }

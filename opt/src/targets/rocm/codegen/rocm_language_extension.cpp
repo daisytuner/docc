@@ -49,6 +49,13 @@ std::string ROCMLanguageExtension::primitive_type(const types::PrimitiveType pri
             return "__float128";
         case types::PrimitiveType::PPC_FP128:
             return "__float128";
+        case types::PrimitiveType::Float8E4M3:
+        case types::PrimitiveType::Float8E5M2:
+            // No C type: expansion widens FP8 to Float (passes::FloatWidening).
+            throw InvalidSDFGException(
+                std::string("Unsupported primitive type ") + types::primitive_type_to_string(prim_type) +
+                ": FP8 has no C type"
+            );
     }
 
     throw std::runtime_error("Unknown primitive type");
@@ -254,7 +261,8 @@ std::string ROCMLanguageExtension::tasklet(const data_flow::Tasklet& tasklet) {
         case data_flow::TaskletCode::fp_oeq:
             return tasklet.inputs().at(0) + " == " + tasklet.inputs().at(1);
         case data_flow::TaskletCode::fp_one:
-            return tasklet.inputs().at(0) + " != " + tasklet.inputs().at(1);
+            return "!std::isnan(" + tasklet.inputs().at(0) + ") && !std::isnan(" + tasklet.inputs().at(1) + ") && " +
+                   tasklet.inputs().at(0) + " != " + tasklet.inputs().at(1);
         case data_flow::TaskletCode::fp_ogt:
             return tasklet.inputs().at(0) + " > " + tasklet.inputs().at(1);
         case data_flow::TaskletCode::fp_oge:
@@ -264,7 +272,7 @@ std::string ROCMLanguageExtension::tasklet(const data_flow::Tasklet& tasklet) {
         case data_flow::TaskletCode::fp_ole:
             return tasklet.inputs().at(0) + " <= " + tasklet.inputs().at(1);
         case data_flow::TaskletCode::fp_ord:
-            return "std::isnan(" + tasklet.inputs().at(0) + ") && std::isnan(" + tasklet.inputs().at(1) + ")";
+            return "!std::isnan(" + tasklet.inputs().at(0) + ") && !std::isnan(" + tasklet.inputs().at(1) + ")";
         case data_flow::TaskletCode::fp_ueq:
             return "std::isnan(" + tasklet.inputs().at(0) + ") || std::isnan(" + tasklet.inputs().at(1) + ")" + " || " +
                    tasklet.inputs().at(0) + " == " + tasklet.inputs().at(1);
@@ -396,6 +404,9 @@ std::string ROCMLanguageExtension::zero(const types::PrimitiveType prim_type) {
             return "0.0";
         case types::PPC_FP128:
             return "0.0";
+        case types::Float8E4M3:
+        case types::Float8E5M2:
+            throw InvalidSDFGException("Currently unsupported");
     }
 }
 

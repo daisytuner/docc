@@ -82,7 +82,7 @@ If the threads process one tile *cooperatively* (a shared operand or a reduction
 Geometry alone is therefore insufficient: **geometry and schedule together determine the minimum memory level** a tile may occupy -- the most local (fastest) space still visible to every thread that shares it.
 The level is derived by classifying the enclosing loops of the tile.
 
-- **Cooperation levels** $\mathrm{Device} \sqsupset \mathrm{Group} \sqsupset \mathrm{Subgroup}$. Target-neutral tiers (OpenCL/SYCL vocabulary) for the scope of work sharing: a GPU grid / CPU threads cooperate at **Device**, a GPU thread block / Tenstorrent core-workers at **Group**, a GPU warp / wavefront at **Subgroup**. Each target maps its schedule onto these tiers via `AxisSchedule::classify`.
+- **Cooperation levels** $\mathrm{Device} \sqsupset \mathrm{Group} \sqsupset \mathrm{Subgroup}$. Target-neutral tiers (OpenCL/SYCL vocabulary) for the scope of work sharing: a GPU grid / CPU threads cooperate at **Device**, a GPU thread block / Tenstorrent core-workers at **Group**, a GPU warp / wavefront at **Subgroup**. Each target maps its schedule onto these tiers via `AxisSchedule::classify`. GPU schedules only have grid and block levels, so they classify as Device or Group; an X_BLOCK whose lanes form wave-wide groups stays at Group and carries its `lanes` on the `AxisSchedule`.
 - **Memory spaces** $\mathrm{Global} \sqsupset \mathrm{Shared} \sqsupset \mathrm{Register}$ — how widely a location is visible. Each target maps levels to spaces via `TileTarget::space`: a scratchpad target (GPU) sends $\mathrm{Device}\mapsto\mathrm{Global}$, $\mathrm{Group}\mapsto\mathrm{Shared}$, $\mathrm{Subgroup}\mapsto\mathrm{Register}$ (a subgroup cooperates through register shuffles, needing no buffer), while a flat host (CPU) target sends every level to $\mathrm{Global}$, having no scratchpad. `classify` stamps each axis with its target's space and a derived `has_scratchpad()` capability, so the algebra never names a target.
 
 **Definition (axis role).** For an enclosing loop with index variable $x$, its role in staging the tile with base address $b$ is
@@ -189,6 +189,8 @@ Shared-to-Global fallback are separate policy work, not part of this lowering.
 ## The Tile API: Build Your Own Transformations
 
 `LocalStorage` is one transformation built on the tile algebra; the same API supports others (double buffering, asynchronous pipelines, custom packings). All types below are pure values with no SDFG state, so a movement plan is assembled and only the final `TileCopyNode` emission modifies the graph.
+
+`TileForwarding` removes a staging copy that an earlier one made redundant: a copy into a buffer takes the tile an earlier copy, in or out, left in another buffer, if no step in between writes that tile, that buffer or a symbol of its plan, element by element (see `code_motion::may_conflict`). The later buffer then becomes the earlier one. A tile copy whose destination nothing reads is dead: `TileCopyNode::can_remove_in_edge` lets `DeadDataElimination` remove it with the owned memory it writes.
 
 - **`Tile`** — the output of `TileAnalysis`. It pairs the tile's *source layout* (`TileInfo::source_layout()`, the global gather geometry) with the classified schedule axes and reports `required_space()` (the minimum level from the previous section). It is the input to a transformation: one staged region, described geometrically and schedule-classified.
 

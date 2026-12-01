@@ -169,14 +169,35 @@ std::string TileCopyNode::toStr() const {
 }
 
 data_flow::PointerAccessType TileCopyNode::pointer_access_type(int input_idx) const {
-    auto size = symbolic::integer(static_cast<long long>(bytes_));
+    // The copy writes `_dst` and reads `_src`: copying in, the buffer the plan's `dst` lays out from the global tile
+    // its `src` lays out, copying out the other way. A swizzled buffer permutes its elements, and a register-staged
+    // phase's register array is indexed by copy step: those sides bound no elements.
+    bool copy_in = direction_ == CopyDirection::In;
+    std::optional<math::tensor::TensorLayout> buffer;
+    if (plan_.dst_swizzle.is_identity()) {
+        buffer = plan_.dst;
+    }
+    std::optional<math::tensor::TensorLayout> layout;
+    if (input_idx == 0 && phase_ != CopyPhase::LoadRegs) {
+        layout = copy_in ? buffer : std::optional<math::tensor::TensorLayout>(plan_.src);
+    } else if (input_idx == 1 && phase_ != CopyPhase::StoreRegs) {
+        layout = copy_in ? std::optional<math::tensor::TensorLayout>(plan_.src) : buffer;
+    }
     if (input_idx == 0) { // _dst
-        return data_flow::PointerAccessMeta::create_full_write_only(size, /*no_capture=*/true);
+        return data_flow::PointerAccessMeta::create_full_write_only(SymEngine::null, /*no_capture=*/true, layout);
     }
     if (input_idx == 1) { // _src
-        return data_flow::PointerAccessMeta::create_read_only(size, /*no_capture=*/true);
+        return data_flow::PointerAccessMeta::create_read_only(SymEngine::null, /*no_capture=*/true, layout);
     }
     return data_flow::LibraryNode::pointer_access_type(input_idx);
+}
+
+data_flow::EdgeRemoveOption TileCopyNode::
+    can_remove_in_edge(const data_flow::DataFlowGraph& graph, const data_flow::Memlet* memlet) const {
+    if (memlet->dst_conn() == "_dst") {
+        return data_flow::EdgeRemoveOption::RemoveNodeAfter;
+    }
+    return data_flow::EdgeRemoveOption::NotRemovable;
 }
 
 // ---- Serializer ----------------------------------------------------------

@@ -1,4 +1,5 @@
 import ast
+import numpy as np
 from docc.sdfg import (
     Scalar,
     PrimitiveType,
@@ -10,7 +11,11 @@ from docc.sdfg import (
 )
 from docc.python.type_system import (
     FLOAT_PRIMITIVE_TYPES,
+    MATMUL_TO_FLOAT_PRIMITIVE_TYPES,
+    NARROW_FLOAT_PRIMITIVE_TYPES,
     element_type_from_ast_node,
+    numpy_dtype_for_primitive,
+    scalar_type_for_dtype,
 )
 from docc.python.ast_utils import get_debug_info
 from docc.python.memory import ManagedMemoryHandler
@@ -58,6 +63,22 @@ class NumPyHandler:
             "expm1": self._handle_numpy_unary_op,
             "sinh": self._handle_numpy_unary_op,
             "cosh": self._handle_numpy_unary_op,
+            "arcsin": self._handle_numpy_unary_op,
+            "arccos": self._handle_numpy_unary_op,
+            "arctan": self._handle_numpy_unary_op,
+            "arcsinh": self._handle_numpy_unary_op,
+            "arccosh": self._handle_numpy_unary_op,
+            "arctanh": self._handle_numpy_unary_op,
+            "asin": self._handle_numpy_unary_op,
+            "acos": self._handle_numpy_unary_op,
+            "atan": self._handle_numpy_unary_op,
+            "asinh": self._handle_numpy_unary_op,
+            "acosh": self._handle_numpy_unary_op,
+            "atanh": self._handle_numpy_unary_op,
+            "ceil": self._handle_numpy_unary_op,
+            "floor": self._handle_numpy_unary_op,
+            "trunc": self._handle_numpy_unary_op,
+            "rint": self._handle_numpy_unary_op,
             "hypot": self._handle_numpy_hypot,
             "cbrt": self._handle_numpy_cbrt,
             "sum": self._handle_numpy_reduce,
@@ -65,6 +86,8 @@ class NumPyHandler:
             "min": self._handle_numpy_reduce,
             "mean": self._handle_numpy_reduce,
             "std": self._handle_numpy_reduce,
+            "argmax": self._handle_numpy_arg,
+            "argsort": self._handle_numpy_arg,
             "any": self._handle_numpy_any,
             "all": self._handle_numpy_all,
             "matmul": self._handle_numpy_matmul,
@@ -1435,8 +1458,17 @@ class NumPyHandler:
     def has_handler(self, func_name):
         return func_name in self.function_handlers
 
-    def handle_array_unary_op(self, op_type, operand):
+    def handle_array_unary_op(self, op_type, operand, numpy_ufunc=None):
         dtype = self._ev._element_type(operand)
+        if numpy_ufunc is not None and op_type != "abs":
+            input_dtype = numpy_dtype_for_primitive(dtype.primitive_type)
+            result_dtype = numpy_ufunc(np.empty(0, dtype=input_dtype)).dtype
+            dtype = scalar_type_for_dtype(result_dtype)
+            if dtype is None:
+                raise NotImplementedError(
+                    f"NumPy {numpy_ufunc.__name__} result dtype {result_dtype} is unsupported"
+                )
+            operand = self._cast_to_type(operand, dtype)
         if operand in self.tensor_table:
             tensor = self.tensor_table[operand]
         else:
@@ -1455,10 +1487,40 @@ class NumPyHandler:
             "expm1": CMathFunction.expm1,
             "sinh": CMathFunction.sinh,
             "cosh": CMathFunction.cosh,
+            "arcsin": CMathFunction.asin,
+            "arccos": CMathFunction.acos,
+            "arctan": CMathFunction.atan,
+            "arcsinh": CMathFunction.asinh,
+            "arccosh": CMathFunction.acosh,
+            "arctanh": CMathFunction.atanh,
+            "asin": CMathFunction.asin,
+            "acos": CMathFunction.acos,
+            "atan": CMathFunction.atan,
+            "asinh": CMathFunction.asinh,
+            "acosh": CMathFunction.acosh,
+            "atanh": CMathFunction.atanh,
+            "ceil": CMathFunction.ceil,
+            "floor": CMathFunction.floor,
+            "trunc": CMathFunction.trunc,
+            "rint": CMathFunction.rint,
         }
 
         if len(tensor.shape) == 0:
             tmp_name = self._create_array_temp([], dtype)
+
+            if (
+                op_type in ("ceil", "floor", "trunc")
+                and dtype.primitive_type not in FLOAT_PRIMITIVE_TYPES
+            ):
+                block = self.builder.add_block()
+                src, subset = self._add_read(block, operand)
+                dst = self.builder.add_access(block, tmp_name)
+                tasklet = self.builder.add_tasklet(
+                    block, TaskletCode.assign, ["_in"], ["_out"]
+                )
+                self.builder.add_memlet(block, src, "void", tasklet, "_in", subset)
+                self.builder.add_memlet(block, tasklet, "_out", dst, "void", "")
+                return tmp_name
 
             func_map = {
                 "sqrt": CMathFunction.sqrt,
@@ -1487,6 +1549,12 @@ class NumPyHandler:
         )
         tmp_name = self._create_array_temp(tensor.shape, dtype, strides=output_strides)
         tmp_tensor = self.tensor_table[tmp_name]
+        if (
+            op_type in ("ceil", "floor", "trunc")
+            and dtype.primitive_type not in FLOAT_PRIMITIVE_TYPES
+        ):
+            self.builder.add_copy_op(operand, tensor, tmp_name, tmp_tensor)
+            return tmp_name
         if op_type in cmath_only:
             self.builder.add_elementwise_unary_cmath_op(
                 cmath_only[op_type], operand, tensor, tmp_name, tmp_tensor
@@ -1688,7 +1756,8 @@ class NumPyHandler:
                 "<": TaskletCode.fp_olt,
                 "<=": TaskletCode.fp_ole,
                 "==": TaskletCode.fp_oeq,
-                "!=": TaskletCode.fp_one,
+                # NumPy's != is true when either operand is NaN.
+                "!=": TaskletCode.fp_une,
             }
 
         if op not in cmp_ops:
@@ -2184,6 +2253,10 @@ class NumPyHandler:
 
     def _handle_numpy_unary_op(self, node, func_name):
         """Handle np.exp, np.sqrt, np.abs, etc."""
+        if node.keywords:
+            raise NotImplementedError(
+                f"NumPy function {func_name} keyword arguments are unsupported"
+            )
         args = [self.visit(arg) for arg in node.args]
         if len(args) != 1:
             raise NotImplementedError(f"Numpy function {func_name} requires 1 argument")
@@ -2192,7 +2265,7 @@ class NumPyHandler:
         if op_name == "absolute":
             op_name = "abs"
 
-        return self.handle_array_unary_op(op_name, args[0])
+        return self.handle_array_unary_op(op_name, args[0], getattr(np, func_name))
 
     def _handle_numpy_cbrt(self, node, func_name):
         """Handle np.cbrt (cube root).
@@ -2560,7 +2633,12 @@ class NumPyHandler:
                 f"Matmul with ranks {ndim_a} and {ndim_b} not supported"
             )
 
-        dtype = self._ev.type_system.promote(name_a, name_b)
+        # The operands' common type; bfloat16 and FP8 products return Float, as ml_dtypes' matmul does.
+        operand_type = self._ev.type_system.promote(name_a, name_b)
+        dtype = operand_type
+        narrow = operand_type.primitive_type in NARROW_FLOAT_PRIMITIVE_TYPES
+        if operand_type.primitive_type in MATMUL_TO_FLOAT_PRIMITIVE_TYPES:
+            dtype = Scalar(PrimitiveType.Float)
 
         if is_scalar:
             tmp_name = f"_tmp_{self._get_unique_id()}"
@@ -2569,7 +2647,28 @@ class NumPyHandler:
         else:
             tmp_name = self._create_array_temp(output_shape, dtype)
 
-        if ndim_a > 2 or ndim_b > 2:
+        if (
+            narrow
+            and ndim_a == 2
+            and ndim_b == 2
+            and not is_scalar
+            and not subset_a
+            and not subset_b
+            and str(real_shape_a[-1]) == str(real_shape_b[-2])
+        ):
+            # Products of narrow floats, which BLAS does not compute, are MatMuls of operands in their own type, which
+            # a contraction precision slices by it.
+            tensor_a = self._cast_to_type(name_a, operand_type)
+            tensor_b = self._cast_to_type(name_b, operand_type)
+            self.builder.add_matmul_op(
+                tensor_a,
+                self.tensor_table[tensor_a],
+                tensor_b,
+                self.tensor_table[tensor_b],
+                tmp_name,
+                self.tensor_table[tmp_name],
+            )
+        elif ndim_a > 2 or ndim_b > 2:
             batch_dims = len(output_shape) - 2
             batch_shape = output_shape[:batch_dims]
 
@@ -2987,6 +3086,75 @@ class NumPyHandler:
             func_name, array_name, input_tensor, tmp_name, output_tensor, axes, keepdims
         )
 
+        return tmp_name
+
+    def _handle_numpy_arg(self, node, func_name):
+        """Handle np.argmax(a, axis=None, keepdims=False) and np.argsort(a, axis=-1, kind=...), into Int64 indices.
+
+        argsort sorts stably, a valid result for every kind, with NaNs last. Without an axis, both take a 1-D array.
+        """
+        keywords = {kw.arg: kw.value for kw in node.keywords}
+        array_name = self.visit(node.args[0])
+        if array_name not in self.tensor_table:
+            raise ValueError(f"np.{func_name} input must be an array, got {array_name}")
+        input_tensor = self.tensor_table[array_name]
+        input_shape = input_tensor.shape
+        ndim = len(input_shape)
+
+        axis = node.args[1] if len(node.args) > 1 else keywords.get("axis")
+        if axis is None and func_name == "argsort":
+            axis = ast.Constant(value=-1)
+        if axis is None or (isinstance(axis, ast.Constant) and axis.value is None):
+            if ndim != 1:
+                raise NotImplementedError(
+                    f"np.{func_name} over a flattened {ndim}-D array"
+                )
+            axis_value = 0
+        else:
+            try:
+                axis_value = int(ast.literal_eval(axis))
+            except (TypeError, ValueError):
+                raise NotImplementedError(f"np.{func_name} along a dynamic axis")
+        if not -ndim <= axis_value < ndim:
+            raise ValueError(
+                f"np.{func_name}: axis {axis_value} is out of bounds for {ndim} dimensions"
+            )
+        axis_value %= ndim
+
+        keepdims = False
+        if func_name == "argmax" and "keepdims" in keywords:
+            if not isinstance(keywords["keepdims"], ast.Constant):
+                raise NotImplementedError("np.argmax with a dynamic keepdims")
+            keepdims = bool(keywords["keepdims"].value)
+
+        if func_name == "argsort":
+            output_shape = list(input_shape)
+        else:
+            output_shape = [
+                ("1" if keepdims else None) if i == axis_value else dim
+                for i, dim in enumerate(input_shape)
+            ]
+            output_shape = [dim for dim in output_shape if dim is not None]
+
+        dtype = Scalar(PrimitiveType.Int64)
+        if not output_shape:
+            tmp_name = f"_tmp_{self._get_unique_id()}"
+            self.builder.add_container(tmp_name, dtype, False)
+            self.container_table[tmp_name] = dtype
+            self.tensor_table[tmp_name] = Tensor(dtype, [])
+        else:
+            tmp_name = self._create_array_temp(
+                output_shape, dtype, strides=self._compute_strides(output_shape, "C")
+            )
+        self.builder.add_reduce_op(
+            func_name,
+            array_name,
+            input_tensor,
+            tmp_name,
+            self.tensor_table[tmp_name],
+            [axis_value],
+            keepdims,
+        )
         return tmp_name
 
     # ========== Einsum Operations ==========
