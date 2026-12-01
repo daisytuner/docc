@@ -355,6 +355,14 @@ def scalar_type_for_dtype(dtype_like):
     return Scalar(primitive)
 
 
+def numpy_dtype_for_primitive(primitive):
+    """Return the NumPy dtype corresponding to an SDFG primitive type."""
+    for dtype, candidate in _dtype_to_primitive_table().items():
+        if candidate == primitive:
+            return dtype
+    raise TypeError(f"No NumPy dtype for SDFG primitive type {primitive}")
+
+
 class TypeSystem:
     """Single authority for scalar type decisions in the Python frontend.
 

@@ -1,4 +1,5 @@
 import ast
+import numpy as np
 from docc.sdfg import (
     Scalar,
     PrimitiveType,
@@ -13,6 +14,8 @@ from docc.python.type_system import (
     MATMUL_TO_FLOAT_PRIMITIVE_TYPES,
     NARROW_FLOAT_PRIMITIVE_TYPES,
     element_type_from_ast_node,
+    numpy_dtype_for_primitive,
+    scalar_type_for_dtype,
 )
 from docc.python.ast_utils import get_debug_info
 from docc.python.memory import ManagedMemoryHandler
@@ -60,6 +63,22 @@ class NumPyHandler:
             "expm1": self._handle_numpy_unary_op,
             "sinh": self._handle_numpy_unary_op,
             "cosh": self._handle_numpy_unary_op,
+            "arcsin": self._handle_numpy_unary_op,
+            "arccos": self._handle_numpy_unary_op,
+            "arctan": self._handle_numpy_unary_op,
+            "arcsinh": self._handle_numpy_unary_op,
+            "arccosh": self._handle_numpy_unary_op,
+            "arctanh": self._handle_numpy_unary_op,
+            "asin": self._handle_numpy_unary_op,
+            "acos": self._handle_numpy_unary_op,
+            "atan": self._handle_numpy_unary_op,
+            "asinh": self._handle_numpy_unary_op,
+            "acosh": self._handle_numpy_unary_op,
+            "atanh": self._handle_numpy_unary_op,
+            "ceil": self._handle_numpy_unary_op,
+            "floor": self._handle_numpy_unary_op,
+            "trunc": self._handle_numpy_unary_op,
+            "rint": self._handle_numpy_unary_op,
             "hypot": self._handle_numpy_hypot,
             "cbrt": self._handle_numpy_cbrt,
             "sum": self._handle_numpy_reduce,
@@ -1439,8 +1458,17 @@ class NumPyHandler:
     def has_handler(self, func_name):
         return func_name in self.function_handlers
 
-    def handle_array_unary_op(self, op_type, operand):
+    def handle_array_unary_op(self, op_type, operand, numpy_ufunc=None):
         dtype = self._ev._element_type(operand)
+        if numpy_ufunc is not None and op_type != "abs":
+            input_dtype = numpy_dtype_for_primitive(dtype.primitive_type)
+            result_dtype = numpy_ufunc(np.empty(0, dtype=input_dtype)).dtype
+            dtype = scalar_type_for_dtype(result_dtype)
+            if dtype is None:
+                raise NotImplementedError(
+                    f"NumPy {numpy_ufunc.__name__} result dtype {result_dtype} is unsupported"
+                )
+            operand = self._cast_to_type(operand, dtype)
         if operand in self.tensor_table:
             tensor = self.tensor_table[operand]
         else:
@@ -1459,10 +1487,40 @@ class NumPyHandler:
             "expm1": CMathFunction.expm1,
             "sinh": CMathFunction.sinh,
             "cosh": CMathFunction.cosh,
+            "arcsin": CMathFunction.asin,
+            "arccos": CMathFunction.acos,
+            "arctan": CMathFunction.atan,
+            "arcsinh": CMathFunction.asinh,
+            "arccosh": CMathFunction.acosh,
+            "arctanh": CMathFunction.atanh,
+            "asin": CMathFunction.asin,
+            "acos": CMathFunction.acos,
+            "atan": CMathFunction.atan,
+            "asinh": CMathFunction.asinh,
+            "acosh": CMathFunction.acosh,
+            "atanh": CMathFunction.atanh,
+            "ceil": CMathFunction.ceil,
+            "floor": CMathFunction.floor,
+            "trunc": CMathFunction.trunc,
+            "rint": CMathFunction.rint,
         }
 
         if len(tensor.shape) == 0:
             tmp_name = self._create_array_temp([], dtype)
+
+            if (
+                op_type in ("ceil", "floor", "trunc")
+                and dtype.primitive_type not in FLOAT_PRIMITIVE_TYPES
+            ):
+                block = self.builder.add_block()
+                src, subset = self._add_read(block, operand)
+                dst = self.builder.add_access(block, tmp_name)
+                tasklet = self.builder.add_tasklet(
+                    block, TaskletCode.assign, ["_in"], ["_out"]
+                )
+                self.builder.add_memlet(block, src, "void", tasklet, "_in", subset)
+                self.builder.add_memlet(block, tasklet, "_out", dst, "void", "")
+                return tmp_name
 
             func_map = {
                 "sqrt": CMathFunction.sqrt,
@@ -1491,6 +1549,12 @@ class NumPyHandler:
         )
         tmp_name = self._create_array_temp(tensor.shape, dtype, strides=output_strides)
         tmp_tensor = self.tensor_table[tmp_name]
+        if (
+            op_type in ("ceil", "floor", "trunc")
+            and dtype.primitive_type not in FLOAT_PRIMITIVE_TYPES
+        ):
+            self.builder.add_copy_op(operand, tensor, tmp_name, tmp_tensor)
+            return tmp_name
         if op_type in cmath_only:
             self.builder.add_elementwise_unary_cmath_op(
                 cmath_only[op_type], operand, tensor, tmp_name, tmp_tensor
@@ -2189,6 +2253,10 @@ class NumPyHandler:
 
     def _handle_numpy_unary_op(self, node, func_name):
         """Handle np.exp, np.sqrt, np.abs, etc."""
+        if node.keywords:
+            raise NotImplementedError(
+                f"NumPy function {func_name} keyword arguments are unsupported"
+            )
         args = [self.visit(arg) for arg in node.args]
         if len(args) != 1:
             raise NotImplementedError(f"Numpy function {func_name} requires 1 argument")
@@ -2197,7 +2265,7 @@ class NumPyHandler:
         if op_name == "absolute":
             op_name = "abs"
 
-        return self.handle_array_unary_op(op_name, args[0])
+        return self.handle_array_unary_op(op_name, args[0], getattr(np, func_name))
 
     def _handle_numpy_cbrt(self, node, func_name):
         """Handle np.cbrt (cube root).

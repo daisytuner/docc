@@ -160,6 +160,7 @@ register_module("aten.asinh.default", UnaryCMathTensorOpParser(CMathFunction.asi
 register_module("aten.atan.default", UnaryCMathTensorOpParser(CMathFunction.atan))
 register_module("aten.atanh.default", UnaryCMathTensorOpParser(CMathFunction.atanh))
 register_module("aten.cos.default", UnaryCMathTensorOpParser(CMathFunction.cos))
+register_module("aten.exp.default", UnaryCMathTensorOpParser(CMathFunction.exp))
 register_module("aten.sin.default", UnaryCMathTensorOpParser(CMathFunction.sin))
 register_module("aten.tanh.default", UnaryCMathTensorOpParser(CMathFunction.tanh))
 
@@ -268,6 +269,9 @@ register_module("aten.mul.Scalar", ElementwiseTensorOpParser("mul"))
 register_module("aten.pow.Scalar", ElementwiseTensorOpParser("pow"))
 register_module("aten.pow.Tensor_Scalar", ElementwiseTensorOpParser("pow"))
 register_module("aten.pow.Tensor_Tensor", ElementwiseTensorOpParser("pow"))
+# Floats take fmax and fmin, which unlike PyTorch return the other operand where one is NaN.
+register_module("aten.maximum.default", ElementwiseTensorOpParser("max"))
+register_module("aten.minimum.default", ElementwiseTensorOpParser("min"))
 
 
 class ElementwiseTaskletOpParser(GraphParserModule):
