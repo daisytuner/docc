@@ -1,5 +1,6 @@
 import torch
 import torch.nn as nn
+import numpy as np
 
 import pytest
 
@@ -63,6 +64,150 @@ def test_tensor_empty(target: str) -> None:
 #             )
 
 #     check(TensorSimpleNet(), *(), target=target)
+
+
+# --- asarray ---
+
+
+def test_asarray_simple(target: str) -> None:
+    class AsarraySimpleNet(nn.Module):
+        def forward(self, input: torch.Tensor) -> torch.Tensor:
+            return torch.asarray(input)
+
+    check(AsarraySimpleNet(), torch.tensor([1, 2, 3]), target=target)
+
+
+def test_asarray_copy(target: str) -> None:
+    class AsarrayCopyNet(nn.Module):
+        def forward(self, input: torch.Tensor) -> torch.Tensor:
+            return torch.asarray(input, copy=True)
+
+    check(AsarrayCopyNet(), torch.tensor([1, 2, 3]), target=target)
+
+
+def test_asarray_numpy(target: str) -> None:
+    class AsarrayNumpyNet(nn.Module):
+        def forward(self, input: np.ndarray) -> torch.Tensor:
+            return torch.asarray(input)
+
+    check(AsarrayNumpyNet(), np.array([1, 2, 3]), target=target)
+
+
+def test_asarray_numpy_dtype(target: str) -> None:
+    class AsarrayNumpyDtypeNet(nn.Module):
+        def forward(self, input: np.ndarray) -> torch.Tensor:
+            return torch.asarray(input, dtype=torch.float32)
+
+    check(AsarrayNumpyDtypeNet(), np.array([1, 2, 3]), target=target)
+
+
+def test_asarray_numpy_scalar(target: str) -> None:
+    class AsarrayNumpyScalarNet(nn.Module):
+        def forward(self, input: np.ndarray) -> torch.Tensor:
+            return torch.asarray(input, dtype=torch.float64)
+
+    check(AsarrayNumpyScalarNet(), np.float64(0.5), target=target)
+
+
+# --- as_tensor ---
+
+
+def test_as_tensor_simple(target: str) -> None:
+    class AsTensorSimpleNet(nn.Module):
+        def forward(self, input: np.ndarray) -> torch.Tensor:
+            return torch.as_tensor(input)
+
+    check(AsTensorSimpleNet(), np.array([1, 2, 3]), target=target)
+
+
+# --- as_strided ---
+
+
+def test_as_strided_simple(target: str) -> None:
+    class AsStridedSimpleNet(nn.Module):
+        def forward(self, input: torch.Tensor) -> torch.Tensor:
+            return torch.as_strided(input, (2, 2), (1, 2))
+
+    check(AsStridedSimpleNet(), torch.randn(3, 3), target=target)
+
+
+def test_as_strided_offset(target: str) -> None:
+    class AsStridedOffsetNet(nn.Module):
+        def forward(self, input: torch.Tensor) -> torch.Tensor:
+            return torch.as_strided(input, (2, 2), (1, 2), 1)
+
+    check(AsStridedOffsetNet(), torch.randn(3, 3), target=target)
+
+
+# --- from_numpy ---
+
+
+def test_from_numpy_simple(target: str) -> None:
+    class FromNumpySimpleNet(nn.Module):
+        def forward(self, input: np.ndarray) -> torch.Tensor:
+            return torch.from_numpy(input)
+
+    check(FromNumpySimpleNet(), np.array([1, 2, 3]), target=target)
+
+
+# --- zeros ---
+
+
+def test_zeros_simple(target: str) -> None:
+    class ZerosSimpleNet(nn.Module):
+        def forward(self) -> torch.Tensor:
+            return torch.zeros(5)
+
+    check(ZerosSimpleNet(), *(), target=target)
+
+
+def test_zeros_multi_dim(target: str) -> None:
+    class ZerosMultiDimNet(nn.Module):
+        def forward(self) -> torch.Tensor:
+            return torch.zeros(2, 3)
+
+    check(ZerosMultiDimNet(), *(), target=target)
+
+
+# --- zeros_like ---
+
+
+def test_zeros_like_simple(target: str) -> None:
+    class ZerosLikeSimpleNet(nn.Module):
+        def forward(self, input: torch.Tensor) -> torch.Tensor:
+            return torch.zeros_like(input)
+
+    check(ZerosLikeSimpleNet(), torch.empty(2, 3), target=target)
+
+
+# --- ones ---
+
+
+def test_ones_simple(target: str) -> None:
+    class OnesSimpleNet(nn.Module):
+        def forward(self) -> torch.Tensor:
+            return torch.ones(5)
+
+    check(OnesSimpleNet(), *(), target=target)
+
+
+def test_ones_multi_dim(target: str) -> None:
+    class OnesMultiDimNet(nn.Module):
+        def forward(self) -> torch.Tensor:
+            return torch.ones(2, 3)
+
+    check(OnesMultiDimNet(), *(), target=target)
+
+
+# --- ones_like ---
+
+
+def test_ones_like_simple(target: str) -> None:
+    class OnesLikeSimpleNet(nn.Module):
+        def forward(self, input: torch.Tensor) -> torch.Tensor:
+            return torch.ones_like(input)
+
+    check(OnesLikeSimpleNet(), torch.empty(2, 3), target=target)
 
 
 # --- arange ---
@@ -148,6 +293,79 @@ def test_arange_gpu(target: str) -> None:
     check(ArangeGPUNet(), *(), target=target)
 
 
+# --- linspace ---
+
+
+def test_linspace_simple(target: str) -> None:
+    class LinspaceSimpleNet(nn.Module):
+        def forward(self):
+            return torch.linspace(3, 10, steps=5)
+
+    check(LinspaceSimpleNet(), *(), target=target)
+
+
+def test_linspace_neg_start(target: str) -> None:
+    class LinspaceNegStartNet(nn.Module):
+        def forward(self):
+            return torch.linspace(-10, 10, steps=5)
+
+    check(LinspaceNegStartNet(), *(), target=target)
+
+
+def test_linspace_steps_one(target: str) -> None:
+    class LinspaceStepsOneNet(nn.Module):
+        def forward(self):
+            return torch.linspace(3, 10, steps=1)
+
+    check(LinspaceStepsOneNet(), *(), target=target)
+
+
+# --- logspace ---
+
+
+def test_logspace_simple(target: str) -> None:
+    class LogspaceSimpleNet(nn.Module):
+        def forward(self):
+            return torch.logspace(-10, 10, steps=5)
+
+    check(LogspaceSimpleNet(), *(), target=target)
+
+
+def test_logspace_float(target: str) -> None:
+    class LogspaceFloatNet(nn.Module):
+        def forward(self):
+            return torch.logspace(0.1, 1.0, steps=5)
+
+    check(LogspaceFloatNet(), *(), target=target)
+
+
+def test_logspace_float_step_one(target: str) -> None:
+    class LogspaceFloatStepOneNet(nn.Module):
+        def forward(self):
+            return torch.logspace(0.1, 1.0, steps=1)
+
+    check(LogspaceFloatStepOneNet(), *(), target=target)
+
+
+def test_logspace_base_two(target: str) -> None:
+    class LogspaceBaseTwoNet(nn.Module):
+        def forward(self):
+            return torch.logspace(2, 2, steps=1, base=2)
+
+    check(LogspaceBaseTwoNet(), *(), target=target)
+
+
+# --- eye ---
+
+
+def test_eye_simple(target: str) -> None:
+    class EyeSimpleNet(nn.Module):
+        def forward(self) -> torch.Tensor:
+            return torch.eye(3)
+
+    check(EyeSimpleNet(), *(), target=target)
+
+
 # --- empty ---
 
 
@@ -181,6 +399,63 @@ def test_empty_gpu(target: str) -> None:
             ).fill_(0.0)
 
     check(EmptyGPUNet(), *(), target=target)
+
+
+# --- empty_like ---
+
+
+def test_empty_like_simple(target: str) -> None:
+    class EmptyLikeSimpleNet(nn.Module):
+        def forward(self, input: torch.Tensor) -> torch.Tensor:
+            return torch.empty_like(input).fill_(0)
+
+    check(EmptyLikeSimpleNet(), torch.empty((2, 3), dtype=torch.int32), target=target)
+
+
+@pytest.mark.supported_targets("cuda", "rocm")
+def test_empty_like_gpu(target: str) -> None:
+    class EmptyLikeGPUNet(nn.Module):
+        is_docc = None
+
+        def forward(self, input: torch.Tensor) -> torch.Tensor:
+            return torch.empty_like(
+                input,
+                device=(
+                    torch.device("cuda") if self.is_docc else torch.get_default_device()
+                ),
+            ).fill_(0)
+
+    check(EmptyLikeGPUNet(), torch.empty((2, 3), dtype=torch.int32), target=target)
+
+
+# --- empty_permuted ---
+
+
+def test_empty_permuted_simple(target: str) -> None:
+    class EmptyPermutedSimpleNet(nn.Module):
+        def forward(self) -> torch.Tensor:
+            return torch.empty_permuted((2, 3, 5, 7), (0, 1, 2, 3)).fill_(0.0)
+
+    check(EmptyPermutedSimpleNet(), *(), target=target)
+
+
+def test_empty_permuted_permuted(target: str) -> None:
+    class EmptyPermutedPermutedNet(nn.Module):
+        def forward(self) -> torch.Tensor:
+            return torch.empty_permuted((2, 3, 5, 7), (0, 2, 3, 1)).fill_(0.0)
+
+    check(EmptyPermutedPermutedNet(), *(), target=target)
+
+
+# --- empty_strided ---
+
+
+def test_empty_strided_simple(target: str) -> None:
+    class EmptyStridedSimpleNet(nn.Module):
+        def forward(self) -> torch.Tensor:
+            return torch.empty_strided((2, 3), (1, 2)).fill_(0.0)
+
+    check(EmptyStridedSimpleNet(), *(), target=target)
 
 
 # --- full ---
@@ -338,3 +613,32 @@ def test_scalar_tensor_gpu(target: str) -> None:
             )
 
     check(ScalarTensorGPUNet(), target=target)
+
+
+# --- heaviside ---
+
+
+@pytest.mark.skip(reason="Needs support for aten.logical_or.default")
+def test_heaviside_simple(target: str) -> None:
+    class HeavisideSimpleNet(nn.Module):
+        def forward(self, input: torch.Tensor, values: torch.Tensor) -> torch.Tensor:
+            return torch.heaviside(input, values)
+
+    check(
+        HeavisideSimpleNet(),
+        *(torch.tensor([-1.5, 0.0, 2.0]), torch.tensor([0.5])),
+        target=target
+    )
+
+
+@pytest.mark.skip(reason="Needs support for aten.logical_or.default")
+def test_heaviside_multi_values(target: str) -> None:
+    class HeavisideSimpleNet(nn.Module):
+        def forward(self, input: torch.Tensor, values: torch.Tensor) -> torch.Tensor:
+            return torch.heaviside(input, values)
+
+    check(
+        HeavisideSimpleNet(),
+        *(torch.tensor([-1.5, 0.0, 2.0]), torch.tensor([1.2, -2.0, 3.5])),
+        target=target
+    )
