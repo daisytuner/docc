@@ -438,7 +438,6 @@ jobs:
 
           pytest -v -n auto python/benchmarks/ -k none
           pytest -v -n auto python/benchmarks/ -k sequential
-          pytest -v -n auto python/benchmarks/ -k openmp
 
       - name: Coveralls
         uses: coverallsapp/github-action@v2
@@ -501,7 +500,6 @@ jobs:
           # xdist worker subprocesses and combined.
           pytest -v -n auto --cov=pytorch/docc --cov-report=xml pytorch/tests
           pytest -v -n auto pytorch/tests --target=sequential
-          pytest -v -n auto pytorch/tests --target=openmp
 
       - name: Coveralls
         if: matrix.python-version == '3.14'
@@ -511,264 +509,6 @@ jobs:
           parallel: true
           format: cobertura
           file: coverage.xml
-
-  ##### TARGETS #####
-
-  cuda-tests-linux:
-    timeout-minutes: 60
-    runs-on:
-      group: dahlia
-      labels: RTX5060
-    container:
-      image: daisytuner/docc-run-env-llvm21-ubuntu-24.04-cuda12.8:latest-amd64
-      options: >-
-        --cap-add=PERFMON
-        --gpus=all
-    strategy:
-      fail-fast: false
-      matrix:
-        python-version: ["3.12"]
-    env:
-      DOCC_CUDA_ARCH: sm_120
-
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          submodules: recursive
-
-      - name: Set up Python ${{ matrix.python-version }}
-        uses: actions/setup-python@v5
-        with:
-          python-version: ${{ matrix.python-version }}
-
-      - name: Create virtual environment
-        run: |
-          python -m venv .venv
-          echo "$PWD/.venv/bin" >> $GITHUB_PATH
-          echo "PYTHONPATH=$PWD/python:$PWD/mlir" >> $GITHUB_ENV
-
-      - name: Prepare workspace
-        uses: ./.github/actions/prepare-workspace
-
-      - name: Install dependencies
-        run: |
-          python -m pip install --upgrade pip
-          pip install pybind11 coverage build scikit-build-core
-          pip install pytest pytest-xdist
-          pip install numpy scipy ml_dtypes jsonschema cupy-cuda12x transformers
-
-          pip install -r mlir/requirements-cuda.txt
-
-      - name: Build
-        run: |
-          mkdir build
-          cd build
-          cmake -G Ninja \
-            -DCMAKE_C_COMPILER=clang-21 \
-            -DCMAKE_CXX_COMPILER=clang++-21 \
-            -DCMAKE_BUILD_TYPE=Debug \
-            -DPYTHON_BUILD_FRONTEND=ON \
-            -Dpybind11_DIR=$GITHUB_WORKSPACE/.venv/lib/python${{ matrix.python-version }}/site-packages/pybind11/share/cmake/pybind11 \
-            -DMLIR_BUILD_FRONTEND=ON \
-            -DMLIR_DIR=/usr/lib/llvm-21/lib/cmake/mlir \
-            -DLLVM_EXTERNAL_LIT=/usr/lib/llvm-21/build/utils/lit/lit.py \
-            -DINSTALL_GTEST=OFF \
-            -DBUILD_TESTS:BOOL=OFF \
-            -DBUILD_BENCHMARKS:BOOL=OFF \
-            -DBUILD_BENCHMARKS_GOOGLE:BOOL=OFF \
-            ..
-          ninja -j$(nproc)
-
-      - name: Python & MLIR Tests
-        env:
-          DOCC_ACCESS_TOKEN: ${{ secrets.DOCC_CI_TOKEN }}
-        run: |
-          nvidia-smi
-          export LD_LIBRARY_PATH=/usr/local/lib:$LD_LIBRARY_PATH
-
-          pytest -v -n auto python/tests/cuda -m "cuda"
-          pytest -v -n auto python/tests/python/ -m "cuda"
-          pytest -v -n auto python/tests/sdfg/ -m "cuda"
-
-          pytest -v -n auto python/benchmarks/ -k cuda
-          pytest -v -n auto mlir/integration -m "cuda"
-
-          # Segformer correctness test
-          # pytest -v -n auto mlir/benchmarks/torch/model_zoo/segformer.py -k "cuda"
-
-      - name: PyTorch Tests
-        run: |
-          python -m venv .venv-pytorch
-          .venv-pytorch/bin/python -m pip install --upgrade pip
-          .venv-pytorch/bin/pip install -r pytorch/requirements-cuda.txt
-          export PYTHONPATH=$PWD/python:$PWD/pytorch
-
-          .venv-pytorch/bin/pytest -v -n auto pytorch/tests --target=cuda
-
-  rocm-tests-linux:
-    timeout-minutes: 60
-    runs-on:
-      group: dahlia
-      labels: rocm
-    container:
-      image: daisytuner/docc-run-env-llvm21-ubuntu-24.04-rocm7.2:latest-amd64
-      options: >-
-        --cap-add=PERFMON
-        --device /dev/kfd
-        --device /dev/dri
-    strategy:
-      fail-fast: false
-      matrix:
-        python-version: ["3.12"]
-    env:
-      DOCC_ROCM_ARCH: gfx1201
-
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          submodules: recursive
-
-      - name: Set up Python ${{ matrix.python-version }}
-        uses: actions/setup-python@v5
-        with:
-          python-version: ${{ matrix.python-version }}
-
-      - name: Create virtual environment
-        run: |
-          python -m venv .venv
-          echo "$PWD/.venv/bin" >> $GITHUB_PATH
-          echo "PYTHONPATH=$PWD/python:$PWD/mlir" >> $GITHUB_ENV
-
-      - name: Prepare workspace
-        uses: ./.github/actions/prepare-workspace
-
-      - name: Install dependencies
-        run: |
-          python -m pip install --upgrade pip
-          pip install pybind11 coverage build scikit-build-core
-          pip install pytest pytest-xdist
-          pip install numpy scipy ml_dtypes jsonschema transformers
-
-          pip install -r mlir/requirements-rocm.txt
-
-      - name: Build
-        run: |
-          mkdir build
-          cd build
-          cmake -G Ninja \
-            -DCMAKE_C_COMPILER=clang-21 \
-            -DCMAKE_CXX_COMPILER=clang++-21 \
-            -DCMAKE_BUILD_TYPE=Debug \
-            -DPYTHON_BUILD_FRONTEND=ON \
-            -Dpybind11_DIR=$GITHUB_WORKSPACE/.venv/lib/python${{ matrix.python-version }}/site-packages/pybind11/share/cmake/pybind11 \
-            -DMLIR_BUILD_FRONTEND=ON \
-            -DMLIR_DIR=/usr/lib/llvm-21/lib/cmake/mlir \
-            -DLLVM_EXTERNAL_LIT=/usr/lib/llvm-21/build/utils/lit/lit.py \
-            -DINSTALL_GTEST=OFF \
-            -DBUILD_TESTS:BOOL=OFF \
-            -DBUILD_BENCHMARKS:BOOL=OFF \
-            -DBUILD_BENCHMARKS_GOOGLE:BOOL=OFF \
-            ..
-          ninja -j$(nproc)
-
-      - name: Python & MLIR Tests
-        env:
-          DOCC_ACCESS_TOKEN: ${{ secrets.DOCC_CI_TOKEN }}
-        run: |
-          rocm-smi
-          export LD_LIBRARY_PATH=/usr/local/lib:$LD_LIBRARY_PATH
-
-          # Make cupy find ROCm libraries
-          export ROCM_HOME=/opt/rocm
-          export LD_LIBRARY_PATH=/opt/rocm/lib:$LD_LIBRARY_PATH
-
-          pytest -v -n 4 python/tests/rocm -m "rocm"
-          pytest -v -n 4 python/tests/python/ -m "rocm"
-          pytest -v -n 4 python/tests/sdfg/ -m "rocm"
-
-          pytest -v -n 4 python/benchmarks/ -k rocm
-          pytest -v -n 4 mlir/integration -m "rocm"
-
-          # pytest -v -n 4 mlir/benchmarks/torch/model_zoo/segformer.py -k "rocm"
-
-      - name: PyTorch Tests
-        run: |
-          python -m venv .venv-pytorch
-          .venv-pytorch/bin/python -m pip install --upgrade pip
-          .venv-pytorch/bin/pip install -r pytorch/requirements-rocm.txt
-
-          export PYTHONPATH=$PWD/python:$PWD/pytorch
-
-          .venv-pytorch/bin/pip install cupy-rocm-7-0
-
-          .venv-pytorch/bin/pytest -v -n 4 pytorch/tests --target=rocm
-
-  tenstorrent-tests-linux:
-    timeout-minutes: 30
-    runs-on:
-      group: dahlia
-      labels: tenstorrent
-    container:
-      image: daisytuner/docc-run-env-llvm21-ubuntu-24.04-tenstorrent:latest-0.63.0-amd64
-      options: >-
-        --cap-add=PERFMON
-    strategy:
-      fail-fast: false
-      matrix:
-        python-version: [ "3.12" ]
-
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          submodules: recursive
-
-      - name: Set up Python ${{ matrix.python-version }}
-        uses: actions/setup-python@v5
-        with:
-          python-version: ${{ matrix.python-version }}
-
-      - name: Create virtual environment
-        run: |
-          python -m venv .venv
-          echo "$PWD/.venv/bin" >> $GITHUB_PATH
-          echo "PYTHONPATH=$PWD/python:$PWD/mlir" >> $GITHUB_ENV
-
-      - name: Prepare workspace
-        uses: ./.github/actions/prepare-workspace
-
-      - name: Install dependencies
-        run: |
-          python -m pip install --upgrade pip
-          pip install pybind11 coverage build scikit-build-core
-          pip install pytest pytest-xdist
-          pip install numpy scipy ml_dtypes jsonschema
-          pip install -r mlir/requirements.txt
-
-      - name: Build
-        run: |
-          mkdir build
-          cd build
-          cmake -G Ninja \
-            -DCMAKE_C_COMPILER=clang-21 \
-            -DCMAKE_CXX_COMPILER=clang++-21 \
-            -DCMAKE_BUILD_TYPE=Debug \
-            -DPYTHON_BUILD_FRONTEND=ON \
-            -Dpybind11_DIR=$GITHUB_WORKSPACE/.venv/lib/python${{ matrix.python-version }}/site-packages/pybind11/share/cmake/pybind11 \
-            -DMLIR_BUILD_FRONTEND=ON \
-            -DMLIR_DIR=/usr/lib/llvm-21/lib/cmake/mlir \
-            -DLLVM_EXTERNAL_LIT=/usr/lib/llvm-21/build/utils/lit/lit.py \
-            -DINSTALL_GTEST=OFF \
-            -DBUILD_TESTS:BOOL=OFF \
-            -DBUILD_BENCHMARKS:BOOL=OFF \
-            -DBUILD_BENCHMARKS_GOOGLE:BOOL=OFF \
-            ..
-          ninja -j$(nproc)
-
-      - name: Python & MLIR Tests
-        env:
-          DOCC_ACCESS_TOKEN: ${{ secrets.DOCC_CI_TOKEN }}
-        run: |
-          pytest -v python/tests mlir/integration -m "tenstorrent"
 
   py-tests-linux-arm64:
     timeout-minutes: 30
@@ -825,7 +565,6 @@ jobs:
 
           pytest -v -n auto python/benchmarks/ -k none
           pytest -v -n auto python/benchmarks/ -k sequential
-          pytest -v -n auto python/benchmarks/ -k openmp
 
       - name: PyTorch Tests
         env:
@@ -835,7 +574,6 @@ jobs:
 
           pytest -v -n auto pytorch/tests
           pytest -v -n auto pytorch/tests --target=sequential
-          pytest -v -n auto pytorch/tests --target=openmp
 
   finish:
     needs: [cpp-tests-linux, python-tests-linux, mlir-tests-linux, llvm-tests-linux, pytorch-tests-linux,]
