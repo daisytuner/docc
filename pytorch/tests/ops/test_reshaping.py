@@ -903,13 +903,33 @@ def test_permute_simple(target: str) -> None:
     check(PermuteSimpleNet(), torch.randn(2, 3, 5), target=target)
 
 
-def test_view_permute(target: str) -> None:
-    class ViewPermuteNet(nn.Module):
+def test_permute_view(target: str) -> None:
+    class PermuteViewNet(nn.Module):
         def forward(self, input: torch.Tensor) -> torch.Tensor:
             input = input.view(2, 3, 5)
             return torch.permute(input, (2, 0, 1))
 
-    check(ViewPermuteNet(), torch.randn(2, 3, 5), target=target)
+    check(PermuteViewNet(), torch.randn(2, 3, 5), target=target)
+
+
+# --- permute_copy ---
+
+
+def test_permute_copy_simple(target: str) -> None:
+    class PermuteCopySimpleNet(nn.Module):
+        def forward(self, input: torch.Tensor) -> torch.Tensor:
+            return torch.permute_copy(input, (2, 0, 1))
+
+    check(PermuteCopySimpleNet(), torch.randn(2, 3, 5), target=target)
+
+
+def test_permute_copy_view(target: str) -> None:
+    class PermuteCopyViewNet(nn.Module):
+        def forward(self, input: torch.Tensor) -> torch.Tensor:
+            input = input.view(2, 3, 5)
+            return torch.permute_copy(input, (2, 0, 1))
+
+    check(PermuteCopyViewNet(), torch.randn(2, 3, 5), target=target)
 
 
 # --- slice_copy ---

@@ -1242,26 +1242,28 @@ class GraphParserModule(GraphParserBase, ABC):
         ``create_intermediate_tensor_info``. If the operation has multiple results (tuple), use
         ``create_result_tensor_infos``.
         """
-        if metadata.has_tensor(node.name):
-            tensor_info: TensorInfo = metadata.tensor(node.name)
+        tensor_name: TensorName = node.name
+        container_name: ContainerName = f"__daisy_{tensor_name}"
+        if metadata.has_tensor(tensor_name):
+            tensor_info: TensorInfo = metadata.tensor(tensor_name)
         else:
             sdfg_tensor: Tensor | None = self.get_node_sdfg_tensor(node)
-            tensor_info: TensorInfo = TensorInfo(node.name, sdfg_tensor)
-            metadata.add_tensor(node.name, tensor_info)
+            tensor_info: TensorInfo = TensorInfo(tensor_name, sdfg_tensor)
+            metadata.add_tensor(tensor_name, tensor_info)
 
         if tensor_info.has_container():
             container_info: ContainerInfo = metadata.container(tensor_info.container())
-        elif metadata.has_container(node.name):
-            container_info: ContainerInfo = metadata.container(node.name)
-            tensor_info.set_container(node.name)
+        elif metadata.has_container(container_name):
+            container_info: ContainerInfo = metadata.container(container_name)
+            tensor_info.set_container(container_name)
         else:
             sdfg_type: Type = self.get_node_sdfg_type(node)
-            builder.add_container(node.name, sdfg_type)
+            builder.add_container(container_name, sdfg_type)
             container_info: ContainerInfo = ContainerInfo(
-                node.name, sdfg_type, ContainerMemory.MANAGED
+                container_name, sdfg_type, ContainerMemory.MANAGED
             )
-            metadata.add_container(node.name, container_info)
-            tensor_info.set_container(node.name)
+            metadata.add_container(container_name, container_info)
+            tensor_info.set_container(container_name)
 
         if container_info.memory_managed() and isinstance(
             container_info.sdfg_type(), Pointer
@@ -1295,35 +1297,36 @@ class GraphParserModule(GraphParserBase, ABC):
 
         infos: list[TensorInfo] = []
         for i in range(num):
-            name: TensorName = f"{node.name}_{i}"
-            if metadata.has_tensor(name):
-                tensor_info: TensorInfo = metadata.tensor(name)
+            tensor_name: TensorName = f"{node.name}_{i}"
+            container_name: ContainerName = f"__daisy_{tensor_name}"
+            if metadata.has_tensor(tensor_name):
+                tensor_info: TensorInfo = metadata.tensor(tensor_name)
             else:
-                tensor_info: TensorInfo = TensorInfo(name, sdfg_tensors[i])
-                metadata.add_tensor(name, tensor_info)
+                tensor_info: TensorInfo = TensorInfo(tensor_name, sdfg_tensors[i])
+                metadata.add_tensor(tensor_name, tensor_info)
 
             if tensor_info.has_container():
                 container_info: ContainerInfo = metadata.container(
                     tensor_info.container()
                 )
-            elif metadata.has_container(name):
-                container_info: ContainerInfo = metadata.container(name)
-                tensor_info.set_container(name)
+            elif metadata.has_container(container_name):
+                container_info: ContainerInfo = metadata.container(container_name)
+                tensor_info.set_container(container_name)
             else:
                 sdfg_type: Type = tensor_info.sdfg_type()
-                builder.add_container(name, sdfg_type)
+                builder.add_container(container_name, sdfg_type)
                 container_info: ContainerInfo = ContainerInfo(
-                    name, sdfg_type, ContainerMemory.MANAGED
+                    container_name, sdfg_type, ContainerMemory.MANAGED
                 )
-                metadata.add_container(name, container_info)
-                tensor_info.set_container(name)
+                metadata.add_container(container_name, container_info)
+                tensor_info.set_container(container_name)
 
             if container_info.memory_managed() and isinstance(
                 container_info.sdfg_type(), Pointer
             ):
                 self.allocate_memory(node, builder, metadata, tensor_info)
 
-            metadata.live(name)
+            metadata.live(container_name)
 
             infos.append(tensor_info)
 

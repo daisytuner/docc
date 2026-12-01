@@ -356,6 +356,68 @@ class ViewCopyParser(GraphParserModule):
 register_module("aten.view_copy.default", ViewCopyParser())
 
 
+class PermuteCopyParser(GraphParserModule):
+    def parse(
+        self,
+        node: torch.fx.Node,
+        builder: StructuredSDFGBuilder,
+        metadata: TensorMetadata,
+    ) -> None:
+        if len(node.args) != 2:
+            raise GraphParserError(
+                self,
+                node,
+                "Expected exactly 2 arguments but got " + str(len(node.args)),
+            )
+        if len(node.kwargs) != 0:
+            raise GraphParserError(
+                self, node, "Unsupported kwargs: " + str(node.kwargs)
+            )
+
+        self_info: TensorInfo = self.get_arg_tensor_info(node, metadata, 0)
+        if not isinstance(node.args[1], list):
+            raise GraphParserError(
+                self,
+                node,
+                "Expected dims arg to be list type but got: " + str(type(node.args[1])),
+            )
+        dims: list[int] = []
+        for elem in node.args[1]:
+            if not isinstance(elem, int):
+                raise GraphParserError(
+                    self,
+                    node,
+                    "Expected dims arg element to be int type but got: "
+                    + str(type(elem)),
+                )
+            dims.append(elem)
+        result_info: TensorInfo = self.get_result_tensor_info(node, builder, metadata)
+        new_shape: list[str] = []
+        new_stride: list[str] = []
+        for dim in dims:
+            new_shape.append(self_info.shape()[dim])
+            new_stride.append(self_info.strides()[dim])
+        if new_shape != result_info.shape():
+            raise GraphParserError(
+                self, node, f"Shapes mismatch: {new_shape} != {result_info.shape()}"
+            )
+        new_tensor: Tensor = Tensor(
+            self_info.element_type(), new_shape, new_stride, self_info.offset()
+        )
+
+        debug_info: DebugInfo = self.get_debug_info(node)
+        builder.add_copy_op(
+            self_info.container(),
+            new_tensor,
+            result_info.container(),
+            result_info.sdfg_tensor_type(),
+            debug_info,
+        )
+
+
+register_module("aten.permute_copy.default", PermuteCopyParser())
+
+
 class SplitWithSizesParser(GraphParserModule):
     def parse(
         self,

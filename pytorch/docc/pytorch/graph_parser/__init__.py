@@ -156,27 +156,29 @@ class GraphParser(GraphParserBase):
 
                     sdfg_type: Type = self.get_node_sdfg_type(output_node)
                     out_name: str = output_node.name
-                    # FX names like "sin" would shadow C math functions in generated code.
-                    out_container: str = f"__daisy__{out_name}"
+                    out_container: str = f"__daisy_{out_name}"
 
                     if (
                         not self.metadata.tensor(out_name).is_tight()
                         or isinstance(sdfg_type, Scalar)
                         or (
-                            self.metadata.has_container(out_name)
-                            and self.metadata.container(out_name).in_argument()
+                            self.metadata.has_container(out_container)
+                            and self.metadata.container(out_container).in_argument()
                         )
                     ):
                         if not isinstance(sdfg_type, Pointer):
                             sdfg_type: Type = Pointer(sdfg_type)
                         new_out_name: str = f"{out_name}_out"
+                        new_out_container: str = f"{out_container}_out"
                         self.builder.add_container(
-                            new_out_name, sdfg_type, is_argument=True
+                            new_out_container, sdfg_type, is_argument=True
                         )
                         self.metadata.add_container(
-                            new_out_name,
+                            new_out_container,
                             ContainerInfo(
-                                new_out_name, sdfg_type, ContainerMemory.OUT_ARGUMENT
+                                new_out_container,
+                                sdfg_type,
+                                ContainerMemory.OUT_ARGUMENT,
                             ),
                         )
                         out_shape: list[str] = self.metadata.tensor(out_name).shape()
@@ -188,20 +190,23 @@ class GraphParser(GraphParserBase):
                         )
                         self.metadata.add_tensor(
                             new_out_name,
-                            TensorInfo(new_out_name, new_out_tensor, new_out_name),
+                            TensorInfo(new_out_name, new_out_tensor, new_out_container),
                         )
                         self.metadata.add_dependency(new_out_name, out_name)
                         self.result_copy[out_name] = new_out_name
-                    else:
-                        self.builder.add_container(
-                            out_container, sdfg_type, is_argument=True
-                        )
-                        self.metadata.add_container(
-                            out_container,
-                            ContainerInfo(
-                                out_container, sdfg_type, ContainerMemory.OUT_ARGUMENT
-                            ),
-                        )
+                    elif not self.metadata.tensor(out_name).has_container():
+                        if not self.metadata.has_container(out_container):
+                            self.builder.add_container(
+                                out_container, sdfg_type, is_argument=True
+                            )
+                            self.metadata.add_container(
+                                out_container,
+                                ContainerInfo(
+                                    out_container,
+                                    sdfg_type,
+                                    ContainerMemory.OUT_ARGUMENT,
+                                ),
+                            )
                         self.metadata.tensor(out_name).set_container(out_container)
 
         self.update_in_place(nodes)
@@ -234,6 +239,8 @@ class GraphParser(GraphParserBase):
         """
         if not "desc" in node.meta:
             raise GraphParserError(self, node, "Missing desc metadata in placeholder")
+        tensor_name: str = node.name
+        container_name: str = f"__daisy_{tensor_name}"
         desc: Any = node.meta["desc"]
         if isinstance(desc, torch._functorch._aot_autograd.descriptors.PlainAOTInput):
             # Normal argument
@@ -251,10 +258,10 @@ class GraphParser(GraphParserBase):
             )
             self._arguments.append(self.example_input[desc.idx])
 
-            self.builder.add_container(node.name, sdfg_type, is_argument=True)
+            self.builder.add_container(container_name, sdfg_type, is_argument=True)
             self.metadata.add_container(
-                node.name,
-                ContainerInfo(node.name, sdfg_type, ContainerMemory.IN_ARGUMENT),
+                container_name,
+                ContainerInfo(container_name, sdfg_type, ContainerMemory.IN_ARGUMENT),
             )
 
             # The call always provides a tensor with C-strides. If the tensor has non C-strides we
@@ -266,7 +273,7 @@ class GraphParser(GraphParserBase):
                     sdfg_tensor.element_type, sdfg_tensor.shape
                 )
             self.metadata.add_tensor(
-                node.name, TensorInfo(node.name, contiguous_tensor, node.name)
+                tensor_name, TensorInfo(tensor_name, contiguous_tensor, container_name)
             )
         elif isinstance(
             desc, torch._functorch._aot_autograd.descriptors.BufferAOTInput
@@ -277,13 +284,13 @@ class GraphParser(GraphParserBase):
             if sdfg_tensor is None:
                 raise GraphParserError(self, node, "Could not get SDFG tensor type")
 
-            self.builder.add_container(node.name, sdfg_type)
+            self.builder.add_container(container_name, sdfg_type)
             self.metadata.add_container(
-                node.name,
-                ContainerInfo(node.name, sdfg_type, ContainerMemory.UNMANAGED),
+                container_name,
+                ContainerInfo(container_name, sdfg_type, ContainerMemory.UNMANAGED),
             )
             self.metadata.add_tensor(
-                node.name, TensorInfo(node.name, sdfg_tensor, node.name)
+                tensor_name, TensorInfo(tensor_name, sdfg_tensor, container_name)
             )
 
             if desc.target not in self.ep.constants:
@@ -312,7 +319,7 @@ class GraphParser(GraphParserBase):
                     block, str(constant.item()), sdfg_tensor.element_type, debug_info
                 )
                 output_access: AccessNode = self.builder.add_access(
-                    block, node.name, debug_info
+                    block, container_name, debug_info
                 )
                 tasklet: Tasklet = self.builder.add_tasklet(
                     block, TaskletCode.assign, ["_in"], ["_out"], debug_info
@@ -335,7 +342,7 @@ class GraphParser(GraphParserBase):
                 constant_raw: Buffer = constant_arr.reshape(-1).view(np.uint8)  # type: ignore
 
                 self.builder.add_load_const_op(
-                    node.name, sdfg_type, constant_raw, debug_info
+                    container_name, sdfg_type, constant_raw, debug_info
                 )
         else:
             raise GraphParserError(
