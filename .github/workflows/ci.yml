@@ -50,14 +50,31 @@ jobs:
     uses: ./.github/workflows/unit_tests_release.yml
     secrets: inherit
 
-  integration-tests-cuda:
+  tests-cuda:
     needs: [formatting, typing, sanitizer-tests-linux]
-    uses: ./.github/workflows/integration_tests_cuda.yml
+    uses: ./.github/workflows/tests_cuda.yml
     secrets: inherit
 
-  integration-tests-openmp:
+  tests-rocm:
     needs: [formatting, typing, sanitizer-tests-linux]
-    uses: ./.github/workflows/integration_tests_openmp.yml
+    uses: ./.github/workflows/tests_rocm.yml
+    secrets: inherit
+
+  tests-openmp:
+    needs: [formatting, typing, sanitizer-tests-linux]
+    uses: ./.github/workflows/tests_openmp.yml
+    secrets: inherit
+
+  tests-tenstorrent:
+    needs: [formatting, typing, sanitizer-tests-linux]
+    uses: ./.github/workflows/tests_tenstorrent.yml
+    secrets: inherit
+
+  sanitizer-tests-llvm-test-suite:
+    needs: [formatting, typing, sanitizer-tests-linux]
+    uses: ./.github/workflows/sanitizer_tests_linux.yml
+    with:
+      suite: llvm-test-suite
     secrets: inherit
 
   ci-summary:
@@ -70,8 +87,11 @@ jobs:
       - unit-tests-release
       - sanitizer-tests-linux
       - sanitizer-tests-macos
-      - integration-tests-cuda
-      - integration-tests-openmp
+      - tests-cuda
+      - tests-rocm
+      - tests-openmp
+      - tests-tenstorrent
+      - sanitizer-tests-llvm-test-suite
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
