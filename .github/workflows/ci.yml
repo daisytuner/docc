@@ -70,6 +70,13 @@ jobs:
     uses: ./.github/workflows/tests_tenstorrent.yml
     secrets: inherit
 
+  sanitizer-tests-llvm-test-suite:
+    needs: [formatting, typing, sanitizer-tests-linux]
+    uses: ./.github/workflows/sanitizer_tests_linux.yml
+    with:
+      suite: llvm-test-suite
+    secrets: inherit
+
   ci-summary:
     if: always()
     needs:
@@ -84,6 +91,7 @@ jobs:
       - tests-rocm
       - tests-openmp
       - tests-tenstorrent
+      - sanitizer-tests-llvm-test-suite
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
