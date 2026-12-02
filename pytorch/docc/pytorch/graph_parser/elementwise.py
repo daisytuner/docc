@@ -2,6 +2,7 @@
 GraphParser modules for parsing elementwise operations.
 """
 
+import torch
 import torch.fx
 
 from docc.sdfg import (
@@ -11,7 +12,6 @@ from docc.sdfg import (
     Tensor,
     CMathFunction,
     TaskletCode,
-    Scalar,
     Pointer,
 )
 
@@ -24,6 +24,7 @@ from docc.pytorch.graph_parser.utils import (
     register_module,
     primitive_type_is_floating_point,
     primitive_type_is_integer,
+    primitive_type_is_unsigned_integer,
     promoted_type,
 )
 
@@ -142,6 +143,30 @@ class UnaryCMathTensorOpParser(GraphParserModule):
             )
         self_info: TensorInfo = self.get_arg_tensor_info(node, metadata, 0)
         result_info: TensorInfo = self.get_result_tensor_info(node, builder, metadata)
+        if primitive_type_is_integer(result_info.element_type().primitive_type):
+            if (
+                self.func
+                not in (
+                    CMathFunction.ceil,
+                    CMathFunction.floor,
+                    CMathFunction.trunc,
+                    CMathFunction.roundeven,
+                )
+                or self_info.element_type().primitive_type
+                != result_info.element_type().primitive_type
+            ):
+                raise GraphParserError(self, node, "Unsupported integer C math result")
+            builder.add_copy_op(
+                self_info.container(),
+                self_info.sdfg_tensor_type(),
+                result_info.container(),
+                result_info.sdfg_tensor_type(),
+                self.get_debug_info(node),
+            )
+            return
+        self_info = self.cast_to(
+            node, builder, metadata, self_info, result_info.element_type()
+        )
         debug_info: DebugInfo = self.get_debug_info(node)
         builder.add_elementwise_unary_cmath_op(
             self.func,
@@ -160,9 +185,25 @@ register_module("aten.asinh.default", UnaryCMathTensorOpParser(CMathFunction.asi
 register_module("aten.atan.default", UnaryCMathTensorOpParser(CMathFunction.atan))
 register_module("aten.atanh.default", UnaryCMathTensorOpParser(CMathFunction.atanh))
 register_module("aten.cos.default", UnaryCMathTensorOpParser(CMathFunction.cos))
+register_module("aten.cosh.default", UnaryCMathTensorOpParser(CMathFunction.cosh))
 register_module("aten.exp.default", UnaryCMathTensorOpParser(CMathFunction.exp))
+register_module("aten.exp2.default", UnaryCMathTensorOpParser(CMathFunction.exp2))
+register_module("aten.expm1.default", UnaryCMathTensorOpParser(CMathFunction.expm1))
+register_module("aten.log.default", UnaryCMathTensorOpParser(CMathFunction.log))
+register_module("aten.log2.default", UnaryCMathTensorOpParser(CMathFunction.log2))
+register_module("aten.log10.default", UnaryCMathTensorOpParser(CMathFunction.log10))
+register_module("aten.log1p.default", UnaryCMathTensorOpParser(CMathFunction.log1p))
+register_module("aten.sqrt.default", UnaryCMathTensorOpParser(CMathFunction.sqrt))
 register_module("aten.sin.default", UnaryCMathTensorOpParser(CMathFunction.sin))
+register_module("aten.sinh.default", UnaryCMathTensorOpParser(CMathFunction.sinh))
+register_module("aten.tan.default", UnaryCMathTensorOpParser(CMathFunction.tan))
 register_module("aten.tanh.default", UnaryCMathTensorOpParser(CMathFunction.tanh))
+register_module("aten.erfc.default", UnaryCMathTensorOpParser(CMathFunction.erfc))
+register_module("aten.lgamma.default", UnaryCMathTensorOpParser(CMathFunction.lgamma))
+register_module("aten.ceil.default", UnaryCMathTensorOpParser(CMathFunction.ceil))
+register_module("aten.floor.default", UnaryCMathTensorOpParser(CMathFunction.floor))
+register_module("aten.trunc.default", UnaryCMathTensorOpParser(CMathFunction.trunc))
+register_module("aten.round.default", UnaryCMathTensorOpParser(CMathFunction.roundeven))
 
 
 class ErfParser(GraphParserModule):
@@ -264,6 +305,9 @@ class ElementwiseTensorOpParser(GraphParserModule):
 
 
 register_module("aten.div.Tensor", ElementwiseTensorOpParser("div"))
+register_module("aten.div.Scalar", ElementwiseTensorOpParser("div"))
+register_module("aten.fmax.default", ElementwiseTensorOpParser("max"))
+register_module("aten.fmin.default", ElementwiseTensorOpParser("min"))
 register_module("aten.mul.Tensor", ElementwiseTensorOpParser("mul"))
 register_module("aten.mul.Scalar", ElementwiseTensorOpParser("mul"))
 register_module("aten.pow.Scalar", ElementwiseTensorOpParser("pow"))
@@ -278,9 +322,15 @@ class ElementwiseTaskletOpParser(GraphParserModule):
     fp_code: TaskletCode
     int_code: TaskletCode
 
-    def __init__(self, fp_code: TaskletCode, int_code: TaskletCode) -> None:
+    def __init__(
+        self,
+        fp_code: TaskletCode,
+        int_code: TaskletCode,
+        unsigned_code: TaskletCode | None = None,
+    ) -> None:
         self.fp_code: TaskletCode = fp_code
         self.int_code: TaskletCode = int_code
+        self.unsigned_code: TaskletCode | None = unsigned_code
 
     def parse(
         self,
@@ -299,9 +349,28 @@ class ElementwiseTaskletOpParser(GraphParserModule):
                 self, node, "Unsupported kwargs: " + str(node.kwargs)
             )
         self_info: TensorInfo = self.get_arg_tensor_info(node, metadata, 0)
+        if isinstance(node.args[1], float) and primitive_type_is_integer(
+            self_info.element_type().primitive_type
+        ):
+            self_info = self.cast_to(
+                node,
+                builder,
+                metadata,
+                self_info,
+                self.determine_sdfg_scalar_type(node, torch.get_default_dtype()),
+            )
         other_info_or_const: TensorInfo | TensorConstant = (
             self.get_arg_tensor_info_or_constant(node, metadata, 1)
         )
+        if isinstance(
+            other_info_or_const, TensorConstant
+        ) and primitive_type_is_floating_point(self_info.element_type().primitive_type):
+            other_info_or_const = TensorConstant(
+                other_info_or_const.value(),
+                self.align_constant_type(
+                    node, other_info_or_const, self_info.element_type()
+                ),
+            )
         result_info: TensorInfo = self.get_result_tensor_info(node, builder, metadata)
         debug_info: DebugInfo = self.get_debug_info(node)
         # Tensors of different types compare in their promoted type, as in PyTorch.
@@ -386,7 +455,14 @@ class ElementwiseTaskletOpParser(GraphParserModule):
                     )
                     other_info_or_const: TensorInfo | TensorConstant = intermediate_info
         elif is_integer:
-            tasklet_code: TaskletCode = self.int_code
+            tasklet_code = (
+                self.unsigned_code
+                if self.unsigned_code is not None
+                and primitive_type_is_unsigned_integer(
+                    self_info.element_type().primitive_type
+                )
+                else self.int_code
+            )
         else:
             raise GraphParserError(
                 self, node, "Unsupported primitive type for elementwise tasklet"
@@ -413,18 +489,41 @@ register_module(
 )
 register_module(
     "aten.le.Tensor",
-    ElementwiseTaskletOpParser(TaskletCode.fp_ole, TaskletCode.int_sle),
+    ElementwiseTaskletOpParser(
+        TaskletCode.fp_ole, TaskletCode.int_sle, TaskletCode.int_ule
+    ),
 )
 register_module(
     "aten.le.Scalar",
-    ElementwiseTaskletOpParser(TaskletCode.fp_ole, TaskletCode.int_sle),
+    ElementwiseTaskletOpParser(
+        TaskletCode.fp_ole, TaskletCode.int_sle, TaskletCode.int_ule
+    ),
 )
-register_module(
-    "aten.lt.Scalar",
-    ElementwiseTaskletOpParser(TaskletCode.fp_olt, TaskletCode.int_slt),
-)
+for overload in ("Tensor", "Scalar"):
+    register_module(
+        f"aten.ne.{overload}",
+        ElementwiseTaskletOpParser(TaskletCode.fp_une, TaskletCode.int_ne),
+    )
+    for name, fp, signed, unsigned in (
+        ("lt", TaskletCode.fp_olt, TaskletCode.int_slt, TaskletCode.int_ult),
+        ("gt", TaskletCode.fp_ogt, TaskletCode.int_sgt, TaskletCode.int_ugt),
+        ("ge", TaskletCode.fp_oge, TaskletCode.int_sge, TaskletCode.int_uge),
+    ):
+        register_module(
+            f"aten.{name}.{overload}",
+            ElementwiseTaskletOpParser(fp, signed, unsigned),
+        )
 register_module(
     "aten.bitwise_and.Tensor",
+    ElementwiseTaskletOpParser(TaskletCode.int_and, TaskletCode.int_and),
+)
+for name, code in (("or", TaskletCode.int_or), ("xor", TaskletCode.int_xor)):
+    for overload in ("Tensor", "Scalar"):
+        register_module(
+            f"aten.bitwise_{name}.{overload}", ElementwiseTaskletOpParser(code, code)
+        )
+register_module(
+    "aten.bitwise_and.Scalar",
     ElementwiseTaskletOpParser(TaskletCode.int_and, TaskletCode.int_and),
 )
 
@@ -579,9 +678,9 @@ class ElementwiseCMathTensorOpParser(GraphParserModule):
         builder.add_elementwise_cmath_op(
             self.func,
             self_info.container(),
-            self_info.sdfg_tensor_type(),
+            self_info.broadcast(result_info),
             other_info.container(),
-            other_info.sdfg_tensor_type(),
+            other_info.broadcast(result_info),
             result_info.container(),
             result_info.sdfg_tensor_type(),
             debug_info,
@@ -590,6 +689,15 @@ class ElementwiseCMathTensorOpParser(GraphParserModule):
 
 register_module(
     "aten.atan2.default", ElementwiseCMathTensorOpParser(CMathFunction.atan2)
+)
+register_module(
+    "aten.hypot.default", ElementwiseCMathTensorOpParser(CMathFunction.hypot)
+)
+register_module(
+    "aten.copysign.Tensor", ElementwiseCMathTensorOpParser(CMathFunction.copysign)
+)
+register_module(
+    "aten.nextafter.default", ElementwiseCMathTensorOpParser(CMathFunction.nextafter)
 )
 
 
@@ -612,21 +720,21 @@ class IsNaNParser(GraphParserModule):
             )
 
         self_info: TensorInfo = self.get_arg_tensor_info(node, metadata, 0)
-        if not primitive_type_is_floating_point(
-            self_info.element_type().primitive_type
-        ):
-            raise GraphParserError(
-                self, node, "Element type must be floating point for comparison to NaN"
-            )
-        nan_const: TensorConstant = TensorConstant("NAN", self_info.element_type())
+        primitive_type = self_info.element_type().primitive_type
+        if primitive_type_is_floating_point(primitive_type):
+            tasklet_code = TaskletCode.fp_uno
+        elif primitive_type_is_integer(primitive_type):
+            tasklet_code = TaskletCode.int_ne
+        else:
+            raise GraphParserError(self, node, "Unsupported element type for isnan")
 
         result_info: TensorInfo = self.get_result_tensor_info(node, builder, metadata)
         debug_info: DebugInfo = self.get_debug_info(node)
 
         builder.add_elementwise_tasklet_op(
-            TaskletCode.fp_oeq,
-            [self_info.container(), nan_const.value()],
-            [self_info.sdfg_tensor_type(), nan_const.sdfg_tensor_type()],
+            tasklet_code,
+            [self_info.container(), self_info.container()],
+            [self_info.sdfg_tensor_type(), self_info.sdfg_tensor_type()],
             result_info.container(),
             result_info.sdfg_tensor_type(),
             debug_info,
