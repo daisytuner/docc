@@ -18,12 +18,12 @@
 #include "sdfg/analysis/assumptions_analysis.h"
 #include "sdfg/analysis/data_dependency_analysis.h"
 #include "sdfg/analysis/loop_analysis.h"
-#include "sdfg/analysis/memory_layout_analysis.h"
 #include "sdfg/analysis/users.h"
 #include "sdfg/data_flow/access_node.h"
 #include "sdfg/data_flow/library_nodes/math/cmath/cmath_node.h"
 #include "sdfg/data_flow/memlet.h"
 #include "sdfg/data_flow/tasklet.h"
+#include "sdfg/memory/layout.h"
 #include "sdfg/structured_control_flow/block.h"
 #include "sdfg/structured_control_flow/if_else.h"
 #include "sdfg/structured_control_flow/sequence.h"
@@ -102,7 +102,7 @@ bool is_undefined_user(analysis::User& user) {
 // The returned vector is index-aligned with the user's underlying memlets:
 // for each memlet, either MLA's delinearized subset (when MLA succeeded) or
 // the memlet's original subset (linearized fallback).
-std::vector<data_flow::Subset> collect_subsets(analysis::User& user, analysis::MemoryLayoutAnalysis& mla) {
+std::vector<data_flow::Subset> collect_subsets(analysis::User& user, memory::LayoutAnalysis& mla) {
     std::vector<data_flow::Subset> result;
     auto* access_node = dynamic_cast<data_flow::AccessNode*>(user.element());
     if (access_node == nullptr) {
@@ -213,7 +213,7 @@ symbolic::maps::DependenceDeltas pair_deltas(
 
     // Use MLA-delinearized subsets when available so ISL can reason precisely
     // about multi-dimensional pointer accesses.
-    auto& mla = analysis_manager.get<analysis::MemoryLayoutAnalysis>();
+    auto& mla = analysis_manager.get<memory::LayoutAnalysis>();
     auto previous_subsets = collect_subsets(previous, mla);
     auto current_subsets = collect_subsets(current, mla);
 

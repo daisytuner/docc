@@ -3,34 +3,19 @@
 #include <map>
 #include <optional>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 #include "sdfg/analysis/analysis.h"
-#include "sdfg/analysis/memory_layout_analysis.h"
+#include "sdfg/memory/region.h"
 #include "sdfg/structured_control_flow/control_flow_node.h"
-#include "sdfg/structured_sdfg.h"
 #include "sdfg/symbolic/assumptions.h"
 
 namespace sdfg {
-namespace code_motion {
-
-/**
- * Whether @p node may run at another point of the program: it transfers no control (return, break, continue) and
- * calls no library node with side effects other than its accesses: a library node with side effects may move if it
- * has memlets and describes every pointer it takes (LibraryNode::pointer_use_creates_side_effects), as allocations,
- * frees and tile copies do.
- */
-bool movable(StructuredSDFG& sdfg, structured_control_flow::ControlFlowNode& node);
-
-/// A box of elements of a container: per dimension of its index space, the first and last index.
-struct Box {
-    analysis::MemoryLayout layout;
-    data_flow::Subset lower;
-    data_flow::Subset upper;
-};
+namespace memory {
 
 /// How a subtree uses a container.
-struct ContainerUse {
+struct Use {
     bool reads = false;
     bool writes = false;
     /// The boxes around the elements it may access; none if any.
@@ -38,17 +23,40 @@ struct ContainerUse {
 };
 
 /// How a subtree uses each container it uses: computed once, compared with several others.
-using Accesses = std::map<std::string, ContainerUse>;
+using Accesses = std::map<std::string, Use>;
 
 /**
- * How @p node uses each container it uses. The elements a subtree accesses are the tiles MemoryLayoutAnalysis bounds
- * them by: a block's per memlet, another node's per tile group. A container is accessed anywhere if the subtree uses
- * it as a symbol, views, moves, captures or invalidates its pointer, or touches it through a memlet no tile covers.
- * Whether it reads or writes a container follows the users and the library nodes' pointer metadata.
+ * @brief How each subtree uses each container, cached per node
+ *
+ * The elements a subtree accesses are the boxes LayoutAnalysis bounds them by: a block's per memlet, another node's
+ * per access group. A container is accessed anywhere if the subtree uses it as a symbol, views, moves, captures or
+ * invalidates its pointer, or touches it through a memlet no box covers. Whether it reads or writes a container
+ * follows the users and the library nodes' pointer metadata (memory::uses).
+ *
+ * Any change invalidates every entry: a removed node's address may come back as a new node's. Debug builds compute
+ * each cached entry again on every query and throw if it went stale.
  */
-Accesses accesses_of(
-    StructuredSDFG& sdfg, analysis::AnalysisManager& analysis_manager, structured_control_flow::ControlFlowNode& node
-);
+class AccessAnalysis : public analysis::Analysis {
+    analysis::AnalysisManager* analysis_manager_ = nullptr;
+    std::unordered_map<const structured_control_flow::ControlFlowNode*, Accesses> accesses_;
+
+    Accesses compute(structured_control_flow::ControlFlowNode& node) const;
+
+protected:
+    void run(analysis::AnalysisManager& analysis_manager) override;
+
+public:
+    AccessAnalysis(StructuredSDFG& sdfg);
+
+    std::string name() const override {
+        return "AccessAnalysis";
+    }
+
+    bool invalidate(structured_control_flow::ControlFlowNode& changed) override;
+
+    /// How @p node uses each container it uses.
+    const Accesses& accesses(structured_control_flow::ControlFlowNode& node);
+};
 
 /// The kinds of dependences between two subtrees @ref may_conflict looks for.
 struct Dependences {
@@ -71,7 +79,6 @@ bool may_conflict(
 
 /// @ref may_conflict of the accesses of @p first and @p second.
 bool may_conflict(
-    StructuredSDFG& sdfg,
     analysis::AnalysisManager& analysis_manager,
     structured_control_flow::ControlFlowNode& first,
     structured_control_flow::ControlFlowNode& second,
@@ -82,5 +89,5 @@ bool may_conflict(
 /// Whether a subtree with @p accesses reads a container it writes: running it again may then compute differently.
 bool reads_what_it_writes(const Accesses& accesses);
 
-} // namespace code_motion
+} // namespace memory
 } // namespace sdfg

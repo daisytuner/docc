@@ -1,4 +1,4 @@
-#include "sdfg/analysis/memory_layout_analysis.h"
+#include "sdfg/memory/layout.h"
 
 #include <algorithm>
 #include <optional>
@@ -22,14 +22,17 @@
 #include "sdfg/types/tensor.h"
 
 namespace sdfg {
-namespace analysis {
+namespace memory {
+
+using analysis::AnalysisManager;
+using analysis::AssumptionsAnalysis;
 
 namespace {
 
-// Sentinel symbol stored in shape[0] of a MemoryLayout when the leading dimension's
+// Sentinel symbol stored in shape[0] of a Layout when the leading dimension's
 // extent is unknown (raw pointer accesses). The symbol never escapes the analysis:
 // any expression that mentions it must be reported to the caller as `SymEngine::null`
-// from the public size accessors (see `MemoryTile::extents()` etc.).
+// from the public size accessors (see `Access::extents()` etc.).
 constexpr const char* kUnboundedName = "__unbounded__";
 
 bool is_unbounded_dim(const symbolic::Expression& e) {
@@ -54,7 +57,7 @@ bool depends_on_unbounded(const symbolic::Expression& e) {
     return false;
 }
 
-bool layout_has_unbounded_first_dim(const MemoryLayout& layout) {
+bool layout_has_unbounded_first_dim(const Layout& layout) {
     const auto& shape = layout.shape();
     return !shape.empty() && is_unbounded_dim(shape[0]);
 }
@@ -67,7 +70,7 @@ bool layout_has_unbounded_first_dim(const MemoryLayout& layout) {
 // a dimension receives no contribution. This is the single source of truth shared
 // by the whole-scope `tile` (all accesses) and each `tile_group` (a subset).
 std::optional<std::pair<data_flow::Subset, data_flow::Subset>> bound_accesses(
-    const std::vector<const MemoryTile*>& accesses,
+    const std::vector<const Access*>& accesses,
     size_t ndims,
     symbolic::BoundAnalysis& ba_tight,
     symbolic::BoundAnalysis& ba_loose,
@@ -157,8 +160,8 @@ std::optional<std::pair<data_flow::Subset, data_flow::Subset>> bound_accesses(
     return std::make_pair(std::move(min_subset), std::move(max_subset));
 }
 
-std::optional<MemoryTile> try_library_node_access(const data_flow::Memlet& memlet, symbolic::AssumptionsBounds& bounds) {
-    auto layout = library_node_operand_layout(memlet, OperandAccess::Any);
+std::optional<Access> try_library_node_access(const data_flow::Memlet& memlet, symbolic::AssumptionsBounds& bounds) {
+    auto layout = operand_layout(memlet, OperandAccess::Any);
     if (!layout || layout->shape().empty()) {
         return std::nullopt;
     }
@@ -196,7 +199,7 @@ std::optional<MemoryTile> try_library_node_access(const data_flow::Memlet& memle
             max_subset.push_back(symbolic::add((*bases)[d], symbolic::sub(layout->shape()[d], symbolic::integer(1))));
         }
         // The offset is now carried entirely by the per-dimension bases.
-        layout = MemoryLayout(layout->shape(), layout->strides(), symbolic::integer(0));
+        layout = Layout(layout->shape(), layout->strides(), symbolic::integer(0));
     } else {
         for (size_t d = 0; d < dims; ++d) {
             min_subset.push_back(symbolic::integer(0));
@@ -204,13 +207,13 @@ std::optional<MemoryTile> try_library_node_access(const data_flow::Memlet& memle
         }
     }
 
-    MemoryTile info{access->data(), min_subset, max_subset, *layout, !layout_has_unbounded_first_dim(*layout)};
+    Access info{access->data(), min_subset, max_subset, *layout, !layout_has_unbounded_first_dim(*layout)};
     info.pre_ranged = true;
     return info;
 }
 
 // Collect immediate child scopes (Sequence/IfElse/While/StructuredLoop) of a given
-// scope that carry their own MemoryTile entries. Blocks are excluded because their
+// scope that carry their own Access entries. Blocks are excluded because their
 // per-memlet info is held in `accesses_`, not in `tiles_`/`tile_groups_`.
 void collect_direct_child_scopes(
     structured_control_flow::ControlFlowNode& scope, std::set<const structured_control_flow::ControlFlowNode*>& result
@@ -256,7 +259,7 @@ void collect_descendant_guard_conditions(
 }
 } // namespace
 
-std::optional<MemoryLayout> library_node_operand_layout(const data_flow::Memlet& memlet, OperandAccess access) {
+std::optional<Layout> operand_layout(const data_flow::Memlet& memlet, OperandAccess access) {
     // A consumed operand is a bare base pointer: an empty-subset input memlet
     // (AccessNode -> LibraryNode) whose connector selects the operand.
     if (!memlet.subset().empty()) {
@@ -282,17 +285,17 @@ std::optional<MemoryLayout> library_node_operand_layout(const data_flow::Memlet&
     }
     // Dense fallback: a Tensor-typed operand carries its own affine layout.
     if (const auto* tensor = dynamic_cast<const types::Tensor*>(&memlet.base_type())) {
-        return MemoryLayout(tensor->shape(), tensor->strides(), tensor->offset());
+        return Layout(tensor->shape(), tensor->strides(), tensor->offset());
     }
     return std::nullopt;
 }
 
-MemoryLayoutAnalysis::MemoryLayoutAnalysis(StructuredSDFG& sdfg) : Analysis(sdfg) {
+LayoutAnalysis::LayoutAnalysis(StructuredSDFG& sdfg) : analysis::Analysis(sdfg) {
 }
-MemoryLayoutAnalysis::MemoryLayoutAnalysis(StructuredSDFG& sdfg, const Options& options) : Analysis(sdfg, options) {
+LayoutAnalysis::LayoutAnalysis(StructuredSDFG& sdfg, const Options& options) : analysis::Analysis(sdfg, options) {
 }
 
-void MemoryLayoutAnalysis::run(analysis::AnalysisManager& analysis_manager) {
+void LayoutAnalysis::run(analysis::AnalysisManager& analysis_manager) {
     accesses_.clear();
     scope_memlets_.clear();
     computed_.clear();
@@ -313,7 +316,7 @@ void MemoryLayoutAnalysis::run(analysis::AnalysisManager& analysis_manager) {
     bounds_cache_.clear();
 }
 
-bool MemoryLayoutAnalysis::invalidate(structured_control_flow::ControlFlowNode& changed) {
+bool LayoutAnalysis::invalidate(structured_control_flow::ControlFlowNode& changed) {
     if (!detailed_assumptions_ || !detailed_assumptions_->invalidate(changed)) {
         return false;
     }
@@ -345,18 +348,17 @@ bool MemoryLayoutAnalysis::invalidate(structured_control_flow::ControlFlowNode& 
     return true;
 }
 
-void MemoryLayoutAnalysis::ensure(const structured_control_flow::ControlFlowNode& scope) const {
+void LayoutAnalysis::ensure(const structured_control_flow::ControlFlowNode& scope) const {
     if (computed_.contains(&scope) || !analysis_manager_) {
         return;
     }
     // Queries are const; computing what they ask for only fills the caches.
-    auto& self = const_cast<MemoryLayoutAnalysis&>(*this);
+    auto& self = const_cast<LayoutAnalysis&>(*this);
     self.traverse(const_cast<structured_control_flow::ControlFlowNode&>(scope), *analysis_manager_);
     self.bounds_cache_.clear();
 }
 
-void MemoryLayoutAnalysis::
-    traverse(structured_control_flow::ControlFlowNode& node, analysis::AnalysisManager& analysis_manager) {
+void LayoutAnalysis::traverse(structured_control_flow::ControlFlowNode& node, analysis::AnalysisManager& analysis_manager) {
     if (computed_.contains(&node)) {
         return;
     }
@@ -411,12 +413,11 @@ void MemoryLayoutAnalysis::
     computed_.insert(&node);
 }
 
-void MemoryLayoutAnalysis::record_access(const data_flow::Memlet& memlet, MemoryTile access) {
+void LayoutAnalysis::record_access(const data_flow::Memlet& memlet, Access access) {
     accesses_.emplace(&memlet, std::move(access));
 }
 
-void MemoryLayoutAnalysis::
-    process_block(structured_control_flow::Block& block, analysis::AnalysisManager& analysis_manager) {
+void LayoutAnalysis::process_block(structured_control_flow::Block& block, analysis::AnalysisManager& analysis_manager) {
     auto& assumptions_analysis = *this->detailed_assumptions_;
     // Use trivial bounds (type-derived, e.g. unsigned >= 0) so delinearization
     // can soundly discharge non-negativity proof obligations on parameters.
@@ -458,8 +459,8 @@ void MemoryLayoutAnalysis::
                 // Tensor types already contain layout information, so we can directly store it without delinearization
                 auto& tensor_type = dynamic_cast<const types::Tensor&>(memlet.base_type());
 
-                MemoryLayout layout(tensor_type.shape(), tensor_type.strides(), tensor_type.offset());
-                MemoryTile layout_info{container_name, subset, {}, layout, true};
+                Layout layout(tensor_type.shape(), tensor_type.strides(), tensor_type.offset());
+                Access layout_info{container_name, subset, {}, layout, true};
                 record_access(memlet, layout_info);
                 continue;
             }
@@ -475,8 +476,8 @@ void MemoryLayoutAnalysis::
                     continue; // Skip non-scalar arrays
                 }
 
-                MemoryLayout layout(shape);
-                MemoryTile layout_info{container_name, subset, {}, layout, true};
+                Layout layout(shape);
+                Access layout_info{container_name, subset, {}, layout, true};
                 record_access(memlet, layout_info);
                 continue;
             }
@@ -510,8 +511,8 @@ void MemoryLayoutAnalysis::
                         shape.push_back(dim);
                     }
 
-                    MemoryLayout layout(shape);
-                    MemoryTile layout_info{container_name, subset, {}, layout, false};
+                    Layout layout(shape);
+                    Access layout_info{container_name, subset, {}, layout, false};
                     record_access(memlet, layout_info);
                     continue;
                 }
@@ -541,8 +542,8 @@ void MemoryLayoutAnalysis::
 
                 // Store symbolic indices and dimensions with unbounded first dimension
                 // The merge phase will attempt to bound the first dimension using loop assumptions
-                MemoryLayout layout(shape);
-                MemoryTile layout_info{container_name, result.indices, {}, layout, false};
+                Layout layout(shape);
+                Access layout_info{container_name, result.indices, {}, layout, false};
                 record_access(memlet, layout_info);
                 continue;
             }
@@ -552,7 +553,7 @@ void MemoryLayoutAnalysis::
     }
 }
 
-const MemoryTile* MemoryLayoutAnalysis::access(const data_flow::Memlet& memlet) const {
+const Access* LayoutAnalysis::access(const data_flow::Memlet& memlet) const {
     if (auto* block = dynamic_cast<const structured_control_flow::Block*>(memlet.get_parent().get_parent())) {
         ensure(*block);
     }
@@ -563,7 +564,7 @@ const MemoryTile* MemoryLayoutAnalysis::access(const data_flow::Memlet& memlet) 
     return &layout_it->second;
 }
 
-void MemoryLayoutAnalysis::merge_scope_layouts(
+void LayoutAnalysis::merge_scope_layouts(
     structured_control_flow::ControlFlowNode& scope,
     const std::vector<const data_flow::Memlet*>& memlets_in_scope,
     analysis::AnalysisManager& analysis_manager
@@ -740,7 +741,7 @@ void MemoryLayoutAnalysis::merge_scope_layouts(
             continue;
         }
 
-        std::vector<const MemoryTile*> inner_tiles;
+        std::vector<const Access*> inner_tiles;
         std::unordered_set<const data_flow::Memlet*> covered;
         for (const auto* child : direct_child_scopes) {
             auto it = tiles_.find({child, container});
@@ -762,11 +763,11 @@ void MemoryLayoutAnalysis::merge_scope_layouts(
         }
 
         size_t ndims = 0;
-        MemoryLayout reference_layout({symbolic::one()});
+        Layout reference_layout({symbolic::one()});
         // Accesses feeding this scope's whole-container tile. Point accesses are
         // swept with both bounds, pre-ranged ones (library operands and every
         // propagated child tile) one-sidedly; bound_accesses applies both rules.
-        std::vector<const MemoryTile*> tile_accesses;
+        std::vector<const Access*> tile_accesses;
 
         // Adds the raw accesses of @p accesses_to_add to tile_accesses; false if one does not address the container
         // like reference_layout.
@@ -821,7 +822,7 @@ void MemoryLayoutAnalysis::merge_scope_layouts(
             // base-partitioning logic: group inner groups by their min_subset
             // base at this scope level, then merge each partition.
             // Same direct-lookup optimization as above for inner_tiles.
-            std::vector<const MemoryTileGroup*> inner_groups;
+            std::vector<const AccessGroup*> inner_groups;
             for (const auto* child : direct_child_scopes) {
                 auto it = tile_groups_.find({child, container});
                 if (it == tile_groups_.end()) {
@@ -837,7 +838,7 @@ void MemoryLayoutAnalysis::merge_scope_layouts(
                 // Group inner groups by their base at this level
                 struct OuterGroupEntry {
                     data_flow::Subset base;
-                    std::vector<const MemoryTileGroup*> constituents;
+                    std::vector<const AccessGroup*> constituents;
                 };
                 std::vector<OuterGroupEntry> outer_partitions;
 
@@ -884,9 +885,9 @@ void MemoryLayoutAnalysis::merge_scope_layouts(
                 }
 
                 // For each partition, merge constituent tile bounds and collect memlets
-                std::vector<MemoryTileGroup> result_groups;
+                std::vector<AccessGroup> result_groups;
                 for (auto& op : outer_partitions) {
-                    std::vector<const MemoryTile*> constituent_tiles;
+                    std::vector<const Access*> constituent_tiles;
                     for (const auto* c : op.constituents) {
                         constituent_tiles.push_back(&c->tile);
                     }
@@ -901,7 +902,7 @@ void MemoryLayoutAnalysis::merge_scope_layouts(
                         grp_memlets.insert(grp_memlets.end(), c->memlets.begin(), c->memlets.end());
                     }
 
-                    MemoryTile grp_tile{
+                    Access grp_tile{
                         container,
                         gb->first,
                         gb->second,
@@ -941,7 +942,7 @@ void MemoryLayoutAnalysis::merge_scope_layouts(
         // Store this scope's tile with the original memory layout. `first_dim_bounded`
         // mirrors the underlying layout: false whenever shape[0] is the unbounded sentinel.
         // A stored tile is itself a resolved range, so parents treat it as pre-ranged.
-        MemoryTile merged_tile{
+        Access merged_tile{
             container, merged->first, merged->second, reference_layout, !layout_has_unbounded_first_dim(reference_layout)
         };
         merged_tile.pre_ranged = true;
@@ -949,7 +950,7 @@ void MemoryLayoutAnalysis::merge_scope_layouts(
     }
 }
 
-const MemoryTile* MemoryLayoutAnalysis::
+const Access* LayoutAnalysis::
     tile(const structured_control_flow::ControlFlowNode& scope, const std::string& container) const {
     ensure(scope);
     auto key = std::make_pair(&scope, container);
@@ -960,11 +961,11 @@ const MemoryTile* MemoryLayoutAnalysis::
     return &it->second;
 }
 
-void MemoryLayoutAnalysis::compute_tile_groups(
+void LayoutAnalysis::compute_tile_groups(
     structured_control_flow::ControlFlowNode& scope,
     const std::string& container,
     const std::vector<const data_flow::Memlet*>& memlets,
-    const MemoryLayout& reference_layout,
+    const Layout& reference_layout,
     size_t ndims,
     symbolic::BoundAnalysis& ba_tight,
     symbolic::BoundAnalysis& ba_loose,
@@ -1070,9 +1071,9 @@ void MemoryLayoutAnalysis::compute_tile_groups(
 
     // Compute tile for each merged group via the shared bounding helper, so a
     // group's bounds match the whole-scope tile computed from the same accesses.
-    std::vector<MemoryTileGroup> result_groups;
+    std::vector<AccessGroup> result_groups;
     for (auto& group : merged_groups) {
-        std::vector<const MemoryTile*> group_accesses;
+        std::vector<const Access*> group_accesses;
         for (const auto* memlet_ptr : group.group_memlets) {
             group_accesses.push_back(&accesses_.at(memlet_ptr));
         }
@@ -1081,7 +1082,7 @@ void MemoryLayoutAnalysis::compute_tile_groups(
             continue;
         }
 
-        MemoryTile tile{
+        Access tile{
             container, gb->first, gb->second, reference_layout, !layout_has_unbounded_first_dim(reference_layout)
         };
         tile.pre_ranged = true;
@@ -1093,7 +1094,7 @@ void MemoryLayoutAnalysis::compute_tile_groups(
     }
 }
 
-const std::vector<MemoryTileGroup>* MemoryLayoutAnalysis::
+const std::vector<AccessGroup>* LayoutAnalysis::
     tile_groups(const structured_control_flow::ControlFlowNode& scope, const std::string& container) const {
     ensure(scope);
     auto key = std::make_pair(&scope, container);
@@ -1104,7 +1105,7 @@ const std::vector<MemoryTileGroup>* MemoryLayoutAnalysis::
     return &it->second;
 }
 
-const MemoryTileGroup* MemoryLayoutAnalysis::
+const AccessGroup* LayoutAnalysis::
     tile_group_for(const structured_control_flow::ControlFlowNode& scope, const data_flow::Memlet& memlet) const {
     ensure(scope);
     // Find which container this memlet accesses
@@ -1130,7 +1131,7 @@ const MemoryTileGroup* MemoryLayoutAnalysis::
     return nullptr;
 }
 
-bool MemoryTile::is_point() const {
+bool Access::is_point() const {
     if (max_subset.empty()) {
         return true; // point tiles omit max_subset (max == min)
     }
@@ -1145,7 +1146,7 @@ bool MemoryTile::is_point() const {
     return true;
 }
 
-symbolic::MultiExpression MemoryTile::extents() const {
+symbolic::MultiExpression Access::extents() const {
     const auto& max = upper_subset();
     symbolic::MultiExpression result;
     for (size_t d = 0; d < min_subset.size(); ++d) {
@@ -1163,7 +1164,7 @@ symbolic::MultiExpression MemoryTile::extents() const {
     return result;
 }
 
-symbolic::MultiExpression MemoryTile::extents_approx() const {
+symbolic::MultiExpression Access::extents_approx() const {
     const auto& max = upper_subset();
     symbolic::MultiExpression result;
     for (size_t d = 0; d < min_subset.size(); ++d) {
@@ -1180,7 +1181,7 @@ symbolic::MultiExpression MemoryTile::extents_approx() const {
     return result;
 }
 
-std::pair<symbolic::Expression, symbolic::Expression> MemoryTile::contiguous_range() const {
+std::pair<symbolic::Expression, symbolic::Expression> Access::contiguous_range() const {
     auto& strides = layout.strides();
     const auto& max = upper_subset();
     auto first = layout.offset();
@@ -1200,5 +1201,5 @@ std::pair<symbolic::Expression, symbolic::Expression> MemoryTile::contiguous_ran
     return {first, last};
 }
 
-} // namespace analysis
+} // namespace memory
 } // namespace sdfg

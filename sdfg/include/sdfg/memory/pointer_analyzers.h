@@ -7,7 +7,7 @@
 #include "sdfg/analysis/base_user_visitor.h"
 #include "sdfg/function.h"
 
-namespace sdfg::analysis {
+namespace sdfg::memory {
 /**
  * Concept for policies that handle pointer usages. This is somewhat named inaccurately, as it is more of a "pointer
  * direct usage"
@@ -58,7 +58,7 @@ concept EscapeDetailsPolicy = EscapePolicy<P> && requires(
  * as they can vary greatly in what they do with the pointer.
  */
 template<EscapePolicy Policy, bool ForceDetailed = false>
-class PointerEscapeAnalyzer : public virtual BaseUserAnalyzer {
+class PointerEscapeAnalyzer : public virtual analysis::BaseUserAnalyzer {
     const StructuredSDFG& sdfg_;
     Policy& policy_;
 
@@ -150,7 +150,7 @@ concept OverwritePolicy =
  * (or future CompositeUserVisitor) that calls the callbacks.
  */
 template<OverwritePolicy Policy>
-class PointerOverwriteAnalyzer : public BaseUserAnalyzer {
+class PointerOverwriteAnalyzer : public analysis::BaseUserAnalyzer {
     const StructuredSDFG& sdfg_;
     Policy& policy_;
 
@@ -212,7 +212,7 @@ concept PointerUsedPolicy =
  * Indirect access via pointer happened
  **/
 template<PointerUsedPolicy Policy>
-class PointerUsedAnalyzer : public BaseUserAnalyzer {
+class PointerUsedAnalyzer : public analysis::BaseUserAnalyzer {
     const StructuredSDFG& sdfg_;
     Policy& policy_;
 
@@ -262,4 +262,4 @@ public:
 };
 
 
-} // namespace sdfg::analysis
+} // namespace sdfg::memory
