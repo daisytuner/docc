@@ -464,8 +464,9 @@ bool GEMMNode::relocalize_operand(int input_idx, const math::tensor::TensorLayou
 
 bool GEMMNode::can_relocalize_operand(int input_idx, const math::tensor::TensorLayout& packed) const {
     // Any operand whose packed tile is a clean 2D dense region (exactly one unit-
-    // stride axis): the buffer keeps the operand's orientation, so localization is
-    // just a tighter leading dimension regardless of layout/transpose.
+    // stride axis) in the operand's own orientation: localization is then just a
+    // tighter leading dimension regardless of layout/transpose. A tile of the other
+    // orientation would need the transpose flag flipped too.
     if (packed.dims() != 2) {
         return false;
     }
@@ -474,7 +475,10 @@ bool GEMMNode::can_relocalize_operand(int input_idx, const math::tensor::TensorL
     }
     const bool unit0 = symbolic::eq(packed.get_stride(0), symbolic::integer(1));
     const bool unit1 = symbolic::eq(packed.get_stride(1), symbolic::integer(1));
-    return unit0 != unit1;
+    // The operand's unit-stride axis, as pointer_access_type lays it out.
+    const auto trans = input_idx == A_INPUT_IDX ? trans_a_ : input_idx == B_INPUT_IDX ? trans_b_ : BLAS_Transpose::No;
+    const bool row_major = (trans == BLAS_Transpose::No) ^ (layout_ == BLAS_Layout::ColMajor);
+    return unit0 != unit1 && unit1 == row_major;
 }
 
 nlohmann::json GEMMNodeSerializer::serialize(const data_flow::LibraryNode& library_node) {
