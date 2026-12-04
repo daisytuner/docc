@@ -8,12 +8,22 @@
 
 #include "sdfg/data_flow/library_nodes/math/blas/batched_gemm_node.h"
 #include "sdfg/data_flow/library_nodes/math/blas/dot_node.h"
+#include "sdfg/data_flow/library_nodes/math/blas/gemm_node.h"
+#include "sdfg/data_flow/library_nodes/math/cmath/cmath_node.h"
+#include "sdfg/data_flow/library_nodes/math/tensor/batchnorm_node.h"
 #include "sdfg/data_flow/library_nodes/math/tensor/conv_node.h"
+#include "sdfg/data_flow/library_nodes/math/tensor/elementwise_node.h"
+#include "sdfg/data_flow/library_nodes/math/tensor/layernorm_node.h"
+#include "sdfg/data_flow/library_nodes/math/tensor/matmul_node.h"
+#include "sdfg/data_flow/library_nodes/math/tensor/spatial_tensor_node.h"
 #include "sdfg/einsum/einsum_node.h"
 #include "sdfg/fp_math/library_nodes/ozaki_matmul_node.h"
 #include "sdfg/fp_math/transformations/quantize_contraction.h"
 #include "sdfg/passes/dataflow/float_widening.h"
 #include "sdfg/passes/dataflow/matmul_batch_flattening.h"
+#include "sdfg/types/array.h"
+#include "sdfg/types/pointer.h"
+#include "sdfg/types/tensor.h"
 #include "sdfg/visitor/for_each.h"
 #include "sdfg/visitor/structured_sdfg_visitor.h"
 
@@ -229,17 +239,21 @@ bool lower_contractions(
     auto precision = ContractionPrecision::parse(spec);
     if (precision.kind != ContractionPrecision::Kind::Native) {
         // Before lowering, so that what the emulations build is not mistaken for them.
-        visitor::for_each_block(builder.subject().root(), [&](structured_control_flow::Block& block) {
-            for (auto* node : block.dataflow().library_nodes()) {
-                auto kind = uncovered_contraction(*node);
-                if (!kind.empty()) {
-                    throw std::runtime_error(
-                        "Cannot apply contraction precision " + spec + " to " + node->toStr() + ": " + kind +
-                        " are not supported"
-                    );
+        visitor::for_each_block(
+            builder.subject().root(),
+            [&](structured_control_flow::Block& block) {
+                for (auto* node : block.dataflow().library_nodes()) {
+                    auto kind = uncovered_contraction(*node);
+                    if (!kind.empty()) {
+                        throw std::runtime_error(
+                            "Cannot apply contraction precision " + spec + " to " + node->toStr() + ": " + kind +
+                            " are not supported"
+                        );
+                    }
                 }
-            }
-        });
+            },
+            true
+        );
     }
     if (target.direct_rescaling) {
         if (spec.starts_with("ozaki2")) {
@@ -272,11 +286,124 @@ std::string resolve_contraction_precision(const docc::target::DoccTarget* target
     return resolved;
 }
 
+namespace {
+
+/// Whether @p type or its elements are of one of @p types.
+bool holds(const types::IType& type, const std::set<types::PrimitiveType>& types) {
+    if (auto* scalar = dynamic_cast<const types::Scalar*>(&type)) {
+        return types.contains(scalar->primitive_type());
+    }
+    if (auto* tensor = dynamic_cast<const types::Tensor*>(&type)) {
+        return holds(tensor->element_type(), types);
+    }
+    if (auto* pointer = dynamic_cast<const types::Pointer*>(&type)) {
+        return pointer->has_pointee_type() && holds(pointer->pointee_type(), types);
+    }
+    if (auto* array = dynamic_cast<const types::Array*>(&type)) {
+        return holds(array->element_type(), types);
+    }
+    return false;
+}
+
+/// The element types @p node stores itself, as passes::FloatWidening widens them.
+std::vector<types::PrimitiveType> stored_types(const data_flow::LibraryNode& node) {
+    if (auto* elementwise = dynamic_cast<const math::tensor::ElementWiseDataflowTensorNode*>(&node)) {
+        return {elementwise->fixed_quantization()};
+    }
+    if (auto* matmul = dynamic_cast<const math::tensor::MatMulNode*>(&node)) {
+        return {matmul->input_type(), matmul->accumulator_type(), matmul->output_type()};
+    }
+    if (auto* spatial = dynamic_cast<const math::tensor::SpatialTensorNode*>(&node)) {
+        return {spatial->fixed_quantization()};
+    }
+    if (auto* layernorm = dynamic_cast<const math::tensor::LayerNormNode*>(&node)) {
+        return {layernorm->quantization()};
+    }
+    if (auto* batchnorm = dynamic_cast<const math::tensor::BatchNormNode*>(&node)) {
+        return {batchnorm->quantization()};
+    }
+    if (auto* cmath = dynamic_cast<const math::cmath::CMathNode*>(&node)) {
+        return {cmath->primitive_type()};
+    }
+    return {};
+}
+
+/// Whether @p node is a contraction that multiplies floats.
+bool multiplies_floats(const data_flow::LibraryNode& node) {
+    if (auto* matmul = dynamic_cast<const math::tensor::MatMulNode*>(&node)) {
+        // Inferred from the memlets where the node configures none.
+        return types::is_floating_point(matmul->input_type()) || types::is_floating_point(matmul->accumulator_type()) ||
+               types::is_floating_point(matmul->output_type());
+    }
+    return detail::is_contraction(node) && types::is_floating_point(detail::contraction_type(node));
+}
+
+} // namespace
+
+std::vector<std::string> check_precision(
+    StructuredSDFG& sdfg, const docc::target::TargetPrecision& target, const ContractionPrecision& precision
+) {
+    std::set<types::PrimitiveType> unstored(target.widened_float_types.begin(), target.widened_float_types.end());
+    unstored.insert({types::PrimitiveType::Float8E4M3, types::PrimitiveType::Float8E5M2});
+    auto unstored_name = [](const types::IType& type) {
+        return std::string(types::primitive_type_to_string(type.primitive_type()));
+    };
+
+    std::vector<std::string> violations;
+    for (auto& name : sdfg.containers()) {
+        if (holds(sdfg.type(name), unstored)) {
+            violations.push_back("container " + name + " holds " + unstored_name(sdfg.type(name)));
+        }
+    }
+    bool native = precision.kind == ContractionPrecision::Kind::Native;
+    visitor::for_each_block(
+        sdfg.root(),
+        [&](structured_control_flow::Block& block) {
+            for (auto& memlet : block.dataflow().edges()) {
+                if (holds(memlet.base_type(), unstored)) {
+                    violations
+                        .push_back("a memlet into " + memlet.dst_conn() + " holds " + unstored_name(memlet.base_type()));
+                }
+            }
+            for (auto& node : block.dataflow().nodes()) {
+                if (auto* constant = dynamic_cast<const data_flow::ConstantNode*>(&node);
+                    constant && holds(constant->type(), unstored)) {
+                    violations.push_back("constant " + constant->data() + " holds " + unstored_name(constant->type()));
+                }
+                auto* library_node = dynamic_cast<const data_flow::LibraryNode*>(&node);
+                if (!library_node) {
+                    continue;
+                }
+                for (auto type : stored_types(*library_node)) {
+                    if (unstored.contains(type)) {
+                        violations
+                            .push_back(library_node->toStr() + " computes in " + types::primitive_type_to_string(type));
+                    }
+                }
+                if (native) {
+                    continue;
+                }
+                if (dynamic_cast<const OzakiMatMulNode*>(library_node) ||
+                    dynamic_cast<const OzakiSliceNode*>(library_node)) {
+                    violations.push_back(library_node->toStr() + " is not expanded");
+                } else if (multiplies_floats(*library_node) || !uncovered_contraction(*library_node).empty()) {
+                    violations.push_back(
+                        library_node->toStr() + " multiplies floats natively despite precision " + precision.str()
+                    );
+                }
+            }
+        },
+        true
+    );
+    return violations;
+}
+
 bool lower_precision(
     builder::StructuredSDFGBuilder& builder,
     analysis::AnalysisManager& analysis_manager,
     const docc::target::TargetOptions& options,
-    const docc::target::DoccTarget* target
+    const docc::target::DoccTarget* target,
+    bool widen_floats
 ) {
     static const docc::target::TargetPrecision native;
     const auto& target_precision = target ? target->safe_get_precision() : native;
@@ -295,8 +422,22 @@ bool lower_precision(
     std::set<types::PrimitiveType>
         widened(target_precision.widened_float_types.begin(), target_precision.widened_float_types.end());
     widened.insert({types::PrimitiveType::Float8E4M3, types::PrimitiveType::Float8E5M2});
-    passes::FloatWidening widening(widened);
-    changed |= widening.run(builder, analysis_manager);
+    if (widen_floats) {
+        passes::FloatWidening widening(widened);
+        changed |= widening.run(builder, analysis_manager);
+    }
+
+    auto violations =
+        check_precision(builder.subject(), target_precision, ContractionPrecision::parse(options.contraction_precision));
+    if (!violations.empty()) {
+        std::string message = "The SDFG does not compute in the precision of target '" + options.target + "'" +
+                              (widen_floats ? "" : ", and this frontend does not widen the floats it does not store") +
+                              ":";
+        for (auto& violation : violations) {
+            message += "\n  " + violation;
+        }
+        throw std::runtime_error(message);
+    }
     return changed;
 }
 

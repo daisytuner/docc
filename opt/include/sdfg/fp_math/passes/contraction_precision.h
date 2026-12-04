@@ -1,6 +1,7 @@
 #pragma once
 
 #include <string>
+#include <vector>
 
 #include "sdfg/analysis/analysis.h"
 #include "sdfg/builder/structured_sdfg_builder.h"
@@ -75,21 +76,38 @@ bool lower_contractions(
 std::string resolve_contraction_precision(const docc::target::DoccTarget* target, const std::string& spec);
 
 /**
+ * @brief Where @p sdfg computes outside what @p target and @p precision allow, one message each; empty if nowhere.
+ *
+ * Two properties hold after lower_precision, whatever the program:
+ * - unless @p precision is native, no contraction multiplies floats: every MatMul and GEMM left multiplies integers
+ *   (the Int8 products of the emulations), and no Ozaki node is left unexpanded;
+ * - no container, memlet, constant or library node holds FP8 or a type of TargetPrecision::widened_float_types.
+ */
+std::vector<std::string> check_precision(
+    StructuredSDFG& sdfg, const docc::target::TargetPrecision& target, const ContractionPrecision& precision
+);
+
+/**
  * @brief Brings an SDFG to the precision @p target computes in, as every frontend does before expansion.
  *
  * In order: folds the batches of matmuls with a shared right operand into one matrix, which precisions emulate where
  * they do not emulate batches; runs the target's pre-precision mapping; lowers the contractions to
- * @p options.contraction_precision (see lower_contractions); then widens FP8, which no code generator stores, and the
- * float types the target does not store to Float (passes::FloatWidening), after the precision, which slices operands
- * by their own types.
+ * @p options.contraction_precision (see lower_contractions); then, if @p widen_floats, widens FP8, which no code
+ * generator stores, and the float types the target does not store to Float (passes::FloatWidening), after the
+ * precision, which slices operands by their own types. Finally asserts check_precision.
  *
+ * @param widen_floats whether the frontend converts arguments of the widened types at the boundary, as the Python
+ * runtime does (see passes::FloatWidening::ARGUMENT_TYPES). Without, widening would read the caller's buffers in
+ * another type, so a program storing such a type fails check_precision instead.
  * @return whether the SDFG changed
+ * @throws std::runtime_error if check_precision finds a violation
  */
 bool lower_precision(
     builder::StructuredSDFGBuilder& builder,
     analysis::AnalysisManager& analysis_manager,
     const docc::target::TargetOptions& options,
-    const docc::target::DoccTarget* target
+    const docc::target::DoccTarget* target,
+    bool widen_floats
 );
 
 } // namespace fp_math

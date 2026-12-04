@@ -35,7 +35,8 @@ llvm::PreservedAnalyses ContractionPrecisionPass::
     registry.for_each_sdfg_modifiable(module, [&](sdfg::StructuredSDFG& sdfg) {
         sdfg::builder::StructuredSDFGBuilder builder(sdfg);
         sdfg::analysis::AnalysisManager analysis_manager(sdfg);
-        sdfg::fp_math::lower_precision(builder, analysis_manager, options, target);
+        // Nothing converts the arguments of a C function, so its float types stay as the caller stores them.
+        sdfg::fp_math::lower_precision(builder, analysis_manager, options, target, /*widen_floats=*/false);
 
         if (target) {
             if (auto mapping = target->safe_apply_expand_time_mapping_fn_get()) {
@@ -47,20 +48,24 @@ llvm::PreservedAnalyses ContractionPrecisionPass::
         for (;;) {
             sdfg::structured_control_flow::Block* block = nullptr;
             sdfg::math::tensor::MatMulNode* matmul = nullptr;
-            sdfg::visitor::for_each_block(sdfg.root(), [&](sdfg::structured_control_flow::Block& candidate) {
-                if (matmul) {
-                    return;
-                }
-                for (auto* node : candidate.dataflow().library_nodes()) {
-                    auto* found = dynamic_cast<sdfg::math::tensor::MatMulNode*>(node);
-                    if (found && found->input_type() == sdfg::types::PrimitiveType::Int8 &&
-                        std::as_const(*found).implementation_type() == sdfg::data_flow::ImplementationType_NONE) {
-                        block = &candidate;
-                        matmul = found;
-                        break;
+            sdfg::visitor::for_each_block(
+                sdfg.root(),
+                [&](sdfg::structured_control_flow::Block& candidate) {
+                    if (matmul) {
+                        return;
                     }
-                }
-            });
+                    for (auto* node : candidate.dataflow().library_nodes()) {
+                        auto* found = dynamic_cast<sdfg::math::tensor::MatMulNode*>(node);
+                        if (found && found->input_type() == sdfg::types::PrimitiveType::Int8 &&
+                            std::as_const(*found).implementation_type() == sdfg::data_flow::ImplementationType_NONE) {
+                            block = &candidate;
+                            matmul = found;
+                            break;
+                        }
+                    }
+                },
+                true
+            );
             if (!matmul) {
                 break;
             }

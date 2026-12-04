@@ -15,6 +15,7 @@
 #include <nlohmann/json.hpp>
 
 #include "compile_and_load.h"
+#include "precision_testing.h"
 #include "sdfg/builder/structured_sdfg_builder.h"
 #include "sdfg/data_flow/library_nodes/math/blas/dot_node.h"
 #include "sdfg/data_flow/library_nodes/math/blas/gemm_node.h"
@@ -26,6 +27,7 @@
 #include "sdfg/fp_math/transformations/ozaki_contraction.h"
 #include "sdfg/fp_math/transformations/quantize_contraction.h"
 #include "sdfg/structured_control_flow/reduce.h"
+#include "sdfg/structured_control_flow/while.h"
 #include "sdfg/transformations/transformation_registry.h"
 #include "sdfg/types/pointer.h"
 #include "sdfg/types/scalar.h"
@@ -63,47 +65,14 @@ MatMulNode& add_matmul(
     return matmul;
 }
 
-std::vector<MatMulNode*> matmuls(structured_control_flow::ControlFlowNode& node) {
-    std::vector<MatMulNode*> found;
-    if (auto* block = dynamic_cast<structured_control_flow::Block*>(&node)) {
-        for (auto* library_node : block->dataflow().library_nodes()) {
-            if (auto* matmul = dynamic_cast<MatMulNode*>(library_node)) {
-                found.push_back(matmul);
-            }
-        }
-    } else if (auto* sequence = dynamic_cast<structured_control_flow::Sequence*>(&node)) {
-        for (size_t i = 0; i < sequence->size(); i++) {
-            auto inner = matmuls(sequence->at(i));
-            found.insert(found.end(), inner.begin(), inner.end());
-        }
-    } else if (auto* loop = dynamic_cast<structured_control_flow::StructuredLoop*>(&node)) {
-        return matmuls(loop->root());
-    }
-    return found;
-}
+using test::matmuls;
 
 constexpr int64_t M = 6, N = 9, K = 33;
 
 /// Operands with rows and columns of different magnitudes, negative values and an all-zero row of A.
 template<typename T>
 void fill(std::vector<T>& a, std::vector<T>& b) {
-    // Full 53-bit significands, so that dropping bits shows.
-    std::mt19937_64 random(12345);
-    auto next = [&]() {
-        return std::ldexp(static_cast<double>(random() >> 11), -52) - 1.0;
-    };
-    a.resize(M * K);
-    b.resize(K * N);
-    for (int64_t i = 0; i < M; i++) {
-        for (int64_t k = 0; k < K; k++) {
-            a[i * K + k] = i == 1 ? T(0) : static_cast<T>(std::ldexp(next(), static_cast<int>(i) * 7 - 12));
-        }
-    }
-    for (int64_t k = 0; k < K; k++) {
-        for (int64_t j = 0; j < N; j++) {
-            b[k * N + j] = static_cast<T>(std::ldexp(next(), static_cast<int>(j % 4) * 5 - 3));
-        }
-    }
+    test::fill(a, b, M, N, K);
 }
 
 /// Largest error of @p transform's result, relative to sum_k |A[i, k] B[k, j]|, with A scaled by @p a_scale.
@@ -126,24 +95,7 @@ double relative_error(
     }
     function(a.data(), b.data(), y.data());
 
-    double worst = 0;
-    for (int64_t i = 0; i < M; i++) {
-        for (int64_t j = 0; j < N; j++) {
-            long double exact = 0, magnitude = 0;
-            for (int64_t k = 0; k < K; k++) {
-                exact += static_cast<long double>(a[i * K + k]) * b[k * N + j];
-                magnitude += std::fabs(static_cast<long double>(a[i * K + k]) * b[k * N + j]);
-            }
-            // A NaN would slip through the maximum below.
-            EXPECT_TRUE(std::isfinite(y[i * N + j])) << "row " << i << ", column " << j;
-            double error = std::fabs(static_cast<double>(y[i * N + j] - exact));
-            if (magnitude == 0) {
-                EXPECT_EQ(y[i * N + j], T(0)) << "row " << i << ", column " << j;
-            } else {
-                worst = std::max(worst, error / static_cast<double>(magnitude));
-            }
-        }
-    }
+    double worst = test::relative_error(a, b, y, M, N, K);
     std::ostringstream text;
     text << std::scientific << worst;
     ::testing::Test::RecordProperty("relative_error_" + name, text.str());
@@ -1330,9 +1282,8 @@ TEST(ContractionPrecisionTest, LowerPrecisionFlattensSharedWeightBatchesFirst) {
     }
     auto& block = builder.add_block(sdfg.root());
     auto m = symbolic::integer(M), n = symbolic::integer(N), k = symbolic::integer(K), batch = symbolic::integer(2);
-    auto& matmul = builder.add_library_node<MatMulNode>(
-        block, DebugInfo(), math::tensor::TensorLayout({batch, m, k}), math::tensor::TensorLayout({k, n})
-    );
+    auto& matmul = builder.add_library_node<
+        MatMulNode>(block, DebugInfo(), math::tensor::TensorLayout({batch, m, k}), math::tensor::TensorLayout({k, n}));
     for (auto [container, connector] : {std::pair{"a", "A"}, {"b", "B"}, {"y", "Y"}}) {
         builder.add_computational_memlet(block, builder.add_access(block, container), matmul, connector, {}, pointer);
     }
@@ -1348,7 +1299,7 @@ TEST(ContractionPrecisionTest, LowerPrecisionFlattensSharedWeightBatchesFirst) {
     }
     docc::target::TargetOptions options{.target = "none", .category = "", .remote_tuning = false};
     options.contraction_precision = fp_math::resolve_contraction_precision(nullptr, "ozaki2");
-    EXPECT_TRUE(fp_math::lower_precision(builder, analysis_manager, options, nullptr));
+    EXPECT_TRUE(fp_math::lower_precision(builder, analysis_manager, options, nullptr, true));
     for (auto* product : matmuls(sdfg.root())) {
         EXPECT_EQ(product->input_type(), PrimitiveType::Int8);
     }
@@ -1412,4 +1363,246 @@ TEST(OzakiContractionTest, ExtremeExponentsDoNotOverflow) {
 
 TEST(QuantizeContractionTest, ExtremeExponentsDoNotOverflow) {
     expect_extreme_exponents_exact("quantize_extreme", applying<fp_math::QuantizeContraction>());
+}
+
+namespace {
+
+using test::PrecisionTestTargets;
+
+/// Y = A @ B of @p type over the arguments @p prefix + "a", "b", "y", in a block of @p parent.
+MatMulNode& add_product(
+    builder::StructuredSDFGBuilder& builder,
+    structured_control_flow::Sequence& parent,
+    PrimitiveType type,
+    const std::string& prefix = ""
+) {
+    types::Pointer pointer{types::Scalar(type)};
+    for (auto name : {"a", "b", "y"}) {
+        builder.add_container(prefix + name, pointer, true);
+    }
+    auto& block = builder.add_block(parent);
+    auto& matmul = static_cast<MatMulNode&>(builder.add_library_node<MatMulNode>(
+        block,
+        DebugInfo(),
+        math::tensor::TensorLayout({symbolic::integer(M), symbolic::integer(K)}),
+        math::tensor::TensorLayout({symbolic::integer(K), symbolic::integer(N)})
+    ));
+    for (auto [name, connector] : {std::pair{"a", "A"}, {"b", "B"}, {"y", "Y"}}) {
+        builder
+            .add_computational_memlet(block, builder.add_access(block, prefix + name), matmul, connector, {}, pointer);
+    }
+    return matmul;
+}
+
+/// The CMath nodes computing with exponents, which direct rescaling avoids.
+size_t exponent_operations(StructuredSDFG& sdfg) {
+    size_t count = 0;
+    visitor::for_each_block(
+        sdfg.root(),
+        [&](structured_control_flow::Block& block) {
+            for (auto* node : block.dataflow().library_nodes()) {
+                if (auto* cmath = dynamic_cast<math::cmath::CMathNode*>(node)) {
+                    using math::cmath::CMathFunction;
+                    auto function = cmath->function();
+                    count += function == CMathFunction::floor || function == CMathFunction::ceil ||
+                             function == CMathFunction::trunc || function == CMathFunction::exp2 ||
+                             function == CMathFunction::log2 || function == CMathFunction::ldexp ||
+                             function == CMathFunction::frexp || function == CMathFunction::scalbn;
+                }
+            }
+        },
+        true
+    );
+    return count;
+}
+
+bool holds_double(StructuredSDFG& sdfg) {
+    for (auto& name : sdfg.containers()) {
+        if (sdfg.type(name).primitive_type() == PrimitiveType::Double) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/// Runs lower_precision for the artificial target @p name with @p spec, or the target's default if empty.
+bool lower_for(builder::StructuredSDFGBuilder& builder, const std::string& name, const std::string& spec = "") {
+    auto context = plugins::Context::global_context();
+    PrecisionTestTargets::register_in(context);
+    auto* target = context.get_target_handler(name);
+    docc::target::TargetOptions options{.target = name, .category = "", .remote_tuning = false};
+    options.contraction_precision = fp_math::resolve_contraction_precision(target, spec);
+    analysis::AnalysisManager analysis_manager(builder.subject());
+    return fp_math::lower_precision(builder, analysis_manager, options, target, true);
+}
+
+} // namespace
+
+TEST(PrecisionCheckTest, FindsFloatContractionsUnlessNative) {
+    builder::StructuredSDFGBuilder builder("check_contractions", FunctionType_CPU);
+    add_product(builder, builder.subject().root(), PrimitiveType::Float);
+    docc::target::TargetPrecision target;
+    auto& sdfg = builder.subject();
+    EXPECT_TRUE(fp_math::check_precision(sdfg, target, fp_math::ContractionPrecision::parse("native")).empty());
+    EXPECT_EQ(fp_math::check_precision(sdfg, target, fp_math::ContractionPrecision::parse("ozaki")).size(), 1);
+}
+
+TEST(PrecisionCheckTest, FindsTypesTheTargetDoesNotStore) {
+    builder::StructuredSDFGBuilder builder("check_types", FunctionType_CPU);
+    add_product(builder, builder.subject().root(), PrimitiveType::Half);
+    auto& sdfg = builder.subject();
+    auto native = fp_math::ContractionPrecision::parse("native");
+    docc::target::TargetPrecision cpu;
+    EXPECT_TRUE(fp_math::check_precision(sdfg, cpu, native).empty());
+    // Containers, memlets and the matmul's own types.
+    auto low = PrecisionTestTargets::precision(PrecisionTestTargets::LOW_PRECISION);
+    EXPECT_GE(fp_math::check_precision(sdfg, low, native).size(), 5);
+
+    builder::StructuredSDFGBuilder fp8("check_fp8", FunctionType_CPU);
+    add_product(fp8, fp8.subject().root(), PrimitiveType::Float8E4M3);
+    EXPECT_FALSE(fp_math::check_precision(fp8.subject(), cpu, native).empty());
+}
+
+TEST(PrecisionCheckTest, LooksIntoWhileLoops) {
+    builder::StructuredSDFGBuilder builder("check_while", FunctionType_CPU);
+    auto& loop = builder.add_while(builder.subject().root());
+    add_product(builder, loop.root(), PrimitiveType::Double);
+    docc::target::TargetPrecision target;
+    EXPECT_EQ(
+        fp_math::check_precision(builder.subject(), target, fp_math::ContractionPrecision::parse("ozaki1")).size(), 1
+    );
+}
+
+/// Base cases: one contraction of each element type, lowered for each artificial target with its default precision.
+class LowerPrecisionTest : public ::testing::TestWithParam<std::tuple<PrimitiveType, std::string>> {};
+
+TEST_P(LowerPrecisionTest, ComputesInTheTargetsPrecision) {
+    auto [type, target] = GetParam();
+    builder::StructuredSDFGBuilder builder("base_case", FunctionType_CPU);
+    add_product(builder, builder.subject().root(), type);
+    auto& sdfg = builder.subject();
+    auto precision = PrecisionTestTargets::precision(target);
+    bool native = precision.default_contraction == "native";
+
+    // lower_precision asserts check_precision.
+    EXPECT_EQ(lower_for(builder, target), !native || type == PrimitiveType::Float8E4M3);
+    EXPECT_NO_THROW(sdfg.validate());
+    auto products = matmuls(sdfg.root());
+    if (native) {
+        ASSERT_EQ(products.size(), 1);
+        bool widened = type == PrimitiveType::Float8E4M3;
+        EXPECT_EQ(products.front()->input_type(), widened ? PrimitiveType::Float : type);
+    } else {
+        EXPECT_GT(products.size(), 0);
+        EXPECT_EQ(test::int8_products(sdfg.root()), products.size());
+    }
+    if (precision.direct_rescaling) {
+        EXPECT_EQ(exponent_operations(sdfg), 0);
+        EXPECT_EQ(holds_double(sdfg), type == PrimitiveType::Double);
+    }
+    // A second lowering finds nothing left to do.
+    EXPECT_FALSE(lower_for(builder, target));
+}
+
+INSTANTIATE_TEST_SUITE_P(
+    TypesAndTargets,
+    LowerPrecisionTest,
+    ::testing::Combine(
+        ::testing::Values(
+            PrimitiveType::Double,
+            PrimitiveType::Float,
+            PrimitiveType::Half,
+            PrimitiveType::BFloat,
+            PrimitiveType::Float8E4M3
+        ),
+        ::testing::Values(
+            std::string(PrecisionTestTargets::CPU),
+            std::string(PrecisionTestTargets::INT8),
+            std::string(PrecisionTestTargets::LOW_PRECISION)
+        )
+    ),
+    [](const auto& info) {
+        return types::primitive_type_to_string(std::get<0>(info.param)) + std::string("_") +
+               std::string(std::get<1>(info.param)).substr(std::string("precision_test_").size());
+    }
+);
+
+TEST(LowerPrecisionTest, LeavesIntegerContractions) {
+    for (auto target : {PrecisionTestTargets::CPU, PrecisionTestTargets::INT8, PrecisionTestTargets::LOW_PRECISION}) {
+        builder::StructuredSDFGBuilder builder("integer", FunctionType_CPU);
+        auto& matmul = add_product(builder, builder.subject().root(), PrimitiveType::Int8);
+        auto element = matmul.element_id();
+        EXPECT_FALSE(lower_for(builder, target)) << target;
+        auto products = matmuls(builder.subject().root());
+        ASSERT_EQ(products.size(), 1) << target;
+        EXPECT_EQ(products.front()->element_id(), element) << target;
+    }
+}
+
+// Inductive steps: what holds for one contraction holds for several, of different types, and under loops.
+
+TEST(LowerPrecisionTest, LowersEachContractionByItsOwnType) {
+    // Slicing Ozaki without a target's cap slices each operand by its own type: Half by fewer slices than Double.
+    auto products = [](std::vector<PrimitiveType> types, const std::string& target, const std::string& spec) {
+        builder::StructuredSDFGBuilder builder("mixed", FunctionType_CPU);
+        for (size_t i = 0; i < types.size(); ++i) {
+            add_product(builder, builder.subject().root(), types[i], std::to_string(i));
+        }
+        EXPECT_TRUE(lower_for(builder, target, spec));
+        return test::int8_products(builder.subject().root());
+    };
+    auto half = products({PrimitiveType::Half}, PrecisionTestTargets::CPU, "ozaki1");
+    auto dbl = products({PrimitiveType::Double}, PrecisionTestTargets::CPU, "ozaki1");
+    EXPECT_LT(half, dbl);
+    EXPECT_EQ(products({PrimitiveType::Double, PrimitiveType::Half}, PrecisionTestTargets::CPU, "ozaki1"), half + dbl);
+    // The low-precision target computes no finer than 13 bits: two slices for either type.
+    auto low = PrecisionTestTargets::LOW_PRECISION;
+    EXPECT_EQ(products({PrimitiveType::Half}, low, ""), products({PrimitiveType::Double}, low, ""));
+    EXPECT_EQ(
+        products({PrimitiveType::Double, PrimitiveType::Half}, low, ""), 2 * products({PrimitiveType::Half}, low, "")
+    );
+}
+
+TEST(LowerPrecisionTest, LowersContractionsInLoops) {
+    for (bool structured : {true, false}) {
+        builder::StructuredSDFGBuilder builder("in_loop", FunctionType_CPU);
+        auto& sdfg = builder.subject();
+        structured_control_flow::Sequence* body = nullptr;
+        if (structured) {
+            builder.add_container("i", types::Scalar(PrimitiveType::Int64));
+            auto i = symbolic::symbol("i");
+            body = &builder
+                        .add_for(
+                            sdfg.root(),
+                            i,
+                            symbolic::Lt(i, symbolic::integer(3)),
+                            symbolic::zero(),
+                            symbolic::add(i, symbolic::one())
+                        )
+                        .root();
+        } else {
+            body = &builder.add_while(sdfg.root()).root();
+        }
+        add_product(builder, *body, PrimitiveType::Float);
+        EXPECT_TRUE(lower_for(builder, PrecisionTestTargets::INT8)) << structured;
+        EXPECT_GT(test::int8_products(sdfg.root()), 0) << structured;
+    }
+}
+
+TEST(LowerPrecisionTest, RejectsUncoveredContractionsInWhileLoops) {
+    builder::StructuredSDFGBuilder builder("dot_in_while", FunctionType_CPU);
+    auto& sdfg = builder.subject();
+    types::Scalar f64(PrimitiveType::Double);
+    types::Pointer pointer(f64);
+    builder.add_container("x", pointer, true);
+    builder.add_container("z", pointer, true);
+    builder.add_container("out", f64, true);
+    auto& block = builder.add_block(builder.add_while(sdfg.root()).root());
+    auto& dot = builder.add_library_node<math::blas::DotNode>(
+        block, DebugInfo(), math::blas::ImplementationType_BLAS, math::blas::BLAS_Precision::d, symbolic::integer(K)
+    );
+    builder.add_computational_memlet(block, builder.add_access(block, "x"), dot, "__x", {}, pointer);
+    builder.add_computational_memlet(block, builder.add_access(block, "z"), dot, "__y", {}, pointer);
+    builder.add_computational_memlet(block, dot, "__out", builder.add_access(block, "out"), {}, f64);
+    EXPECT_THROW(lower_for(builder, PrecisionTestTargets::INT8), std::runtime_error);
 }
