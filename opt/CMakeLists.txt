@@ -70,6 +70,7 @@ set(SOURCE_FILES
     src/loops/transformations/vectorize_transform.cpp
     src/code_motion/movable.cpp
     src/code_motion/transformations/block_fission.cpp
+    src/code_motion/transformations/hoist_allocation.cpp
     src/code_motion/transformations/hoist_child.cpp
     src/code_motion/transformations/move_child.cpp
     src/parallelization/analysis/parallel_patterns.cpp
@@ -103,6 +104,7 @@ set(SOURCE_FILES
     src/tiles/transformations/tile_guard_normalization.cpp
     src/tiles/transformations/tile_streaming_copy.cpp
     src/tiles/transformations/tile_vectorizer.cpp
+    src/passes/loop_allocation_hoisting_pass.cpp
     src/passes/redundant_zero_init_elimination_pass.cpp
     src/passes/buffer_forwarding_pass.cpp
     src/passes/dot_expansion_pass.cpp
