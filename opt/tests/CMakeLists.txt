@@ -61,6 +61,7 @@ set(TEST_FILES
     loops/transformations/unroll_transform_test.cpp
     loops/transformations/vectorize_transform_test.cpp
     code_motion/transformations/block_fission_test.cpp
+    code_motion/transformations/hoist_allocation_test.cpp
     code_motion/transformations/hoist_child_test.cpp
     code_motion/transformations/move_child_test.cpp
     parallelization/analysis/parallel_patterns_test.cpp
@@ -106,6 +107,7 @@ set(TEST_FILES
     optimizations/parallelogram_tiling_test.cpp
     passes/redundant_load_elimination_pass_test.cpp
     passes/buffer_forwarding_pass_test.cpp
+    passes/loop_allocation_hoisting_pass_test.cpp
     passes/redundant_zero_init_elimination_pass_test.cpp
     passes/scalar_promotion_pass_test.cpp
     passes/offloading/cuda_library_node_transfer_extraction_pass_test.cpp

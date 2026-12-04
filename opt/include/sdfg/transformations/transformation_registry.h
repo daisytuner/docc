@@ -12,6 +12,7 @@
 #include <nlohmann/json.hpp>
 
 #include <sdfg/code_motion/transformations/block_fission.h>
+#include <sdfg/code_motion/transformations/hoist_allocation.h>
 #include <sdfg/code_motion/transformations/hoist_child.h>
 #include <sdfg/code_motion/transformations/move_child.h>
 #include <sdfg/einsum/einsum.h>
@@ -135,6 +136,8 @@ dispatch_transformation(const std::string& transformation_name, const nlohmann::
         return detail::invoke_for<code_motion::transformations::MoveChild>(std::forward<Visitor>(visitor));
     } else if (transformation_name == "BlockFission") {
         return detail::invoke_for<code_motion::transformations::BlockFission>(std::forward<Visitor>(visitor));
+    } else if (transformation_name == "HoistAllocation") {
+        return detail::invoke_for<code_motion::transformations::HoistAllocation>(std::forward<Visitor>(visitor));
     } else if (transformation_name == "HoistChild") {
         return detail::invoke_for<code_motion::transformations::HoistChild>(std::forward<Visitor>(visitor));
     } else if (transformation_name == "LoopInterchange") {
