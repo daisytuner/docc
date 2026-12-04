@@ -401,7 +401,7 @@ TEST(MatMulTest, MatMul_NoCopyForDefaultStrides) {
 }
 
 // The MatMul node reports each operand's consumed affine layout through its
-// pointer access metadata, so MemoryLayoutAnalysis can localize a whole operand.
+// pointer access metadata, so memory::LayoutAnalysis can localize a whole operand.
 TEST(MatMulTest, MatMul_ConsumedLayout) {
     builder::StructuredSDFGBuilder builder("matmul_consumed_layout", FunctionType_CPU);
     auto& sdfg = builder.subject();

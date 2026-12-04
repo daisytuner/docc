@@ -8,7 +8,6 @@
 
 #include "sdfg/analysis/assumptions_analysis.h"
 #include "sdfg/analysis/loop_analysis.h"
-#include "sdfg/analysis/memory_layout_analysis.h"
 #include "sdfg/analysis/users.h"
 #include "sdfg/data_flow/library_node.h"
 #include "sdfg/data_flow/library_nodes/atomic_op_node.h"
@@ -16,6 +15,8 @@
 #include "sdfg/data_flow/library_nodes/math/cmath/cmath_node.h"
 #include "sdfg/data_flow/library_nodes/math/math_node.h"
 #include "sdfg/data_flow/tasklet.h"
+#include "sdfg/memory/layout.h"
+#include "sdfg/memory/pointer.h"
 #include "sdfg/structured_control_flow/block.h"
 #include "sdfg/structured_control_flow/if_else.h"
 #include "sdfg/structured_control_flow/map.h"
@@ -139,7 +140,7 @@ std::vector<structured_control_flow::StructuredLoop*> block_scheduled_consumers(
         }
     }
     // Keep only the outermost consumers. Dropping a nested consumer loses no
-    // footprint: MemoryLayoutAnalysis builds a loop's tile bottom-up, unfolding
+    // footprint: memory::LayoutAnalysis builds a loop's tile bottom-up, unfolding
     // every loop at or below it to its full range, and localizable_tile accepts the
     // outer consumer only if its single tile group owns every memlet of the
     // container in its body. The nested consumer's accesses are thus members of
@@ -190,7 +191,7 @@ bool is_defined_at_body_entry(
 /// instead of folding it into the bases). The extents need no check;
 /// is_constant_bounded makes them integer constants.
 bool is_tile_window_defined_at_body_entry(
-    const analysis::MemoryTile& tile,
+    const memory::Access& tile,
     structured_control_flow::StructuredLoop& loop,
     analysis::AnalysisManager& analysis_manager
 ) {
@@ -208,7 +209,7 @@ bool is_tile_window_defined_at_body_entry(
 }
 
 /// True if two tiles have the same per-dimension base and extent.
-bool same_tile_shape(const analysis::MemoryTile& a, const analysis::MemoryTile& b) {
+bool same_tile_shape(const memory::Access& a, const memory::Access& b) {
     if (a.min_subset.size() != b.min_subset.size()) {
         return false;
     }
@@ -544,7 +545,7 @@ bool LocalStorage::prepare(builder::StructuredSDFGBuilder& builder, analysis::An
     }
 
     // Classify the container's accesses directly from the dataflow.
-    auto summary = tiles::TileAnalysis::summarize(sdfg, loop_, container_);
+    auto summary = memory::body_uses(sdfg, loop_, container_);
     container_read_ = summary.reads;
     container_written_ = summary.writes;
 
@@ -586,7 +587,7 @@ bool LocalStorage::prepare(builder::StructuredSDFGBuilder& builder, analysis::An
             if (!target) {
                 return false;
             }
-            const analysis::MemoryTileGroup* reference_group =
+            const memory::AccessGroup* reference_group =
                 tiles::localizable_tile(*consumers.front(), container_, analysis_manager);
             if (!reference_group || !tiles::is_constant_bounded(reference_group)) {
                 return false;
@@ -610,7 +611,7 @@ bool LocalStorage::prepare(builder::StructuredSDFGBuilder& builder, analysis::An
             group_memlets_.clear();
             data_flow::Subset staged_maxes;
             for (auto* consumer : consumers) {
-                const analysis::MemoryTileGroup* consumer_group =
+                const memory::AccessGroup* consumer_group =
                     tiles::localizable_tile(*consumer, container_, analysis_manager);
                 if (!consumer_group || !same_tile_shape(consumer_group->tile, shared_tile)) {
                     return false;
@@ -702,7 +703,7 @@ bool LocalStorage::prepare(builder::StructuredSDFGBuilder& builder, analysis::An
         if (is_col_major_operand(tile_info_.strides)) {
             dense.placement = tiles::Placement::ColMajor;
         }
-        auto& mla = analysis_manager.get<analysis::MemoryLayoutAnalysis>();
+        auto& mla = analysis_manager.get<memory::LayoutAnalysis>();
         for (const auto* m : group_memlets_) {
             const auto* lib = dynamic_cast<const data_flow::LibraryNode*>(&m->dst());
             // CMath operands are scalar element accesses, rewritten like tasklet inputs.
@@ -1412,7 +1413,7 @@ void LocalStorage::rewrite_body(
 ) {
     // v1 guarantees single-group full coverage, so every group memlet is rewritten
     // and its access node renamed (no split-node handling needed).
-    auto& mla = analysis_manager.get<analysis::MemoryLayoutAnalysis>();
+    auto& mla = analysis_manager.get<memory::LayoutAnalysis>();
     visitor::for_each_block(loop_.root(), [&](structured_control_flow::Block& block) {
         auto& dfg = block.dataflow();
         std::vector<data_flow::AccessNode*> access_nodes;
@@ -1535,8 +1536,8 @@ void LocalStorage::choose_conflict_policy(
     if (elem_bytes == 0) {
         return;
     }
-    auto& mla = analysis_manager.get<analysis::MemoryLayoutAnalysis>();
-    std::vector<std::pair<const analysis::MemoryTile*, data_flow::SubgroupAccess>> reads;
+    auto& mla = analysis_manager.get<memory::LayoutAnalysis>();
+    std::vector<std::pair<const memory::Access*, data_flow::SubgroupAccess>> reads;
     for (const auto* m : group_memlets_) {
         const auto* lib = dynamic_cast<const data_flow::LibraryNode*>(&m->dst());
         if (lib == nullptr) {
@@ -1580,7 +1581,7 @@ void LocalStorage::choose_conflict_policy(
 }
 
 std::optional<math::tensor::TensorLayout> LocalStorage::operand_view(
-    const analysis::MemoryTile& access,
+    const memory::Access& access,
     const tiles::PackedBuffer& buffer,
     const std::vector<symbolic::Expression>& slot_indices
 ) const {

@@ -1,0 +1,15 @@
+# Memory
+
+`sdfg::memory` answers, for any target, which memory a part of a program reaches and how: through which pointers, at which elements, and whether two parts may touch the same ones. Transformations that move, fuse, localize or forward accesses build on it instead of walking users and subsets themselves; `tiles` and `code_motion` sit on top.
+
+| Header | Answers | API |
+|---|---|---|
+| `pointer.h` | Does a subtree read or write a container through its pointer, and can the container be reached another way (the pointer escapes, is overwritten or is captured by a library node)? | `PointerUse`, `uses(sdfg, node[, container])`, `body_uses(sdfg, loop, container)` |
+| `pointer_analyzers.h` | The policies behind `pointer.h`: callbacks on escapes, overwrites and indirect accesses, driven by a `BaseUserVisitor` | `PointerEscapeAnalyzer`, `PointerOverwriteAnalyzer`, `PointerUsedAnalyzer` |
+| `layout.h` | Which elements does a memlet or a scope touch, in which layout? | `Layout`, `Access`, `AccessGroup`, `LayoutAnalysis`, `operand_layout` |
+| `region.h` | Do two boxes of elements share one? | `Box`, `may_overlap` |
+| `accesses.h` | Which elements does a subtree read and write, and may two subtrees depend on one another? | `Use`, `Accesses`, `AccessAnalysis`, `may_conflict`, `reads_what_it_writes` |
+
+The facts underneath are the IR's own: the memlet predicates (`Memlet::is_src_address_leak`, `is_dst_pointed_to_write`, ...) and each library node's `pointer_access_type`.
+
+`AccessAnalysis` caches the accesses of each subtree it is asked for. Any change invalidates all of them, since a removed node's address may come back as a new node's; debug builds compute every cached entry again on each query and throw if it went stale.

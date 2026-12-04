@@ -1,7 +1,8 @@
 #include "sdfg/code_motion/transformations/move_child.h"
 
 #include "sdfg/analysis/assumptions_analysis.h"
-#include "sdfg/code_motion/conflicts.h"
+#include "sdfg/code_motion/movable.h"
+#include "sdfg/memory/accesses.h"
 #include "sdfg/serializer/json_serializer.h"
 #include "sdfg/structured_control_flow/sequence.h"
 
@@ -37,9 +38,10 @@ bool MoveChild::can_be_applied(builder::StructuredSDFGBuilder& builder, analysis
         }
     }
     auto& scope = analysis_manager.get<analysis::AssumptionsAnalysis>().get(*parent, true);
-    auto child = accesses_of(builder.subject(), analysis_manager, child_);
+    auto child = analysis_manager.get<memory::AccessAnalysis>().accesses(child_);
     for (size_t k = first; k <= last; ++k) {
-        if (k != index && may_conflict(child, accesses_of(builder.subject(), analysis_manager, parent->at(k)), scope)) {
+        if (k != index &&
+            memory::may_conflict(child, analysis_manager.get<memory::AccessAnalysis>().accesses(parent->at(k)), scope)) {
             return false;
         }
     }

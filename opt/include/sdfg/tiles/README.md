@@ -52,7 +52,7 @@ The remaining complexity consists of variants of it:
 - cooperative stores (reductions, atomics),
 - double buffering / asynchronous loads and stores (staging the next tile while processing the current one).
 
-Identifying which accesses form compile-time-bounded regions inside a loop is implemented in `MemoryLayoutAnalysis`.
+Identifying which accesses form compile-time-bounded regions inside a loop is implemented in `memory::LayoutAnalysis`.
 Classifying those regions into schedule- and storage-level-aware tiles is implemented in `TileAnalysis`.
 
 ## The Layout

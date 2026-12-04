@@ -6,10 +6,10 @@
 #include <vector>
 
 #include "sdfg/analysis/analysis.h"
-#include "sdfg/analysis/memory_layout_analysis.h"
 #include "sdfg/data_flow/access_node.h"
 #include "sdfg/data_flow/data_flow_graph.h"
 #include "sdfg/data_flow/memlet.h"
+#include "sdfg/memory/layout.h"
 #include "sdfg/structured_control_flow/control_flow_node.h"
 #include "sdfg/structured_control_flow/reduce.h"
 #include "sdfg/structured_control_flow/structured_loop.h"
@@ -216,7 +216,7 @@ private:
     /// A library-node operand's own view of @p buffer: its shape, the buffer's tile
     /// strides, and the buffer offset of its origin (slot + position within the tile).
     std::optional<math::tensor::TensorLayout> operand_view(
-        const analysis::MemoryTile& access,
+        const memory::Access& access,
         const tiles::PackedBuffer& buffer,
         const std::vector<symbolic::Expression>& slot_indices
     ) const;

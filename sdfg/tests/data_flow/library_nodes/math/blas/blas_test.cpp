@@ -813,7 +813,7 @@ INSTANTIATE_TEST_SUITE_P(
 );
 
 // The GEMM node reports the affine layout of each matrix operand it consumes,
-// so a later MemoryLayoutAnalysis / LocalStorage can localize it.
+// so a later memory::LayoutAnalysis / LocalStorage can localize it.
 TEST(BlasTest, GemmNode_ConsumedLayout) {
     builder::StructuredSDFGBuilder builder("gemm_consumed_layout", FunctionType_CPU);
     auto& sdfg = builder.subject();

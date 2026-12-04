@@ -16,10 +16,10 @@ A subtree is *movable* if it transfers no control (return, or break and continue
 
 ## Dependences Between Subtrees
 
-`may_conflict(first, second, scope, kinds)` decides whether two subtrees depend on one another by flow (the first writes what the second reads), anti (the first reads what the second writes) or output (both write) dependences.
+`memory::may_conflict(first, second, scope, kinds)` ([sdfg/memory](../../../../sdfg/include/sdfg/memory/README.md)) decides whether two subtrees depend on one another by flow (the first writes what the second reads), anti (the first reads what the second writes) or output (both write) dependences.
 For each container the kinds relate, the elements both access must be disjoint:
 
-- The elements are the tiles `MemoryLayoutAnalysis` bounds them by: per memlet in a block, per tile group in any other subtree.
+- The elements are the boxes `memory::LayoutAnalysis` bounds them by: per memlet in a block, per access group in any other subtree. `memory::AccessAnalysis` caches them per subtree.
 - A container is accessed anywhere if a subtree uses it as a symbol (in a subset, condition, loop header or assignment), views, moves or captures its pointer, or touches it through a memlet no tile covers.
 - Whether a subtree reads or writes a container follows the users and the library nodes' pointer metadata.
 - The tiles are compared with ISL. Symbols constant in `scope` take the same value in both subtrees, so `B[0:N]` and `B[N:2N]` are disjoint; the others take any value in each, so marking a loop's counter non-constant compares the subtrees across all pairs of iterations.

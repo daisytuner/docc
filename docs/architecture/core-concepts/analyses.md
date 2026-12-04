@@ -49,7 +49,8 @@ print(info.is_perfectly_parallel)  # False: the loop is a For, not yet a Map
 | `Users`                           | `sdfg/`  | Every read, write, and view of every container, with the control flow node where it happens          |
 | `DataDependencyAnalysis`          | `sdfg/`  | Which writes each read can observe (read-after-write relations)                                    |
 | `LoopCarriedDependencyAnalysis`   | `opt/`   | Dependencies between iterations of a loop; decides whether a loop can be parallelized or is a reduction |
-| `MemoryLayoutAnalysis`            | `sdfg/`  | The memory layout (shape and strides) behind each memlet, for example for linearized arrays          |
+| `memory::LayoutAnalysis`          | `sdfg/`  | The memory layout (shape and strides) behind each memlet, for example for linearized arrays          |
+| `memory::AccessAnalysis`          | `sdfg/`  | Which elements of which containers each subtree reads and writes, cached per node                   |
 | `AssumptionsAnalysis`             | `sdfg/`  | Known bounds of symbols at each point, for example `0 <= i < N` inside the loop                     |
 | `TypeAnalysis`                    | `sdfg/`  | The element types of containers, including pointers whose type is only known from their use        |
 | `ArgumentsAnalysis`               | `sdfg/`  | How each argument of the function is used: read, written, or both                                   |
@@ -58,7 +59,7 @@ print(info.is_perfectly_parallel)  # False: the loop is a For, not yet a Map
 | `TileAnalysis`, `ReductionBufferAnalysis` | `opt/` | Tiles and reduction buffers in loop nests, used by tiling and GPU code generation |
 | `DataTransferEliminationAnalysis` | `opt/`   | Which host-device transfers are redundant                                                           |
 
-The headers are in `sdfg/include/sdfg/analysis/` and `opt/include/sdfg/*/analysis/`; see the [C++ API reference](../../reference/api.md). The Python bindings expose `loop_analysis()`, `users()`, `assumptions_analysis()`, `type_analysis()`, `arguments_analysis()`, `control_flow_analysis()`, and `tile_analysis()`.
+The headers are in `sdfg/include/sdfg/analysis/`, `sdfg/include/sdfg/memory/` and `opt/include/sdfg/*/analysis/`; see the [C++ API reference](../../reference/api.md). The Python bindings expose `loop_analysis()`, `users()`, `assumptions_analysis()`, `type_analysis()`, `arguments_analysis()`, `control_flow_analysis()`, and `tile_analysis()`.
 
 ## How analyses build on each other
 
@@ -69,7 +70,7 @@ LoopParallelization.can_be_applied
 └── AutoParallelization::classify       → None | Map | Reduce
     ├── LoopAnalysis                    which loop, and what is nested inside
     ├── Users                           which containers the loop body reads and writes
-    ├── MemoryLayoutAnalysis            which elements each access touches
+    ├── memory::LayoutAnalysis          which elements each access touches
     └── LoopCarriedDependencyAnalysis   do two iterations touch the same element?
         └── AssumptionsAnalysis         bounds of the induction variable
 ```

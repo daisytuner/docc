@@ -29,9 +29,12 @@ set(SOURCE_FILES
     src/analysis/control_flow_analysis.cpp
     src/analysis/data_dependency_analysis.cpp
     src/analysis/loop_analysis.cpp
-    src/analysis/memory_layout_analysis.cpp
     src/analysis/reference_analysis.cpp
     src/analysis/type_analysis.cpp
+    src/memory/accesses.cpp
+    src/memory/layout.cpp
+    src/memory/pointer.cpp
+    src/memory/region.cpp
     src/builder/function_builder.cpp
     src/builder/sdfg_builder.cpp
     src/builder/structured_sdfg_builder.cpp

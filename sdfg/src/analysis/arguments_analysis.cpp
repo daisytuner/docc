@@ -1,10 +1,10 @@
 #include "sdfg/analysis/arguments_analysis.h"
-#include "sdfg/analysis/memory_layout_analysis.h"
 #include "sdfg/analysis/type_analysis.h"
 #include "sdfg/analysis/users.h"
 #include "sdfg/codegen/utils.h"
 #include "sdfg/data_flow/library_nodes/stdlib/malloc.h"
 #include "sdfg/helpers/helpers.h"
+#include "sdfg/memory/layout.h"
 #include "sdfg/types/utils.h"
 
 namespace sdfg {
@@ -101,7 +101,7 @@ void ArgumentsAnalysis::collect_arg_sizes(
     argument_sizes_.insert({&node, {}});
     argument_element_sizes_.insert({&node, {}});
 
-    auto& memory_layout_analysis = analysis_manager.get<analysis::MemoryLayoutAnalysis>();
+    auto& memory_layout_analysis = analysis_manager.get<memory::LayoutAnalysis>();
     auto& users = analysis_manager.get<analysis::Users>();
 
     auto arguments = this->arguments(analysis_manager, node);

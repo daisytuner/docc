@@ -2,8 +2,9 @@
 
 #include <gtest/gtest.h>
 
+#include "sdfg/memory/pointer.h"
+
 #include "sdfg/analysis/analysis.h"
-#include "sdfg/analysis/memory_layout_analysis.h"
 #include "sdfg/builder/structured_sdfg_builder.h"
 #include "sdfg/data_flow/access_node.h"
 #include "sdfg/data_flow/library_nodes/barrier_local_node.h"
@@ -15,6 +16,7 @@
 #include "sdfg/data_flow/tasklet.h"
 #include "sdfg/function.h"
 #include "sdfg/loops/transformations/loop_tiling.h"
+#include "sdfg/memory/layout.h"
 #include "sdfg/passes/offloading/reduction_shared_memory_delinearization.h"
 #include "sdfg/serializer/json_serializer.h"
 #include "sdfg/structured_control_flow/block.h"
@@ -44,7 +46,7 @@ using transformations::LocalStorage;
 namespace {
 
 /// Indices of tile dimensions whose extent is not 1 (i.e. real buffer dims).
-std::vector<size_t> varying_dims(const analysis::MemoryTile& tile) {
+std::vector<size_t> varying_dims(const memory::Access& tile) {
     std::vector<size_t> dims;
     auto extents = tile.extents_approx();
     for (size_t d = 0; d < extents.size(); d++) {
@@ -56,7 +58,7 @@ std::vector<size_t> varying_dims(const analysis::MemoryTile& tile) {
 }
 
 /// True if every tile extent resolves to an integer constant (CPU precondition).
-bool all_extents_integer(const analysis::MemoryTile& tile) {
+bool all_extents_integer(const memory::Access& tile) {
     for (auto& e : tile.extents_approx()) {
         if (e.is_null() || !SymEngine::is_a<SymEngine::Integer>(*e)) {
             return false;
@@ -66,11 +68,11 @@ bool all_extents_integer(const analysis::MemoryTile& tile) {
 }
 
 /// Tile extents (as a copy) for concise assertions.
-symbolic::MultiExpression extents_of(const analysis::MemoryTileGroup& group) {
+symbolic::MultiExpression extents_of(const memory::AccessGroup& group) {
     return group.tile.extents_approx();
 }
 /// Tile layout strides (as a vector) for concise assertions.
-std::vector<symbolic::Expression> strides_of(const analysis::MemoryTileGroup& group) {
+std::vector<symbolic::Expression> strides_of(const memory::AccessGroup& group) {
     return {group.tile.layout.strides().begin(), group.tile.layout.strides().end()};
 }
 
@@ -114,7 +116,7 @@ TEST(LocalStorageTest, Tile_Constant) {
     builder.add_computational_memlet(block, tasklet, "_out", c_out, {}, elem);
 
     analysis::AnalysisManager am(builder.subject());
-    auto summary = TileAnalysis::summarize(builder.subject(), loop, "A");
+    auto summary = memory::body_uses(builder.subject(), loop, "A");
     EXPECT_TRUE(summary.reads);
     EXPECT_FALSE(summary.writes);
 
@@ -159,7 +161,7 @@ TEST(LocalStorageTest, Tile_Accumulator) {
     builder.add_computational_memlet(block, tasklet, "_out", c_out, {symbolic::integer(0)}, ptr);
 
     analysis::AnalysisManager am(builder.subject());
-    auto summary = TileAnalysis::summarize(builder.subject(), loop, "C");
+    auto summary = memory::body_uses(builder.subject(), loop, "C");
     EXPECT_TRUE(summary.reads);
     EXPECT_TRUE(summary.writes);
 
@@ -204,7 +206,7 @@ TEST(LocalStorageTest, Tile_Row) {
     builder.add_computational_memlet(block, tasklet, "_out", c_out, {row_idx}, ptr);
 
     analysis::AnalysisManager am(builder.subject());
-    EXPECT_TRUE(TileAnalysis::summarize(builder.subject(), loop, "C").writes);
+    EXPECT_TRUE(memory::body_uses(builder.subject(), loop, "C").writes);
 
     auto* group = tiles::localizable_tile(loop, "C", am);
     ASSERT_NE(group, nullptr);
@@ -262,7 +264,7 @@ TEST(LocalStorageTest, Tile_Column) {
     builder.add_computational_memlet(block, tasklet, "_out", c_out, {i, symbolic::integer(3)}, ptr);
 
     analysis::AnalysisManager am(builder.subject());
-    EXPECT_TRUE(TileAnalysis::summarize(builder.subject(), loop, "C").writes);
+    EXPECT_TRUE(memory::body_uses(builder.subject(), loop, "C").writes);
 
     auto* group = tiles::localizable_tile(loop, "C", am);
     ASSERT_NE(group, nullptr);
@@ -1277,7 +1279,7 @@ TEST(LocalStorageTest, CanApply_Aliased_Rejects) {
     auto& b_ref = builder.add_access(ref_block, "B");
     builder.add_reference_memlet(ref_block, a_ref, b_ref, {symbolic::integer(0)}, ptr);
 
-    EXPECT_TRUE(TileAnalysis::summarize(builder.subject(), loop, "A").aliased);
+    EXPECT_TRUE(memory::body_uses(builder.subject(), loop, "A").aliased);
 
     analysis::AnalysisManager am(builder.subject());
     LocalStorage xform(loop, a_in);
@@ -1395,7 +1397,7 @@ TEST(LocalStorageTest, CanApply_LibraryNodeCaptures_Rejects) {
     // The library node has no global side effect...
     EXPECT_FALSE(LocalStorage::has_side_effect(loop));
     // ...yet the pointer analysis flags the capture.
-    EXPECT_TRUE(TileAnalysis::summarize(builder.subject(), loop, "A").aliased);
+    EXPECT_TRUE(memory::body_uses(builder.subject(), loop, "A").aliased);
 
     analysis::AnalysisManager am(builder.subject());
     LocalStorage xform(loop, a_in);
