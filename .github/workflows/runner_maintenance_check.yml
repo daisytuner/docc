@@ -1,0 +1,89 @@
+name: Runner Maintenance Check
+
+# Smoke test for runners in the "maintenance" group (rootless podman setup):
+# verifies GPU access and CPU/GPU hardware counter (PAPI) access inside a
+# job container, using the RTL tests from cpp-tests-linux.
+
+on:
+  push:
+    branches:
+      - papi-test
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  rootless-gpu-papi:
+    timeout-minutes: 60
+    runs-on:
+      group: maintenance
+      labels: RTX5060
+    container:
+      image: daisytuner/docc-run-env-llvm21-ubuntu-24.04-host:latest-amd64
+      # Rootless replacement for --cap-add=PERFMON
+      options: >-
+        --security-opt seccomp=/etc/containers/seccomp-papi.json
+        --security-opt unmask=/sys/devices:/sys/bus/event_source
+        --gpus=all
+
+    steps:
+      - name: Container environment
+        run: |
+          id
+          uname -a
+          grep -E '^(CapEff|Seccomp|NoNewPrivs)' /proc/self/status
+          echo "perf_event_paranoid: $(cat /proc/sys/kernel/perf_event_paranoid)"
+
+      - name: Check GPU access
+        run: |
+          ls -l /dev/nvidia* || true
+          nvidia-smi
+
+      - name: Check hardware counter access
+        run: |
+          ls /sys/bus/event_source/devices
+          ls /sys/devices/cpu*/events 2>/dev/null | head -n 20 || true
+          if command -v papi_component_avail >/dev/null; then
+            papi_component_avail
+          fi
+          if command -v papi_avail >/dev/null; then
+            papi_avail -a
+          fi
+
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+
+      - name: Prepare workspace
+        uses: ./.github/actions/prepare-workspace
+
+      - name: Build
+        run: |
+          mkdir build
+          cd build
+          cmake \
+            -G Ninja \
+            -DCMAKE_C_COMPILER=clang-21 \
+            -DCMAKE_CXX_COMPILER=clang++-21 \
+            -DCMAKE_INSTALL_PREFIX=/usr/local \
+            -DCMAKE_BUILD_TYPE=Debug \
+            -DSDFG_BUILD_TESTS=OFF \
+            -DBUILD_TESTS:BOOL=OFF \
+            -DBUILD_BENCHMARKS:BOOL=OFF \
+            -DBUILD_BENCHMARKS_GOOGLE:BOOL=OFF \
+            ..
+          ninja -j$(nproc)
+          ninja install
+
+      - name: Test RTL (PAPI CPU + NVML counters, CUDA)
+        run: |
+          export CPATH=/usr/local/include:$CPATH
+          export LIBRARY_PATH=/usr/local/lib:$LIBRARY_PATH
+          export LD_LIBRARY_PATH=/usr/local/lib:$LD_LIBRARY_PATH
+          export PATH=/usr/local/bin:$PATH
+
+          pip install pytest pytest-xdist jsonschema --break-system-packages
+
+          cd rtl/tests
+          pytest -v -s -rs rtl_tests.py
