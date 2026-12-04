@@ -73,7 +73,7 @@ All arrays of a call must be either NumPy or CuPy arrays. If a function cannot r
 | `default_int`           | target default, else `"int64"` | Python integer literals: `"int32"` or `"int64"`; out-of-range literals are rejected                                |
 | `approximate_math`      | `False`             | Use fast, approximate math functions: device intrinsics on GPUs (for example `__expf`), `pow` retaining its negative-base domain via `powf`; on Linux x86-64 CPUs, glibc's vector math library (`libmvec`, a few ulp), and math functions no longer set `errno` |
 | `fp_contract`           | `True`              | Fuse multiplications and additions into fused multiply-adds, like `-ffp-contract=fast`                            |
-| `contraction_precision` | target default      | Precision of float matrix multiplications: `native`, `int2` … `int8` (quantized), `ozaki`, `ozaki1[:s]`, `ozaki2[:L]` (emulated on Int8 units) |
+| `contraction_precision` | target default      | Precision of float matrix multiplications: `native`, `int2` … `int8` (quantized), `ozaki`, `ozaki1[:s]`, `ozaki2[:L]` (emulated on Int8 units). Other than `native`, compilation fails for float contractions it cannot lower, such as dot products and convolutions |
 | `einsum`                | —                   | Detect loops that implement tensor contractions and optimize them as such                                         |
 | `normalize`             | `True`              | Bring the SDFG into the target's normal form before scheduling. Disable it to schedule an SDFG optimized by hand as it is |
 | `device_residency`      | GPU targets: `True` | Allow device-resident arguments, see above                                                                         |
