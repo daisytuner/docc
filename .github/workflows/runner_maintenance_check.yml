@@ -50,6 +50,7 @@ jobs:
           if command -v papi_avail >/dev/null; then
             papi_avail -a
           fi
+          papi_command_line perf::CYCLES perf::BRANCHES
 
       - uses: actions/checkout@v7
         with:
@@ -73,8 +74,9 @@ jobs:
             -DBUILD_BENCHMARKS:BOOL=OFF \
             -DBUILD_BENCHMARKS_GOOGLE:BOOL=OFF \
             ..
-          ninja -j$(nproc)
-          ninja install
+          # Only the runtime libraries the RTL tests link against
+          ninja -j$(nproc) daisy_rtl arg_capture_io
+          cmake --install . --component compile-runtime
 
       - name: Test RTL (PAPI CPU + NVML counters, CUDA)
         run: |
