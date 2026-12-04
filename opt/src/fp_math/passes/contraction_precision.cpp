@@ -2,11 +2,19 @@
 
 #include <list>
 #include <regex>
+#include <set>
 #include <stdexcept>
 #include <unordered_set>
 
+#include "sdfg/data_flow/library_nodes/math/blas/batched_gemm_node.h"
+#include "sdfg/data_flow/library_nodes/math/blas/dot_node.h"
+#include "sdfg/data_flow/library_nodes/math/tensor/conv_node.h"
+#include "sdfg/einsum/einsum_node.h"
 #include "sdfg/fp_math/library_nodes/ozaki_matmul_node.h"
 #include "sdfg/fp_math/transformations/quantize_contraction.h"
+#include "sdfg/passes/dataflow/float_widening.h"
+#include "sdfg/passes/dataflow/matmul_batch_flattening.h"
+#include "sdfg/visitor/for_each.h"
 #include "sdfg/visitor/structured_sdfg_visitor.h"
 
 #include "../contractions/contraction_kernels.h"
@@ -75,6 +83,50 @@ public:
         return false;
     }
 };
+
+bool reduces(const einsum::EinsumNode& node) {
+    for (size_t i = 0; i < node.dims().size(); ++i) {
+        bool kept = false;
+        for (auto& index : node.out_indices()) {
+            kept |= symbolic::uses(index, node.indvar(i));
+        }
+        if (!kept) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/// What kind of floating-point contraction @p node is that no precision covers; empty if it is none.
+std::string uncovered_contraction(const data_flow::LibraryNode& node) {
+    auto& graph = node.get_parent();
+    std::string kind;
+    if (dynamic_cast<const math::blas::DotNode*>(&node)) {
+        kind = "dot products";
+    } else if (dynamic_cast<const math::blas::BatchedGEMMNode*>(&node)) {
+        kind = "batched GEMMs";
+    } else if (dynamic_cast<const math::tensor::ConvNode*>(&node)) {
+        kind = "convolutions";
+    } else if (auto* einsum = dynamic_cast<const einsum::EinsumNode*>(&node)) {
+        // A product of at least two operands that are not constants, such as the -1 of a subtraction, summed.
+        size_t factors = 0;
+        for (auto& edge : graph.in_edges(node)) {
+            factors += edge.dst_conn() != "__einsum_out" && !dynamic_cast<const data_flow::ConstantNode*>(&edge.src());
+        }
+        if (factors >= 2 && reduces(*einsum)) {
+            kind = "einsums that are no matmuls";
+        }
+    }
+    if (kind.empty()) {
+        return kind;
+    }
+    for (auto& edge : graph.out_edges(node)) {
+        if (types::is_floating_point(edge.base_type().primitive_type())) {
+            return kind;
+        }
+    }
+    return "";
+}
 
 } // namespace
 
@@ -175,6 +227,20 @@ bool lower_contractions(
     const docc::target::TargetPrecision& target
 ) {
     auto precision = ContractionPrecision::parse(spec);
+    if (precision.kind != ContractionPrecision::Kind::Native) {
+        // Before lowering, so that what the emulations build is not mistaken for them.
+        visitor::for_each_block(builder.subject().root(), [&](structured_control_flow::Block& block) {
+            for (auto* node : block.dataflow().library_nodes()) {
+                auto kind = uncovered_contraction(*node);
+                if (!kind.empty()) {
+                    throw std::runtime_error(
+                        "Cannot apply contraction precision " + spec + " to " + node->toStr() + ": " + kind +
+                        " are not supported"
+                    );
+                }
+            }
+        });
+    }
     if (target.direct_rescaling) {
         if (spec.starts_with("ozaki2")) {
             throw std::invalid_argument("ozaki2 requires exponent rescaling, which the target does not support");
@@ -198,6 +264,40 @@ bool lower_contractions(
     );
     ContractionPrecisionPass pass(precision, true);
     return pass.run(builder, analysis_manager) || changed;
+}
+
+std::string resolve_contraction_precision(const docc::target::DoccTarget* target, const std::string& spec) {
+    auto resolved = spec.empty() ? (target ? target->safe_get_precision().default_contraction : "native") : spec;
+    ContractionPrecision::parse(resolved);
+    return resolved;
+}
+
+bool lower_precision(
+    builder::StructuredSDFGBuilder& builder,
+    analysis::AnalysisManager& analysis_manager,
+    const docc::target::TargetOptions& options,
+    const docc::target::DoccTarget* target
+) {
+    static const docc::target::TargetPrecision native;
+    const auto& target_precision = target ? target->safe_get_precision() : native;
+
+    passes::MatMulBatchFlatteningPass matmul_batch_flattening;
+    bool changed = matmul_batch_flattening.run(builder, analysis_manager);
+
+    if (target) {
+        if (auto prepare = target->safe_apply_pre_precision_mapping_fn_get()) {
+            changed |= prepare(builder, analysis_manager, options);
+        }
+    }
+
+    changed |= lower_contractions(builder, analysis_manager, options.contraction_precision, target_precision);
+
+    std::set<types::PrimitiveType>
+        widened(target_precision.widened_float_types.begin(), target_precision.widened_float_types.end());
+    widened.insert({types::PrimitiveType::Float8E4M3, types::PrimitiveType::Float8E5M2});
+    passes::FloatWidening widening(widened);
+    changed |= widening.run(builder, analysis_manager);
+    return changed;
 }
 
 } // namespace fp_math

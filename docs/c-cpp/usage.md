@@ -50,7 +50,9 @@ Use the same `-docc-tune` value at compile and link time. docc generates parts o
 
 Contraction precision is applied after Einsum detection, which is best-effort; loops that are not
 lifted remain unchanged. Unsupported floating-point contractions fail rather than silently using
-native precision. Targets using direct rescaling do not support `ozaki2`.
+native precision; dot products, batched GEMMs, convolutions, and einsums that are no matrix multiplications are not
+supported yet. Targets using direct rescaling do not support `ozaki2`. The C/C++ and Python frontends share this
+lowering, including the widening of the float types a target does not store.
 
 For example, to offload WAXPBY but keep the initialization loop on the CPU, move the initialization into a function `init` and run:
 

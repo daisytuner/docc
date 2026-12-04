@@ -16,6 +16,7 @@
 
 #include "compile_and_load.h"
 #include "sdfg/builder/structured_sdfg_builder.h"
+#include "sdfg/data_flow/library_nodes/math/blas/dot_node.h"
 #include "sdfg/data_flow/library_nodes/math/blas/gemm_node.h"
 #include "sdfg/data_flow/library_nodes/math/cmath/cmath_node.h"
 #include "sdfg/data_flow/library_nodes/math/tensor/copy_node.h"
@@ -1296,6 +1297,71 @@ TEST(ContractionPrecisionTest, SharedLoweringReportsUnsupportedPrecision) {
     EXPECT_THROW(fp_math::lower_contractions(builder, analysis_manager, "ozaki1", target), std::runtime_error);
     target.direct_rescaling = true;
     EXPECT_THROW(fp_math::lower_contractions(builder, analysis_manager, "ozaki2:4", target), std::invalid_argument);
+}
+
+TEST(ContractionPrecisionTest, SharedLoweringRejectsUncoveredContractions) {
+    builder::StructuredSDFGBuilder builder("uncovered_precision", FunctionType_CPU);
+    auto& sdfg = builder.subject();
+    types::Scalar f64(PrimitiveType::Double);
+    types::Pointer pointer(f64);
+    builder.add_container("x", pointer, true);
+    builder.add_container("z", pointer, true);
+    builder.add_container("out", f64, true);
+    auto& block = builder.add_block(sdfg.root());
+    auto& dot = builder.add_library_node<math::blas::DotNode>(
+        block, DebugInfo(), math::blas::ImplementationType_BLAS, math::blas::BLAS_Precision::d, symbolic::integer(K)
+    );
+    builder.add_computational_memlet(block, builder.add_access(block, "x"), dot, "__x", {}, pointer);
+    builder.add_computational_memlet(block, builder.add_access(block, "z"), dot, "__y", {}, pointer);
+    builder.add_computational_memlet(block, dot, "__out", builder.add_access(block, "out"), {}, f64);
+    analysis::AnalysisManager analysis_manager(sdfg);
+    docc::target::TargetPrecision target;
+    EXPECT_FALSE(fp_math::lower_contractions(builder, analysis_manager, "native", target));
+    EXPECT_THROW(fp_math::lower_contractions(builder, analysis_manager, "ozaki", target), std::runtime_error);
+}
+
+TEST(ContractionPrecisionTest, LowerPrecisionFlattensSharedWeightBatchesFirst) {
+    // Exponent rescaling emulates no batches, but a batch of rows with a shared B is one matrix.
+    builder::StructuredSDFGBuilder builder("flattened_precision", FunctionType_CPU);
+    auto& sdfg = builder.subject();
+    types::Pointer pointer{types::Scalar(PrimitiveType::Double)};
+    for (auto name : {"a", "b", "y"}) {
+        builder.add_container(name, pointer, true);
+    }
+    auto& block = builder.add_block(sdfg.root());
+    auto m = symbolic::integer(M), n = symbolic::integer(N), k = symbolic::integer(K), batch = symbolic::integer(2);
+    auto& matmul = builder.add_library_node<MatMulNode>(
+        block, DebugInfo(), math::tensor::TensorLayout({batch, m, k}), math::tensor::TensorLayout({k, n})
+    );
+    for (auto [container, connector] : {std::pair{"a", "A"}, {"b", "B"}, {"y", "Y"}}) {
+        builder.add_computational_memlet(block, builder.add_access(block, container), matmul, connector, {}, pointer);
+    }
+    analysis::AnalysisManager analysis_manager(sdfg);
+    {
+        auto clone = sdfg.clone();
+        builder::StructuredSDFGBuilder copy(clone);
+        analysis::AnalysisManager copy_analysis(copy.subject());
+        EXPECT_THROW(
+            fp_math::lower_contractions(copy, copy_analysis, "ozaki2", docc::target::TargetPrecision()),
+            std::runtime_error
+        );
+    }
+    docc::target::TargetOptions options{.target = "none", .category = "", .remote_tuning = false};
+    options.contraction_precision = fp_math::resolve_contraction_precision(nullptr, "ozaki2");
+    EXPECT_TRUE(fp_math::lower_precision(builder, analysis_manager, options, nullptr));
+    for (auto* product : matmuls(sdfg.root())) {
+        EXPECT_EQ(product->input_type(), PrimitiveType::Int8);
+    }
+    EXPECT_NO_THROW(sdfg.validate());
+}
+
+TEST(ContractionPrecisionTest, ResolvesTheTargetDefault) {
+    docc::target::DoccTarget target;
+    target.precision.default_contraction = "ozaki1";
+    EXPECT_EQ(fp_math::resolve_contraction_precision(&target, ""), "ozaki1");
+    EXPECT_EQ(fp_math::resolve_contraction_precision(&target, "int8"), "int8");
+    EXPECT_EQ(fp_math::resolve_contraction_precision(nullptr, ""), "native");
+    EXPECT_THROW(fp_math::resolve_contraction_precision(nullptr, "ozaki3"), std::invalid_argument);
 }
 
 TEST(OzakiContractionTest, Gemm_RequiresConstantCoefficients) {

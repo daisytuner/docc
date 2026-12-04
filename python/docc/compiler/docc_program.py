@@ -16,7 +16,7 @@ from docc.sdfg import (
     TargetOptions,
     DoccMetrics,
     registered_options,
-    target_default_contraction_precision,
+    resolve_contraction_precision,
     target_default_scalar_types,
     target_default_einsum,
 )
@@ -55,10 +55,6 @@ def _coerce_pass_option(spec: dict, value: Any) -> Any:
     if kind == "double":
         return float(value)
     return str(value)
-
-
-# Mirrors fp_math::ContractionPrecision::parse.
-_CONTRACTION_PRECISION = re.compile(r"native|int[2-8]|ozaki|ozaki[12](:[1-9][0-9]*)?")
 
 
 @dataclass
@@ -195,17 +191,14 @@ class DoccOptions:
             )
         if self.fp_contract is None:
             self.fp_contract = True
-        if self.contraction_precision is None:
-            self.contraction_precision = target_default_contraction_precision(
-                self.target
-            )
         if self.rocm_async_alloc is None:
             self.rocm_async_alloc = False
-        if not _CONTRACTION_PRECISION.fullmatch(self.contraction_precision):
-            raise ValueError(
-                f"Invalid contraction_precision {self.contraction_precision!r}: expected native, "
-                "int2 ... int8, ozaki, ozaki1[:s] or ozaki2[:L]"
+        try:
+            self.contraction_precision = resolve_contraction_precision(
+                self.target, self.contraction_precision
             )
+        except ValueError as error:
+            raise ValueError(f"Invalid contraction_precision: {error}") from None
 
         if self.pass_options is None:
             self.pass_options = {}
