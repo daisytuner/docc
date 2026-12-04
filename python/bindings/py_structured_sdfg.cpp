@@ -212,7 +212,8 @@ void PyStructuredSDFG::expand(const docc::target::TargetOptions& options) {
     sdfg::passes::TensorAllocationSizeInference tensor_allocation_size_inference;
     tensor_allocation_size_inference.run(builder_opt, analysis_manager);
 
-    sdfg::fp_math::lower_precision(builder_opt, analysis_manager, options, target);
+    // The runtime converts arguments of the widened float types at the boundary.
+    sdfg::fp_math::lower_precision(builder_opt, analysis_manager, options, target, /*widen_floats=*/true);
 
     if (target) {
         if (auto target_expand = target->safe_apply_expand_time_mapping_fn_get()) {
