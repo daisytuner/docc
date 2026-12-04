@@ -174,22 +174,7 @@ void PyStructuredSDFG::einsum() {
     sdfg::passes::CompileStatistics::enter_stage_if_enabled("einsum");
     sdfg::builder::StructuredSDFGBuilder builder_opt(*sdfg_);
     sdfg::analysis::AnalysisManager analysis_manager(*sdfg_, options_);
-
-    // Promote tasklets into symbolic assignments
-    sdfg::passes::SymbolPromotion symbol_promotion_pass;
-    symbol_promotion_pass.run(builder_opt, analysis_manager);
-
-    // Run dataflow simplification pipeline, but ignore library nodes
-    sdfg::passes::Pipeline dataflow_simplification = sdfg::passes::Pipeline::dataflow_simplification(true);
-    dataflow_simplification.run(builder_opt, analysis_manager);
-
-    // Lift Einsum nodes to detect more library nodes (offloading)
-    sdfg::einsum::EinsumDetectionPass einsum_detection_pass;
-    einsum_detection_pass.run(builder_opt, analysis_manager);
-
-    // Convert einsum into blas nodes (best-effort)
-    sdfg::einsum::EinsumConversionPass einsum_conversion_pass;
-    einsum_conversion_pass.run(builder_opt, analysis_manager);
+    sdfg::einsum::lift_contractions(builder_opt, analysis_manager);
     sdfg::passes::CompileStatistics::exit_stage_if_enabled();
 }
 
