@@ -8,9 +8,11 @@ namespace sdfg {
 namespace visitor {
 
 /// Visit every Block reachable under @p node (recursing through sequences,
-/// loops, and if-else branches).
+/// structured loops, and if-else branches), and through while loops if @p include_while.
 void for_each_block(
-    structured_control_flow::ControlFlowNode& node, const std::function<void(structured_control_flow::Block&)>& fn
+    structured_control_flow::ControlFlowNode& node,
+    const std::function<void(structured_control_flow::Block&)>& fn,
+    bool include_while = false
 );
 
 } // namespace visitor

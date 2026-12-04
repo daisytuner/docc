@@ -450,13 +450,17 @@ bool expand_ozaki_matmuls(
     bool by_operand_precision
 ) {
     std::vector<std::pair<structured_control_flow::Block*, data_flow::LibraryNode*>> found;
-    visitor::for_each_block(builder.subject().root(), [&](structured_control_flow::Block& block) {
-        for (auto* node : block.dataflow().library_nodes()) {
-            if (dynamic_cast<OzakiMatMulNode*>(node) || dynamic_cast<OzakiSliceNode*>(node)) {
-                found.emplace_back(&block, node);
+    visitor::for_each_block(
+        builder.subject().root(),
+        [&](structured_control_flow::Block& block) {
+            for (auto* node : block.dataflow().library_nodes()) {
+                if (dynamic_cast<OzakiMatMulNode*>(node) || dynamic_cast<OzakiSliceNode*>(node)) {
+                    found.emplace_back(&block, node);
+                }
             }
-        }
-    });
+        },
+        true
+    );
     OzakiMatMulExpander expander(max_bits, min_normal, a_slices, by_operand_precision);
     OzakiSliceExpander slice_expander(min_normal);
     for (auto& [block, node] : found) {
