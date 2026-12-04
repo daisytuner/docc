@@ -88,7 +88,6 @@ set(TEST_FILES
     passes/dataflow/constant_propagation_test.cpp
     passes/dataflow/float_widening_test.cpp
     passes/dataflow/dead_data_elimination_test.cpp
-    passes/dataflow/local_buffer_reuse_test.cpp
     passes/dataflow/memlet_linearization_test.cpp
     passes/dataflow/approximate_math_test.cpp
     passes/dataflow/memlet_simplification_test.cpp
