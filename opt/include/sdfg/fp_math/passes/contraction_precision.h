@@ -60,12 +60,36 @@ public:
 };
 
 /// Lower prepared Ozaki nodes and ordinary contractions before target mapping and float widening.
-/// Throws if a floating-point contraction cannot use the requested precision.
+/// Throws if a floating-point contraction cannot use the requested precision, including contractions no precision
+/// covers yet (dot products, batched GEMMs, convolutions and einsums that reduce), unless the spec is native.
 bool lower_contractions(
     builder::StructuredSDFGBuilder& builder,
     analysis::AnalysisManager& analysis_manager,
     const std::string& spec,
     const docc::target::TargetPrecision& target
+);
+
+/// The contraction precision a compilation for @p target uses: @p spec if not empty, else the target's default
+/// (native without a target).
+/// @throws std::invalid_argument for a malformed spec
+std::string resolve_contraction_precision(const docc::target::DoccTarget* target, const std::string& spec);
+
+/**
+ * @brief Brings an SDFG to the precision @p target computes in, as every frontend does before expansion.
+ *
+ * In order: folds the batches of matmuls with a shared right operand into one matrix, which precisions emulate where
+ * they do not emulate batches; runs the target's pre-precision mapping; lowers the contractions to
+ * @p options.contraction_precision (see lower_contractions); then widens FP8, which no code generator stores, and the
+ * float types the target does not store to Float (passes::FloatWidening), after the precision, which slices operands
+ * by their own types.
+ *
+ * @return whether the SDFG changed
+ */
+bool lower_precision(
+    builder::StructuredSDFGBuilder& builder,
+    analysis::AnalysisManager& analysis_manager,
+    const docc::target::TargetOptions& options,
+    const docc::target::DoccTarget* target
 );
 
 } // namespace fp_math

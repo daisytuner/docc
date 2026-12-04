@@ -208,22 +208,12 @@ void PyStructuredSDFG::expand(const docc::target::TargetOptions& options) {
     sdfg::builder::StructuredSDFGBuilder builder_opt(*sdfg_);
     sdfg::analysis::AnalysisManager analysis_manager(*sdfg_, options_);
     auto* target = docc_context_.get_target_handler(options.target);
-    static const docc::target::TargetPrecision native;
-    const auto& target_precision = target ? target->safe_get_precision() : native;
 
     // Tensor layouts are lost on expansion, so record buffer sizes for offloading first
     sdfg::passes::TensorAllocationSizeInference tensor_allocation_size_inference;
     tensor_allocation_size_inference.run(builder_opt, analysis_manager);
 
-    sdfg::fp_math::lower_contractions(builder_opt, analysis_manager, options.contraction_precision, target_precision);
-
-    // After the contraction precision, which slices by the operands' own types: FP8, which no code generator stores,
-    // and the float types the target does not store compute in Float.
-    std::set<sdfg::types::PrimitiveType>
-        widened(target_precision.widened_float_types.begin(), target_precision.widened_float_types.end());
-    widened.insert({sdfg::types::PrimitiveType::Float8E4M3, sdfg::types::PrimitiveType::Float8E5M2});
-    sdfg::passes::FloatWidening widening(widened);
-    widening.run(builder_opt, analysis_manager);
+    sdfg::fp_math::lower_precision(builder_opt, analysis_manager, options, target);
 
     if (target) {
         if (auto target_expand = target->safe_apply_expand_time_mapping_fn_get()) {

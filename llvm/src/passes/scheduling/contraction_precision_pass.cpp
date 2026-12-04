@@ -24,24 +24,19 @@ llvm::PreservedAnalyses ContractionPrecisionPass::
     if (!target && DOCC_TUNE != "none") {
         throw std::invalid_argument("Unknown target '" + DOCC_TUNE.getValue() + "'");
     }
-    static const docc::target::TargetPrecision native;
-    const auto& target_precision = target ? target->safe_get_precision() : native;
-    const auto& spec = DOCC_CONTRACTION_PRECISION.empty() ? target_precision.default_contraction
-                                                          : DOCC_CONTRACTION_PRECISION.getValue();
+    docc::target::TargetOptions options{
+        .target = DOCC_TUNE.getValue(),
+        .category = DOCC_TRANSFERTUNE_CATEGORY.getValue(),
+        .remote_tuning = DOCC_TRANSFERTUNE.getValue(),
+        .contraction_precision =
+            sdfg::fp_math::resolve_contraction_precision(target, DOCC_CONTRACTION_PRECISION.getValue())
+    };
 
     registry.for_each_sdfg_modifiable(module, [&](sdfg::StructuredSDFG& sdfg) {
         sdfg::builder::StructuredSDFGBuilder builder(sdfg);
         sdfg::analysis::AnalysisManager analysis_manager(sdfg);
-        if (!sdfg::fp_math::lower_contractions(builder, analysis_manager, spec, target_precision)) {
-            return;
-        }
+        sdfg::fp_math::lower_precision(builder, analysis_manager, options, target);
 
-        docc::target::TargetOptions options{
-            .target = DOCC_TUNE.getValue(),
-            .category = DOCC_TRANSFERTUNE_CATEGORY.getValue(),
-            .remote_tuning = DOCC_TRANSFERTUNE.getValue(),
-            .contraction_precision = spec
-        };
         if (target) {
             if (auto mapping = target->safe_apply_expand_time_mapping_fn_get()) {
                 mapping(builder, analysis_manager, options);

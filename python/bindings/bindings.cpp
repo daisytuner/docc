@@ -44,6 +44,7 @@
 #include <sdfg/codegen/dispatchers/node_dispatcher_registry.h>
 #include <sdfg/codegen/instrumentation/instrumentation_plan.h>
 #include <sdfg/einsum/einsum.h>
+#include <sdfg/fp_math/passes/contraction_precision.h>
 #include <sdfg/fp_math/plugin.h>
 #include <sdfg/parallelization/parallelization.h>
 #include <sdfg/passes/expansion/library_node_expansion_pass.h>
@@ -1442,13 +1443,15 @@ PYBIND11_MODULE(_sdfg, m) {
     );
 
     m.def(
-        "target_default_contraction_precision",
-        [](const std::string& target) -> std::string {
-            auto* handler = docc_context.get_target_handler(target);
-            return handler ? handler->safe_get_precision().default_contraction : "native";
+        "resolve_contraction_precision",
+        [](const std::string& target, const std::optional<std::string>& spec) -> std::string {
+            return sdfg::fp_math::
+                resolve_contraction_precision(docc_context.get_target_handler(target), spec.value_or(""));
         },
         py::arg("target"),
-        "How Float and Double matmuls compute for the target when no contraction_precision is selected"
+        py::arg("spec") = py::none(),
+        "How Float and Double matmuls compute for the target: spec if set, else the target's default; raises "
+        "ValueError for a malformed spec"
     );
 
     m.def(
