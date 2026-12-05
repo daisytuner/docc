@@ -1279,7 +1279,7 @@ TEST(LocalStorageTest, CanApply_Aliased_Rejects) {
     auto& b_ref = builder.add_access(ref_block, "B");
     builder.add_reference_memlet(ref_block, a_ref, b_ref, {symbolic::integer(0)}, ptr);
 
-    EXPECT_TRUE(memory::body_uses(builder.subject(), loop, "A").aliased);
+    EXPECT_TRUE(memory::body_uses(builder.subject(), loop, "A").aliased());
 
     analysis::AnalysisManager am(builder.subject());
     LocalStorage xform(loop, a_in);
@@ -1397,7 +1397,7 @@ TEST(LocalStorageTest, CanApply_LibraryNodeCaptures_Rejects) {
     // The library node has no global side effect...
     EXPECT_FALSE(LocalStorage::has_side_effect(loop));
     // ...yet the pointer analysis flags the capture.
-    EXPECT_TRUE(memory::body_uses(builder.subject(), loop, "A").aliased);
+    EXPECT_TRUE(memory::body_uses(builder.subject(), loop, "A").aliased());
 
     analysis::AnalysisManager am(builder.subject());
     LocalStorage xform(loop, a_in);

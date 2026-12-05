@@ -20,13 +20,21 @@ namespace memory {
 struct PointerUse {
     bool reads = false; ///< a computational read of the container
     bool writes = false; ///< a computational write of the container
-    bool aliased = false; ///< the pointer escapes, is overwritten, or is captured by a library node
+    bool escapes = false; ///< the pointer's value leaves the dataflow: a reference, a symbol, a return
+    bool overwritten = false; ///< the pointer itself is assigned
+    bool captured = false; ///< a library node takes the pointer without promising not to keep it
+
+    /// Whether the container's memory may be reached outside the memlets that name it, or the name may stand for
+    /// other memory: any of the three.
+    bool aliased() const {
+        return escapes || overwritten || captured;
+    }
 };
 
 /**
- * How @p node, its headers and conditions included, uses @p container. `aliased` is set when the pointer escapes, is
- * overwritten or swapped, or is passed to a library node that may capture it: any of these lets the container's
- * memory be reached outside the memlets a transformation rewrites.
+ * How @p node, its headers and conditions included, uses @p container. A transformation that rewrites the memlets
+ * naming the container covers all its accesses unless the pointer escapes, is overwritten or swapped, or is
+ * captured by a library node (PointerUse::aliased).
  */
 PointerUse uses(const StructuredSDFG& sdfg, structured_control_flow::ControlFlowNode& node, const std::string& container);
 
