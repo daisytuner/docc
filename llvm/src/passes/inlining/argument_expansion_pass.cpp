@@ -11,13 +11,8 @@
 #include "sdfg/data_flow/access_node.h"
 #include "sdfg/data_flow/library_nodes/call_node.h"
 #include "sdfg/element.h"
-#include "sdfg/passes/code_motion/extended_block_hoisting.h"
-#include "sdfg/passes/code_motion/extended_block_sorting.h"
 #include "sdfg/passes/offloading/data_transfer_minimization_pass.h"
 #include "sdfg/passes/offloading/device_buffer_reuse_pass.h"
-#include "sdfg/passes/offloading/remove_redundant_transfers_pass.h"
-#include "sdfg/passes/pipeline.h"
-#include "sdfg/passes/readonly_transfer_hoisting_pass.h"
 #include "sdfg/passes/structured_control_flow/dead_cfg_elimination.h"
 #include "sdfg/symbolic/symbolic.h"
 #include "sdfg/targets/offloading/data_offloading_node.h"
@@ -464,11 +459,8 @@ llvm::PreservedAnalyses ArgumentExpansionPass::
 
         if (applied) {
             analysis_manager.invalidate_all();
-            sdfg::passes::Pipeline code_motion("Code Motion");
-            code_motion.register_pass<sdfg::passes::DeadCFGElimination>();
-            code_motion.register_pass<sdfg::passes::ExtendedBlockHoistingPass>();
-            code_motion.register_pass<sdfg::passes::ExtendedBlockSortingPass>();
-            code_motion.run(builder, analysis_manager);
+            sdfg::passes::DeadCFGElimination dead_cfg_elimination;
+            dead_cfg_elimination.run(builder, analysis_manager);
 
             analysis_manager.invalidate_all();
 
