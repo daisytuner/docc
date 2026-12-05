@@ -95,44 +95,6 @@ bool is_undefined_user(analysis::User& user) {
     return user.element() == nullptr;
 }
 
-// Collect a user's subsets, preferring delinearized (multi-dim) subsets from
-// MemoryLayoutAnalysis when available. ISL cannot reason precisely about
-// linearized expressions like `i*N + j`; delinearization recovers `[i, j]` so
-// `dependence_deltas` can compute exact distance vectors.
-//
-// The returned vector is index-aligned with the user's underlying memlets:
-// for each memlet, either MLA's delinearized subset (when MLA succeeded) or
-// the memlet's original subset (linearized fallback).
-std::vector<data_flow::Subset> collect_subsets(analysis::User& user, memory::LayoutAnalysis& mla) {
-    std::vector<data_flow::Subset> result;
-    auto* access_node = dynamic_cast<data_flow::AccessNode*>(user.element());
-    if (access_node == nullptr) {
-        for (auto& s : user.subsets()) {
-            result.push_back(s);
-        }
-        return result;
-    }
-    auto& graph = access_node->get_parent();
-    if (user.use() == analysis::Use::READ || user.use() == analysis::Use::VIEW) {
-        for (auto& edge : graph.out_edges(*access_node)) {
-            if (auto* acc = mla.access(edge)) {
-                result.push_back(acc->min_subset);
-            } else {
-                result.push_back(edge.subset());
-            }
-        }
-    } else if (user.use() == analysis::Use::WRITE || user.use() == analysis::Use::MOVE) {
-        for (auto& edge : graph.in_edges(*access_node)) {
-            if (auto* acc = mla.access(edge)) {
-                result.push_back(acc->min_subset);
-            } else {
-                result.push_back(edge.subset());
-            }
-        }
-    }
-    return result;
-}
-
 // Compute the union of iteration-distance delta sets between two users wrt
 // `loop`'s indvar. Inner-loop indvars are marked non-constant so that the ISL
 // formulation existentially quantifies them per-side (giving "different inner
@@ -215,8 +177,8 @@ symbolic::maps::DependenceDeltas pair_deltas(
     // Use MLA-delinearized subsets when available so ISL can reason precisely
     // about multi-dimensional pointer accesses.
     auto& mla = analysis_manager.get<memory::LayoutAnalysis>();
-    auto previous_subsets = collect_subsets(previous, mla);
-    auto current_subsets = collect_subsets(current, mla);
+    auto previous_subsets = memory::indices(previous, mla);
+    auto current_subsets = memory::indices(current, mla);
 
     auto& previous_bounds =
         scope_bounds(bounds_cache, *analysis::Users::scope(&previous), analysis_manager, assumptions_analysis, loop);

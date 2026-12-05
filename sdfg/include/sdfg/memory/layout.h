@@ -28,6 +28,12 @@
 #include "sdfg/symbolic/symbolic.h"
 
 namespace sdfg {
+namespace users {
+class User;
+}
+namespace analysis {
+using users::User;
+}
 namespace memory {
 
 typedef math::tensor::TensorLayout Layout;
@@ -203,6 +209,13 @@ public:
     const AccessGroup*
     tile_group_for(const structured_control_flow::ControlFlowNode& scope, const data_flow::Memlet& memlet) const;
 };
+
+/**
+ * The subsets @p user addresses, one per memlet of its access node: the indices LayoutAnalysis delinearizes it to
+ * where it does, so that `A[i*N + j]` compares as `A[i, j]`, else the memlet's subset. A use that is no access node,
+ * as a symbol in a header, gives its own subsets.
+ */
+std::vector<data_flow::Subset> indices(analysis::User& user, const LayoutAnalysis& layouts);
 
 } // namespace memory
 } // namespace sdfg

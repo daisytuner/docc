@@ -73,5 +73,24 @@ symbolic::maps::DependenceDeltas distances(
     const symbolic::Symbol& counter
 );
 
+/**
+ * Whether an element some subset of @p first addresses may be one some subset of @p second does, each subset's
+ * symbols bounded by its side's bounds.
+ */
+bool intersects(
+    const std::vector<data_flow::Subset>& first,
+    symbolic::AssumptionsBounds& first_bounds,
+    const std::vector<data_flow::Subset>& second,
+    symbolic::AssumptionsBounds& second_bounds
+);
+
+/// Whether every subset of @p inner lies within a subset of @p outer, each bounded by its side's bounds.
+bool covers(
+    const std::vector<data_flow::Subset>& outer,
+    symbolic::AssumptionsBounds& outer_bounds,
+    const std::vector<data_flow::Subset>& inner,
+    symbolic::AssumptionsBounds& inner_bounds
+);
+
 } // namespace memory
 } // namespace sdfg

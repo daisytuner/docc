@@ -1,5 +1,7 @@
 #include "sdfg/memory/reaching_definitions.h"
 
+#include "sdfg/memory/region.h"
+
 #include <cassert>
 #include <string>
 #include <unordered_map>
@@ -851,21 +853,8 @@ bool ReachingDefinitions::
     // sides of `is_subset`), so we only need one bounds object here.
     symbolic::AssumptionsBounds previous_bounds(previous_assumptions);
 
-    // Check if previous subset is subset of any current subset
-    for (auto& previous_subset : previous_subsets) {
-        bool found = false;
-        for (auto& current_subset : current_subsets) {
-            if (symbolic::is_subset(previous_subset, current_subset, previous_bounds, previous_bounds)) {
-                found = true;
-                break;
-            }
-        }
-        if (!found) {
-            return false;
-        }
-    }
-
-    return true;
+    // Each previous subset lies within a current one.
+    return covers(current_subsets, previous_bounds, previous_subsets, previous_bounds);
 }
 
 bool ReachingDefinitions::fully_covered(
@@ -932,13 +921,8 @@ bool ReachingDefinitions::fully_covered(
             }
             auto& w_assumptions = assumptions_analysis.get(*Users::scope(w), true);
             symbolic::AssumptionsBounds w_bounds(w_assumptions);
-            for (auto& w_subset : w->subsets()) {
-                if (symbolic::is_subset(read_subset, w_subset, current_bounds, w_bounds)) {
-                    covered = true;
-                    break;
-                }
-            }
-            if (covered) {
+            if (covers(w->subsets(), w_bounds, {read_subset}, current_bounds)) {
+                covered = true;
                 break;
             }
         }
@@ -981,21 +965,7 @@ bool ReachingDefinitions::intersects(User& previous, User& current, analysis::An
     symbolic::AssumptionsBounds previous_bounds(previous_assumptions);
     symbolic::AssumptionsBounds current_bounds(current_assumptions);
 
-    // Check if any current subset intersects with any previous subset
-    bool found = false;
-    for (auto& current_subset : current_subsets) {
-        for (auto& previous_subset : previous_subsets) {
-            if (!symbolic::is_disjoint(current_subset, previous_subset, current_bounds, previous_bounds)) {
-                found = true;
-                break;
-            }
-        }
-        if (found) {
-            break;
-        }
-    }
-
-    return found;
+    return memory::intersects(current_subsets, current_bounds, previous_subsets, previous_bounds);
 }
 
 bool ReachingDefinitions::
@@ -1039,20 +1009,8 @@ bool ReachingDefinitions::
     auto& previous_memlets = previous.subsets();
     auto& current_memlets = current.subsets();
 
-    for (auto& subset_ : previous_memlets) {
-        bool overwritten = false;
-        for (auto& subset : current_memlets) {
-            if (symbolic::is_subset(subset_, subset, previous_bounds, current_bounds)) {
-                overwritten = true;
-                break;
-            }
-        }
-        if (!overwritten) {
-            return false;
-        }
-    }
-
-    return true;
+    // Each previous subset lies within a current one.
+    return covers(current_memlets, current_bounds, previous_memlets, previous_bounds);
 }
 
 bool ReachingDefinitions::depends(analysis::AnalysisManager& analysis_manager, User& previous, User& current) {
@@ -1086,20 +1044,7 @@ bool ReachingDefinitions::depends(analysis::AnalysisManager& analysis_manager, U
     auto& previous_memlets = previous.subsets();
     auto& current_memlets = current.subsets();
 
-    bool intersect_any = false;
-    for (auto& current_subset : current_memlets) {
-        for (auto& previous_subset : previous_memlets) {
-            if (!symbolic::is_disjoint(current_subset, previous_subset, current_bounds, previous_bounds)) {
-                intersect_any = true;
-                break;
-            }
-        }
-        if (intersect_any) {
-            break;
-        }
-    }
-
-    return intersect_any;
+    return memory::intersects(current_memlets, current_bounds, previous_memlets, previous_bounds);
 }
 
 /****** Public API ******/

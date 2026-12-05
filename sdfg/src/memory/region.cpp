@@ -6,6 +6,7 @@
 
 #include <cstdlib>
 
+#include "sdfg/symbolic/sets.h"
 #include "sdfg/types/scalar.h"
 
 namespace sdfg {
@@ -209,6 +210,43 @@ symbolic::maps::DependenceDeltas distances(
     isl_ctx_free(union_ctx);
 
     return symbolic::maps::DependenceDeltas{false, union_str, result_dimensions};
+}
+
+bool intersects(
+    const std::vector<data_flow::Subset>& first,
+    symbolic::AssumptionsBounds& first_bounds,
+    const std::vector<data_flow::Subset>& second,
+    symbolic::AssumptionsBounds& second_bounds
+) {
+    for (auto& first_subset : first) {
+        for (auto& second_subset : second) {
+            if (!symbolic::is_disjoint(first_subset, second_subset, first_bounds, second_bounds)) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+bool covers(
+    const std::vector<data_flow::Subset>& outer,
+    symbolic::AssumptionsBounds& outer_bounds,
+    const std::vector<data_flow::Subset>& inner,
+    symbolic::AssumptionsBounds& inner_bounds
+) {
+    for (auto& inner_subset : inner) {
+        bool covered = false;
+        for (auto& outer_subset : outer) {
+            if (symbolic::is_subset(inner_subset, outer_subset, inner_bounds, outer_bounds)) {
+                covered = true;
+                break;
+            }
+        }
+        if (!covered) {
+            return false;
+        }
+    }
+    return true;
 }
 
 } // namespace memory
