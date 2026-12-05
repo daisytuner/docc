@@ -27,9 +27,9 @@ set(SOURCE_FILES
     src/analysis/arguments_analysis.cpp
     src/analysis/assumptions_analysis.cpp
     src/analysis/control_flow_analysis.cpp
-    src/analysis/data_dependency_analysis.cpp
+    src/memory/reaching_definitions.cpp
     src/analysis/loop_analysis.cpp
-    src/analysis/reference_analysis.cpp
+    src/memory/pointer_definitions.cpp
     src/analysis/type_analysis.cpp
     src/memory/accesses.cpp
     src/memory/layout.cpp

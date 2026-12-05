@@ -7,8 +7,8 @@
 
 #include "sdfg/analysis/analysis.h"
 #include "sdfg/analysis/assumptions_analysis.h"
-#include "sdfg/analysis/data_dependency_analysis.h"
 #include "sdfg/analysis/users.h"
+#include "sdfg/memory/reaching_definitions.h"
 #include "sdfg/structured_control_flow/reduce.h"
 #include "sdfg/structured_control_flow/structured_loop.h"
 #include "sdfg/structured_sdfg.h"
@@ -53,7 +53,7 @@ struct LoopCarriedDependencyPair {
  * @brief Standalone loop-carried dependency analysis.
  *
  * Computes per-loop loop-carried (cross-iteration) dependencies by consuming
- * `DataDependencyAnalysis`'s per-loop boundary snapshots (upward-exposed reads
+ * `memory::ReachingDefinitions`'s per-loop boundary snapshots (upward-exposed reads
  * and escaping definitions) and pairing them with `symbolic::maps::dependence_deltas`.
  *
  * For a loop L with induction variable i_L:
@@ -86,7 +86,7 @@ private:
 
     // Detailed data dependency analyses, keyed by the outermost loop of a nest. Constructed
     // manually: the manager-cached DDA runs in a cheaper, conservative mode.
-    std::unordered_map<const structured_control_flow::StructuredLoop*, std::unique_ptr<analysis::DataDependencyAnalysis>>
+    std::unordered_map<const structured_control_flow::StructuredLoop*, std::unique_ptr<memory::ReachingDefinitions>>
         nest_ddas_;
 
     // Branch-condition-aware assumptions (the manager-cached AA skips IfElse refinement, which
@@ -96,7 +96,7 @@ private:
     const LoopResult& result(structured_control_flow::StructuredLoop& loop);
     void compute(structured_control_flow::StructuredLoop& loop, LoopResult& result);
     void detect_reductions(structured_control_flow::StructuredLoop& loop, LoopResult& result);
-    analysis::DataDependencyAnalysis& nest_dda(structured_control_flow::StructuredLoop& loop);
+    memory::ReachingDefinitions& nest_dda(structured_control_flow::StructuredLoop& loop);
     analysis::AssumptionsAnalysis& detailed_assumptions();
 
 public:

@@ -1,4 +1,4 @@
-#include "sdfg/analysis/data_dependency_analysis.h"
+#include "sdfg/memory/reaching_definitions.h"
 
 #include <cassert>
 #include <string>
@@ -19,17 +19,25 @@
 #include "sdfg/symbolic/sets.h"
 
 namespace sdfg {
-namespace analysis {
+namespace memory {
 
-DataDependencyAnalysis::DataDependencyAnalysis(StructuredSDFG& sdfg) : Analysis(sdfg), node_(sdfg.root()) {};
+using analysis::AnalysisManager;
+using analysis::AssumptionsAnalysis;
+using analysis::ForUser;
+using analysis::User;
+using analysis::Users;
+using analysis::UsersView;
 
-DataDependencyAnalysis::DataDependencyAnalysis(StructuredSDFG& sdfg, structured_control_flow::Sequence& node)
-    : Analysis(sdfg), node_(node) {};
 
-DataDependencyAnalysis::DataDependencyAnalysis(StructuredSDFG& sdfg, structured_control_flow::StructuredLoop& loop)
-    : Analysis(sdfg), node_(loop.root()), loop_(&loop) {};
+ReachingDefinitions::ReachingDefinitions(StructuredSDFG& sdfg) : analysis::Analysis(sdfg), node_(sdfg.root()) {};
 
-AssumptionsAnalysis& DataDependencyAnalysis::ensure_detailed_assumptions(analysis::AnalysisManager& analysis_manager) {
+ReachingDefinitions::ReachingDefinitions(StructuredSDFG& sdfg, structured_control_flow::Sequence& node)
+    : analysis::Analysis(sdfg), node_(node) {};
+
+ReachingDefinitions::ReachingDefinitions(StructuredSDFG& sdfg, structured_control_flow::StructuredLoop& loop)
+    : analysis::Analysis(sdfg), node_(loop.root()), loop_(&loop) {};
+
+AssumptionsAnalysis& ReachingDefinitions::ensure_detailed_assumptions(analysis::AnalysisManager& analysis_manager) {
     if (!detailed_assumptions_) {
         detailed_assumptions_ = std::make_unique<AssumptionsAnalysis>(sdfg_, /*with_branch_conditions=*/true);
         detailed_assumptions_->run(analysis_manager);
@@ -37,7 +45,7 @@ AssumptionsAnalysis& DataDependencyAnalysis::ensure_detailed_assumptions(analysi
     return *detailed_assumptions_;
 }
 
-void DataDependencyAnalysis::run(analysis::AnalysisManager& analysis_manager) {
+void ReachingDefinitions::run(analysis::AnalysisManager& analysis_manager) {
     results_.clear();
     undefined_users_.clear();
     loop_boundaries_.clear();
@@ -75,7 +83,7 @@ void DataDependencyAnalysis::run(analysis::AnalysisManager& analysis_manager) {
 
 /****** Visitor API ******/
 
-DataDependencyAnalysis::OpenDefinitions DataDependencyAnalysis::group_by_container(const Definitions& definitions) {
+ReachingDefinitions::OpenDefinitions ReachingDefinitions::group_by_container(const Definitions& definitions) {
     OpenDefinitions grouped;
     for (auto& entry : definitions) {
         grouped[entry.first->container()].insert(entry);
@@ -83,7 +91,7 @@ DataDependencyAnalysis::OpenDefinitions DataDependencyAnalysis::group_by_contain
     return grouped;
 }
 
-DataDependencyAnalysis::Definitions DataDependencyAnalysis::flatten(const OpenDefinitions& definitions) {
+ReachingDefinitions::Definitions ReachingDefinitions::flatten(const OpenDefinitions& definitions) {
     Definitions flat;
     for (auto& [container, group] : definitions) {
         flat.insert(group.begin(), group.end());
@@ -103,7 +111,7 @@ auto* find_group(OpenDefinitions& open_definitions, const std::string& container
 } // namespace
 
 #define DDA_PUBLIC_VISIT(name, node_type)                                            \
-    void DataDependencyAnalysis::name(                                               \
+    void ReachingDefinitions::name(                                                  \
         analysis::AnalysisManager& analysis_manager,                                 \
         node_type& node,                                                             \
         std::unordered_set<User*>& undefined,                                        \
@@ -125,7 +133,7 @@ DDA_PUBLIC_VISIT(visit_sequence, structured_control_flow::Sequence)
 
 #undef DDA_PUBLIC_VISIT
 
-void DataDependencyAnalysis::visit_block_impl(
+void ReachingDefinitions::visit_block_impl(
     analysis::AnalysisManager& analysis_manager,
     structured_control_flow::Block& block,
     std::unordered_set<User*>& undefined,
@@ -162,16 +170,16 @@ void DataDependencyAnalysis::visit_block_impl(
             auto& access_node_type = sdfg_.type(access_node->data());
             if (!symbolic::is_pointer(symbolic::symbol(access_node->data()))) {
                 if (dataflow.in_degree(*node) > 0) {
-                    Use use = Use::WRITE;
+                    analysis::Use use = analysis::Use::WRITE;
                     for (auto& iedge : dataflow.in_edges(*access_node)) {
                         if (iedge.type() == data_flow::MemletType::Reference ||
                             iedge.type() == data_flow::MemletType::Dereference_Src) {
-                            use = Use::MOVE;
+                            use = analysis::Use::MOVE;
                             break;
                         }
                     }
 
-                    if (use == Use::WRITE) {
+                    if (use == analysis::Use::WRITE) {
                         auto current_user = users.get_user(access_node->data(), access_node, use);
 
                         // Close open definitions if possible
@@ -192,33 +200,33 @@ void DataDependencyAnalysis::visit_block_impl(
                     }
                 }
                 if (dataflow.out_degree(*access_node) > 0) {
-                    Use use = Use::READ;
+                    analysis::Use use = analysis::Use::READ;
                     for (auto& oedge : dataflow.out_edges(*access_node)) {
                         if (access_node_type.type_id() == types::TypeID::Pointer &&
                             oedge.is_src_pointed_to_address_leak(access_node_type)) {
                             if (auto* libConsumer = dynamic_cast<data_flow::LibraryNode*>(&oedge.dst())) {
                                 auto access = libConsumer->pointer_access_type(oedge);
                                 if (!access || !access->no_capture()) {
-                                    use = Use::MOVE; // we know nothing and cannot say anything reliable. Consider the
-                                                     // libNode having side effects
+                                    use = analysis::Use::MOVE; // we know nothing and cannot say anything reliable.
+                                                               // Consider the libNode having side effects
                                     break;
                                 } else {
                                     if (access->may_contain_reads()) {
                                         // TODO let handle as a normal read
-                                        use = Use::VIEW;
+                                        use = analysis::Use::VIEW;
                                     } else if (access->may_contain_writes()) {
                                         // handle as a normal write
-                                        use = Use::WRITE;
+                                        use = analysis::Use::WRITE;
                                         break;
                                     }
                                 }
                             } else {
-                                use = Use::VIEW;
+                                use = analysis::Use::VIEW;
                                 break;
                             }
                         } else if (oedge.type() == data_flow::MemletType::Reference ||
                                    oedge.type() == data_flow::MemletType::Dereference_Dst) {
-                            use = Use::VIEW;
+                            use = analysis::Use::VIEW;
                             break;
                         }
                     }
@@ -228,7 +236,7 @@ void DataDependencyAnalysis::visit_block_impl(
                     // node's element type (e.g. an Array shared buffer staged by a TileCopyNode's
                     // _dst); mirror it here so the get_user(READ) lookup below never diverges from
                     // what Users registered (a divergence throws std::out_of_range).
-                    if (use == Use::READ) {
+                    if (use == analysis::Use::READ) {
                         for (auto& oedge : dataflow.out_edges(*access_node)) {
                             auto* lib = dynamic_cast<data_flow::LibraryNode*>(&oedge.dst());
                             if (lib == nullptr) {
@@ -236,13 +244,13 @@ void DataDependencyAnalysis::visit_block_impl(
                             }
                             auto meta = lib->pointer_access_type(oedge);
                             if (meta && meta->may_contain_writes() && !meta->may_contain_reads()) {
-                                use = Use::WRITE;
+                                use = analysis::Use::WRITE;
                                 break;
                             }
                         }
                     }
 
-                    if (use == Use::READ) {
+                    if (use == analysis::Use::READ) {
                         auto current_user = users.get_user(access_node->data(), access_node, use);
 
                         auto [found_user, found_undefined_user] = assign_read(*current_user, false);
@@ -266,7 +274,7 @@ void DataDependencyAnalysis::visit_block_impl(
             }
         } else if (auto library_node = dynamic_cast<data_flow::LibraryNode*>(node)) {
             for (auto& symbol : library_node->symbols()) {
-                auto current_user = users.get_user(symbol->get_name(), library_node, Use::READ);
+                auto current_user = users.get_user(symbol->get_name(), library_node, analysis::Use::READ);
 
                 auto [found_user, found_undefined_user] = assign_read(*current_user, true);
                 // If no definition found or undefined user found, mark as undefined
@@ -284,7 +292,7 @@ void DataDependencyAnalysis::visit_block_impl(
                 }
             }
             for (auto& atom : used) {
-                auto current_user = users.get_user(atom, &oedge, Use::READ);
+                auto current_user = users.get_user(atom, &oedge, analysis::Use::READ);
 
                 auto [found_user, found_undefined_user] = assign_read(*current_user, false);
                 // If no definition found or undefined user found, mark as undefined
@@ -296,7 +304,7 @@ void DataDependencyAnalysis::visit_block_impl(
     }
 }
 
-void DataDependencyAnalysis::visit_assignment_block_impl(
+void ReachingDefinitions::visit_assignment_block_impl(
     AnalysisManager& analysis_manager,
     structured_control_flow::AssignmentBlock& assignments,
     std::unordered_set<User*>& undefined,
@@ -311,7 +319,7 @@ void DataDependencyAnalysis::visit_assignment_block_impl(
             if (symbolic::is_pointer(atom)) {
                 continue;
             }
-            auto current_user = users.get_user(atom->get_name(), &assignments, Use::READ);
+            auto current_user = users.get_user(atom->get_name(), &assignments, analysis::Use::READ);
 
             bool found = false;
             if (auto* group = find_group(open_definitions, atom->get_name())) {
@@ -328,7 +336,7 @@ void DataDependencyAnalysis::visit_assignment_block_impl(
 
     // handle transitions write
     for (auto& entry : assignments.assignments()) {
-        auto current_user = users.get_user(entry.first->get_name(), &assignments, Use::WRITE);
+        auto current_user = users.get_user(entry.first->get_name(), &assignments, analysis::Use::WRITE);
 
         auto& group = open_definitions[current_user->container()];
         std::unordered_set<User*> to_close;
@@ -345,7 +353,7 @@ void DataDependencyAnalysis::visit_assignment_block_impl(
     }
 }
 
-void DataDependencyAnalysis::visit_for_impl(
+void ReachingDefinitions::visit_for_impl(
     analysis::AnalysisManager& analysis_manager,
     structured_control_flow::StructuredLoop& for_loop,
     std::unordered_set<User*>& undefined,
@@ -375,13 +383,13 @@ void DataDependencyAnalysis::visit_for_impl(
 
     // Init - Read
     for (auto atom : symbolic::atoms(for_loop.init())) {
-        assign_read(users.get_user(atom->get_name(), &for_loop, Use::READ, true), open_definitions, undefined);
+        assign_read(users.get_user(atom->get_name(), &for_loop, analysis::Use::READ, true), open_definitions, undefined);
     }
 
     // Init - Write
     {
         // Write Induction Variable
-        auto current_user = users.get_user(for_loop.indvar()->get_name(), &for_loop, Use::WRITE, true);
+        auto current_user = users.get_user(for_loop.indvar()->get_name(), &for_loop, analysis::Use::WRITE, true);
 
         // Close open definitions if possible
         auto& group = open_definitions[current_user->container()];
@@ -402,13 +410,16 @@ void DataDependencyAnalysis::visit_for_impl(
 
     // Update - Write
     {
-        auto current_user = users.get_user(for_loop.indvar()->get_name(), &for_loop, Use::WRITE, false, false, true);
+        auto current_user =
+            users.get_user(for_loop.indvar()->get_name(), &for_loop, analysis::Use::WRITE, false, false, true);
         open_definitions[current_user->container()].insert({current_user, {}});
     }
 
     // Condition - Read
     for (auto atom : symbolic::atoms(for_loop.condition())) {
-        assign_read(users.get_user(atom->get_name(), &for_loop, Use::READ, false, true), open_definitions, undefined);
+        assign_read(
+            users.get_user(atom->get_name(), &for_loop, analysis::Use::READ, false, true), open_definitions, undefined
+        );
     }
 
     OpenDefinitions open_definitions_for;
@@ -421,11 +432,11 @@ void DataDependencyAnalysis::visit_for_impl(
             if (entry.original_index.is_null()) {
                 continue;
             }
-            undefined_for.insert(users.get_user(entry.container, reduction, Use::READ));
+            undefined_for.insert(users.get_user(entry.container, reduction, analysis::Use::READ));
             open_definitions_for[entry.container]
-                .emplace(users.get_user(entry.container, reduction, Use::WRITE), std::unordered_set<User*>{});
+                .emplace(users.get_user(entry.container, reduction, analysis::Use::WRITE), std::unordered_set<User*>{});
             for (const auto& symbol : symbolic::atoms(entry.original_index)) {
-                undefined_for.insert(users.get_user(symbol->get_name(), reduction, Use::READ));
+                undefined_for.insert(users.get_user(symbol->get_name(), reduction, analysis::Use::READ));
             }
         }
     }
@@ -436,7 +447,7 @@ void DataDependencyAnalysis::visit_for_impl(
     // Update - Read
     for (auto atom : symbolic::atoms(for_loop.update())) {
         assign_read(
-            users.get_user(atom->get_name(), &for_loop, Use::READ, false, false, true),
+            users.get_user(atom->get_name(), &for_loop, analysis::Use::READ, false, false, true),
             open_definitions_for,
             undefined_for
         );
@@ -559,7 +570,7 @@ void DataDependencyAnalysis::visit_for_impl(
     }
 }
 
-void DataDependencyAnalysis::visit_if_else_impl(
+void ReachingDefinitions::visit_if_else_impl(
     analysis::AnalysisManager& analysis_manager,
     structured_control_flow::IfElse& if_else,
     std::unordered_set<User*>& undefined,
@@ -590,7 +601,7 @@ void DataDependencyAnalysis::visit_if_else_impl(
     for (size_t i = 0; i < if_else.size(); i++) {
         auto child = if_else.at(i).second;
         for (auto atom : symbolic::atoms(child)) {
-            assign_read(users.get_user(atom->get_name(), &if_else, Use::READ));
+            assign_read(users.get_user(atom->get_name(), &if_else, analysis::Use::READ));
         }
     }
 
@@ -675,7 +686,7 @@ void DataDependencyAnalysis::visit_if_else_impl(
         for (auto& branch : open_definitions_branches) {
             for (auto& [container, group] : branch) {
                 for (size_t k = 0; k < group.size(); k++) {
-                    auto artificial_user = std::make_unique<User>(container, nullptr, Use::WRITE);
+                    auto artificial_user = std::make_unique<User>(container, nullptr, analysis::Use::WRITE);
                     this->undefined_users_.push_back(std::move(artificial_user));
                     open_definitions[container].insert({this->undefined_users_.back().get(), {}});
                 }
@@ -694,7 +705,7 @@ void DataDependencyAnalysis::visit_if_else_impl(
     }
 }
 
-void DataDependencyAnalysis::visit_while_impl(
+void ReachingDefinitions::visit_while_impl(
     analysis::AnalysisManager& analysis_manager,
     structured_control_flow::While& while_loop,
     std::unordered_set<User*>& undefined,
@@ -744,7 +755,7 @@ void DataDependencyAnalysis::visit_while_impl(
     }
 }
 
-void DataDependencyAnalysis::visit_return_impl(
+void ReachingDefinitions::visit_return_impl(
     analysis::AnalysisManager& analysis_manager,
     structured_control_flow::Return& return_statement,
     std::unordered_set<User*>& undefined,
@@ -754,7 +765,7 @@ void DataDependencyAnalysis::visit_return_impl(
     auto& users = analysis_manager.get<analysis::Users>();
 
     if (return_statement.is_data() && !return_statement.data().empty()) {
-        auto current_user = users.get_user(return_statement.data(), &return_statement, Use::READ);
+        auto current_user = users.get_user(return_statement.data(), &return_statement, analysis::Use::READ);
 
         bool found = false;
         if (auto* group = find_group(open_definitions, return_statement.data())) {
@@ -777,7 +788,7 @@ void DataDependencyAnalysis::visit_return_impl(
     open_definitions.clear();
 }
 
-void DataDependencyAnalysis::visit_sequence_impl(
+void ReachingDefinitions::visit_sequence_impl(
     analysis::AnalysisManager& analysis_manager,
     structured_control_flow::Sequence& sequence,
     std::unordered_set<User*>& undefined,
@@ -804,7 +815,7 @@ void DataDependencyAnalysis::visit_sequence_impl(
     }
 }
 
-bool DataDependencyAnalysis::
+bool ReachingDefinitions::
     supersedes_restrictive(User& previous, User& current, analysis::AnalysisManager& analysis_manager) {
     if (previous.container() != current.container()) {
         return false;
@@ -857,7 +868,7 @@ bool DataDependencyAnalysis::
     return true;
 }
 
-bool DataDependencyAnalysis::fully_covered(
+bool ReachingDefinitions::fully_covered(
     analysis::AnalysisManager& analysis_manager,
     User& current,
     const std::unordered_map<User*, std::unordered_set<User*>>* open_definitions
@@ -938,7 +949,7 @@ bool DataDependencyAnalysis::fully_covered(
     return true;
 }
 
-bool DataDependencyAnalysis::intersects(User& previous, User& current, analysis::AnalysisManager& analysis_manager) {
+bool ReachingDefinitions::intersects(User& previous, User& current, analysis::AnalysisManager& analysis_manager) {
     if (previous.container() != current.container()) {
         return false;
     }
@@ -987,7 +998,7 @@ bool DataDependencyAnalysis::intersects(User& previous, User& current, analysis:
     return found;
 }
 
-bool DataDependencyAnalysis::
+bool ReachingDefinitions::
     closes(analysis::AnalysisManager& analysis_manager, User& previous, User& current, bool requires_dominance) {
     if (previous.container() != current.container()) {
         return false;
@@ -1044,7 +1055,7 @@ bool DataDependencyAnalysis::
     return true;
 }
 
-bool DataDependencyAnalysis::depends(analysis::AnalysisManager& analysis_manager, User& previous, User& current) {
+bool ReachingDefinitions::depends(analysis::AnalysisManager& analysis_manager, User& previous, User& current) {
     if (previous.container() != current.container()) {
         return false;
     }
@@ -1093,8 +1104,8 @@ bool DataDependencyAnalysis::depends(analysis::AnalysisManager& analysis_manager
 
 /****** Public API ******/
 
-std::unordered_set<User*> DataDependencyAnalysis::defines(User& write) {
-    assert(write.use() == Use::WRITE);
+std::unordered_set<User*> ReachingDefinitions::defines(User& write) {
+    assert(write.use() == analysis::Use::WRITE);
     if (results_.find(write.container()) == results_.end()) {
         return {};
     }
@@ -1111,14 +1122,14 @@ std::unordered_set<User*> DataDependencyAnalysis::defines(User& write) {
     return reads;
 };
 
-std::unordered_map<User*, std::unordered_set<User*>> DataDependencyAnalysis::definitions(const std::string& container) {
+std::unordered_map<User*, std::unordered_set<User*>> ReachingDefinitions::definitions(const std::string& container) {
     if (results_.find(container) == results_.end()) {
         return {};
     }
     return results_.at(container);
 };
 
-std::unordered_map<User*, std::unordered_set<User*>> DataDependencyAnalysis::defined_by(const std::string& container) {
+std::unordered_map<User*, std::unordered_set<User*>> ReachingDefinitions::defined_by(const std::string& container) {
     auto reads = this->definitions(container);
 
     std::unordered_map<User*, std::unordered_set<User*>> read_to_writes_map;
@@ -1133,8 +1144,8 @@ std::unordered_map<User*, std::unordered_set<User*>> DataDependencyAnalysis::def
     return read_to_writes_map;
 };
 
-std::unordered_set<User*> DataDependencyAnalysis::defined_by(User& read) {
-    assert(read.use() == Use::READ);
+std::unordered_set<User*> ReachingDefinitions::defined_by(User& read) {
+    assert(read.use() == analysis::Use::READ);
     auto definitions = this->definitions(read.container());
 
     std::unordered_set<User*> writes;
@@ -1148,7 +1159,7 @@ std::unordered_set<User*> DataDependencyAnalysis::defined_by(User& read) {
     return writes;
 };
 
-bool DataDependencyAnalysis::is_scalar(const std::string& container) {
+bool ReachingDefinitions::is_scalar(const std::string& container) {
     auto it = this->scalar_containers_.find(container);
     if (it == this->scalar_containers_.end()) {
         bool scalar = dynamic_cast<const types::Scalar*>(&this->sdfg_.type(container)) != nullptr;
@@ -1157,23 +1168,23 @@ bool DataDependencyAnalysis::is_scalar(const std::string& container) {
     return it->second;
 }
 
-bool DataDependencyAnalysis::is_undefined_user(User& user) const {
+bool ReachingDefinitions::is_undefined_user(User& user) const {
     return user.owner_ == nullptr;
 };
 
-bool DataDependencyAnalysis::has_loop_boundary(structured_control_flow::StructuredLoop& loop) const {
+bool ReachingDefinitions::has_loop_boundary(structured_control_flow::StructuredLoop& loop) const {
     return this->loop_boundaries_.find(&loop) != this->loop_boundaries_.end();
 }
 
-const std::unordered_set<User*>& DataDependencyAnalysis::
+const std::unordered_set<User*>& ReachingDefinitions::
     upward_exposed_reads(structured_control_flow::StructuredLoop& loop) const {
     return this->loop_boundaries_.at(&loop).first;
 }
 
-const std::unordered_map<User*, std::unordered_set<User*>>& DataDependencyAnalysis::
+const std::unordered_map<User*, std::unordered_set<User*>>& ReachingDefinitions::
     escaping_definitions(structured_control_flow::StructuredLoop& loop) const {
     return this->loop_boundaries_.at(&loop).second;
 }
 
-} // namespace analysis
+} // namespace memory
 } // namespace sdfg
