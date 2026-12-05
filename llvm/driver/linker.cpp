@@ -8,6 +8,7 @@
 #include <list>
 #include <llvm/ADT/StringRef.h>
 #include <llvm/ADT/bit.h>
+#include <llvm/Config/llvm-config.h>
 #include <llvm/Object/ELFObjectFile.h>
 #include <llvm/Object/ELFTypes.h>
 #include <llvm/Support/Error.h>
@@ -15,6 +16,7 @@
 #include <set>
 #include <sstream>
 #include <string>
+#include <string_view>
 #include <sys/wait.h>
 #include <unordered_map>
 #include <unordered_set>
@@ -349,6 +351,15 @@ std::string get_output_file(const std::vector<std::string>& command) {
     return *it;
 }
 
+#if LLVM_VERSION_MAJOR >= 24
+// Options defined by the DOCC plugin. All start with docc- except the two global CFG dump options in
+// llvm/src/passes/dumps/global_cfg_dump_pass.cpp.
+static bool is_docc_plugin_option(const std::string& arg) {
+    return arg.starts_with("-mllvm=-docc-") || arg.starts_with("-mllvm=-view-globalcfg-nodes") ||
+           arg.starts_with("-mllvm=-print-globalcfgs");
+}
+#endif
+
 int thinlto_pass(
     std::vector<std::string> cmd,
     const std::string& plugin_path,
@@ -357,13 +368,18 @@ int thinlto_pass(
     docc::DOCC_CI_LEVEL ci_level,
     bool isVerbose
 ) {
-    // in order to support pass-parameters, we have to trigger LLVM argument-parsing explicitly with a special plugin
-    // load
     auto first_custom_arg_it = std::ranges::find_if(cmd, [](const std::string& arg) {
         return arg.starts_with("-mllvm=");
     });
 
+#if LLVM_VERSION_MAJOR >= 24
+    // The plugin's options are passed with --pass-plugin-arg below, so loading it for LTO is enough
+    cmd.insert(first_custom_arg_it, "--load-pass-plugin=" + plugin_path);
+#else
+    // in order to support pass-parameters, we have to trigger LLVM argument-parsing explicitly with a special plugin
+    // load
     cmd.insert(first_custom_arg_it, {"--load-pass-plugin=" + plugin_path, "-mllvm=-load=" + plugin_path});
+#endif
 
 
     // --lto-O3 is required for the plugin to work
@@ -402,6 +418,17 @@ int thinlto_pass(
             }
         }
     }
+
+#if LLVM_VERSION_MAJOR >= 24
+    // lld parses -mllvm before LTO loads the plugin, so it would reject the plugin's options without -mllvm=-load=
+    // (removed in LLVM 25). --pass-plugin-arg hands them to the plugin's ParseArguments callback instead.
+    // "DOCC" is the PluginName set in llvm/src/plugin.cpp.
+    for (auto& arg : cmd) {
+        if (is_docc_plugin_option(arg)) {
+            arg = "--pass-plugin-arg=DOCC," + arg.substr(std::string_view("-mllvm=").size());
+        }
+    }
+#endif
 
     auto cmd_str = docc::str_join(cmd, " ");
 
