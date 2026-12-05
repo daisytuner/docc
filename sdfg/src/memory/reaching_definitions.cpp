@@ -1,5 +1,6 @@
 #include "sdfg/memory/reaching_definitions.h"
 
+#include "sdfg/memory/layout.h"
 #include "sdfg/memory/region.h"
 
 #include <cassert>
@@ -26,6 +27,15 @@ namespace memory {
 using analysis::AnalysisManager;
 using analysis::AssumptionsAnalysis;
 using analysis::ForUser;
+
+namespace {
+
+/// The subsets @p user addresses, delinearized as LayoutAnalysis does for the dependence distances of loops.
+std::vector<data_flow::Subset> subsets(analysis::User& user, analysis::AnalysisManager& analysis_manager) {
+    return memory::indices(user, analysis_manager.get<LayoutAnalysis>());
+}
+
+} // namespace
 using analysis::User;
 using analysis::Users;
 using analysis::UsersView;
@@ -841,8 +851,8 @@ bool ReachingDefinitions::
     }
 
     auto& assumptions_analysis = this->ensure_detailed_assumptions(analysis_manager);
-    auto& previous_subsets = previous.subsets();
-    auto& current_subsets = current.subsets();
+    auto previous_subsets = subsets(previous, analysis_manager);
+    auto current_subsets = subsets(current, analysis_manager);
     auto previous_scope = Users::scope(&previous);
     auto& previous_assumptions = assumptions_analysis.get(*previous_scope, true);
     auto current_scope = Users::scope(&current);
@@ -892,7 +902,7 @@ bool ReachingDefinitions::fully_covered(
         return false;
     }
 
-    auto& current_subsets = current.subsets();
+    auto current_subsets = subsets(current, analysis_manager);
     if (current_subsets.empty()) {
         // Symbol use / no real read footprint -- fall back to existence of any
         // matching open definition (depends() semantics).
@@ -921,7 +931,7 @@ bool ReachingDefinitions::fully_covered(
             }
             auto& w_assumptions = assumptions_analysis.get(*Users::scope(w), true);
             symbolic::AssumptionsBounds w_bounds(w_assumptions);
-            if (covers(w->subsets(), w_bounds, {read_subset}, current_bounds)) {
+            if (covers(subsets(*w, analysis_manager), w_bounds, {read_subset}, current_bounds)) {
                 covered = true;
                 break;
             }
@@ -953,8 +963,8 @@ bool ReachingDefinitions::intersects(User& previous, User& current, analysis::An
         return true;
     }
 
-    auto& previous_subsets = previous.subsets();
-    auto& current_subsets = current.subsets();
+    auto previous_subsets = subsets(previous, analysis_manager);
+    auto current_subsets = subsets(current, analysis_manager);
 
     auto& assumptions_analysis = this->ensure_detailed_assumptions(analysis_manager);
     auto previous_scope = Users::scope(&previous);
@@ -1006,8 +1016,8 @@ bool ReachingDefinitions::
     symbolic::AssumptionsBounds previous_bounds(previous_assumptions);
     symbolic::AssumptionsBounds current_bounds(current_assumptions);
 
-    auto& previous_memlets = previous.subsets();
-    auto& current_memlets = current.subsets();
+    auto previous_memlets = subsets(previous, analysis_manager);
+    auto current_memlets = subsets(current, analysis_manager);
 
     // Each previous subset lies within a current one.
     return covers(current_memlets, current_bounds, previous_memlets, previous_bounds);
@@ -1041,8 +1051,8 @@ bool ReachingDefinitions::depends(analysis::AnalysisManager& analysis_manager, U
     symbolic::AssumptionsBounds previous_bounds(previous_assumptions);
     symbolic::AssumptionsBounds current_bounds(current_assumptions);
 
-    auto& previous_memlets = previous.subsets();
-    auto& current_memlets = current.subsets();
+    auto previous_memlets = subsets(previous, analysis_manager);
+    auto current_memlets = subsets(current, analysis_manager);
 
     return memory::intersects(current_memlets, current_bounds, previous_memlets, previous_bounds);
 }
