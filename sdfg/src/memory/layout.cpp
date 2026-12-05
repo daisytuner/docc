@@ -1,5 +1,7 @@
 #include "sdfg/memory/layout.h"
 
+#include "sdfg/analysis/users.h"
+
 #include <algorithm>
 #include <optional>
 #include <set>
@@ -1199,6 +1201,36 @@ std::pair<symbolic::Expression, symbolic::Expression> Access::contiguous_range()
         return {SymEngine::null, SymEngine::null};
     }
     return {first, last};
+}
+
+std::vector<data_flow::Subset> indices(analysis::User& user, const LayoutAnalysis& mla) {
+    std::vector<data_flow::Subset> result;
+    auto* access_node = dynamic_cast<data_flow::AccessNode*>(user.element());
+    if (access_node == nullptr) {
+        for (auto& s : user.subsets()) {
+            result.push_back(s);
+        }
+        return result;
+    }
+    auto& graph = access_node->get_parent();
+    if (user.use() == analysis::Use::READ || user.use() == analysis::Use::VIEW) {
+        for (auto& edge : graph.out_edges(*access_node)) {
+            if (auto* acc = mla.access(edge)) {
+                result.push_back(acc->min_subset);
+            } else {
+                result.push_back(edge.subset());
+            }
+        }
+    } else if (user.use() == analysis::Use::WRITE || user.use() == analysis::Use::MOVE) {
+        for (auto& edge : graph.in_edges(*access_node)) {
+            if (auto* acc = mla.access(edge)) {
+                result.push_back(acc->min_subset);
+            } else {
+                result.push_back(edge.subset());
+            }
+        }
+    }
+    return result;
 }
 
 } // namespace memory
