@@ -5,8 +5,9 @@
 
 #include "sdfg/analysis/assumptions_analysis.h"
 #include "sdfg/analysis/users.h"
-#include "sdfg/code_motion/conflicts.h"
+#include "sdfg/code_motion/movable.h"
 #include "sdfg/data_flow/access_node.h"
+#include "sdfg/memory/accesses.h"
 #include "sdfg/serializer/json_serializer.h"
 #include "sdfg/structured_control_flow/sequence.h"
 #include "sdfg/tiles/library_nodes/tile_copy_node.h"
@@ -102,14 +103,14 @@ bool TileForwarding::can_be_applied(builder::StructuredSDFGBuilder& builder, ana
 
     // Nothing between the copies writes the tile, the earlier buffer or a symbol of the earlier plan.
     auto& scope = analysis_manager.get<analysis::AssumptionsAnalysis>().get(*sequence, true);
-    auto copied = code_motion::accesses_of(sdfg, analysis_manager, earlier_);
+    auto copied = analysis_manager.get<memory::AccessAnalysis>().accesses(earlier_);
     for (size_t k = first + 1; k < last; ++k) {
         auto& step = sequence->at(k);
         if (!code_motion::movable(sdfg, step)) {
             return false;
         }
-        code_motion::Dependences writes{.flow = false, .anti = true, .output = true};
-        if (code_motion::may_conflict(copied, code_motion::accesses_of(sdfg, analysis_manager, step), scope, writes)) {
+        memory::Dependences writes{.flow = false, .anti = true, .output = true};
+        if (memory::may_conflict(copied, analysis_manager.get<memory::AccessAnalysis>().accesses(step), scope, writes)) {
             return false;
         }
     }

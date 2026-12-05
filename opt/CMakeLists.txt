@@ -66,7 +66,7 @@ set(SOURCE_FILES
     src/loops/transformations/trivial_loop_elimination.cpp
     src/loops/transformations/unroll_transform.cpp
     src/loops/transformations/vectorize_transform.cpp
-    src/code_motion/conflicts.cpp
+    src/code_motion/movable.cpp
     src/code_motion/transformations/block_fission.cpp
     src/code_motion/transformations/hoist_child.cpp
     src/code_motion/transformations/move_child.cpp

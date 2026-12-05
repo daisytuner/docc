@@ -3,7 +3,7 @@
 #include <set>
 #include <unordered_map>
 
-#include "sdfg/code_motion/conflicts.h"
+#include "sdfg/code_motion/movable.h"
 #include "sdfg/data_flow/library_node.h"
 #include "sdfg/data_flow/pointer_metadata.h"
 #include "sdfg/serializer/json_serializer.h"
