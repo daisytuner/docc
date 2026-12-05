@@ -1,16 +1,22 @@
 #include "sdfg/passes/offloading/device_resident_arg_promotion_pass.h"
 
+#include <algorithm>
+#include <optional>
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
+
 #include "sdfg/types/utils.h"
 
+#include "sdfg/analysis/users.h"
 #include "sdfg/builder/structured_sdfg_builder.h"
 #include "sdfg/data_flow/access_node.h"
 #include "sdfg/data_flow/data_flow_graph.h"
 #include "sdfg/data_flow/library_node.h"
 #include "sdfg/data_flow/memlet.h"
+#include "sdfg/memory/lifetime.h"
+#include "sdfg/memory/pointer.h"
 #include "sdfg/structured_control_flow/block.h"
 #include "sdfg/symbolic/symbolic.h"
 #include "sdfg/targets/offloading/data_offloading_node.h"
@@ -154,6 +160,140 @@ public:
     }
 };
 
+
+/// The user Users records at @p access.
+analysis::User* user_at(analysis::Users& users, const data_flow::AccessNode& access) {
+    for (auto* user : users.uses(access.data())) {
+        if (user->element() == &access) {
+            return user;
+        }
+    }
+    return nullptr;
+}
+
+/// The access node of @p record's device buffer.
+const data_flow::AccessNode* device_access(const OffloadRecord& record) {
+    auto& graph = record.block->dataflow();
+    for (auto& memlet : graph.in_edges(*record.node)) {
+        if (memlet.dst_conn() == "_dev") {
+            return dynamic_cast<const data_flow::AccessNode*>(&memlet.src());
+        }
+    }
+    return memory::allocated(graph, *record.node);
+}
+
+/**
+ * Drops from @p eligible the buffers that aliasing to their argument would change. A staging buffer is a copy: the
+ * argument sees the kernels' writes to it only at a copy out, and another copy of the argument sees none of them.
+ * Aliased, the argument sees every write at once. So a written buffer stays staged unless a copy out to its argument
+ * follows each write on every path, and two copies of one argument live at once stay staged if either is written.
+ */
+void keep_faithful(
+    StructuredSDFG& sdfg,
+    analysis::AnalysisManager& analysis_manager,
+    const std::vector<OffloadRecord>& records,
+    std::unordered_map<std::string, std::string>& eligible
+) {
+    auto& users = analysis_manager.get<analysis::Users>();
+    struct Staging {
+        std::vector<analysis::User*> writes;
+        std::vector<analysis::User*> copies_out;
+        const data_flow::AccessNode* allocation = nullptr;
+        const data_flow::AccessNode* release = nullptr;
+        bool unresolved = false;
+    };
+    std::unordered_map<std::string, Staging> stagings;
+    for (auto& [dev, arg] : eligible) {
+        auto& staging = stagings[dev];
+        for (auto* use : users.uses(dev)) {
+            auto* access = dynamic_cast<data_flow::AccessNode*>(use->element());
+            bool offloading = false;
+            if (access) {
+                auto& graph = access->get_parent();
+                for (auto& memlet : graph.out_edges(*access)) {
+                    offloading = offloading || dynamic_cast<const offloading::DataOffloadingNode*>(&memlet.dst());
+                }
+                for (auto& memlet : graph.in_edges(*access)) {
+                    offloading = offloading || dynamic_cast<const offloading::DataOffloadingNode*>(&memlet.src());
+                }
+            }
+            if (offloading) {
+                continue;
+            }
+            // A kernel's use: a write if its block writes the buffer or lets the pointer reach other names.
+            auto* scope = analysis::Users::scope(use);
+            auto pointer = scope ? memory::uses(sdfg, *scope, dev) : memory::PointerUse{};
+            if (!access || !scope || pointer.writes || pointer.aliased()) {
+                staging.writes.push_back(use);
+            }
+        }
+    }
+    for (auto& record : records) {
+        auto found = stagings.find(record.dev);
+        if (found == stagings.end()) {
+            continue;
+        }
+        auto& staging = found->second;
+        auto& graph = record.block->dataflow();
+        if (record.node->is_d2h() && record.host == eligible.at(record.dev)) {
+            auto* access = device_access(record);
+            auto* user = access ? user_at(users, *access) : nullptr;
+            if (user) {
+                staging.copies_out.push_back(user);
+            } else {
+                staging.unresolved = true;
+            }
+        }
+        if (auto* allocation = memory::allocated(graph, *record.node)) {
+            staging.unresolved = staging.unresolved || staging.allocation;
+            staging.allocation = allocation;
+        }
+        if (auto* release = memory::released(graph, *record.node)) {
+            staging.unresolved = staging.unresolved || staging.release;
+            staging.release = release;
+        }
+    }
+
+    std::unordered_set<std::string> unfaithful;
+    for (auto& [dev, staging] : stagings) {
+        for (auto* write : staging.writes) {
+            bool written_back = std::any_of(staging.copies_out.begin(), staging.copies_out.end(), [&](auto* copy) {
+                return users.post_dominates(*copy, *write);
+            });
+            if (staging.unresolved || !written_back) {
+                unfaithful.insert(dev);
+            }
+        }
+    }
+    // Copies of one argument live at once.
+    for (auto& [first, first_arg] : eligible) {
+        for (auto& [second, second_arg] : eligible) {
+            if (first >= second || first_arg != second_arg) {
+                continue;
+            }
+            auto& a = stagings.at(first);
+            auto& b = stagings.at(second);
+            if (a.writes.empty() && b.writes.empty()) {
+                continue;
+            }
+            std::optional<memory::Lifetime> lifetime_a, lifetime_b;
+            if (a.allocation && a.release) {
+                lifetime_a = memory::lifetime(users, *a.allocation, *a.release);
+            }
+            if (b.allocation && b.release) {
+                lifetime_b = memory::lifetime(users, *b.allocation, *b.release);
+            }
+            if (a.unresolved || b.unresolved || !lifetime_a || !lifetime_b ||
+                memory::interferes(*lifetime_a, *lifetime_b, users)) {
+                unfaithful.insert(first);
+                unfaithful.insert(second);
+            }
+        }
+    }
+    for (auto& dev : unfaithful) {
+        eligible.erase(dev);
+    }
+}
 } // namespace
 
 DeviceResidentArgPromotionPass::DeviceResidentArgPromotionPass(bool is_rocm) : is_rocm_(is_rocm) {
@@ -226,6 +366,7 @@ bool DeviceResidentArgPromotionPass::
         }
         eligible.emplace(dev, *args.begin());
     }
+    keep_faithful(sdfg, analysis_manager, records, eligible);
 
     for (const auto& record : records) {
         auto it = eligible.find(record.dev);
