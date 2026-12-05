@@ -29,7 +29,6 @@
 #include <sdfg/passes/dataflow/approximate_math.h>
 #include <sdfg/passes/dataflow/dead_data_elimination.h>
 #include <sdfg/passes/dataflow/float_widening.h>
-#include <sdfg/passes/dataflow/local_buffer_reuse.h>
 #include <sdfg/passes/dataflow/tensor_to_pointer_conversion.h>
 #include <sdfg/passes/dot_expansion_pass.h>
 #include <sdfg/passes/offloading/cuda_library_node_rewriter_pass.h>
@@ -240,9 +239,6 @@ void PyStructuredSDFG::expand(const docc::target::TargetOptions& options) {
             target_expand(builder_opt, analysis_manager, options);
         }
     }
-
-    auto local_buffer_reuse_pipeline = sdfg::passes::local_buffer_reuse_pipeline();
-    local_buffer_reuse_pipeline.run(builder_opt, analysis_manager);
 
     // Special expansion for einsum, because it can cut blocks apart manually, and the new expansion is not capable of
     // doing that generically
