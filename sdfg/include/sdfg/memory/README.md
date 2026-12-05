@@ -7,7 +7,7 @@
 | `pointer.h` | Does a subtree read or write a container through its pointer, and can the container be reached another way: does the pointer escape, is it overwritten, does a library node capture it? | `PointerUse{reads, writes, escapes, overwritten, captured}`, `uses(sdfg, node[, container])`, `body_uses(sdfg, loop, container)` |
 | `pointer_analyzers.h` | The policies behind `pointer.h`: callbacks on escapes, overwrites and indirect accesses, driven by a `BaseUserVisitor` | `PointerEscapeAnalyzer`, `PointerOverwriteAnalyzer`, `PointerUsedAnalyzer` |
 | `layout.h` | Which elements does a memlet or a scope touch, in which layout? | `Layout`, `Access`, `AccessGroup`, `LayoutAnalysis`, `operand_layout` |
-| `region.h` | Do two boxes of elements share one? | `Box`, `may_overlap` |
+| `region.h` | Do two sets of elements share one, and at which distance along a loop's counter? | `Box`, `Elements` (indices over bounded symbols), `elements(box \| layout)`, `share`, `may_overlap`, `distances` |
 | `accesses.h` | Which elements does a subtree read and write, and may two subtrees depend on one another? | `Use`, `Accesses`, `AccessAnalysis`, `may_conflict`, `reads_what_it_writes` |
 
 The facts underneath are the IR's own: the memlet predicates (`Memlet::is_src_address_leak`, `is_dst_pointed_to_write`, ...) and each library node's `pointer_access_type`.

@@ -24,6 +24,7 @@
 #include "sdfg/data_flow/memlet.h"
 #include "sdfg/data_flow/tasklet.h"
 #include "sdfg/memory/layout.h"
+#include "sdfg/memory/region.h"
 #include "sdfg/structured_control_flow/block.h"
 #include "sdfg/structured_control_flow/if_else.h"
 #include "sdfg/structured_control_flow/sequence.h"
@@ -222,61 +223,7 @@ symbolic::maps::DependenceDeltas pair_deltas(
     auto& current_bounds =
         scope_bounds(bounds_cache, *analysis::Users::scope(&current), analysis_manager, assumptions_analysis, loop);
 
-    // Collect deltas across all subset pairs and union them.
-    isl_ctx* union_ctx = nullptr;
-    isl_set* accumulated = nullptr;
-    std::vector<std::string> result_dimensions;
-
-    for (auto& previous_subset : previous_subsets) {
-        for (auto& current_subset : current_subsets) {
-            auto deltas = symbolic::maps::
-                dependence_deltas(previous_subset, current_subset, loop.indvar(), previous_bounds, current_bounds);
-            if (deltas.empty) {
-                continue;
-            }
-            if (deltas.deltas_str.empty()) {
-                if (accumulated) {
-                    isl_set_free(accumulated);
-                    isl_ctx_free(union_ctx);
-                }
-                return symbolic::maps::DependenceDeltas{false, "", {}};
-            }
-            if (!union_ctx) {
-                union_ctx = isl_ctx_alloc();
-                isl_options_set_on_error(union_ctx, ISL_ON_ERROR_CONTINUE);
-                accumulated = isl_set_read_from_str(union_ctx, deltas.deltas_str.c_str());
-                result_dimensions = deltas.dimensions;
-            } else {
-                isl_set* new_set = isl_set_read_from_str(union_ctx, deltas.deltas_str.c_str());
-                if (new_set && accumulated) {
-                    accumulated = isl_set_union(accumulated, new_set);
-                } else if (new_set) {
-                    isl_set_free(new_set);
-                }
-            }
-        }
-    }
-
-    if (!accumulated) {
-        if (union_ctx) {
-            isl_ctx_free(union_ctx);
-        }
-        return empty_result;
-    }
-
-    char* str = isl_set_to_str(accumulated);
-    if (!str) {
-        isl_set_free(accumulated);
-        isl_ctx_free(union_ctx);
-        return symbolic::maps::DependenceDeltas{false, "", {}};
-    }
-    std::string union_str(str);
-    free(str);
-
-    isl_set_free(accumulated);
-    isl_ctx_free(union_ctx);
-
-    return symbolic::maps::DependenceDeltas{false, union_str, result_dimensions};
+    return memory::distances(previous_subsets, previous_bounds, current_subsets, current_bounds, loop.indvar());
 }
 
 void merge_deltas(LoopCarriedDependencyInfo& info, const symbolic::maps::DependenceDeltas& add) {
