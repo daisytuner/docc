@@ -5,6 +5,7 @@
 #include <fstream>
 #include <memory>
 #include <nlohmann/json_fwd.hpp>
+#include <set>
 #include <sstream>
 #include <unordered_set>
 
@@ -24,6 +25,7 @@
 #include <sdfg/fp_math/passes/fp_contraction.h>
 #include <sdfg/loops/passes/loop_normal_form.h>
 #include <sdfg/parallelization/passes/auto_parallelization.h>
+#include <sdfg/passes/buffer_forwarding_pass.h>
 #include <sdfg/passes/dataflow/approximate_math.h>
 #include <sdfg/passes/dataflow/dead_data_elimination.h>
 #include <sdfg/passes/dataflow/float_widening.h>
@@ -208,6 +210,23 @@ void PyStructuredSDFG::expand(const docc::target::TargetOptions& options) {
     sdfg::builder::StructuredSDFGBuilder builder_opt(*sdfg_);
     sdfg::analysis::AnalysisManager analysis_manager(*sdfg_, options_);
     auto* target = docc_context_.get_target_handler(options.target);
+
+    // Results that are views of intermediates are computed in place rather than copied. The runtime allocates the
+    // results the frontends name, as PyTorch's output arguments or NumPy's return arguments.
+    std::set<std::string> results;
+    if (auto* outputs = sdfg_->metadata_if_exists("output_args")) {
+        std::stringstream names(*outputs);
+        for (std::string name; std::getline(names, name, ',');) {
+            results.insert(name);
+        }
+    }
+    for (auto& argument : sdfg_->arguments()) {
+        if (argument.starts_with("_docc_ret_")) {
+            results.insert(argument);
+        }
+    }
+    sdfg::passes::BufferForwardingPass buffer_forwarding(std::move(results));
+    buffer_forwarding.run(builder_opt, analysis_manager);
 
     // Tensor layouts are lost on expansion, so record buffer sizes for offloading first
     sdfg::passes::TensorAllocationSizeInference tensor_allocation_size_inference;

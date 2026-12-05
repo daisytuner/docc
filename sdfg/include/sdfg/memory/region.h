@@ -50,6 +50,13 @@ void share(symbolic::Assumptions& first, symbolic::Assumptions& second);
  */
 bool may_overlap(const Box& first, const Box& second, const symbolic::Assumptions& scope);
 
+/**
+ * Whether every element of @p inner is one of @p outer, with @p scope's assumptions on the symbols both use. Boxes of
+ * one index space compare per index; others by linear address, which proves containment only in a dense @p outer.
+ * False if it cannot tell.
+ */
+bool contains(const Box& outer, const Box& inner, const symbolic::Assumptions& scope);
+
 /// Whether @p first and @p second may share an element, the symbols constant in both taking one value.
 bool may_overlap(Elements first, Elements second);
 

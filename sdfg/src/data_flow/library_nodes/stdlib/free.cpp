@@ -20,6 +20,26 @@ FreeNode::FreeNode(
 }
 
 
+namespace {
+
+/// The container of @p graph's only access node, if the graph holds nothing else but one @p Node; empty otherwise.
+template<typename Node>
+std::string sole(const data_flow::DataFlowGraph& graph) {
+    auto libraries = graph.library_nodes();
+    auto data = graph.data_nodes();
+    if (libraries.size() != 1 || data.size() != 1 || graph.nodes().size() != 2 ||
+        dynamic_cast<const Node*>(*libraries.begin()) == nullptr) {
+        return "";
+    }
+    return (*data.begin())->data();
+}
+
+} // namespace
+
+std::string FreeNode::released(const data_flow::DataFlowGraph& graph) {
+    return sole<FreeNode>(graph);
+}
+
 void FreeNode::validate(const Function& function) const {
     LibraryNode::validate(function);
 }

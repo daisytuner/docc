@@ -104,6 +104,7 @@ set(SOURCE_FILES
     src/passes/code_motion/extended_block_hoisting.cpp
     src/passes/code_motion/extended_block_sorting.cpp
     src/passes/redundant_zero_init_elimination_pass.cpp
+    src/passes/buffer_forwarding_pass.cpp
     src/passes/dot_expansion_pass.cpp
     src/passes/offloading/code_motion/block_hoisting.cpp
     src/passes/offloading/code_motion/block_sorting.cpp
