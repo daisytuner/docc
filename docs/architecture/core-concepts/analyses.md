@@ -47,7 +47,7 @@ print(info.is_perfectly_parallel)  # False: the loop is a For, not yet a Map
 | --------------------------------- | -------- | --------------------------------------------------------------------------------------------------- |
 | `LoopAnalysis`                    | `sdfg/`  | The loop tree: all loops, their nesting, outermost loops, and per-loop facts (`LoopInfo`)            |
 | `Users`                           | `sdfg/`  | Every read, write, and view of every container, with the control flow node where it happens          |
-| `DataDependencyAnalysis`          | `sdfg/`  | Which writes each read can observe (read-after-write relations)                                    |
+| `memory::ReachingDefinitions`     | `sdfg/`  | Which writes each read can observe (read-after-write relations)                                    |
 | `LoopCarriedDependencyAnalysis`   | `opt/`   | Dependencies between iterations of a loop; decides whether a loop can be parallelized or is a reduction |
 | `memory::LayoutAnalysis`          | `sdfg/`  | The memory layout (shape and strides) behind each memlet, for example for linearized arrays          |
 | `memory::AccessAnalysis`          | `sdfg/`  | Which elements of which containers each subtree reads and writes, cached per node                   |
@@ -55,7 +55,7 @@ print(info.is_perfectly_parallel)  # False: the loop is a For, not yet a Map
 | `TypeAnalysis`                    | `sdfg/`  | The element types of containers, including pointers whose type is only known from their use        |
 | `ArgumentsAnalysis`               | `sdfg/`  | How each argument of the function is used: read, written, or both                                   |
 | `ControlFlowAnalysis`             | `sdfg/`  | Dominance and order between control flow nodes                                                      |
-| `ReferenceAnalysis`               | `sdfg/`  | Pointers that alias other containers                                                                |
+| `memory::PointerDefinitions`      | `sdfg/`  | Which assignment of a pointer each use of it sees                                                   |
 | `TileAnalysis`, `ReductionBufferAnalysis` | `opt/` | Tiles and reduction buffers in loop nests, used by tiling and GPU code generation |
 | `DataTransferEliminationAnalysis` | `opt/`   | Which host-device transfers are redundant                                                           |
 

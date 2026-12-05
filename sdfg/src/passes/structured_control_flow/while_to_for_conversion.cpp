@@ -1,6 +1,6 @@
 #include "sdfg/passes/structured_control_flow/while_to_for_conversion.h"
 
-#include "sdfg/analysis/data_dependency_analysis.h"
+#include "sdfg/memory/reaching_definitions.h"
 #include "sdfg/structured_control_flow/structured_loop.h"
 
 namespace sdfg {

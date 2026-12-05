@@ -40,7 +40,7 @@ private:
     // overall analysis pipeline cheap; analyses that need the precise
     // branch-refined bounds (`memory::LayoutAnalysis`,
     // `LoopCarriedDependencyAnalysis`, detailed
-    // `DataDependencyAnalysis`) construct their own instance with this
+    // `memory::ReachingDefinitions`) construct their own instance with this
     // flag set to true rather than going through `AnalysisManager`.
     bool with_branch_conditions_ = false;
 

@@ -1,13 +1,13 @@
 #include "sdfg/passes/dataflow/reference_propagation.h"
 #include <unordered_set>
 
-#include "sdfg/analysis/reference_analysis.h"
 #include "sdfg/analysis/users.h"
 #include "sdfg/data_flow/access_node.h"
 #include "sdfg/data_flow/memlet.h"
 #include "sdfg/data_flow/tasklet.h"
 #include "sdfg/element.h"
 #include "sdfg/exceptions.h"
+#include "sdfg/memory/pointer_definitions.h"
 #include "sdfg/structured_control_flow/block.h"
 #include "sdfg/structured_control_flow/reduce.h"
 #include "sdfg/types/utils.h"
@@ -96,7 +96,7 @@ bool ReferencePropagation::run_pass(builder::StructuredSDFGBuilder& builder, ana
 
     // Replaces all views
     auto& users_analysis = analysis_manager.get<analysis::Users>();
-    auto& reference_analysis = analysis_manager.get<analysis::ReferenceAnalysis>();
+    auto& reference_analysis = analysis_manager.get<memory::PointerDefinitions>();
 
     std::unordered_set<data_flow::AccessNode*> replaced_nodes;
     std::unordered_set<std::string> invalidated;

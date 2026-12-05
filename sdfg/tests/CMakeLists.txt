@@ -12,7 +12,7 @@ set(TEST_FILES
     analysis/arguments_analysis_test.cpp
     analysis/assumptions_analysis_test.cpp
     analysis/control_flow_analysis_test.cpp
-    analysis/data_dependency_analysis_test.cpp
+    memory/reaching_definitions_test.cpp
     analysis/loop_analysis_info_test.cpp
     analysis/loop_analysis_test.cpp
     analysis/type_analysis_test.cpp

@@ -16,7 +16,6 @@
 
 #include "sdfg/analysis/analysis.h"
 #include "sdfg/analysis/assumptions_analysis.h"
-#include "sdfg/analysis/data_dependency_analysis.h"
 #include "sdfg/analysis/loop_analysis.h"
 #include "sdfg/analysis/users.h"
 #include "sdfg/data_flow/access_node.h"
@@ -24,6 +23,7 @@
 #include "sdfg/data_flow/memlet.h"
 #include "sdfg/data_flow/tasklet.h"
 #include "sdfg/memory/layout.h"
+#include "sdfg/memory/reaching_definitions.h"
 #include "sdfg/memory/region.h"
 #include "sdfg/structured_control_flow/block.h"
 #include "sdfg/structured_control_flow/if_else.h"
@@ -56,7 +56,7 @@ analysis::AssumptionsAnalysis& LoopCarriedDependencyAnalysis::detailed_assumptio
     return *detailed_assumptions_;
 }
 
-analysis::DataDependencyAnalysis& LoopCarriedDependencyAnalysis::nest_dda(structured_control_flow::StructuredLoop& loop) {
+memory::ReachingDefinitions& LoopCarriedDependencyAnalysis::nest_dda(structured_control_flow::StructuredLoop& loop) {
     // Boundary snapshots of a loop do not depend on the code around it, so one run over the outermost
     // loop of the nest serves every loop inside it.
     structured_control_flow::StructuredLoop* outermost = &loop;
@@ -68,7 +68,7 @@ analysis::DataDependencyAnalysis& LoopCarriedDependencyAnalysis::nest_dda(struct
     auto& dda = nest_ddas_[outermost];
     if (!dda) {
         passes::CompileStatistics::enter_analysis_if_enabled("DetailedDDA");
-        dda = std::make_unique<analysis::DataDependencyAnalysis>(this->sdfg_, *outermost);
+        dda = std::make_unique<memory::ReachingDefinitions>(this->sdfg_, *outermost);
         dda->set_detailed(true);
         dda->run(*analysis_manager_);
         passes::CompileStatistics::exit_analysis_if_enabled();

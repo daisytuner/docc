@@ -53,7 +53,7 @@ struct ContainerAccessPolicy {
 };
 
 /// Composes the shared PointerEscape/Overwrite/Used analyzers over a subtree.
-/// Adds one refinement DataDependencyAnalysis
+/// Adds one refinement memory::ReachingDefinitions
 /// carries but the analyzers do not: a library node consuming the pointer with a
 /// missing or non-`no_capture` `pointer_access_type` is treated as aliasing.
 class ContainerAccessVisitor : public analysis::BaseUserVisitor,
