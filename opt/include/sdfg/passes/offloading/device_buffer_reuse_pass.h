@@ -1,5 +1,9 @@
 #pragma once
 
+#include <optional>
+
+#include "sdfg/memory/lifetime.h"
+
 #include <string>
 
 #include "sdfg/analysis/analysis.h"
@@ -62,11 +66,12 @@ struct Candidate {
 
     structured_control_flow::Block* alloc_block = nullptr;
     offloading::DataOffloadingNode* alloc_node = nullptr;
-    analysis::User* alloc_user = nullptr;
+    const data_flow::AccessNode* alloc_access = nullptr;
 
     structured_control_flow::Block* free_block = nullptr;
     offloading::DataOffloadingNode* free_node = nullptr;
-    analysis::User* free_user = nullptr;
+    /// From the allocation to the free; none if either is not resolved.
+    std::optional<memory::Lifetime> lifetime;
 };
 
 

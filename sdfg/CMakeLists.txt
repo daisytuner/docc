@@ -33,6 +33,7 @@ set(SOURCE_FILES
     src/analysis/type_analysis.cpp
     src/memory/accesses.cpp
     src/memory/layout.cpp
+    src/memory/lifetime.cpp
     src/memory/pointer.cpp
     src/memory/region.cpp
     src/builder/function_builder.cpp

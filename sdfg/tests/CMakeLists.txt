@@ -19,6 +19,7 @@ set(TEST_FILES
     analysis/users_test.cpp
     memory/accesses_test.cpp
     memory/layout_test.cpp
+    memory/lifetime_test.cpp
     memory/pointer_test.cpp
     memory/region_test.cpp
     builder/function_builder_test.cpp

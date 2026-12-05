@@ -10,6 +10,7 @@
 | `region.h` | Do two sets of elements share one, and at which distance along a loop's counter? | `Box`, `Elements` (indices over bounded symbols), `elements(box \| layout)`, `share`, `may_overlap`, `distances`, and over lists of subsets `intersects`, `covers` |
 | `reaching_definitions.h` | Which writes may each read observe, per container, over the uses the Users analysis records? | `ReachingDefinitions` |
 | `pointer_definitions.h` | Which assignment (move) of a pointer does each use of it see? | `PointerDefinitions` |
+| `lifetime.h` | Which node allocates or releases a buffer, on the host or a device, and when is a buffer live: does one lifetime end before another begins, does a use fall within one, is a buffer used only while it lives? | `allocated`, `released`, `Lifetime`, `lifetime`, `before`, `interferes`, `spans`, `confined` |
 | `accesses.h` | Which elements does a subtree read and write, and may two subtrees depend on one another? | `Use`, `Accesses`, `AccessAnalysis`, `may_conflict`, `reads_what_it_writes` |
 
 The facts underneath are the IR's own: the memlet predicates (`Memlet::is_src_address_leak`, `is_dst_pointed_to_write`, ...) and each library node's `pointer_access_type`.

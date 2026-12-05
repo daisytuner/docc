@@ -23,36 +23,6 @@
 namespace sdfg {
 namespace passes {
 
-// The device container an offloading node operates on: the destination of an ALLOC node's `_dev`
-// edge, or the source of a FREE node's `_dev` edge.
-const data_flow::AccessNode* device_access(structured_control_flow::Block& block, offloading::DataOffloadingNode& node) {
-    auto& dataflow = block.dataflow();
-    if (node.is_alloc()) {
-        for (auto& memlet : dataflow.out_edges(node)) {
-            if (auto* access = dynamic_cast<const data_flow::AccessNode*>(&memlet.dst())) {
-                return access;
-            }
-        }
-    } else if (node.is_free()) {
-        for (auto& memlet : dataflow.in_edges(node)) {
-            if (auto* access = dynamic_cast<const data_flow::AccessNode*>(&memlet.src())) {
-                return access;
-            }
-        }
-    }
-    return nullptr;
-}
-
-// Find the liveness User attached to a specific access-node element of a container.
-analysis::User* user_for_element(analysis::Users& users, const std::string& container, const data_flow::AccessNode* el) {
-    for (auto* user : users.uses(container)) {
-        if (user->element() == el) {
-            return user;
-        }
-    }
-    return nullptr;
-}
-
 BufferReuseMarker::BufferReuseMarker(
     builder::StructuredSDFGBuilder& builder, analysis::AnalysisManager& analysis_manager, analysis::Users& users
 )
@@ -113,7 +83,7 @@ void BufferReuseMarker::assign(const std::string& container) {
     cand.size = rec.node->size();
     cand.alloc_block = rec.block;
     cand.alloc_node = rec.node;
-    cand.alloc_user = user_for_element(users_, container, rec.access);
+    cand.alloc_access = rec.access;
 
     size_t idx = candidates.size();
     candidates.push_back(std::move(cand));
@@ -145,7 +115,7 @@ void BufferReuseMarker::close(
     size_t idx = li->second;
     candidates[idx].free_block = &block;
     candidates[idx].free_node = &node;
-    candidates[idx].free_user = user_for_element(users_, container, access);
+    candidates[idx].lifetime = memory::lifetime(users_, *candidates[idx].alloc_access, *access);
     live_.erase(std::remove(live_.begin(), live_.end(), idx), live_.end());
     live_index_.erase(li);
 }
@@ -180,7 +150,10 @@ void BufferReuseMarker::process_block(structured_control_flow::Block& block) {
         if (off == nullptr) {
             continue;
         }
-        const auto* access = device_access(block, *off);
+        const auto* access = memory::allocated(dataflow, *off);
+        if (access == nullptr) {
+            access = memory::released(dataflow, *off);
+        }
         if (access == nullptr) {
             continue;
         }
@@ -225,13 +198,13 @@ void add_edge(std::vector<std::unordered_set<size_t>>& adjacency, size_t a, size
 // Control-flow ordering of two buffers: 1 if `a` is entirely before `b` (a's free dominates b's
 // alloc), 2 if `b` is entirely before `a`, 0 if they are not totally ordered (overlap/divergent).
 int ordering(const Candidate& a, const Candidate& b, analysis::Users& users) {
-    if (a.alloc_user == nullptr || a.free_user == nullptr || b.alloc_user == nullptr || b.free_user == nullptr) {
+    if (!a.lifetime || !b.lifetime) {
         return 0;
     }
-    if (users.dominates(*a.free_user, *b.alloc_user)) {
+    if (memory::before(*a.lifetime, *b.lifetime, users)) {
         return 1;
     }
-    if (users.dominates(*b.free_user, *a.alloc_user)) {
+    if (memory::before(*b.lifetime, *a.lifetime, users)) {
         return 2;
     }
     return 0;
@@ -239,7 +212,7 @@ int ordering(const Candidate& a, const Candidate& b, analysis::Users& users) {
 
 // Whether a user lies within a candidate's live range [alloc, free].
 bool in_range(const Candidate& c, analysis::User* user, analysis::Users& users) {
-    return users.dominates(*c.alloc_user, *user) && users.post_dominates(*c.free_user, *user);
+    return memory::spans(*c.lifetime, *user, users);
 };
 
 // For a control-flow-ordered pair, decide whether a data dependency forces the later buffer's
@@ -294,7 +267,7 @@ bool DeviceBufferReusePass::run_pass(builder::StructuredSDFGBuilder& builder, an
 
     // A buffer whose liveness boundaries could not be resolved is never safe to merge.
     for (size_t i = 0; i < candidates.size(); i++) {
-        if (candidates[i].alloc_user == nullptr || candidates[i].free_user == nullptr) {
+        if (!candidates[i].lifetime) {
             for (size_t j = 0; j < candidates.size(); j++) {
                 add_edge(adjacency, i, j);
             }
