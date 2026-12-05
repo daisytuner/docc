@@ -28,6 +28,10 @@ bool run_isl_set_query(
     const Assumptions& assums2,
     SetQuery query
 ) {
+    // Sets of different dimensions address elements in different index spaces: neither relation can be proven.
+    if (expr1_delinearized.size() != expr2_delinearized.size()) {
+        return false;
+    }
     polyhedral::IslCtx ctx;
     if (!ctx) {
         return false;
