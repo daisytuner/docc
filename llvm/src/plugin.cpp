@@ -48,6 +48,8 @@
 #include "docc/passes/dumps/pass_report_collector.h"
 #include "docc/passes/function_to_sdfg_pass.h"
 #include "docc/passes/inlining/argument_expansion_pass.h"
+#include "docc/passes/lifting_pipeline.h"
+#include "docc/passes/scheduling/contraction_precision_pass.h"
 #include "docc/passes/scheduling/einsum_pass.h"
 #include "docc/passes/scheduling/scheduling_pass.h"
 #include "docc/passes/sdfg_simplify_pass.h"
@@ -77,103 +79,15 @@ extern "C" LLVM_ATTRIBUTE_WEAK ::llvm::PassPluginLibraryInfo llvmGetPassPluginIn
 
             // Compile-Time Pass Registration
             PB.registerPipelineStartEPCallback([](llvm::ModulePassManager& MPM, llvm::OptimizationLevel Level) {
-                // Simplification
-                {
-                    llvm::FunctionPassManager FPM;
-                    FPM.addPass(llvm::PromotePass());
-                    FPM.addPass(llvm::EarlyCSEPass(true));
-                    FPM.addPass(llvm::InstCombinePass());
-                    FPM.addPass(llvm::SimplifyCFGPass());
-                    FPM.addPass(llvm::TailCallElimPass());
-                    FPM.addPass(llvm::SimplifyCFGPass());
-                    FPM.addPass(llvm::ReassociatePass());
-                    MPM.addPass(llvm::createModuleToFunctionPassAdaptor(std::move(FPM)));
-                }
+                auto* target = docc::docc_context().get_target_handler(docc::DOCC_TUNE.getValue());
+                // Lift contractions before choosing their precision.
+                bool einsum = DOCC_Einsum.getNumOccurrences() ? DOCC_Einsum.getValue()
+                                                              : target && target->safe_get_lift_einsums();
+                docc::passes::add_lifting_passes(MPM, AM, einsum, DOCC_LowerInvoke.getValue());
 
-                // Inlining
-                {
-                    llvm::ModuleInlinerWrapperPass MIWP(llvm::getInlineParams());
-                    MIWP.addModulePass(llvm::RequireAnalysisPass<llvm::GlobalsAA, llvm::Module>());
-                    auto aa = llvm::InvalidateAnalysisPass<llvm::AAManager>();
-                    MIWP.addModulePass(llvm::createModuleToFunctionPassAdaptor(std::move(aa)));
-                    MIWP.addModulePass(llvm::RequireAnalysisPass<llvm::ProfileSummaryAnalysis, llvm::Module>());
-                    llvm::CGSCCPassManager& MainCGPipeline = MIWP.getPM();
-                    MainCGPipeline.addPass(llvm::PostOrderFunctionAttrsPass());
-
-                    MPM.addPass(std::move(MIWP));
-                }
-
-                // Simplification
-                {
-                    llvm::FunctionPassManager FPM;
-                    FPM.addPass(llvm::PromotePass());
-                    FPM.addPass(llvm::EarlyCSEPass(true));
-                    FPM.addPass(llvm::InstCombinePass());
-                    FPM.addPass(llvm::SimplifyCFGPass());
-                    FPM.addPass(llvm::TailCallElimPass());
-                    FPM.addPass(llvm::SimplifyCFGPass());
-                    FPM.addPass(llvm::ReassociatePass());
-                    MPM.addPass(llvm::createModuleToFunctionPassAdaptor(std::move(FPM)));
-                }
-
-                // Loop rotation
-                {
-                    llvm::LoopPassManager LPM;
-                    LPM.addPass(llvm::LoopSimplifyCFGPass());
-                    LPM.addPass(llvm::SimpleLoopUnswitchPass(true));
-
-                    llvm::FunctionPassManager FPM;
-                    FPM.addPass(llvm::createFunctionToLoopPassAdaptor<llvm::LoopPassManager>(std::move(LPM), false, false));
-                    MPM.addPass(llvm::createModuleToFunctionPassAdaptor(std::move(FPM)));
-                }
-
-                // Loop simplification
-                {
-                    llvm::FunctionPassManager FPM;
-
-                    llvm::LoopPassManager LPM;
-                    LPM.addPass(llvm::IndVarSimplifyPass());
-                    FPM.addPass(llvm::createFunctionToLoopPassAdaptor<llvm::LoopPassManager>(std::move(LPM), false, true));
-                    MPM.addPass(llvm::createModuleToFunctionPassAdaptor(std::move(FPM)));
-                }
-
-                // Simplification
-                {
-                    llvm::FunctionPassManager FPM;
-                    FPM.addPass(llvm::PromotePass());
-                    FPM.addPass(llvm::EarlyCSEPass(true));
-                    FPM.addPass(llvm::InstCombinePass());
-                    FPM.addPass(llvm::SimplifyCFGPass());
-                    FPM.addPass(llvm::TailCallElimPass());
-                    FPM.addPass(llvm::SimplifyCFGPass());
-                    FPM.addPass(llvm::ReassociatePass());
-                    MPM.addPass(llvm::createModuleToFunctionPassAdaptor(std::move(FPM)));
-                }
-
-                // CFG Simplifications
-                {
-                    llvm::FunctionPassManager FPM;
-                    if (DOCC_LowerInvoke.getValue()) {
-                        FPM.addPass(llvm::LowerInvokePass());
-                        FPM.addPass(llvm::SimplifyCFGPass());
-                    }
-                    FPM.addPass(llvm::LowerSwitchPass());
-                    FPM.addPass(llvm::LoopSimplifyPass());
-                    MPM.addPass(llvm::createModuleToFunctionPassAdaptor(std::move(FPM)));
-                }
-
-                std::shared_ptr<docc::passes::PassReportCollector> report_consumer;
+                std::shared_ptr<docc::passes::PassReportCollector> report_consumer =
+                    std::make_shared<docc::passes::PassReportCollector>();
                 bool generate_opt_report_file = true;
-
-                report_consumer = std::make_shared<docc::passes::PassReportCollector>();
-
-                // Lift SDFGs from functions
-                MPM.addPass(docc::passes::createDOCCPass(docc::passes::FunctionToSDFGPass(docc::plugin_registry), AM));
-
-                // Einsum Pass
-                if (DOCC_Einsum) {
-                    MPM.addPass(docc::passes::createDOCCPass(docc::passes::EinsumPass(), AM));
-                }
 
                 bool enable_offloading_transfer_opt = !docc::args::DOCC_NO_OFFLOADING_TRANSFER_OPT.getValue();
 

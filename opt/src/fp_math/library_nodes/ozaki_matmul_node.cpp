@@ -8,6 +8,7 @@
 #include "../contractions/contraction_kernels.h"
 #include "sdfg/data_flow/access_node.h"
 #include "sdfg/exceptions.h"
+#include "sdfg/fp_math/transformations/ozaki_contraction.h"
 #include "sdfg/passes/expansion/library_node_expansion_pass.h"
 #include "sdfg/visitor/for_each.h"
 
@@ -270,11 +271,9 @@ passes::LibNodeExpander::ExpandOutcome OzakiMatMulExpander::handle_expand(
     PreparedOperands operands(*standalone, node);
     auto& sequence = standalone->replace_with_sequence();
     KernelBuilder kb(standalone->builder(), sequence, node.debug_info());
-    int a_slices = 0;
-    if (max_bits_ > 0) {
-        // A's own precision (significand and 2 guard bits), at most what the target's results keep, in 7-bit slices.
-        int bits = std::min(types::significand_bits(node.element()) + 2, max_bits_);
-        a_slices = std::max(1, (bits + 6) / 7);
+    int a_slices = a_slices_;
+    if (a_slices == 0 && (max_bits_ > 0 || by_operand_precision_)) {
+        a_slices = OzakiContraction::slices_for_type(node.element(), max_bits_);
     }
     detail::build_slicing_direct_prepared(kb, operands, slices, scales, a_slices, min_normal_);
     kb.finish();
@@ -443,17 +442,26 @@ passes::LibNodeExpander::ExpandOutcome OzakiSliceExpander::handle_expand(
 }
 
 bool expand_ozaki_matmuls(
-    builder::StructuredSDFGBuilder& builder, analysis::AnalysisManager& analysis_manager, int max_bits, double min_normal
+    builder::StructuredSDFGBuilder& builder,
+    analysis::AnalysisManager& analysis_manager,
+    int max_bits,
+    double min_normal,
+    int a_slices,
+    bool by_operand_precision
 ) {
     std::vector<std::pair<structured_control_flow::Block*, data_flow::LibraryNode*>> found;
-    visitor::for_each_block(builder.subject().root(), [&](structured_control_flow::Block& block) {
-        for (auto* node : block.dataflow().library_nodes()) {
-            if (dynamic_cast<OzakiMatMulNode*>(node) || dynamic_cast<OzakiSliceNode*>(node)) {
-                found.emplace_back(&block, node);
+    visitor::for_each_block(
+        builder.subject().root(),
+        [&](structured_control_flow::Block& block) {
+            for (auto* node : block.dataflow().library_nodes()) {
+                if (dynamic_cast<OzakiMatMulNode*>(node) || dynamic_cast<OzakiSliceNode*>(node)) {
+                    found.emplace_back(&block, node);
+                }
             }
-        }
-    });
-    OzakiMatMulExpander expander(max_bits, min_normal);
+        },
+        true
+    );
+    OzakiMatMulExpander expander(max_bits, min_normal, a_slices, by_operand_precision);
     OzakiSliceExpander slice_expander(min_normal);
     for (auto& [block, node] : found) {
         bool expanded = dynamic_cast<OzakiSliceNode*>(node)

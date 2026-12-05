@@ -3,6 +3,7 @@
 #include "docc/analysis/sdfg_registry.h"
 #include "docc/cmd_args.h"
 #include "docc/passes/dumps/dump_sdfg_pass.h"
+#include "sdfg/fp_math/passes/contraction_precision.h"
 #include "sdfg/passes/rpc/daisytuner_rpc_context.h"
 #include "sdfg/passes/rpc/rpc_scheduling_pass.h"
 #include "sdfg/scheduling/target_scheduling.h"
@@ -38,6 +39,8 @@ llvm::PreservedAnalyses SchedulingPass::
     if (target == nullptr) {
         throw std::invalid_argument("Unknown target '" + options.target + "'");
     }
+    options.contraction_precision =
+        sdfg::fp_math::resolve_contraction_precision(target, DOCC_CONTRACTION_PRECISION.getValue());
 
     registry.for_each_sdfg_modifiable(Module, [&](analysis::SDFGHolder&, sdfg::StructuredSDFG& sdfg) {
         sdfg::builder::StructuredSDFGBuilder builder(sdfg);

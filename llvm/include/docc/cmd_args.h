@@ -10,6 +10,8 @@ extern llvm::cl::opt<std::string> DOCC_WORK_DIR;
 
 extern llvm::cl::opt<std::string> DOCC_TUNE;
 
+extern llvm::cl::opt<std::string> DOCC_CONTRACTION_PRECISION;
+
 extern llvm::cl::opt<bool> DOCC_TRANSFERTUNE;
 
 extern llvm::cl::opt<std::string> DOCC_TRANSFERTUNE_CATEGORY;

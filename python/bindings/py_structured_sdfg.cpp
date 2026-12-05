@@ -20,7 +20,6 @@
 #include <sdfg/codegen/instrumentation/instrumentation_plan.h>
 #include <sdfg/codegen/loop_report.h>
 #include <sdfg/einsum/einsum.h>
-#include <sdfg/fp_math/library_nodes/ozaki_matmul_node.h>
 #include <sdfg/fp_math/passes/contraction_precision.h>
 #include <sdfg/fp_math/passes/fp_contraction.h>
 #include <sdfg/loops/passes/loop_normal_form.h>
@@ -176,22 +175,7 @@ void PyStructuredSDFG::einsum() {
     sdfg::passes::CompileStatistics::enter_stage_if_enabled("einsum");
     sdfg::builder::StructuredSDFGBuilder builder_opt(*sdfg_);
     sdfg::analysis::AnalysisManager analysis_manager(*sdfg_, options_);
-
-    // Promote tasklets into symbolic assignments
-    sdfg::passes::SymbolPromotion symbol_promotion_pass;
-    symbol_promotion_pass.run(builder_opt, analysis_manager);
-
-    // Run dataflow simplification pipeline, but ignore library nodes
-    sdfg::passes::Pipeline dataflow_simplification = sdfg::passes::Pipeline::dataflow_simplification(true);
-    dataflow_simplification.run(builder_opt, analysis_manager);
-
-    // Lift Einsum nodes to detect more library nodes (offloading)
-    sdfg::einsum::EinsumDetectionPass einsum_detection_pass;
-    einsum_detection_pass.run(builder_opt, analysis_manager);
-
-    // Convert einsum into blas nodes (best-effort)
-    sdfg::einsum::EinsumConversionPass einsum_conversion_pass;
-    einsum_conversion_pass.run(builder_opt, analysis_manager);
+    sdfg::einsum::lift_contractions(builder_opt, analysis_manager);
     sdfg::passes::CompileStatistics::exit_stage_if_enabled();
 }
 
@@ -224,41 +208,13 @@ void PyStructuredSDFG::expand(const docc::target::TargetOptions& options) {
     sdfg::builder::StructuredSDFGBuilder builder_opt(*sdfg_);
     sdfg::analysis::AnalysisManager analysis_manager(*sdfg_, options_);
     auto* target = docc_context_.get_target_handler(options.target);
-    static const docc::target::TargetPrecision native;
-    const auto& target_precision = target ? target->safe_get_precision() : native;
 
     // Tensor layouts are lost on expansion, so record buffer sizes for offloading first
     sdfg::passes::TensorAllocationSizeInference tensor_allocation_size_inference;
     tensor_allocation_size_inference.run(builder_opt, analysis_manager);
 
-    // Matmuls with prepared Ozaki slices of B leave Int8 matmuls as the precision pass does, before the targets map
-    // them.
-    sdfg::fp_math::expand_ozaki_matmuls(
-        builder_opt, analysis_manager, target_precision.contraction_bits, target_precision.contraction_min_normal
-    );
-
-    // Before the targets map matmuls, e.g. to BLAS; they map the Int8 matmuls the emulation leaves instead.
-    if (options.contraction_precision != "native") {
-        auto precision = sdfg::fp_math::ContractionPrecision::parse(options.contraction_precision);
-        if (target_precision.direct_rescaling) {
-            precision.rescaling = sdfg::fp_math::Rescaling::Direct;
-            if (precision.kind == sdfg::fp_math::ContractionPrecision::Kind::Ozaki) {
-                precision.variant = sdfg::fp_math::OzakiVariant::Slicing;
-            }
-        }
-        precision.max_bits = target_precision.contraction_bits;
-        precision.min_normal = target_precision.contraction_min_normal;
-        sdfg::fp_math::ContractionPrecisionPass contraction_precision_pass(precision);
-        contraction_precision_pass.run(builder_opt, analysis_manager);
-    }
-
-    // After the contraction precision, which slices by the operands' own types: FP8, which no code generator stores,
-    // and the float types the target does not store compute in Float.
-    std::set<sdfg::types::PrimitiveType>
-        widened(target_precision.widened_float_types.begin(), target_precision.widened_float_types.end());
-    widened.insert({sdfg::types::PrimitiveType::Float8E4M3, sdfg::types::PrimitiveType::Float8E5M2});
-    sdfg::passes::FloatWidening widening(widened);
-    widening.run(builder_opt, analysis_manager);
+    // The runtime converts arguments of the widened float types at the boundary.
+    sdfg::fp_math::lower_precision(builder_opt, analysis_manager, options, target, /*widen_floats=*/true);
 
     if (target) {
         if (auto target_expand = target->safe_apply_expand_time_mapping_fn_get()) {

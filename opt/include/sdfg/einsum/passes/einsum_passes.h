@@ -21,6 +21,16 @@ public:
     virtual bool run_pass(builder::StructuredSDFGBuilder& builder, analysis::AnalysisManager& analysis_manager) override;
 };
 
+/// Detect clusters without rewriting the graph, then materialize them for the existing node converters.
+class EinsumClusterDetectionPass : public passes::Pass {
+public:
+    std::string name() override {
+        return "EinsumClusterDetectionPass";
+    }
+
+    bool run_pass(builder::StructuredSDFGBuilder& builder, analysis::AnalysisManager& analysis_manager) override;
+};
+
 class EinsumConversion : public visitor::NonStoppingStructuredSDFGVisitor {
 private:
     PassReportConsumer* report_;
@@ -53,6 +63,17 @@ public:
 };
 
 typedef passes::VisitorPass<EinsumLower> EinsumLowerPass;
+
+/**
+ * @brief Lifts the contractions of an SDFG into library nodes, as every frontend does before choosing their precision.
+ *
+ * Promotes tasklets into symbolic assignments, simplifies the dataflow (library nodes aside), lifts read-only clusters
+ * into EinsumNodes (EinsumClusterDetectionPass) and converts those it can into BLAS nodes (EinsumConversionPass). Other
+ * EinsumNodes remain.
+ *
+ * @return whether the SDFG changed
+ */
+bool lift_contractions(builder::StructuredSDFGBuilder& builder, analysis::AnalysisManager& analysis_manager);
 
 /**
  * @class EinsumExpansion

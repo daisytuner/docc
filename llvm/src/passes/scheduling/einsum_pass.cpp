@@ -29,18 +29,9 @@ llvm::PreservedAnalyses EinsumPass::
             report_->in_scope(&sdfg);
         }
 
-        // Run dataflow simplification pipeline, but ignore library nodes
-        sdfg::passes::Pipeline dataflow_simplification = sdfg::passes::Pipeline::dataflow_simplification(true);
-        dataflow_simplification.run(builder, analysis_manager);
+        sdfg::einsum::lift_contractions(builder, analysis_manager);
 
-        // Lift Einsum nodes to detect more library nodes (offloading)
-        sdfg::einsum::EinsumDetectionPass einsum_detection_pass;
-        einsum_detection_pass.run(builder, analysis_manager);
-
-        // Convert einsum into blas nodes (best-effort)
-        sdfg::einsum::EinsumConversionPass einsum_conversion_pass;
-        einsum_conversion_pass.run(builder, analysis_manager);
-
+        // Einsums that are no BLAS nodes become loops again
         sdfg::passes::Pipeline lower("EinsumLower");
         lower.register_pass<sdfg::einsum::EinsumLowerPass>();
         lower.run(builder, analysis_manager);
