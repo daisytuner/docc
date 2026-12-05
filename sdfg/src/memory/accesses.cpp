@@ -165,15 +165,15 @@ Accesses AccessAnalysis::compute(structured_control_flow::ControlFlowNode& node)
     for (auto* user : view.uses()) {
         auto [entry, added] = uses.try_emplace(user->container());
         auto& use = entry->second;
-        // A symbol, in a subset, condition, header or assignment, is one element: the whole container.
+        // A symbol, in a subset, condition, header or assignment, is one element: the whole container. Views and
+        // moves of pointers are the pointer facts' to judge, below.
         bool element = dynamic_cast<data_flow::AccessNode*>(user->element()) != nullptr;
-        bool aliasing = user->use() == analysis::VIEW || user->use() == analysis::MOVE;
-        use.reads |= user->use() == analysis::READ || aliasing;
-        use.writes |= user->use() == analysis::WRITE || aliasing;
+        use.reads |= user->use() == analysis::READ;
+        use.writes |= user->use() == analysis::WRITE;
         if (added) {
             use.boxes = std::vector<Box>{};
         }
-        if (!element || aliasing) {
+        if (!element) {
             use.boxes = std::nullopt;
         }
     }
@@ -211,7 +211,11 @@ Accesses AccessAnalysis::compute(structured_control_flow::ControlFlowNode& node)
         if (auto found = summaries.find(container); found != summaries.end()) {
             use.reads |= found->second.reads;
             use.writes |= found->second.writes;
-            if (found->second.aliased) {
+            // Memory another name reaches is read and written anywhere; a pointer assigned names other memory.
+            auto& pointer = found->second;
+            use.reads |= pointer.escapes || pointer.captured;
+            use.writes |= pointer.escapes || pointer.captured || pointer.overwritten;
+            if (pointer.aliased()) {
                 use.boxes = std::nullopt;
             }
         }

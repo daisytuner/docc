@@ -551,7 +551,7 @@ bool LocalStorage::prepare(builder::StructuredSDFGBuilder& builder, analysis::An
 
     // Aliasing or side effects can reach the container outside the memlets we
     // rewrite, making localization unsound.
-    if (summary.aliased) {
+    if (summary.aliased()) {
         return false;
     }
     if (has_side_effect(loop_)) {

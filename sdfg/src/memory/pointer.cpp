@@ -32,12 +32,12 @@ struct ContainerAccessPolicy {
 
     void on_escape(const std::string& c, const structured_control_flow::ControlFlowNode*, const Element*) {
         if (auto* summary = of(c)) {
-            summary->aliased = true;
+            summary->escapes = true;
         }
     }
     void on_overwrite(const std::string& c, const structured_control_flow::ControlFlowNode*, const Element*) {
         if (auto* summary = of(c)) {
-            summary->aliased = true;
+            summary->overwritten = true;
         }
     }
     void on_read_via(const std::string& c, const structured_control_flow::ControlFlowNode*, const data_flow::Memlet*) {
@@ -77,7 +77,7 @@ class ContainerAccessVisitor : public analysis::BaseUserVisitor,
             auto access = lib->pointer_access_type(edge);
             if (!access || !access->no_capture()) {
                 if (auto* summary = policy_.of(c)) {
-                    summary->aliased = true;
+                    summary->captured = true;
                 }
             }
         }

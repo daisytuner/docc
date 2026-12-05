@@ -550,7 +550,7 @@ bool TileFusion::can_be_applied(builder::StructuredSDFGBuilder& builder, analysi
     }
     for (auto* loop : {&first_map_, &second_map_}) {
         for (auto& [container, summary] : memory::uses(builder.subject(), loop->root())) {
-            if (summary.aliased && containers.contains(container)) {
+            if (summary.aliased() && containers.contains(container)) {
                 return false;
             }
         }
