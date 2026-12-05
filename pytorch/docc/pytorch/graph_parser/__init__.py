@@ -10,6 +10,7 @@ import torch.fx
 import torch.utils._pytree
 import torch._functorch._aot_autograd.descriptors
 from torch.fx.node import Argument
+from torch.multiprocessing.reductions import StorageWeakRef
 
 from typing import Any
 from typing_extensions import Buffer
@@ -43,6 +44,7 @@ from docc.pytorch.graph_parser.utils import (
 
 import docc.pytorch.graph_parser.blas
 import docc.pytorch.graph_parser.builtin
+import docc.pytorch.graph_parser.control_flow
 import docc.pytorch.graph_parser.convolution
 import docc.pytorch.graph_parser.creation
 import docc.pytorch.graph_parser.elementwise
@@ -98,12 +100,23 @@ class GraphParser(GraphParserBase):
             result.append(arg)
         return result
 
+    def is_subgraph(self, node: torch.fx.Node) -> bool:
+        """
+        Whether the node is a subgraph, such as a scan's combine function, which a higher-order operation takes:
+        torch.export lifts parameters, buffers and constants to placeholders, so attributes are subgraphs only.
+        """
+        return node.op == "get_attr" and isinstance(
+            getattr(self.ep.graph_module, node.target), torch.fx.GraphModule
+        )
+
     def get_tensors_from_arg(self, arg: Argument) -> list[TensorName]:
         """
-        Returns a list of all tensor names form an argument. Recursively calls itself for lists and
+        Returns a list of all tensor names form an argument, subgraphs aside. Recursively calls itself for lists and
         tuples.
         """
-        return [node.name for node in self.flatten_arg(arg)]
+        return [
+            node.name for node in self.flatten_arg(arg) if not self.is_subgraph(node)
+        ]
 
     def parse(self) -> None:
         """
@@ -223,6 +236,8 @@ class GraphParser(GraphParserBase):
                 )
             elif node.op == "output":
                 self.parse_output(node)
+            elif self.is_subgraph(node):
+                continue  # parsed by the higher-order operation taking it
             else:
                 raise GraphParserError(self, node, "Unknown op kind: " + node.op)
 
@@ -374,11 +389,42 @@ class GraphParser(GraphParserBase):
 
     def update_in_place(self, nodes) -> None:
         """
-        An input's new value that writes into a copy of the input, which nothing else reads, such as
+        An input's new value that writes into a copy of the input, which nothing reads afterwards, such as
         ``index_put(cache, ...)`` for a cache's ``index_copy_``, is computed in the input's own container: the
-        program updates the input in place rather than copying all of it.
+        program updates the input in place rather than copying all of it. The input's values may be read before, as
+        a scan over a cache's layers reads them, directly or through views of it, but not after.
         """
         by_name: dict[str, torch.fx.Node] = {node.name: node for node in nodes}
+        order: dict[torch.fx.Node, int] = {node: i for i, node in enumerate(nodes)}
+
+        def storages(node: torch.fx.Node) -> set[StorageWeakRef] | None:
+            values = torch.utils._pytree.tree_leaves(node.meta.get("val"))
+            if any(not isinstance(v, torch.Tensor) for v in values):
+                return None
+            return {StorageWeakRef(v.untyped_storage()) for v in values}
+
+        def read_only_before(source: torch.fx.Node, producer: torch.fx.Node) -> bool:
+            """Whether every node reading ``source``'s values, directly or through its views, precedes ``producer``."""
+            base = storages(source)
+            if base is None:
+                return False
+            pending, seen = [source], {source}
+            while pending:
+                for user in pending.pop().users:
+                    if user is producer or user in seen:
+                        continue
+                    seen.add(user)
+                    results = storages(user)
+                    if (
+                        order.get(user, len(nodes)) >= order[producer]
+                        or results is None
+                    ):
+                        return False
+                    # A view of the input passes its values on to its own users.
+                    if base & results:
+                        pending.append(user)
+            return True
+
         for output, placeholder in self.mutated_inputs().items():
             producer = by_name.get(output)
             source = by_name.get(placeholder)
@@ -388,7 +434,7 @@ class GraphParser(GraphParserBase):
                 or producer.op != "call_function"
                 or get_node_target_name(producer.target) != "aten.index_put.default"
                 or producer.args[0] is not source
-                or set(source.users) != {producer}
+                or not read_only_before(source, producer)
                 or not self.metadata.has_tensor(output)
                 or self.metadata.tensor(output).has_container()
             ):
