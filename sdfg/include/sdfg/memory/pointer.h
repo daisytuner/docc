@@ -2,7 +2,9 @@
 
 #include <map>
 #include <string>
+#include <vector>
 
+#include "sdfg/analysis/users.h"
 #include "sdfg/structured_control_flow/control_flow_node.h"
 
 namespace sdfg {
@@ -40,6 +42,12 @@ PointerUse uses(const StructuredSDFG& sdfg, structured_control_flow::ControlFlow
 
 /// How @p node uses every container it uses, in one walk.
 std::map<std::string, PointerUse> uses(const StructuredSDFG& sdfg, structured_control_flow::ControlFlowNode& node);
+
+/**
+ * The uses at which @p container's pointer itself is assigned, rather than an element through it: a reference or
+ * dereference that moves it, a memlet writing the pointer (as an allocation's result), or a symbol assignment.
+ */
+std::vector<analysis::User*> assignments(analysis::Users& users, const std::string& container);
 
 /// How the body of @p loop, without the loop's header, uses @p container.
 PointerUse

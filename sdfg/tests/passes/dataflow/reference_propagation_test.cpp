@@ -5,6 +5,7 @@
 #include <ostream>
 
 #include "sdfg/builder/structured_sdfg_builder.h"
+#include "sdfg/data_flow/library_nodes/stdlib/malloc.h"
 
 using namespace sdfg;
 
@@ -597,4 +598,76 @@ TEST(ReferencePropagationTest, ReferenceUsedInsideForLoop) {
     EXPECT_EQ(iedge.subset().size(), 1);
     EXPECT_TRUE(symbolic::eq(iedge.subset()[0], i));
     EXPECT_EQ(iedge.base_type(), desc_array_ptr);
+}
+
+namespace {
+
+/// `t = &A[0]`, then A takes a new allocation, then `t[0] = 1`: t still names the old buffer. @p in_loop puts the
+/// write and the reallocation in a loop after the view, so the reallocation happens between them across iterations.
+struct ReallocatedView {
+    builder::StructuredSDFGBuilder builder{"sdfg", FunctionType_CPU};
+    data_flow::AccessNode* written = nullptr;
+
+    explicit ReallocatedView(bool in_loop) {
+        types::Scalar element(types::PrimitiveType::Double);
+        types::Pointer pointer(element);
+        builder.add_container("A", pointer);
+        builder.add_container("t", pointer);
+        builder.add_container("i", types::Scalar(types::PrimitiveType::Int64));
+        auto& root = builder.subject().root();
+        allocate(root, pointer);
+        auto& view = builder.add_block(root);
+        builder.add_reference_memlet(
+            view, builder.add_access(view, "A"), builder.add_access(view, "t"), {symbolic::zero()}, pointer
+        );
+        auto* body = &root;
+        if (in_loop) {
+            auto i = symbolic::symbol("i");
+            body = &builder
+                        .add_for(
+                            root,
+                            i,
+                            symbolic::Lt(i, symbolic::integer(2)),
+                            symbolic::zero(),
+                            symbolic::add(i, symbolic::one())
+                        )
+                        .root();
+        } else {
+            allocate(*body, pointer);
+        }
+        auto& write = builder.add_block(*body);
+        auto& tasklet = builder.add_tasklet(write, data_flow::TaskletCode::assign, "_out", {"_in"});
+        builder.add_computational_memlet(write, builder.add_constant(write, "1.0", element), tasklet, "_in", {});
+        written = &builder.add_access(write, "t");
+        builder.add_computational_memlet(write, tasklet, "_out", *written, {symbolic::zero()}, pointer);
+        if (in_loop) {
+            allocate(*body, pointer);
+        }
+    }
+
+    void allocate(structured_control_flow::Sequence& parent, const types::Pointer& pointer) {
+        auto& block = builder.add_block(parent);
+        auto& malloc = builder.add_library_node<stdlib::MallocNode>(block, DebugInfo(), symbolic::integer(8));
+        builder.add_computational_memlet(block, malloc, "_ret", builder.add_access(block, "A"), {}, pointer);
+    }
+
+    void propagate() {
+        analysis::AnalysisManager analysis_manager(builder.subject());
+        passes::ReferencePropagation pass;
+        pass.run(builder, analysis_manager);
+    }
+};
+
+} // namespace
+
+TEST(ReferencePropagationTest, KeepsAViewOfAPointerReallocatedBeforeTheUse) {
+    ReallocatedView program(false);
+    program.propagate();
+    EXPECT_EQ(program.written->data(), "t");
+}
+
+TEST(ReferencePropagationTest, KeepsAViewOfAPointerReallocatedInALoopAfterTheUse) {
+    ReallocatedView program(true);
+    program.propagate();
+    EXPECT_EQ(program.written->data(), "t");
 }

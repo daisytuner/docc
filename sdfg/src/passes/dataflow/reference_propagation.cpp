@@ -1,4 +1,6 @@
 #include "sdfg/passes/dataflow/reference_propagation.h"
+
+#include <algorithm>
 #include <unordered_set>
 
 #include "sdfg/analysis/users.h"
@@ -7,6 +9,7 @@
 #include "sdfg/data_flow/tasklet.h"
 #include "sdfg/element.h"
 #include "sdfg/exceptions.h"
+#include "sdfg/memory/pointer.h"
 #include "sdfg/memory/pointer_definitions.h"
 #include "sdfg/structured_control_flow/block.h"
 #include "sdfg/structured_control_flow/reduce.h"
@@ -153,23 +156,24 @@ bool ReferencePropagation::run_pass(builder::StructuredSDFGBuilder& builder, ana
                 continue;
             }
 
-            // Criterion: No reassignment of pointer or view in between
-            if (users_analysis.moves(viewed_container).size() > 0) {
-                auto uses_between = users_analysis.all_uses_between(*move, *user);
-                bool unsafe = false;
-                for (auto& use : uses_between) {
-                    if (use->use() != analysis::Use::MOVE) {
-                        continue;
+            // Criterion: the viewed pointer names one buffer from the view on: every assignment of it precedes the
+            // view on every path. One between the view and the use, or after the use in a loop around both, would
+            // make the use reach another buffer than the view does. An assignment from the use itself, as in
+            // `p = &A[1]; A = p`, reads the view before it changes A.
+            auto viewed_assignments = memory::assignments(users_analysis, viewed_container);
+            auto* use_node = static_cast<data_flow::AccessNode*>(user->element());
+            if (std::any_of(viewed_assignments.begin(), viewed_assignments.end(), [&](analysis::User* assignment) {
+                    auto* assigned = dynamic_cast<data_flow::AccessNode*>(assignment->element());
+                    if (assigned && &assigned->get_parent() == &use_node->get_parent()) {
+                        for (auto& memlet : assigned->get_parent().in_edges(*assigned)) {
+                            if (&memlet.src() == use_node) {
+                                return false;
+                            }
+                        }
                     }
-                    // Pointer is not constant
-                    if (use->container() == viewed_container) {
-                        unsafe = true;
-                        break;
-                    }
-                }
-                if (unsafe) {
-                    continue;
-                }
+                    return !users_analysis.dominates(*assignment, *move);
+                })) {
+                continue;
             }
 
             auto& user_node = static_cast<data_flow::AccessNode&>(*user->element());
