@@ -180,5 +180,23 @@ std::map<std::string, PointerUse> uses(const StructuredSDFG& sdfg, structured_co
     return std::move(policy.summaries);
 }
 
+std::vector<analysis::User*> assignments(analysis::Users& users, const std::string& container) {
+    std::vector<analysis::User*> result(users.moves(container).begin(), users.moves(container).end());
+    for (auto* write : users.writes(container)) {
+        auto* access = dynamic_cast<data_flow::AccessNode*>(write->element());
+        if (!access) {
+            result.push_back(write);
+            continue;
+        }
+        for (auto& memlet : access->get_parent().in_edges(*access)) {
+            if (memlet.is_dst_write() && !memlet.is_dst_pointed_to_write()) {
+                result.push_back(write);
+                break;
+            }
+        }
+    }
+    return result;
+}
+
 } // namespace memory
 } // namespace sdfg
