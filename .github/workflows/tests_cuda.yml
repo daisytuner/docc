@@ -15,7 +15,8 @@ jobs:
     container:
       image: daisytuner/docc-run-env-llvm21-ubuntu-24.04-cuda12.8:latest-amd64
       options: >-
-        --cap-add=PERFMON
+        --security-opt seccomp=/etc/containers/seccomp-papi.json
+        --security-opt unmask=/sys/devices:/sys/bus/event_source
         --gpus=all
     env:
       DOCC_CUDA_ARCH: sm_120
