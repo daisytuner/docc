@@ -75,19 +75,33 @@ For each finding, leave an inline comment on the relevant line containing:
 
 ### Review summary
 
-Provide a summary comment with the following sections. For each analysis that was skipped, retain its section and state why it was skipped.
+Provide a summary comment using the following structure, in this order. Use these exact headings (level 2 for the top-level sections, level 3 for the architecture subsections):
 
-#### Change Overview
+```
+## PR Overview
+## Architecture Assessment
+### Architectural Overview
+### Architecture Diff
+### Change Flow
+### Component Impact
+### Interfaces and Boundaries
+### Architectural Risks
+### Design Assessment
+## Dependency Assessment
+## Findings
+## Reviewed Changes / Source Evidence
+## Verdict
+```
 
-A short description of what the pull request changes and why.
+Rules for the summary:
 
-#### Architecture Assessment
-
-The **Design Assessment** and the most important **Architectural Risks** from the architecture review. Include the **Component Impact** table when more than one component is affected.
-
-#### Dependency Assessment
-
-The **Final Assessment** from the dependency review, the **Cross-Repository Impact** table, any **Breaking Changes** and **Deprecations**, and the **Unknown / Unverified Dependencies**.
+* **PR Overview** — a short description of what the pull request changes and why.
+* **Architecture Assessment** — the full output of the architecture review: Architectural Overview, the Architecture Diff Mermaid diagram, Change Flow, Component Impact, Interfaces and Boundaries, Architectural Risks, and Design Assessment. Never omit the overview, the diagram, or the change flow when the architecture review applies, and never drop them because the verdict is negative. Keep the Mermaid block complete and properly closed.
+* If the architecture review does not apply, keep the heading and state **"No significant architectural changes detected."** with a brief explanation. Do not produce a diagram in that case.
+* **Dependency Assessment** — the Cross-Repository Impact, Breaking Changes, Deprecations, Unknown / Unverified Dependencies, and migration recommendations from the dependency review, plus its Final Assessment.
+* **Findings** — the table below. Do not repeat a security finding or architectural concern in several sections; mention it once in the most relevant section and reference it elsewhere.
+* **Reviewed Changes / Source Evidence** — the files, symbols, and line ranges that support the significant architectural and dependency claims, labeled `[base]` or `[proposed]` as defined by the architecture-review skill.
+* **Verdict** — one of the three values below.
 
 #### Findings
 
@@ -103,6 +117,8 @@ One of:
 * **Approve with comments** — only should-fix or suggestion findings.
 * **Request changes** — at least one blocking finding.
 
+The verdict must be written as one of these exact bold values.
+
 ## Rules
 
 * Follow the rules of both referenced skills.
@@ -110,3 +126,4 @@ One of:
 * Prefer few, high-confidence findings over many low-value comments.
 * Do not claim a change is non-breaking because no consumer was found.
 * Do not modify code or other repositories as part of the review.
+* Do not reveal or summarize your internal reasoning. Report conclusions, observable evidence, and source references only.
