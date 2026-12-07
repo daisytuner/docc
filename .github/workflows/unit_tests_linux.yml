@@ -143,6 +143,7 @@ jobs:
         --security-opt unmask=/sys/devices:/sys/bus/event_source
         --device /dev/kfd
         --device /dev/dri
+        --annotation run.oci.keep_original_groups=1
 
     env:
       DOCC_INFERENCE: "ON" #skips certain tests only when inference enabled.
