@@ -21,10 +21,13 @@ jobs:
         with:
           submodules: recursive
 
-      - name: Prepare workspace
-        uses: ./.github/actions/prepare-workspace
+      - name: Set up Python
+        uses: actions/setup-python@v5
         with:
           python-version: "3.14"
+
+      - name: Prepare workspace
+        uses: ./.github/actions/prepare-workspace
 
       - name: Install formatters
         run: pip install black==25.9.0
