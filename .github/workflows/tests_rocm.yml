@@ -19,6 +19,8 @@ jobs:
         --security-opt unmask=/sys/devices:/sys/bus/event_source
         --device /dev/kfd
         --device /dev/dri
+        --group-add keep-groups
+
     env:
       DOCC_ROCM_ARCH: gfx1201
 
