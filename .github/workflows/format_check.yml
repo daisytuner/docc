@@ -23,6 +23,9 @@ jobs:
 
       - name: Prepare workspace
         uses: ./.github/actions/prepare-workspace
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
         with:
           python-version: "3.14"
 
