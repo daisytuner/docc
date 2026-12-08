@@ -51,6 +51,8 @@ jobs:
           github_action_config.auto_describe: "true"
           github_action_config.auto_review: "true"
           github_action_config.auto_improve: "false"
+          GITHUB_ACTION_CONFIG__HANDLE_PUSH_TRIGGER: "true"
+          GITHUB_ACTION_CONFIG__PUSH_COMMANDS: '["/describe", "/review"]'
 
       - name: Remove Copilot credentials
         if: ${{ always() }}

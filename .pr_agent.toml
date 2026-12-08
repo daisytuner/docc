@@ -6,6 +6,8 @@ fallback_models = []
 auto_describe = true
 auto_review = true
 auto_improve = false
+handle_push_trigger = true
+push_commands = ["/describe", "/review"]
 
 [pr_description]
 enable_pr_diagram = true
