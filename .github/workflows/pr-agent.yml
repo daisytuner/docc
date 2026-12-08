@@ -1,0 +1,39 @@
+name: PR Agent
+
+on:
+  pull_request:
+    types: [opened, reopened, ready_for_review, synchronize]
+
+jobs:
+  pr_agent_job:
+    if: >
+      github.event.sender.type != 'Bot' &&
+      github.event.pull_request.draft == false &&
+      github.event.pull_request.head.repo.full_name == github.repository
+
+    runs-on: ubuntu-latest
+
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: write
+
+    steps:
+      - name: Check out PR base for review skills
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          persist-credentials: false
+
+      - name: PR Agent
+        uses: The-PR-Agent/pr-agent@v0.51.0
+        env:
+          GITHUB_TOKEN: ${{ secrets.PR_AGENT_TOKEN }}
+          CONFIG__MODEL: github_copilot/gpt-5.3-codex
+          CONFIG__FALLBACK_MODELS: '[]'
+          SKILLS__ENABLED: "true"
+          SKILLS__PATHS: '[".github/skills"]'
+
+          github_action_config.auto_describe: "true"
+          github_action_config.auto_review: "true"
+          github_action_config.auto_improve: "false"
