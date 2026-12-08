@@ -8,16 +8,19 @@ permissions:
 
 jobs:
   tests-rocm:
-    timeout-minutes: 60
+    timeout-minutes: 120
     runs-on:
       group: dahlia
       labels: rocm
     container:
       image: daisytuner/docc-run-env-llvm21-ubuntu-24.04-rocm7.2:latest-amd64
       options: >-
-        --cap-add=PERFMON
+        --security-opt seccomp=/etc/containers/seccomp-papi.json
+        --security-opt unmask=/sys/devices:/sys/bus/event_source
         --device /dev/kfd
         --device /dev/dri
+        --annotation run.oci.keep_original_groups=1
+
     env:
       DOCC_ROCM_ARCH: gfx1201
 
