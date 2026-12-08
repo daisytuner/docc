@@ -20,8 +20,17 @@ jobs:
 
     env:
       CONFIG__MODEL: github_copilot/gpt-5.3-codex
+      CONFIG__FALLBACK_MODELS: '[]'
       SKILLS__ENABLED: "true"
       SKILLS__PATHS: '[".github/skills"]'
+      GITHUB_ACTION_CONFIG__PUSH_COMMANDS: >-
+        ["/describe", "/review",
+        "/ask 'Apply only the architecture-review skill. Write a standalone Markdown summary titled
+        Architecture Assessment. Follow the skill output guidance, cite evidence from the diff,
+        mark unknowns, and explain if the assessment does not apply.'",
+        "/ask 'Apply only the dependency-review skill. Write a standalone Markdown summary titled
+        Dependency Assessment. Follow the skill output guidance, cite evidence from the diff,
+        mark unknowns, and explain if the assessment does not apply.'"]
 
     steps:
       - name: Check out PR base for review skills
@@ -69,22 +78,46 @@ jobs:
         uses: The-PR-Agent/pr-agent@v0.51.0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          CONFIG__FALLBACK_MODELS: '[]'
           GITHUB_COPILOT_TOKEN_DIR: /github/runner_temp/pr-agent-copilot
 
           github_action_config.auto_describe: "true"
           github_action_config.auto_review: "true"
           github_action_config.auto_improve: "false"
           GITHUB_ACTION_CONFIG__HANDLE_PUSH_TRIGGER: "true"
-          # Only synchronize events run this list; opening a PR uses the auto_* settings above.
-          GITHUB_ACTION_CONFIG__PUSH_COMMANDS: >-
-            ["/describe", "/review",
-            "/ask 'Apply only the architecture-review skill. Write a standalone Markdown summary titled
-            Architecture Assessment. Follow the skill output guidance, cite evidence from the diff,
-            mark unknowns, and explain if the assessment does not apply.'",
-            "/ask 'Apply only the dependency-review skill. Write a standalone Markdown summary titled
-            Dependency Assessment. Follow the skill output guidance, cite evidence from the diff,
-            mark unknowns, and explain if the assessment does not apply.'"]
+
+      - name: Run assessment asks on PR opening
+        if: github.event.action == 'opened'
+        shell: bash
+        env:
+          GITHUB__USER_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_URL: ${{ github.event.pull_request.html_url }}
+        run: |
+          docker run --rm -i \
+            --workdir /github/workspace \
+            --volume "$GITHUB_WORKSPACE/.github/skills:/github/workspace/.github/skills:ro" \
+            --volume "$RUNNER_TEMP/pr-agent-copilot:/copilot:ro" \
+            --env GITHUB_COPILOT_TOKEN_DIR=/copilot \
+            --env GITHUB__USER_TOKEN --env PR_URL --env CONFIG__MODEL \
+            --env CONFIG__FALLBACK_MODELS --env SKILLS__ENABLED --env SKILLS__PATHS \
+            --env GITHUB_ACTION_CONFIG__PUSH_COMMANDS \
+            --entrypoint python pragent/pr-agent:github_action - <<'PY'
+          import json
+          import os
+          import subprocess
+          import sys
+
+          from pr_agent.agent.pr_agent import parse_command
+
+          commands = json.loads(os.environ["GITHUB_ACTION_CONFIG__PUSH_COMMANDS"])
+          asks = [args for command in commands if (args := parse_command(command)) and args[0] == "/ask"]
+          if not asks:
+              raise SystemExit("No assessment /ask commands are configured.")
+          for _, *question in asks:
+              subprocess.run(
+                  [sys.executable, "-m", "pr_agent.cli", "--pr_url", os.environ["PR_URL"], "ask", *question],
+                  check=True,
+              )
+          PY
 
       - name: Remove Copilot credentials
         if: ${{ always() }}
