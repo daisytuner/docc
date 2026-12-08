@@ -18,12 +18,39 @@ jobs:
       issues: write
       pull-requests: write
 
+    env:
+      CONFIG__MODEL: github_copilot/gpt-5.3-codex
+      SKILLS__ENABLED: "true"
+      SKILLS__PATHS: '[".github/skills"]'
+
     steps:
       - name: Check out PR base for review skills
         uses: actions/checkout@v4
         with:
           ref: ${{ github.event.pull_request.base.sha }}
           persist-credentials: false
+
+      - name: Verify PR-Agent skill context
+        shell: bash
+        run: |
+          # Use the runtime image behind the PR-Agent Docker action below.
+          docker run --rm -i --network none \
+            --workdir /github/workspace \
+            --volume "$GITHUB_WORKSPACE/.github/skills:/github/workspace/.github/skills:ro" \
+            --env CONFIG__MODEL --env SKILLS__ENABLED --env SKILLS__PATHS \
+            --entrypoint python pragent/pr-agent:github_action - <<'PY'
+          import re
+
+          from pr_agent.algo.skills_loader import get_skills_context
+
+          expected = {"architecture-review", "code-review", "dependency-review"}
+          context = get_skills_context()
+          loaded = set(re.findall(r"^### Skill: ([a-z0-9-]+)$", context, re.MULTILINE))
+          missing = expected - loaded
+          if missing:
+              raise SystemExit("Missing from PR-Agent skill context: " + ", ".join(sorted(missing)))
+          print("PR-Agent skill context contains: " + ", ".join(sorted(loaded)))
+          PY
 
       - name: Prepare Copilot credentials
         shell: bash
@@ -42,11 +69,8 @@ jobs:
         uses: The-PR-Agent/pr-agent@v0.51.0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          CONFIG__MODEL: github_copilot/gpt-5.3-codex
           CONFIG__FALLBACK_MODELS: '[]'
           GITHUB_COPILOT_TOKEN_DIR: /github/runner_temp/pr-agent-copilot
-          SKILLS__ENABLED: "true"
-          SKILLS__PATHS: '[".github/skills"]'
 
           github_action_config.auto_describe: "true"
           github_action_config.auto_review: "true"
