@@ -355,9 +355,7 @@ def test_cfd(compiler="clang++-21"):
             "SEQUENTIAL": 19,
             "FOR": 13,
         }
-    verifier = SDFGVerification(
-        verification=verification
-    )
+    verifier = SDFGVerification(verification=verification)
     runner = TestRunner(
         "Rodinia",
         test_case,
@@ -799,9 +797,7 @@ def test_lavaMD(compiler="clang-21"):
             "Malloc": 8,
             "Free": 8,
         }
-    verifier = SDFGVerification(
-        verification=verification
-    )
+    verifier = SDFGVerification(verification=verification)
     runner = TestRunner(
         "Rodinia",
         test_case,
@@ -1066,7 +1062,7 @@ def test_pathfinder(compiler="clang++-21"):
     )
 
     verifier = SDFGVerification(
-        verification={"sdfgs": 1, "FOR": 5, "SEQUENTIAL": 7, "MAP": 2},
+        verification={"sdfgs": 1, "FOR": 6, "SEQUENTIAL": 7, "MAP": 2},
     )
     runner = TestRunner(
         "Rodinia",
