@@ -15,7 +15,8 @@ jobs:
     container:
       image: daisytuner/docc-run-env-llvm21-ubuntu-24.04-et:latest-amd64
       options: >-
-        --cap-add=PERFMON
+        --security-opt seccomp=/etc/containers/seccomp-papi.json
+        --security-opt unmask=/sys/devices:/sys/bus/event_source
         --gpus=all
 
     steps:
@@ -138,9 +139,11 @@ jobs:
     container:
       image: daisytuner/docc-run-env-vllm-rocm-ubuntu-22.04:latest-amd64
       options: >-
-        --cap-add=PERFMON
+        --security-opt seccomp=/etc/containers/seccomp-papi.json
+        --security-opt unmask=/sys/devices:/sys/bus/event_source
         --device /dev/kfd
         --device /dev/dri
+        --annotation run.oci.keep_original_groups=1
 
     env:
       DOCC_INFERENCE: "ON" #skips certain tests only when inference enabled.
@@ -380,7 +383,8 @@ jobs:
     container:
       image: daisytuner/docc-run-env-llvm21-ubuntu-24.04-et:latest-amd64
       options: >-
-        --cap-add=PERFMON
+        --security-opt seccomp=/etc/containers/seccomp-papi.json
+        --security-opt unmask=/sys/devices:/sys/bus/event_source
     strategy:
       fail-fast: false
       matrix:
@@ -455,7 +459,8 @@ jobs:
     container:
       image: daisytuner/docc-run-env-llvm21-ubuntu-24.04-host:latest-amd64
       options: >-
-        --cap-add=PERFMON
+        --security-opt seccomp=/etc/containers/seccomp-papi.json
+        --security-opt unmask=/sys/devices:/sys/bus/event_source
     strategy:
       fail-fast: false
       matrix:
@@ -517,7 +522,8 @@ jobs:
     container:
       image: daisytuner/docc-run-env-llvm21-ubuntu-24.04-host:latest-arm64
       options: >-
-        --cap-add=PERFMON
+        --security-opt seccomp=/etc/containers/seccomp-papi.json
+        --security-opt unmask=/sys/devices:/sys/bus/event_source
     strategy:
       fail-fast: false
       matrix:
