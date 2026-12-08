@@ -10,7 +10,7 @@ pytest
 pytest-xdist
 pytest-cov
 coverage
-black==26.10.1
+-r requirements-formatter.txt
 pyright==1.1.411
 requests
 jsonschema
