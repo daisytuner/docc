@@ -567,10 +567,10 @@ jobs:
         run: |
           export LD_LIBRARY_PATH=/usr/local/lib:$LD_LIBRARY_PATH
 
-          pytest -v -n auto python/tests -m "unmarked"
+          pytest -v -n 16 python/tests -m "unmarked"
 
-          pytest -v -n auto python/benchmarks/ -k none
-          pytest -v -n auto python/benchmarks/ -k sequential
+          pytest -v -n 16 python/benchmarks/ -k none
+          pytest -v -n 16 python/benchmarks/ -k sequential
 
       - name: PyTorch Tests
         env:
@@ -578,8 +578,8 @@ jobs:
         run: |
           export LD_LIBRARY_PATH=/usr/local/lib:$LD_LIBRARY_PATH
 
-          pytest -v -n auto pytorch/tests
-          pytest -v -n auto pytorch/tests --target=sequential
+          pytest -v -n 16 pytorch/tests
+          pytest -v -n 16 pytorch/tests --target=sequential
 
   finish:
     needs: [cpp-tests-linux, python-tests-linux, mlir-tests-linux, llvm-tests-linux, pytorch-tests-linux,]
