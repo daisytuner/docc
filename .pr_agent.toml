@@ -13,12 +13,11 @@ push_commands = ["/describe", "/review"]
 enable_pr_diagram = true
 publish_labels = true
 extra_instructions = """\
-Apply the loaded architecture-review and dependency-review skills to the PR diff. \
-Within the existing description field, include concise Markdown bullets labeled \
-**Architecture Assessment** and **Dependency Assessment**. Use the skills' criteria \
-to explain changes to components, boundaries, contracts, and consumers where relevant. \
-Cite changed files, distinguish verified facts from unknowns, and explain when an \
-assessment does not apply. Keep the required response schema unchanged.\
+Apply the architecture-review and dependency-review skills.
+Keep the standard /describe format and add Markdown subsections titled
+Architecture Assessment and Dependency Assessment within the existing description field.
+Follow the skills' output guidance where applicable.
+Cite evidence from the diff, mark unknowns, and explain when an assessment does not apply.\
 """
 
 [skills]
