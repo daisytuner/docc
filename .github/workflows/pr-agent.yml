@@ -41,7 +41,7 @@ jobs:
       - name: PR Agent
         uses: The-PR-Agent/pr-agent@v0.51.0
         env:
-          GITHUB_TOKEN: ${{ secrets.PR_AGENT_TOKEN }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           CONFIG__MODEL: github_copilot/gpt-5.3-codex
           CONFIG__FALLBACK_MODELS: '[]'
           GITHUB_COPILOT_TOKEN_DIR: /github/runner_temp/pr-agent-copilot
