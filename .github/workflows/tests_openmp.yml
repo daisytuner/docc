@@ -131,6 +131,8 @@ jobs:
       labels: L4
     container:
       image: daisytuner/docc-run-env-llvm21-ubuntu-24.04-host:latest-arm64
+      options: >-
+        --pids-limit=-1
 
     steps:
       - uses: actions/checkout@v7

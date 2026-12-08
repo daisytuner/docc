@@ -527,6 +527,7 @@ jobs:
       options: >-
         --security-opt seccomp=/etc/containers/seccomp-papi.json
         --security-opt unmask=/sys/devices:/sys/bus/event_source
+        --pids-limit=-1
     strategy:
       fail-fast: false
       matrix:
