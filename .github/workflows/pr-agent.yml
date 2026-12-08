@@ -76,7 +76,10 @@ jobs:
           github_action_config.auto_review: "true"
           github_action_config.auto_improve: "false"
           GITHUB_ACTION_CONFIG__HANDLE_PUSH_TRIGGER: "true"
-          GITHUB_ACTION_CONFIG__PUSH_COMMANDS: '["/describe", "/review"]'
+          GITHUB_ACTION_CONFIG__PUSH_COMMANDS: >-
+            ["/describe", "/review", "/ask 'Apply the architecture-review and dependency-review skills.
+            Write a Markdown summary with Architecture Assessment and Dependency Assessment headings.
+            Cite evidence from the diff, mark unknowns, and explain when an assessment does not apply.'"]
 
       - name: Remove Copilot credentials
         if: ${{ always() }}

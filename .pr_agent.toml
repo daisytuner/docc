@@ -7,7 +7,11 @@ auto_describe = true
 auto_review = true
 auto_improve = false
 handle_push_trigger = true
-push_commands = ["/describe", "/review"]
+push_commands = [
+    "/describe",
+    "/review",
+    "/ask 'Apply the architecture-review and dependency-review skills. Write a Markdown summary with Architecture Assessment and Dependency Assessment headings. Cite evidence from the diff, mark unknowns, and explain when an assessment does not apply.'",
+]
 
 [pr_description]
 enable_pr_diagram = true
