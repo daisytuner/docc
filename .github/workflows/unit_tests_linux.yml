@@ -521,6 +521,7 @@ jobs:
       OPENBLAS_NUM_THREADS: 8
     runs-on:
       group: aster
+      labels: L4
     container:
       image: daisytuner/docc-run-env-llvm21-ubuntu-24.04-host:latest-arm64
       options: >-
