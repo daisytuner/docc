@@ -76,6 +76,7 @@ jobs:
           github_action_config.auto_review: "true"
           github_action_config.auto_improve: "false"
           GITHUB_ACTION_CONFIG__HANDLE_PUSH_TRIGGER: "true"
+          # Only synchronize events run this list; opening a PR uses the auto_* settings above.
           GITHUB_ACTION_CONFIG__PUSH_COMMANDS: >-
             ["/describe", "/review",
             "/ask 'Apply only the architecture-review skill. Write a standalone Markdown summary titled
