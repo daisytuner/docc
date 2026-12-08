@@ -124,6 +124,8 @@ jobs:
 
   tests-openmp-arm64:
     timeout-minutes: 120
+    env:
+      OPENBLAS_NUM_THREADS: 8
     runs-on:
       group: aster
     container:
