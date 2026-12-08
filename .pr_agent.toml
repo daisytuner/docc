@@ -7,15 +7,20 @@ auto_describe = true
 auto_review = true
 auto_improve = false
 handle_push_trigger = true
-push_commands = [
-    "/describe",
-    "/review",
-    "/ask 'Apply the architecture-review and dependency-review skills. Write a Markdown summary with Architecture Assessment and Dependency Assessment headings. Cite evidence from the diff, mark unknowns, and explain when an assessment does not apply.'",
-]
+push_commands = ["/describe", "/review"]
 
 [pr_description]
 enable_pr_diagram = true
 publish_labels = true
+extra_instructions = """\
+Apply the loaded architecture-review and dependency-review skills to the PR diff. \
+Within the existing description field, include concise Markdown bullets labeled \
+**Architecture Assessment** and **Dependency Assessment**. Use the skills' criteria \
+to explain changes to components, boundaries, contracts, and consumers where relevant. \
+Cite changed files, distinguish verified facts from unknowns, and explain when an \
+assessment does not apply. Keep the required response schema unchanged.\
+"""
 
 [skills]
 enabled = true
+max_skills_tokens = 8000
