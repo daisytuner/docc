@@ -27,6 +27,11 @@ jobs:
       - name: PR Agent
         uses: The-PR-Agent/pr-agent@v0.51.0
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_TOKEN: ${{ secrets.PR_AGENT_TOKEN }}
           OPENAI_KEY: ${{ secrets.OPENAI_KEY }}
+
+          github_action_config.auto_describe: "true"
+          github_action_config.auto_review: "true"
+          github_action_config.auto_improve: "false"
+
           # SKILLS__PATHS: '[".pr_agent/skills"]'
