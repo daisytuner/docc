@@ -105,8 +105,12 @@ class GraphParser(GraphParserBase):
         Whether the node is a subgraph, such as a scan's combine function, which a higher-order operation takes:
         torch.export lifts parameters, buffers and constants to placeholders, so attributes are subgraphs only.
         """
-        return node.op == "get_attr" and isinstance(
-            getattr(self.ep.graph_module, node.target), torch.fx.GraphModule
+        return (
+            node.op == "get_attr"
+            and isinstance(node.target, str)
+            and isinstance(
+                getattr(self.ep.graph_module, node.target), torch.fx.GraphModule
+            )
         )
 
     def get_tensors_from_arg(self, arg: Argument) -> list[TensorName]:
