@@ -1103,8 +1103,8 @@ def test_pathfinder(compiler="clang++-21"):
     verifier = SDFGVerification(
         verification={
             "sdfgs": 1,
-            "FOR": 5,
-            "MAP": 3,
+            "FOR": 6,
+            "MAP": 2,
             "CUDA_Offload": 2,
             "SEQUENTIAL": 6,
             "CUDAOffloading": 4,

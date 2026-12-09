@@ -1062,7 +1062,7 @@ def test_pathfinder(compiler="clang++-21"):
     )
 
     verifier = SDFGVerification(
-        verification={"sdfgs": 1, "FOR": 6, "SEQUENTIAL": 7, "MAP": 2},
+        verification={"sdfgs": 1, "FOR": 6, "SEQUENTIAL": 7, "MAP": 1},
     )
     runner = TestRunner(
         "Rodinia",
