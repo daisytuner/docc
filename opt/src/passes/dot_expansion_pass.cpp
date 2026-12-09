@@ -1,5 +1,7 @@
 #include "sdfg/passes/dot_expansion_pass.h"
 
+#include <iostream>
+
 #include "sdfg/data_flow/library_nodes/math/blas/dot_node.h"
 #include "sdfg/data_flow/library_nodes/math/math_node.h"
 #include "sdfg/passes/expansion/library_node_expansion_pass.h"
@@ -16,6 +18,8 @@ DotExpansion::DotExpansion(builder::StructuredSDFGBuilder& builder, analysis::An
 }
 
 bool DotExpansion::visit() {
+    std::cout << "Starting dot expansion\n";
+    std::cerr << "Dot expansion target: " << this->builder_.subject().name() << '\n';
     DEBUG_PRINTLN("Running DotExpansionPass on " << this->builder_.subject().name());
     return visitor::NonStoppingStructuredSDFGVisitor::visit();
 }
