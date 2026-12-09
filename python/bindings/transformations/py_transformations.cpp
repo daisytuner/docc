@@ -1,5 +1,7 @@
 #include "py_transformations.h"
 
+#include <pybind11/stl/filesystem.h>
+
 #include <nlohmann/json.hpp>
 #include <sstream>
 
