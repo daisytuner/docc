@@ -172,7 +172,7 @@ jobs:
           pip install pybind11 coverage build scikit-build-core
           pip install pytest pytest-xdist
           pip install numpy scipy ml_dtypes jsonschema transformers
-          pip install -r pytorch/requirements-formatter.txt
+          pip install -r requirements-formatter.txt
 
       - name: Build
         run: |
@@ -336,7 +336,7 @@ jobs:
           pip install pybind11 coverage build scikit-build-core
           pip install pytest pytest-xdist
           pip install numpy scipy ml_dtypes jsonschema
-          pip install -r pytorch/requirements-formatter.txt
+          pip install -r requirements-formatter.txt
 
       - name: Build
         run: |
@@ -421,7 +421,7 @@ jobs:
           pip install pybind11 coverage build scikit-build-core
           pip install pytest pytest-xdist pytest-cov
           pip install sympy numpy ml_dtypes scipy
-          pip install -r pytorch/requirements-formatter.txt
+          pip install -r requirements-formatter.txt
 
       - name: Build
         run: |

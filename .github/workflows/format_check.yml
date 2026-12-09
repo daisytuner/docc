@@ -33,7 +33,7 @@ jobs:
 
       - name: Install formatters
         run: |
-          pip install -r pytorch/requirements-formatter.txt
+          pip install -r requirements-formatter.txt
 
       - name: C++ Formatting
         shell: bash
