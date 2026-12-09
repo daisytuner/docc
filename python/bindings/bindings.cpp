@@ -1445,8 +1445,7 @@ PYBIND11_MODULE(_sdfg, m) {
     m.def(
         "resolve_contraction_precision",
         [](const std::string& target, const std::optional<std::string>& spec) -> std::string {
-            return sdfg::fp_math::
-                resolve_contraction_precision(docc_context.get_target_handler(target), spec.value_or(""));
+            return sdfg::fp_math::resolve_contraction_precision(docc_context.get_target_handler(target), spec.value_or(""));
         },
         py::arg("target"),
         py::arg("spec") = py::none(),
