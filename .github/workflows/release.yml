@@ -15,6 +15,11 @@ on:
         type: boolean
         default: false
 
+env:
+  # Shared self-hosted runners saturate the link to PyPI; pip defaults are 15s / 5 retries
+  PIP_DEFAULT_TIMEOUT: 60
+  PIP_RETRIES: 10
+
 jobs:
   # Stage 0: Get this release's version from the backend. This is the only job that talks to the release
   # ledger; every build job receives the number through DOCC_RELEASE_VERSION, so all artifacts of one release
