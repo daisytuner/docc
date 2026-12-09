@@ -60,50 +60,24 @@ enum PrimitiveType {
  * @class StorageType
  * @brief Represents the storage location and management characteristics of data
  *
- * StorageType defines where data is stored (e.g., CPU stack, CPU heap, GPU memory)
- * and how its allocation and deallocation are managed.
+ * StorageType defines where data is stored (e.g., CPU stack, CPU heap, GPU memory).
  */
 class StorageType {
-public:
-    /**
-     * @enum AllocationType
-     * @brief Defines how memory allocation/deallocation is managed
-     */
-    enum AllocationType {
-        Unmanaged, ///< Memory is not automatically managed
-        Managed, ///< Memory is automatically managed
-    };
-
 private:
     std::string value_; ///< Storage location identifier
     symbolic::Expression allocation_size_; ///< Size to allocate
-    AllocationType allocation_; ///< Allocation management type
-    AllocationType deallocation_; ///< Deallocation management type
     std::vector<symbolic::Expression> args_; ///< Additional arguments (e.g., page_size for specialized hardware)
 
 public:
     /**
-     * @brief Constructs a StorageType with default unmanaged allocation
+     * @brief Constructs a StorageType
      * @param value The storage location identifier
      */
-    StorageType(const std::string& value)
-        : value_(value), allocation_size_(SymEngine::null), allocation_(Unmanaged), deallocation_(Unmanaged) {
+    StorageType(const std::string& value) : value_(value), allocation_size_(SymEngine::null) {
     }
 
-    /**
-     * @brief Constructs a StorageType with explicit allocation management
-     * @param value The storage location identifier
-     * @param allocation_size The size to allocate
-     * @param allocation The allocation management type
-     * @param deallocation The deallocation management type
-     */
-    StorageType(
-        const std::string& value,
-        const symbolic::Expression& allocation_size,
-        AllocationType allocation,
-        AllocationType deallocation
-    )
-        : value_(value), allocation_size_(allocation_size), allocation_(allocation), deallocation_(deallocation) {
+    StorageType(const std::string& value, const symbolic::Expression& allocation_size)
+        : value_(value), allocation_size_(allocation_size) {
     }
 
     /// @brief Gets the storage location identifier
@@ -158,26 +132,6 @@ public:
         args_ = std::move(args);
     }
 
-    /// @brief Gets the allocation management type
-    AllocationType allocation() const {
-        return allocation_;
-    }
-
-    /// @brief Sets the allocation management type
-    void allocation(AllocationType allocation) {
-        allocation_ = allocation;
-    }
-
-    /// @brief Gets the deallocation management type
-    AllocationType deallocation() const {
-        return deallocation_;
-    }
-
-    /// @brief Sets the deallocation management type
-    void deallocation(AllocationType deallocation) {
-        deallocation_ = deallocation;
-    }
-
     /**
      * @brief Compares two StorageType objects for equality
      * @param other The StorageType to compare with
@@ -185,12 +139,6 @@ public:
      */
     bool operator==(const StorageType& other) const {
         if (value_ != other.value_) {
-            return false;
-        }
-        if (allocation_ != other.allocation_) {
-            return false;
-        }
-        if (deallocation_ != other.deallocation_) {
             return false;
         }
         if (!symbolic::null_safe_eq(allocation_size_, other.allocation_size_)) {
@@ -267,33 +215,18 @@ public:
 
     /**
      * @brief Creates a CPU stack storage type
-     * @return StorageType configured for CPU stack with unmanaged allocation
+     * @return StorageType configured for CPU stack
      */
     static StorageType CPU_Stack() {
-        return StorageType("CPU_Stack", SymEngine::null, StorageType::Unmanaged, StorageType::Unmanaged);
+        return StorageType("CPU_Stack");
     }
 
     /**
-     * @brief Creates a CPU heap storage type with default unmanaged allocation
-     * @return StorageType configured for CPU heap with unmanaged allocation
+     * @brief Creates a CPU heap storage type
+     * @return StorageType configured for CPU heap
      */
     static StorageType CPU_Heap() {
-        return StorageType("CPU_Heap", SymEngine::null, StorageType::Unmanaged, StorageType::Unmanaged);
-    }
-
-    /**
-     * @brief Creates a CPU heap storage type with explicit allocation management
-     * @param allocation_size The size to allocate
-     * @param allocation The allocation management type
-     * @param deallocation The deallocation management type
-     * @return StorageType configured for CPU heap with specified allocation management
-     */
-    static StorageType CPU_Heap(
-        symbolic::Expression allocation_size,
-        StorageType::AllocationType allocation,
-        StorageType::AllocationType deallocation
-    ) {
-        return StorageType("CPU_Heap", allocation_size, allocation, deallocation);
+        return StorageType("CPU_Heap");
     }
 
     /// @brief Creates an NVIDIA generic memory storage type

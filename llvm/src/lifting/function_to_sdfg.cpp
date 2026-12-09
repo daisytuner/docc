@@ -807,36 +807,30 @@ std::unique_ptr<sdfg::StructuredSDFG> FunctionToSDFG::simplify(std::unique_ptr<s
 
     dump_structured_sdfg(builder_opt.subject(), "11.pointerevo");
 
-    // Convert lib-calls into managed memory
-    sdfg::passes::Pipeline memory = sdfg::passes::Pipeline::memory();
-    memory.run(builder_opt, analysis_manager);
-
-    dump_structured_sdfg(builder_opt.subject(), "12.memorymgmt");
-
     // Dead code elimination
     symbol_propagation_pass.run(builder_opt, analysis_manager);
     dce.run(builder_opt, analysis_manager);
     dde.run(builder_opt, analysis_manager);
 
-    dump_structured_sdfg(builder_opt.subject(), "13.dde");
+    dump_structured_sdfg(builder_opt.subject(), "12.dde");
 
     // Convert for loops into maps and reductions
     sdfg::parallelization::AutoParallelization map_conversion_pass;
     map_conversion_pass.run(builder_opt, analysis_manager);
 
-    dump_structured_sdfg(builder_opt.subject(), "14.auto_parallelization");
+    dump_structured_sdfg(builder_opt.subject(), "13.auto_parallelization");
 
     // Move code out of maps where possible
     code_motion.run(builder_opt, analysis_manager);
 
-    dump_structured_sdfg(builder_opt.subject(), "15.codemotion");
+    dump_structured_sdfg(builder_opt.subject(), "14.codemotion");
 
     // Dead code elimination
     dde.run(builder_opt, analysis_manager);
     dce.run(builder_opt, analysis_manager);
     dataflow_simplification.run(builder_opt, analysis_manager);
 
-    dump_structured_sdfg(builder_opt.subject(), "16.dde");
+    dump_structured_sdfg(builder_opt.subject(), "15.dde");
 
     return builder_opt.move();
 }

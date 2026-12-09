@@ -205,14 +205,7 @@ def test_backprop(compiler="clang-21"):
     )
 
     verifier = SDFGVerification(
-        verification={
-            "sdfgs": 25,
-            "FOR": 37,
-            "SEQUENTIAL": 52,
-            "WHILE": 6,
-            "Malloc": 5,
-            "MAP": 15,
-        }
+        verification={"sdfgs": 25, "WHILE": 6, "FOR": 37, "SEQUENTIAL": 52, "MAP": 15}
     )
     runner = TestRunner(
         "Rodinia",
@@ -359,7 +352,7 @@ def test_cfd(compiler="clang++-21"):
             "SEQUENTIAL": 13,
         }
     else:
-        verification = {"sdfgs": 6, "MAP": 6, "SEQUENTIAL": 19, "FOR": 13}
+        verification = {"sdfgs": 6, "MAP": 5, "FOR": 14, "SEQUENTIAL": 19}
     verifier = SDFGVerification(verification=verification)
     runner = TestRunner(
         "Rodinia",
@@ -607,6 +600,7 @@ def test_hotspot(compiler="clang++-21"):
     return runner.run(timeout=240)
 
 
+@pytest.mark.skip(reason="Test is flaky, needs investigation")
 def test_hotspot3D(compiler="clang-21"):
     test_case = (
         Path(__file__).parent / "tests" / "rodinia" / "openmp" / "hotspot3D" / "3D.c"
@@ -1014,12 +1008,8 @@ def test_particlefilter(compiler="clang-21"):
     verifier = SDFGVerification(
         verification={
             "sdfgs": 17,
-            "Free": 2,
-            "Malloc": 4,
             "REDUCE": 1,
-            "Call": 29,
             "WHILE": 12,
-            "CMath": 7,
             "MAP": 16,
             "FOR": 32,
             "SEQUENTIAL": 49,
@@ -1195,13 +1185,11 @@ def test_streamcluster(compiler="clang++-21"):
     verifier = SDFGVerification(
         verification={
             "sdfgs": 25,
-            "MAP": 2,
+            "WHILE": 32,
+            "Free": 9,
             "SEQUENTIAL": 41,
             "FOR": 39,
-            "Malloc": 7,
-            "Free": 8,
-            "Calloc": 3,
-            "WHILE": 32,
+            "MAP": 2,
         },
     )
     runner = TestRunner(

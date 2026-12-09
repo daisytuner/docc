@@ -30,10 +30,6 @@ bool DeadReferenceElimination::
         if (!dynamic_cast<const types::Pointer*>(&type)) {
             continue;
         }
-        if (type.storage_type().allocation() == types::StorageType::AllocationType::Managed ||
-            type.storage_type().deallocation() == types::StorageType::AllocationType::Managed) {
-            continue;
-        }
 
         // Requirement: Pointer is only assigned
         if (users.num_reads(name) > 0 || users.num_writes(name) > 0) {

@@ -133,9 +133,6 @@ AutoParallelization::Classification AutoParallelization::classify(
         if (type.type_id() != types::TypeID::Pointer) {
             continue;
         }
-        if (type.storage_type().allocation() == types::StorageType::AllocationType::Managed) {
-            continue;
-        }
 
         // or alias of loop-local storage
         if (users.moves(container).size() != 1) {
@@ -150,9 +147,7 @@ AutoParallelization::Classification AutoParallelization::classify(
             return Classification::None;
         }
         auto& move_type = builder.subject().type(move_src.data());
-        if (move_type.storage_type().allocation() == types::StorageType::AllocationType::Unmanaged) {
-            return Classification::None;
-        }
+        return Classification::None;
     }
 
     // c. indvar not used after for
