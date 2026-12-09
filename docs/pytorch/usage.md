@@ -53,7 +53,7 @@ The backend accepts the same options as the [Python `@native` decorator](../pyth
 
 | Option             | Default | Description                                                                                                  |
 | ------------------ | ------- | ------------------------------------------------------------------------------------------------------------ |
-| `approximate_math` | `True`  | Fast, approximate math functions on GPUs, like the default `torch.compile` backend (Inductor)                 |
+| `approximate_math` | `True`  | Fast, approximate math functions on GPUs and, on Linux x86-64 CPUs, from glibc's vector math library, like the default `torch.compile` backend (Inductor) |
 | `on_compile`       | —       | Function that docc calls after compiling a graph, see below                                                  |
 
 Unknown options are ignored with a warning.

@@ -11,7 +11,8 @@
 namespace sdfg {
 namespace passes {
 
-/// Marks every CMathNode as approximate, permitting fast device intrinsics (e.g. __expf).
+/// Marks every CMathNode as approximate, permitting fast device intrinsics (e.g. __expf) and, on CPUs, vector math
+/// libraries (e.g. glibc's libmvec).
 class ApproximateMath : public visitor::NonStoppingStructuredSDFGVisitor {
 public:
     ApproximateMath(builder::StructuredSDFGBuilder& builder, analysis::AnalysisManager& analysis_manager);
@@ -24,6 +25,9 @@ public:
 };
 
 typedef VisitorPass<ApproximateMath> ApproximateMathPass;
+
+/// Whether a CMathNode of @p sdfg is approximate.
+bool uses_approximate_math(StructuredSDFG& sdfg);
 
 } // namespace passes
 } // namespace sdfg
