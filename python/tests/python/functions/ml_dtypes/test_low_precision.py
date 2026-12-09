@@ -221,6 +221,7 @@ class TestWidening:
         )
         assert received == [torch.float32] * 2
         # Host callers get host arrays back, in the caller's type.
+        assert isinstance(result, np.ndarray)
         assert result.dtype == dtype
         np.testing.assert_array_equal(
             result.astype(np.float32), (a * b).astype(np.float32)

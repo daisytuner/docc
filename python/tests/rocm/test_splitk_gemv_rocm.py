@@ -40,7 +40,7 @@ DTYPES = {
 
 def _loop(builder, indvar):
     loop = AnalysisManager(builder).loop_analysis().find_loop_by_indvar(indvar)
-    assert loop is not None, indvar
+    assert isinstance(loop, StructuredLoop), indvar
     return loop
 
 

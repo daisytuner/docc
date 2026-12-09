@@ -1,6 +1,7 @@
 """Tests for Sequence and Transition bindings."""
 
 import pytest
+from _type_helpers import expect_type
 from docc.sdfg import (
     StructuredSDFGBuilder,
     Scalar,
@@ -8,6 +9,7 @@ from docc.sdfg import (
     DebugInfo,
     Sequence,
     Block,
+    AssignmentBlock,
 )
 
 
@@ -177,7 +179,7 @@ class TestAssignmentBlock:
         sdfg = builder.move()
         root = sdfg.root
 
-        assignment_block = root.at(0)
+        assignment_block = expect_type(root.at(0), AssignmentBlock)
         assert assignment_block.empty is True
 
     def test_assignment_block_size(self):
@@ -188,7 +190,7 @@ class TestAssignmentBlock:
         sdfg = builder.move()
         root = sdfg.root
 
-        assignment_block = root.at(0)
+        assignment_block = expect_type(root.at(0), AssignmentBlock)
         assert assignment_block.size == 0
 
     def test_assignment_block_repr(self):

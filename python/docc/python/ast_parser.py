@@ -3,10 +3,12 @@ import copy
 import inspect
 import textwrap
 import numpy as np
+from typing import cast
 from docc.sdfg import (
     Scalar,
     PrimitiveType,
     Pointer,
+    Type,
     TaskletCode,
     DebugInfo,
     Structure,
@@ -55,8 +57,8 @@ class ASTParser(ast.NodeVisitor):
         unique_counter_ref=None,
         structure_member_info=None,
         memory_handler=None,
-        default_float="float64",
-        default_int="int64",
+        default_float: str | Scalar = "float64",
+        default_int: str | Scalar = "int64",
     ):
         self.builder = builder
 
@@ -678,6 +680,10 @@ class ASTParser(ast.NodeVisitor):
                             self.container_table[tmp_name] = member_type
 
                             elem_type = member_type.pointee_type
+                            if not isinstance(elem_type, Scalar):
+                                raise TypeError(
+                                    "Array member element type must be scalar"
+                                )
                             shape = list(member_shape) if member_shape else []
                             self.tensor_table[tmp_name] = Tensor(elem_type, shape)
 
@@ -830,8 +836,6 @@ class ASTParser(ast.NodeVisitor):
             array_name = value_str[len("_shape_proxy_") :]
             if isinstance(node.slice, ast.Constant):
                 idx = node.slice.value
-            elif isinstance(node.slice, ast.Index):
-                idx = node.slice.value.value
             else:
                 try:
                     idx = int(self.visit(node.slice))
@@ -1014,7 +1018,9 @@ class ASTParser(ast.NodeVisitor):
                     ast.Slice(lower=None, upper=None, step=None) for _ in range(ndim)
                 ]
                 slice_arg = (
-                    slices[0] if ndim == 1 else ast.Tuple(elts=slices, ctx=ast.Load())
+                    slices[0]
+                    if ndim == 1
+                    else ast.Tuple(elts=cast(list[ast.expr], slices), ctx=ast.Load())
                 )
                 slice_node = ast.Subscript(
                     value=ast.Name(id=resolved, ctx=ast.Load()),
@@ -1232,7 +1238,9 @@ class ASTParser(ast.NodeVisitor):
                     ast.Slice(lower=None, upper=None, step=None) for _ in range(ndim)
                 ]
                 slice_arg = (
-                    slices[0] if ndim == 1 else ast.Tuple(elts=slices, ctx=ast.Load())
+                    slices[0]
+                    if ndim == 1
+                    else ast.Tuple(elts=cast(list[ast.expr], slices), ctx=ast.Load())
                 )
                 slice_node = ast.Subscript(
                     value=ast.Name(id=resolved, ctx=ast.Load()),
@@ -1570,7 +1578,9 @@ class ASTParser(ast.NodeVisitor):
                     if res in self.container_table:
                         dtype = self.container_table[res]
                     elif isinstance(values[i], ast.Constant):
-                        dtype = self.type_system.constant_type(values[i].value)
+                        value_node = values[i]
+                        assert isinstance(value_node, ast.Constant)
+                        dtype = self.type_system.constant_type(value_node.value)
                     else:
                         dtype = self.type_system.literal_string_type(res)
 
@@ -1781,6 +1791,11 @@ class ASTParser(ast.NodeVisitor):
         except Exception as e:
             raise NotImplementedError(
                 f"Could not parse function {func_obj.__name__}: {e}"
+            )
+
+        if not isinstance(func_def, ast.FunctionDef):
+            raise NotImplementedError(
+                f"Cannot inline non-function source for {func_obj.__name__}"
             )
 
         if len(node.args) != len(func_def.args.args):
@@ -2147,10 +2162,12 @@ class ASTParser(ast.NodeVisitor):
                 # Determine step value and sign
                 step_str = "1"
                 step_is_negative = False
-                step_value = 1
+                step_value: int = 1
 
                 if idx.step is not None:
                     if isinstance(idx.step, ast.Constant):
+                        if not isinstance(idx.step.value, int):
+                            raise NotImplementedError("Slice steps must be integers")
                         step_value = idx.step.value
                         step_str = str(step_value)
                         step_is_negative = step_value < 0
@@ -2159,6 +2176,10 @@ class ASTParser(ast.NodeVisitor):
                     ):
                         # Handle -N syntax
                         if isinstance(idx.step.operand, ast.Constant):
+                            if not isinstance(idx.step.operand.value, int):
+                                raise NotImplementedError(
+                                    "Slice steps must be integers"
+                                )
                             step_value = -idx.step.operand.value
                             step_str = str(step_value)
                             step_is_negative = True
@@ -2380,6 +2401,8 @@ class ASTParser(ast.NodeVisitor):
             ptr_type = Pointer(dtype)
             self.builder.add_container(tmp_name, ptr_type, False)
             self.container_table[tmp_name] = ptr_type
+            if not isinstance(dtype, Scalar):
+                raise TypeError("Slice result element type must be scalar")
             tensor_info = Tensor(dtype, result_shapes)
             self.shapes_runtime_info[tmp_name] = (
                 result_shapes_runtime  # Store runtime shapes separately
@@ -2555,7 +2578,9 @@ class ASTParser(ast.NodeVisitor):
             return False, None
         if isinstance(node, ast.UnaryOp) and isinstance(node.op, ast.USub):
             ok, v = self._try_const_eval(node.operand)
-            return (True, -v) if ok else (False, None)
+            if ok and isinstance(v, (int, float, complex)):
+                return True, -v
+            return False, None
         if isinstance(node, ast.Subscript):
             ok_base, base = self._try_const_eval(node.value)
             if not ok_base:
@@ -2563,10 +2588,12 @@ class ASTParser(ast.NodeVisitor):
             ok_idx, key = self._try_const_eval(node.slice)
             if not ok_idx:
                 return False, None
-            try:
-                return True, base[key]
-            except (KeyError, IndexError, TypeError):
-                return False, None
+            if isinstance(base, (str, bytes, list, tuple, dict)):
+                try:
+                    return True, base[key]
+                except (KeyError, IndexError, TypeError):
+                    return False, None
+            return False, None
         return False, None
 
     def _resolve_tuple(self, node):
@@ -2664,6 +2691,9 @@ class ASTParser(ast.NodeVisitor):
                     "Fancy indexing combined with a scalar index is not supported"
                 )
 
+        if fancy_axis is None or cols is None:
+            raise ValueError("Fancy indexing requires a constant integer sequence")
+
         # Normalize negative column indices against the (constant) axis length.
         axis_len_str = str(shapes[fancy_axis])
         try:
@@ -2695,6 +2725,8 @@ class ASTParser(ast.NodeVisitor):
         ptr_type = Pointer(dtype)
         self.builder.add_container(tmp_name, ptr_type, False)
         self.container_table[tmp_name] = ptr_type
+        if not isinstance(dtype, Scalar):
+            raise TypeError("Fancy-index source element type must be scalar")
         self.tensor_table[tmp_name] = Tensor(dtype, out_shape)
 
         size_str = "1"
@@ -2719,7 +2751,11 @@ class ASTParser(ast.NodeVisitor):
                 upper=ast.Constant(value=k + 1),
                 step=None,
             )
-            sl = elts[0] if ndim == 1 else ast.Tuple(elts=elts, ctx=ast.Load())
+            sl = (
+                elts[0]
+                if ndim == 1
+                else ast.Tuple(elts=cast(list[ast.expr], elts), ctx=ast.Load())
+            )
             sub = ast.Subscript(
                 value=ast.Name(id=base_name, ctx=ast.Load()), slice=sl, ctx=ast.Load()
             )
@@ -2961,6 +2997,8 @@ class ASTParser(ast.NodeVisitor):
         ptr_type = Pointer(dtype)
         self.builder.add_container(tmp_name, ptr_type, False)
         self.container_table[tmp_name] = ptr_type
+        if not isinstance(dtype, Scalar):
+            raise TypeError("Reshape element type must be scalar")
         self.tensor_table[tmp_name] = Tensor(dtype, list(result_shapes))
         # Store runtime evaluable shape for this gather result
         self.shapes_runtime_info[tmp_name] = result_shapes_runtime

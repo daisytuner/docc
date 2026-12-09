@@ -1,4 +1,5 @@
 import ast
+from typing import cast
 from docc.sdfg import DebugInfo
 
 
@@ -102,7 +103,7 @@ class ArrayToElementRewriter(ast.NodeTransformer):
             return ast.Subscript(
                 value=ast.Name(id=node.id, ctx=ast.Load()),
                 slice=(
-                    ast.Tuple(elts=indices, ctx=ast.Load())
+                    ast.Tuple(elts=cast(list[ast.expr], indices), ctx=ast.Load())
                     if len(indices) > 1
                     else indices[0]
                 ),
@@ -162,7 +163,7 @@ class SliceRewriter(ast.NodeTransformer):
                 return ast.Subscript(
                     value=ast.Name(id=node.id, ctx=ast.Load()),
                     slice=(
-                        ast.Tuple(elts=indices, ctx=ast.Load())
+                        ast.Tuple(elts=cast(list[ast.expr], indices), ctx=ast.Load())
                         if len(indices) > 1
                         else indices[0]
                     ),
@@ -177,7 +178,7 @@ class SliceRewriter(ast.NodeTransformer):
                 return ast.Subscript(
                     value=node,
                     slice=(
-                        ast.Tuple(elts=indices, ctx=ast.Load())
+                        ast.Tuple(elts=cast(list[ast.expr], indices), ctx=ast.Load())
                         if len(indices) > 1
                         else indices[0]
                     ),

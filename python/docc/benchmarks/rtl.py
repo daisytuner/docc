@@ -36,7 +36,7 @@ import warnings
 from dataclasses import dataclass
 from functools import cached_property
 from pathlib import Path
-from typing import Any, Dict, Iterator, List, Optional, Sequence, Union
+from typing import Any, Dict, Iterator, List, Optional, Sequence, Union, cast
 
 __all__ = [
     "Trace",
@@ -584,6 +584,10 @@ class GpuRegion:
     def __init__(self, name: str, target_type: str = "ROCM"):
         ensure_instrumentation_ready()
         lib = _rtl_lib()
+        if lib is None:
+            raise InstrumentationNotReady(
+                "The daisy instrumentation library could not be loaded"
+            )
         self._init = lib["__daisy_instrumentation_init"]
         self._init.restype = ctypes.c_size_t
         self._init.argtypes = [ctypes.POINTER(_DaisyMetadata), ctypes.c_int]
@@ -1084,7 +1088,7 @@ class Trace:
         """Regions sorted by mean runtime (descending); ``n`` limits the count."""
         ranked = sorted(
             (r for r in self._regions if r.runtime_mean_us is not None),
-            key=lambda r: r.runtime_mean_us,
+            key=lambda r: cast(float, r.runtime_mean_us),
             reverse=True,
         )
         return ranked[:n] if n is not None else ranked

@@ -15,6 +15,7 @@ def test_outer():
     res = np_outer(a, b)
     expected = np.outer(a, b)
     assert np.allclose(res, expected), f"Expected {expected}, got {res}"
+    assert np_outer.last_sdfg is not None
     assert np_outer.last_sdfg.loop_report().get("GEMM", 0) == 0
 
 
@@ -257,6 +258,7 @@ class TestOuterCombined:
         res = outer_plus_outer(a, b, c, d)
         expected = np.outer(a, b) + np.outer(c, d)
         assert np.allclose(res, expected)
+        assert outer_plus_outer.last_sdfg is not None
         assert outer_plus_outer.last_sdfg.loop_report().get("GEMM", 0) == 0
 
     def test_outer_accumulate(self):

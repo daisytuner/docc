@@ -1,5 +1,6 @@
 import numpy as np
 import pytest
+from _type_helpers import expect_type
 
 from docc.sdfg import (
     AnalysisManager,
@@ -9,6 +10,7 @@ from docc.sdfg import (
     Pointer,
     PrimitiveType,
     Scalar,
+    StructuredLoop,
     ScheduleType,
     StorageType,
     StructuredSDFGBuilder,
@@ -141,7 +143,10 @@ def _compile_and_run(sdfg, tmp_path):
 def _outermost_map_body_kinds(sdfg):
     am = AnalysisManager(sdfg)
     la = am.loop_analysis()
-    outer = max(la.outermost_loops(), key=lambda l: la.loop_info(l).max_depth)
+    outer = expect_type(
+        max(la.outermost_loops(), key=lambda l: la.loop_info(l).max_depth),
+        StructuredLoop,
+    )
     body = outer.body
     return [type(body[i]).__name__ for i in range(len(body))]
 

@@ -140,6 +140,10 @@ class SDFGVerification:
 
                 if stat is None or stat != val:
                     capsys = self._capsys or _GLOBAL_CAPSYS
+                    if capsys is None:
+                        raise RuntimeError(
+                            "Non-critical verification requires pytest's capsys fixture"
+                        )
                     with capsys.disabled():
                         if all_good:
                             print()
@@ -157,6 +161,10 @@ class SDFGVerification:
                 )
             elif device_resident != self._device_resident:
                 capsys = self._capsys or _GLOBAL_CAPSYS
+                if capsys is None:
+                    raise RuntimeError(
+                        "Non-critical verification requires pytest's capsys fixture"
+                    )
                 with capsys.disabled():
                     if all_good:
                         print()
@@ -285,9 +293,12 @@ def run_pytest(
     kernel_func,
     parameters,
     target="none",
-    verifier: SDFGVerification = None,
+    verifier: SDFGVerification | None = None,
     remote_tuning=False,
 ):
+    if verifier is None:
+        raise ValueError("run_pytest requires an SDFGVerification instance")
+
     if sys.platform == "darwin":
         if target == "cuda" or target == "rocm":
             return
@@ -356,6 +367,7 @@ def run_pytest(
         res_docc = compiled(*inputs_docc)
 
     sdfg = kernel_with_target.last_sdfg
+    assert sdfg is not None
     stats = sdfg.loop_report()
     print(stats)  # {'FOR': 5, 'MAP': 2, 'CPU': 2, ...}
     assert stats is not None, "No stats found in SDFG."
@@ -373,21 +385,31 @@ def run_pytest(
 
     # Validate return values if they exist
     if res_ref is not None:
+        assert res_docc is not None
         if isinstance(res_ref, tuple):
             for i in range(len(res_ref)):
                 np.testing.assert_allclose(
-                    res_docc[i], res_ref[i], rtol=verifier.rtol, atol=verifier.atol
+                    np.asarray(res_docc[i]),
+                    np.asarray(res_ref[i]),
+                    rtol=verifier.rtol,
+                    atol=verifier.atol,
                 )
         else:
             np.testing.assert_allclose(
-                res_docc, res_ref, rtol=verifier.rtol, atol=verifier.atol
+                np.asarray(res_docc),
+                np.asarray(res_ref),
+                rtol=verifier.rtol,
+                atol=verifier.atol,
             )
 
     # Validate arguments (in-place modifications)
     for i in range(len(kernel_args)):
         if isinstance(kernel_args[i], np.ndarray):
             np.testing.assert_allclose(
-                inputs_docc[i], inputs_ref[i], rtol=verifier.rtol, atol=verifier.atol
+                np.asarray(inputs_docc[i]),
+                np.asarray(inputs_ref[i]),
+                rtol=verifier.rtol,
+                atol=verifier.atol,
             )
 
     verifier.verify(stats, test_case, test_sub, device_resident=device_resident)

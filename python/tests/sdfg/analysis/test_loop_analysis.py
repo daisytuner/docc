@@ -1,6 +1,7 @@
 """Tests for LoopAnalysis bindings."""
 
 import pytest
+from _type_helpers import expect_type
 from docc.sdfg import (
     StructuredSDFGBuilder,
     AnalysisManager,
@@ -63,8 +64,8 @@ class TestLoopAnalysisBasic:
         loops = loop_analysis.loops()
         assert len(loops) == 2
         # DFS order: outer loop first, then inner loop
-        assert "i" in loops[0].indvar
-        assert "j" in loops[1].indvar
+        assert "i" in expect_type(loops[0], StructuredLoop).indvar
+        assert "j" in expect_type(loops[1], StructuredLoop).indvar
 
 
 class TestLoopInfo:
@@ -220,6 +221,8 @@ class TestFindLoopByIndvar:
 
         assert loop_i is not None
         assert loop_j is not None
+        assert isinstance(loop_i, StructuredLoop)
+        assert isinstance(loop_j, StructuredLoop)
         assert loop_i is not loop_j
         assert "i" in loop_i.indvar
         assert "j" in loop_j.indvar
@@ -284,7 +287,7 @@ class TestOutermostLoops:
 
         outermost = loop_analysis.outermost_loops()
         assert len(outermost) == 1
-        assert "i" in outermost[0].indvar
+        assert "i" in expect_type(outermost[0], StructuredLoop).indvar
 
     def test_outermost_loops_multiple(self):
         """Test outermost_loops() with multiple sequential loops."""
@@ -322,7 +325,7 @@ class TestOutermostLoops:
 
         outermost = loop_analysis.outermost_loops()
         assert len(outermost) == 1
-        assert "i" in outermost[0].indvar
+        assert "i" in expect_type(outermost[0], StructuredLoop).indvar
 
     def test_is_outermost_loop(self):
         """Test is_outermost_loop() correctly identifies outermost loops."""

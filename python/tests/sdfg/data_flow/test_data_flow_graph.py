@@ -1,11 +1,14 @@
 """Tests for DataFlowGraph bindings."""
 
 import pytest
+from _type_helpers import expect_type
 from docc.sdfg import (
     StructuredSDFGBuilder,
     Scalar,
     PrimitiveType,
     TaskletCode,
+    Block,
+    AccessNode,
 )
 
 
@@ -28,7 +31,7 @@ class TestDataFlowGraph:
         builder.add_memlet(block_ptr, tasklet_ptr, "_out", y_ptr, "")
 
         sdfg = builder.move()
-        block = sdfg.root.child(0)
+        block = expect_type(sdfg.root.child(0), Block)
         nodes = list(block.dataflow.nodes)
 
         # Should have 2 access nodes + 1 tasklet = 3 nodes
@@ -50,7 +53,7 @@ class TestDataFlowGraph:
         builder.add_memlet(block_ptr, tasklet_ptr, "_out", y_ptr, "")
 
         sdfg = builder.move()
-        block = sdfg.root.child(0)
+        block = expect_type(sdfg.root.child(0), Block)
         edges = list(block.dataflow.edges)
 
         assert len(edges) == 2
@@ -74,7 +77,7 @@ class TestDataFlowGraph:
         builder.add_memlet(block_ptr, tasklet_ptr, "_out", z_ptr, "")
 
         sdfg = builder.move()
-        block = sdfg.root.child(0)
+        block = expect_type(sdfg.root.child(0), Block)
         tasklets = list(block.dataflow.tasklets)
 
         assert len(tasklets) == 1
@@ -97,7 +100,7 @@ class TestDataFlowGraph:
         builder.add_memlet(block_ptr, tasklet_ptr, "_out", y_ptr, "")
 
         sdfg = builder.move()
-        block = sdfg.root.child(0)
+        block = expect_type(sdfg.root.child(0), Block)
         tasklets = list(block.dataflow.tasklets)
 
         assert len(tasklets) == 1
@@ -123,7 +126,7 @@ class TestDataFlowGraph:
         builder.add_memlet(block_ptr, tasklet_ptr, "_out", z_ptr, "")
 
         sdfg = builder.move()
-        block = sdfg.root.child(0)
+        block = expect_type(sdfg.root.child(0), Block)
         tasklets = list(block.dataflow.tasklets)
 
         assert len(tasklets) == 1
@@ -145,7 +148,7 @@ class TestDataFlowGraph:
         builder.add_memlet(block_ptr, tasklet_ptr, "_out", y_ptr, "")
 
         sdfg = builder.move()
-        block = sdfg.root.child(0)
+        block = expect_type(sdfg.root.child(0), Block)
         tasklets = list(block.dataflow.tasklets)
 
         assert len(tasklets) == 1
@@ -167,7 +170,7 @@ class TestDataFlowGraph:
         builder.add_memlet(block_ptr, tasklet_ptr, "_out", y_ptr, "")
 
         sdfg = builder.move()
-        block = sdfg.root.child(0)
+        block = expect_type(sdfg.root.child(0), Block)
 
         tasklets = list(block.dataflow.tasklets)
         assert len(tasklets) == 1
@@ -188,7 +191,7 @@ class TestDataFlowGraph:
         builder.add_memlet(block_ptr, tasklet_ptr, "_out", y_ptr, "")
 
         sdfg = builder.move()
-        block = sdfg.root.child(0)
+        block = expect_type(sdfg.root.child(0), Block)
 
         data_nodes = list(block.dataflow.data_nodes)
         assert len(data_nodes) == 2
@@ -209,7 +212,7 @@ class TestDataFlowGraph:
         builder.add_memlet(block_ptr, tasklet_ptr, "_out", y_ptr, "")
 
         sdfg = builder.move()
-        block = sdfg.root.child(0)
+        block = expect_type(sdfg.root.child(0), Block)
 
         reads = list(block.dataflow.reads)
         assert len(reads) == 1
@@ -231,7 +234,7 @@ class TestDataFlowGraph:
         builder.add_memlet(block_ptr, tasklet_ptr, "_out", y_ptr, "")
 
         sdfg = builder.move()
-        block = sdfg.root.child(0)
+        block = expect_type(sdfg.root.child(0), Block)
 
         writes = list(block.dataflow.writes)
         assert len(writes) == 1
@@ -253,7 +256,7 @@ class TestDataFlowGraph:
         builder.add_memlet(block_ptr, tasklet_ptr, "_out", y_ptr, "")
 
         sdfg = builder.move()
-        block = sdfg.root.child(0)
+        block = expect_type(sdfg.root.child(0), Block)
 
         sources = list(block.dataflow.sources)
         assert len(sources) == 1
@@ -274,7 +277,7 @@ class TestDataFlowGraph:
         builder.add_memlet(block_ptr, tasklet_ptr, "_out", y_ptr, "")
 
         sdfg = builder.move()
-        block = sdfg.root.child(0)
+        block = expect_type(sdfg.root.child(0), Block)
 
         sinks = list(block.dataflow.sinks)
         assert len(sinks) == 1
@@ -295,7 +298,7 @@ class TestDataFlowGraph:
         builder.add_memlet(block_ptr, tasklet_ptr, "_out", y_ptr, "")
 
         sdfg = builder.move()
-        block = sdfg.root.child(0)
+        block = expect_type(sdfg.root.child(0), Block)
         tasklets = list(block.dataflow.tasklets)
 
         preds = list(block.dataflow.predecessors(tasklets[0]))
@@ -317,7 +320,7 @@ class TestDataFlowGraph:
         builder.add_memlet(block_ptr, tasklet_ptr, "_out", y_ptr, "")
 
         sdfg = builder.move()
-        block = sdfg.root.child(0)
+        block = expect_type(sdfg.root.child(0), Block)
         tasklets = list(block.dataflow.tasklets)
 
         succs = list(block.dataflow.successors(tasklets[0]))
@@ -339,7 +342,7 @@ class TestDataFlowGraph:
         builder.add_memlet(block_ptr, tasklet_ptr, "_out", y_ptr, "")
 
         sdfg = builder.move()
-        block = sdfg.root.child(0)
+        block = expect_type(sdfg.root.child(0), Block)
 
         sorted_nodes = list(block.dataflow.topological_sort())
         assert len(sorted_nodes) == 3
@@ -347,8 +350,12 @@ class TestDataFlowGraph:
         # Verify topological order: x before tasklet, tasklet before y
         node_order = {node.element_id: i for i, node in enumerate(sorted_nodes)}
 
-        x_node = [n for n in sorted_nodes if hasattr(n, "data") and n.data == "x"]
-        y_node = [n for n in sorted_nodes if hasattr(n, "data") and n.data == "y"]
+        x_node = [
+            n for n in sorted_nodes if isinstance(n, AccessNode) and n.data == "x"
+        ]
+        y_node = [
+            n for n in sorted_nodes if isinstance(n, AccessNode) and n.data == "y"
+        ]
         tasklets = list(block.dataflow.tasklets)
 
         if x_node and y_node and tasklets:
@@ -374,7 +381,7 @@ class TestDataFlowGraph:
         builder.add_memlet(block_ptr, tasklet_ptr, "_out", y_ptr, "")
 
         sdfg = builder.move()
-        block = sdfg.root.child(0)
+        block = expect_type(sdfg.root.child(0), Block)
 
         repr_str = repr(block.dataflow)
         assert "DataFlowGraph" in repr_str

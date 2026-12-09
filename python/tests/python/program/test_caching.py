@@ -85,6 +85,8 @@ def test_compile_options_do_not_alias_in_memory_cache():
     contracted = simple_add.compile(A, B)
     assert contracted is not compiled
 
-    simple_add.options.pass_options["library_node_expansion.force_expand"] = True
+    pass_options = simple_add.options.pass_options
+    assert pass_options is not None
+    pass_options["library_node_expansion.force_expand"] = True
     expanded = simple_add.compile(A, B)
     assert expanded is not contracted

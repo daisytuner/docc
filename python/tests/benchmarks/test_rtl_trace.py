@@ -118,7 +118,9 @@ def test_per_invocation_trace():
     assert region.target_type == "sequential"
     assert region.has_element
     assert region.element_type == "for"
-    assert region.loop_info.num_fors == 1
+    loop_info = region.loop_info
+    assert loop_info is not None
+    assert loop_info.num_fors == 1
     assert region.source_ranges[0].begin.line == 1
 
     assert region.counters == {"perf::CYCLES": 1000, "perf::BRANCHES": 20}
@@ -263,7 +265,9 @@ def test_combine_unions_metric_groups():
     # Reference (first trace) wins for timesteps and runtime, despite differing pid/tid.
     assert region.pid == 111
     assert region.dur_us == 2500
-    assert region.runtime.mean == 50.0
+    runtime = region.runtime
+    assert runtime is not None
+    assert runtime.mean == 50.0
 
     # Inputs are not mutated.
     assert set(t1[0].counter_stats) == {"fadd", "fmul"}
@@ -280,7 +284,9 @@ def test_combine_reference_wins_on_collision():
 
     region = Trace.combine([t1, t2])[0]
     assert region.metric("shared") == 1  # reference value kept
-    assert region.runtime.mean == 50.0
+    runtime = region.runtime
+    assert runtime is not None
+    assert runtime.mean == 50.0
 
 
 def test_combine_single_trace_returns_copy():
