@@ -689,6 +689,16 @@ std::string PyStructuredSDFG::compile(
         }
     }
 
+#if defined(__linux__) && defined(__x86_64__)
+    // Approximate math lets the CPU targets' loops call glibc's vector math library, whose functions err by a few ulp
+    // where libm's round correctly; vectorizing calls needs them not to set errno. GPU targets use device intrinsics.
+    bool cpu_target = target == "none" || target == "sequential" || target == "openmp";
+    if (cpu_target && sdfg::passes::uses_approximate_math(*sdfg_)) {
+        compile_builder.add_compile_option("-fno-math-errno").add_compile_option("-fveclib=libmvec");
+        compile_builder.add_link_option("-lmvec");
+    }
+#endif
+
     auto fcomp_handler = compile_builder.build();
     docc::compile::CodegenBuildPool pool((threads > 0) ? threads : std::thread::hardware_concurrency());
 
