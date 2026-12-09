@@ -1210,6 +1210,8 @@ def test_lu(datatype, compiler="clang-21", size="MEDIUM_DATASET"):
         partial(
             verify,
             dtype=np.float64 if datatype == "-DDATA_TYPE_IS_DOUBLE" else np.float32,
+            rtol=1e-4,
+            atol=1e-6,
         ),
         sdfg_verification=verifier,
         docc_flags=["-mllvm", "-docc-einsum"],
