@@ -523,7 +523,7 @@ def test_trmm(datatype, compiler="clang-21", size="MEDIUM_DATASET"):
     )
 
     verifier = SDFGVerification(
-        verification={"sdfgs": 8, "MAP": 5, "SEQUENTIAL": 9, "FOR": 1, "REDUCE": 3},
+        verification={"sdfgs": 8, "MAP": 5, "SEQUENTIAL": 9, "FOR": 0, "REDUCE": 4},
     )
     test_case = benchmark_path / "trmm.c"
     runner = TestRunner(
