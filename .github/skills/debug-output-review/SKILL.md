@@ -29,6 +29,11 @@ regardless of whether the message looks like debugging or a warning.
 
 ## Findings
 
-Report the exact changed line with a concrete removal or replacement
-suggestion. Do not flag examples in comments or strings, unchanged code, or
-calls whose target cannot be established from the available evidence.
+Report the exact changed line and explicitly recommend removing the print if
+it is unnecessary. If the output is useful, name the appropriate replacement
+from the rules above instead of recommending a replacement unconditionally.
+For example: "Remove these prints if they are no longer needed, or use
+`DEBUG_PRINTLN` if the diagnostic is still useful."
+
+Do not flag examples in comments or strings, unchanged code, or calls whose
+target cannot be established from the available evidence.
