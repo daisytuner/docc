@@ -167,4 +167,6 @@ def test_approximate_math_links_vector_math_library(target):
         compiled = program.compile(a)
         needed = _needed_libraries(compiled.lib_path)
         assert any(name.startswith("libmvec") for name in needed) == approximate
-        assert np.allclose(compiled(a), np.exp(a), rtol=1e-5)
+        result = compiled(a)
+        assert isinstance(result, np.ndarray)
+        assert np.allclose(result, np.exp(a), rtol=1e-5)
