@@ -78,6 +78,7 @@ jobs:
     # build-project.yml names an artifact only when it exported the image.
     if: needs.build.outputs.artifact != ''
     runs-on: ubuntu-latest
+    environment: production
     permissions:
       contents: read
       id-token: write
@@ -102,8 +103,8 @@ jobs:
       - name: Load image
         run: docker load < docs-image.tar.gz
 
-      # Keyless: the provider accepts daisytuner/* repos on refs/heads/main (so hotfix releases from
-      # release/** can't deploy), and the service account's binding limits it to daisytuner/docc.
+      # Keyless: the provider accepts daisytuner/* repos on refs/heads/main in the production environment (so
+      # hotfix releases from release/** can't deploy), and the service account's binding limits it to daisytuner/docc.
       - id: auth
         uses: google-github-actions/auth@v3
         with:
@@ -141,6 +142,7 @@ jobs:
     # Staged deploys skip build and push, so this job can't simply require them to succeed.
     if: ${{ !cancelled() && inputs.deploy == true && github.ref == 'refs/heads/main' && (inputs.staged == true || needs.push.result == 'success') }}
     runs-on: ubuntu-latest
+    environment: production
     permissions:
       contents: read
       id-token: write

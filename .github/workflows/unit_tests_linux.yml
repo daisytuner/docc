@@ -6,6 +6,11 @@ on:
 permissions:
   contents: read
 
+env:
+  # Shared self-hosted runners saturate the link to PyPI; pip defaults are 15s / 5 retries
+  PIP_DEFAULT_TIMEOUT: 60
+  PIP_RETRIES: 10
+
 jobs:
   cpp-tests-linux:
     timeout-minutes: 60
@@ -15,7 +20,8 @@ jobs:
     container:
       image: daisytuner/docc-run-env-llvm21-ubuntu-24.04-et:latest-amd64
       options: >-
-        --cap-add=PERFMON
+        --security-opt seccomp=/etc/containers/seccomp-papi.json
+        --security-opt unmask=/sys/devices:/sys/bus/event_source
         --gpus=all
 
     steps:
@@ -138,9 +144,11 @@ jobs:
     container:
       image: daisytuner/docc-run-env-vllm-rocm-ubuntu-22.04:latest-amd64
       options: >-
-        --cap-add=PERFMON
+        --security-opt seccomp=/etc/containers/seccomp-papi.json
+        --security-opt unmask=/sys/devices:/sys/bus/event_source
         --device /dev/kfd
         --device /dev/dri
+        --annotation run.oci.keep_original_groups=1
 
     env:
       DOCC_INFERENCE: "ON" #skips certain tests only when inference enabled.
@@ -382,7 +390,8 @@ jobs:
     container:
       image: daisytuner/docc-run-env-llvm21-ubuntu-24.04-et:latest-amd64
       options: >-
-        --cap-add=PERFMON
+        --security-opt seccomp=/etc/containers/seccomp-papi.json
+        --security-opt unmask=/sys/devices:/sys/bus/event_source
     strategy:
       fail-fast: false
       matrix:
@@ -458,7 +467,8 @@ jobs:
     container:
       image: daisytuner/docc-run-env-llvm21-ubuntu-24.04-host:latest-amd64
       options: >-
-        --cap-add=PERFMON
+        --security-opt seccomp=/etc/containers/seccomp-papi.json
+        --security-opt unmask=/sys/devices:/sys/bus/event_source
     strategy:
       fail-fast: false
       matrix:
@@ -515,12 +525,17 @@ jobs:
 
   py-tests-linux-arm64:
     timeout-minutes: 30
+    env:
+      OPENBLAS_NUM_THREADS: 8
     runs-on:
       group: aster
+      labels: L4
     container:
       image: daisytuner/docc-run-env-llvm21-ubuntu-24.04-host:latest-arm64
       options: >-
-        --cap-add=PERFMON
+        --security-opt seccomp=/etc/containers/seccomp-papi.json
+        --security-opt unmask=/sys/devices:/sys/bus/event_source
+        --pids-limit=-1
     strategy:
       fail-fast: false
       matrix:
@@ -564,10 +579,10 @@ jobs:
         run: |
           export LD_LIBRARY_PATH=/usr/local/lib:$LD_LIBRARY_PATH
 
-          pytest -v -n auto python/tests -m "unmarked"
+          pytest -v -n 16 python/tests -m "unmarked"
 
-          pytest -v -n auto python/benchmarks/ -k none
-          pytest -v -n auto python/benchmarks/ -k sequential
+          pytest -v -n 16 python/benchmarks/ -k none
+          pytest -v -n 16 python/benchmarks/ -k sequential
 
       - name: PyTorch Tests
         env:
@@ -575,8 +590,8 @@ jobs:
         run: |
           export LD_LIBRARY_PATH=/usr/local/lib:$LD_LIBRARY_PATH
 
-          pytest -v -n auto pytorch/tests
-          pytest -v -n auto pytorch/tests --target=sequential
+          pytest -v -n 16 pytorch/tests
+          pytest -v -n 16 pytorch/tests --target=sequential
 
   finish:
     needs: [cpp-tests-linux, python-tests-linux, mlir-tests-linux, llvm-tests-linux, pytorch-tests-linux,]

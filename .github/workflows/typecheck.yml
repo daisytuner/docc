@@ -7,6 +7,11 @@ on:
 permissions:
   contents: read
 
+env:
+  # Shared self-hosted runners saturate the link to PyPI; pip defaults are 15s / 5 retries
+  PIP_DEFAULT_TIMEOUT: 60
+  PIP_RETRIES: 10
+
 jobs:
   typing:
     timeout-minutes: 30
@@ -16,7 +21,8 @@ jobs:
     container:
       image: daisytuner/docc-run-env-llvm21-ubuntu-24.04-host:latest-amd64
       options: >-
-        --cap-add=PERFMON
+        --security-opt seccomp=/etc/containers/seccomp-papi.json
+        --security-opt unmask=/sys/devices:/sys/bus/event_source
 
     steps:
       - uses: actions/checkout@v7
@@ -51,6 +57,8 @@ jobs:
 
       - name: Check Typing
         run: |
+          # Job-local cache: /github/home persists across jobs on self-hosted runners
+          export PYRIGHT_PYTHON_CACHE_DIR="$RUNNER_TEMP/pyright-python"
           pip install pybind11-stubgen
           ./scripts/generate-pybind-stubs.py
           pyright -p pytorch/
