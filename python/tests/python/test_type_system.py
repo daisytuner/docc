@@ -327,7 +327,9 @@ class TestCentralTypeSystem:
         ],
     )
     def test_scalar_type_for_dtype_table(self, dtype_like, expected):
-        assert scalar_type_for_dtype(dtype_like).primitive_type == expected
+        scalar_type = scalar_type_for_dtype(dtype_like)
+        assert scalar_type is not None
+        assert scalar_type.primitive_type == expected
 
     def test_assign_bool_constant_infers_bool(self):
         # Regression: `flag = True` used to be typed Int64 (int checked first).

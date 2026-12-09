@@ -4,6 +4,7 @@ import json
 import os
 import re
 import warnings
+from typing import Any, cast
 from docc.sdfg import Scalar, Array, Pointer, Structure, PrimitiveType
 from docc.compiler.artifacts import is_python_module, load_artifact
 
@@ -48,7 +49,7 @@ def warn_host_to_device_copies(backend):
 # Backends that live in device (GPU) memory and their matching cupy build.
 
 # Cached (module, is_hip) once cupy has been imported and validated.
-_cupy_module = None
+_cupy_module: tuple[Any, bool] | None = None
 
 
 def import_cupy_for_target(target):
@@ -126,7 +127,7 @@ def _is_device_array(arg):
     return False
 
 
-def _device_array_ptr(arg):
+def _device_array_ptr(arg) -> int:
     """Extract the raw device pointer from a GPU array (cupy or torch.cuda).
 
     Both cupy arrays and CUDA torch tensors expose ``__cuda_array_interface__``;
@@ -134,10 +135,15 @@ def _device_array_ptr(arg):
     """
     data_ptr = getattr(arg, "data_ptr", None)
     if callable(data_ptr):
-        return data_ptr()
+        pointer = data_ptr()
+        if isinstance(pointer, int):
+            return pointer
+        raise TypeError(f"GPU array data_ptr() returned {type(pointer).__name__}.")
     cai = getattr(arg, "__cuda_array_interface__", None)
-    if cai is not None:
-        return cai["data"][0]
+    if isinstance(cai, dict):
+        data = cai.get("data")
+        if isinstance(data, tuple) and len(data) == 2 and isinstance(data[0], int):
+            return data[0]
     raise TypeError(
         f"Device-resident execution requires a GPU array exposing "
         f"__cuda_array_interface__ or data_ptr(), got {type(arg).__name__}"
@@ -365,6 +371,8 @@ def _load_python_module(path):
     """Import the Python module a target generated at ``path``."""
     name = "_docc_module_" + os.path.splitext(os.path.basename(path))[0]
     spec = importlib.util.spec_from_file_location(name, path)
+    if spec is None or spec.loader is None:
+        raise ImportError(f"Could not load generated module from {path}")
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
@@ -623,15 +631,13 @@ class CompiledSDFG:
                 # User argument
                 sdfg_type = self.arg_sdfg_types[i]
                 target_type = self.arg_types[i]
-                is_struct_ptr = (
-                    sdfg_type
-                    and isinstance(sdfg_type, Pointer)
-                    and sdfg_type.has_pointee_type()
-                    and isinstance(sdfg_type.pointee_type, Structure)
+                pointee = (
+                    sdfg_type.pointee_type
+                    if isinstance(sdfg_type, Pointer) and sdfg_type.has_pointee_type()
+                    else None
                 )
-
-                if is_struct_ptr:
-                    struct_name = sdfg_type.pointee_type.name
+                if isinstance(pointee, Structure):
+                    struct_name = pointee.name
                     struct_class = self._create_ctypes_structure(struct_name)
                     members = self.structure_member_info[struct_name]
                     sorted_members = tuple(
@@ -799,10 +805,13 @@ class CompiledSDFG:
                         # doesn't support these types (PEP 3118 buffer format limitation)
                         if pointee.primitive_type in _BUFFER_FORMATLESS:
                             byte_size = total_size * np.dtype(dtype).itemsize
+                            address = ctypes.cast(func_result, ctypes.c_void_p).value
+                            if address is None:
+                                raise ValueError(
+                                    "Compiled function returned a null pointer"
+                                )
                             arr = np.frombuffer(
-                                (ctypes.c_char * byte_size).from_address(
-                                    ctypes.cast(func_result, ctypes.c_void_p).value
-                                ),
+                                (ctypes.c_char * byte_size).from_address(address),
                                 dtype=dtype,
                             ).copy()
                         else:
@@ -839,11 +848,16 @@ class CompiledSDFG:
                                 # doesn't support these types (PEP 3118 buffer format limitation)
                                 if pointee.primitive_type in _BUFFER_FORMATLESS:
                                     byte_size = total_size * np.dtype(dtype).itemsize
+                                    address = ctypes.cast(
+                                        func_result, ctypes.c_void_p
+                                    ).value
+                                    if address is None:
+                                        raise ValueError(
+                                            "Compiled function returned a null pointer"
+                                        )
                                     arr = np.frombuffer(
                                         (ctypes.c_char * byte_size).from_address(
-                                            ctypes.cast(
-                                                func_result, ctypes.c_void_p
-                                            ).value
+                                            address
                                         ),
                                         dtype=dtype,
                                     ).copy()
@@ -908,6 +922,8 @@ class CompiledSDFG:
         context here would load a second (bundled) HIP/HSA runtime next to the
         one the artifact links against, which corrupts later HIP calls.
         """
+        if self._set_stream is None:
+            return
         stream = 0
         if torch_device is not None:
             try:
@@ -1018,7 +1034,10 @@ class CompiledSDFG:
                 if _is_device_array(arg):
                     any_device_input = True
                 arg = self._ensure_device_array(arg, keepalive, writebacks)
-                converted_args.append(_ctypes_cast(_device_array_ptr(arg), info[3]))
+                device_ptr = _device_array_ptr(arg)
+                if device_ptr is None:
+                    raise TypeError("Device array does not expose a raw pointer.")
+                converted_args.append(_ctypes_cast(device_ptr, cast(Any, info[3])))
 
             elif arg_type == _ARG_TYPE_USER_STRUCT:
                 raise NotImplementedError(
@@ -1056,7 +1075,7 @@ class CompiledSDFG:
         host_mode = not any_device_input
 
         num_outputs = len(return_buffers)
-        results = [None] * num_outputs
+        results: list[Any] = [None] * num_outputs
 
         buf_idx = 0
         for i, info in enumerate(self._arg_info):
@@ -1171,14 +1190,13 @@ class CompiledSDFG:
                 wide = _float32_like(arg)
                 written.append((arg, wide))
                 args[position] = wide
-            elif (
-                _is_torch_tensor(arg)
-                and arg.is_floating_point()
-                and arg.element_size() < 4
-            ):
+            elif _is_torch_tensor(arg):
+                torch_arg = cast(Any, arg)
+                if not torch_arg.is_floating_point() or torch_arg.element_size() >= 4:
+                    continue
                 import torch
 
-                wide = arg.detach().to(torch.float32).contiguous()
+                wide = torch_arg.detach().to(torch.float32).contiguous()
                 written.append((arg, wide))
                 args[position] = wide
         result = call(*args)
@@ -1324,7 +1342,7 @@ class CompiledSDFG:
 
         # return_buffers: [(np_arr_or_ctypes_scalar, size, dims, compiled_strides, primitive_type), ...]
         num_outputs = len(return_buffers)
-        results = [None] * num_outputs
+        results: list[Any] = [None] * num_outputs
 
         buf_idx = 0
         for i, info in enumerate(self._arg_info):
@@ -1400,7 +1418,7 @@ class CompiledSDFG:
                     return func_result.reshape(shape)
             return func_result
 
-        results = [None] * len(outputs)
+        results: list[Any] = [None] * len(outputs)
         for i, buf, dims, compiled_strides in outputs:
             if dims is None:
                 result = buf[0].item()

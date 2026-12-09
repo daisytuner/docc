@@ -929,7 +929,7 @@ def test_numpy_any():
 
     @native
     def any_le_zero(v) -> bool:
-        return np.any(v <= 0)
+        return bool(np.any(v <= 0))
 
     assert any_le_zero(np.array([1.0, 2.0, 3.0])) == False
     assert any_le_zero(np.array([1.0, -2.0, 3.0])) == True
@@ -941,7 +941,7 @@ def test_numpy_all():
 
     @native
     def all_positive(v) -> bool:
-        return np.all(v > 0)
+        return bool(np.all(v > 0))
 
     assert all_positive(np.array([1.0, 2.0, 3.0])) == True
     assert all_positive(np.array([1.0, -2.0, 3.0])) == False

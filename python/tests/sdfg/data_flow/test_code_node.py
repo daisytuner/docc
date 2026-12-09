@@ -1,12 +1,14 @@
 """Tests for CodeNode, Tasklet, and LibraryNode bindings."""
 
 import pytest
+from _type_helpers import expect_type
 from docc.sdfg import (
     StructuredSDFGBuilder,
     Scalar,
     PrimitiveType,
     DebugInfo,
     TaskletCode,
+    Block,
 )
 
 
@@ -32,7 +34,7 @@ class TestCodeNode:
         builder.add_memlet(block_ptr, tasklet_ptr, "_out", z_ptr, "")
 
         sdfg = builder.move()
-        block = sdfg.root.child(0)
+        block = expect_type(sdfg.root.child(0), Block)
         tasklets = list(block.dataflow.tasklets)
 
         assert len(tasklets) == 1
@@ -57,7 +59,7 @@ class TestCodeNode:
         builder.add_memlet(block_ptr, tasklet_ptr, "_out", y_ptr, "")
 
         sdfg = builder.move()
-        block = sdfg.root.child(0)
+        block = expect_type(sdfg.root.child(0), Block)
         tasklets = list(block.dataflow.tasklets)
 
         assert len(tasklets) == 1
@@ -84,7 +86,7 @@ class TestCodeNode:
         builder.add_memlet(block_ptr, tasklet_ptr, "_z", c_ptr, "")
 
         sdfg = builder.move()
-        block = sdfg.root.child(0)
+        block = expect_type(sdfg.root.child(0), Block)
         tasklets = list(block.dataflow.tasklets)
 
         assert len(tasklets) == 1
@@ -107,7 +109,7 @@ class TestCodeNode:
         builder.add_memlet(block_ptr, tasklet_ptr, "_result", y_ptr, "")
 
         sdfg = builder.move()
-        block = sdfg.root.child(0)
+        block = expect_type(sdfg.root.child(0), Block)
         tasklets = list(block.dataflow.tasklets)
 
         assert len(tasklets) == 1
@@ -133,7 +135,7 @@ class TestTasklet:
         builder.add_memlet(block_ptr, tasklet_ptr, "_out", y_ptr, "")
 
         sdfg = builder.move()
-        block = sdfg.root.child(0)
+        block = expect_type(sdfg.root.child(0), Block)
         tasklets = list(block.dataflow.tasklets)
 
         assert len(tasklets) == 1
@@ -155,7 +157,7 @@ class TestTasklet:
         builder.add_memlet(block_ptr, tasklet_ptr, "_out", y_ptr, "")
 
         sdfg = builder.move()
-        block = sdfg.root.child(0)
+        block = expect_type(sdfg.root.child(0), Block)
         tasklets = list(block.dataflow.tasklets)
 
         repr_str = repr(tasklets[0])
@@ -208,7 +210,7 @@ class TestTasklet:
             builder.add_memlet(block_ptr, tasklet_ptr, "_out", z_ptr, "")
 
             sdfg = builder.move()
-            block = sdfg.root.child(0)
+            block = expect_type(sdfg.root.child(0), Block)
             tasklets = list(block.dataflow.tasklets)
 
             assert len(tasklets) == 1
@@ -230,7 +232,7 @@ class TestLibraryNode:
         builder.add_access(block_ptr, "x")
 
         sdfg = builder.move()
-        block = sdfg.root.child(0)
+        block = expect_type(sdfg.root.child(0), Block)
 
         # Library nodes list should be accessible even if empty
         lib_nodes = list(block.dataflow.library_nodes)

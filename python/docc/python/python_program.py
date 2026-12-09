@@ -8,7 +8,7 @@ import getpass
 import hashlib
 import ml_dtypes
 import numpy as np
-from typing import Annotated, get_origin, get_args, Any, Optional
+from typing import Annotated, get_origin, get_args, Any, Callable, Optional, overload
 import time
 
 from docc.sdfg import (
@@ -37,7 +37,7 @@ def _compile_wrapper(self, output_folder=None):
 
 
 # Monkey-patch StructuredSDFG to add compile method
-StructuredSDFG.compile = _compile_wrapper
+setattr(StructuredSDFG, "compile", _compile_wrapper)
 
 
 def _map_python_type(dtype):
@@ -213,6 +213,7 @@ class PythonProgram(DoccProgram):
         # options, so repeated in-process compiles with different
         # instrumentation/arg-capture/remote-tuning do not alias to the first
         # built binary (the on-disk hash already accounts for these options).
+        assert self.options.pass_options is not None
         pass_options = sorted(self.options.pass_options.items())
         mem_cache_key = (
             f"{signature}|{self.options.capture_args}|{self.options.instrumentation_mode}|"
@@ -221,11 +222,13 @@ class PythonProgram(DoccProgram):
 
         if output_folder is None:
             source_path = inspect.getsourcefile(self.func)
+            if source_path is None:
+                raise ValueError(f"Could not determine source file for {self.name}")
             hash_input = f"{source_path}|{self.name}|{self.options.target}|{self.options.category}|{self.options.capture_args}|{self.options.instrumentation_mode}|{self.options.remote_tuning}|{self.options.approximate_math}|{self.options.fp_contract}|{self.options.contraction_precision}|{self.options.rocm_async_alloc}|{self.options.default_float}|{self.options.default_int}|{pass_options}|{signature}".encode(
                 "utf-8"
             )
             stable_id = hashlib.sha256(hash_input).hexdigest()[:16]
-            filename = os.path.basename(inspect.getsourcefile(self.func))
+            filename = os.path.basename(source_path)
 
             # Isolate parallel pytest-xdist workers so concurrent compilations of
             # identically named kernels don't share (and clobber) one build dir.
@@ -242,6 +245,8 @@ class PythonProgram(DoccProgram):
                 output_folder = (
                     f"/tmp/{user}/DOCC/{self.name}-{stable_id}{worker_suffix}"
                 )
+
+        assert output_folder is not None
 
         if original_output_folder is None and mem_cache_key in self.cache:
             return self.cache[mem_cache_key]
@@ -572,13 +577,19 @@ class PythonProgram(DoccProgram):
                                     member_shape = None
                                     if isinstance(attr_value, bool):
                                         member_type = Scalar(PrimitiveType.Bool)
-                                    elif isinstance(attr_value, (int, np.int64)):
+                                    elif (
+                                        isinstance(attr_value, int)
+                                        or type(attr_value) is np.int64
+                                    ):
                                         member_type = Scalar(PrimitiveType.Int64)
-                                    elif isinstance(attr_value, (float, np.float64)):
+                                    elif (
+                                        isinstance(attr_value, float)
+                                        or type(attr_value) is np.float64
+                                    ):
                                         member_type = Scalar(PrimitiveType.Double)
-                                    elif isinstance(attr_value, np.int32):
+                                    elif type(attr_value) is np.int32:
                                         member_type = Scalar(PrimitiveType.Int32)
-                                    elif isinstance(attr_value, np.float32):
+                                    elif type(attr_value) is np.float32:
                                         member_type = Scalar(PrimitiveType.Float)
                                     elif isinstance(attr_value, np.ndarray):
                                         # Array member: stored as a pointer field
@@ -714,8 +725,12 @@ class PythonProgram(DoccProgram):
         tree = ast.parse(source)
         ast.increment_lineno(tree, start_line - 1)
         func_def = tree.body[0]
+        if not isinstance(func_def, ast.FunctionDef):
+            raise TypeError(f"Expected a function definition for {self.name}")
 
         filename = inspect.getsourcefile(self.func)
+        if filename is None:
+            raise ValueError(f"Could not determine source file for {self.name}")
         function_name = self.func.__name__
 
         # Combine globals with closure variables (closure takes precedence)
@@ -726,6 +741,8 @@ class PythonProgram(DoccProgram):
             ):
                 combined_globals[name] = cell.cell_contents
 
+        assert self.options.default_float is not None
+        assert self.options.default_int is not None
         parser = ASTParser(
             builder,
             tensor_table,
@@ -759,7 +776,27 @@ class PythonProgram(DoccProgram):
         )
 
 
-def native(func=None, **options: Any):
+@overload
+def native(func: Callable[..., Any], /, **options: Any) -> PythonProgram: ...
+
+
+@overload
+def native(*, func: Callable[..., Any], **options: Any) -> PythonProgram: ...
+
+
+@overload
+def native(
+    *, func: None, **options: Any
+) -> Callable[[Callable[..., Any]], PythonProgram]: ...
+
+
+@overload
+def native(**options: Any) -> Callable[[Callable[..., Any]], PythonProgram]: ...
+
+
+def native(
+    func: Callable[..., Any] | None = None, **options: Any
+) -> PythonProgram | Callable[[Callable[..., Any]], PythonProgram]:
     """Decorator to create a PythonProgram from a Python function.
 
     Keyword options are forwarded to :class:`DoccOptions` (e.g. ``target``,

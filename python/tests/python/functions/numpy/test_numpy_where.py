@@ -568,7 +568,7 @@ class TestWhereChainedOperations:
         compiled = where_then_sum.compile(arr)
         result = compiled(arr)
         expected = np.sum(np.where(arr > 0, arr, 0.0))
-        np.testing.assert_allclose(result, expected)
+        np.testing.assert_allclose(np.asarray(result), expected)
 
 
 class TestBooleanMaskAssignment:
@@ -747,7 +747,7 @@ def test_select_basic():
     expected = np.select(
         [(masked == 4) | (masked == 0), masked == 1], [a, b], default=0
     )
-    np.testing.assert_allclose(result, expected)
+    np.testing.assert_allclose(np.asarray(result), expected)
 
 
 def test_select_first_match_priority():
@@ -765,7 +765,7 @@ def test_select_first_match_priority():
     compiled = sel_prio.compile(cond0, cond1, a, b)
     result = compiled(cond0, cond1, a, b)
     expected = np.select([cond0, cond1], [a, b], default=-1.0)
-    np.testing.assert_allclose(result, expected)
+    np.testing.assert_allclose(np.asarray(result), expected)
 
 
 def test_select_default_positional():
@@ -781,4 +781,4 @@ def test_select_default_positional():
     compiled = sel_pos.compile(cond, a)
     result = compiled(cond, a)
     expected = np.select([cond], [a], 7.0)
-    np.testing.assert_allclose(result, expected)
+    np.testing.assert_allclose(np.asarray(result), expected)

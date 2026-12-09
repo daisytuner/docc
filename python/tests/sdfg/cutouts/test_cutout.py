@@ -1,6 +1,7 @@
 """Tests for cutout utility bindings."""
 
 import pytest
+from _type_helpers import expect_type
 from docc.sdfg import (
     StructuredSDFGBuilder,
     AnalysisManager,
@@ -9,6 +10,7 @@ from docc.sdfg import (
     cutout,
     Scalar,
     PrimitiveType,
+    StructuredLoop,
 )
 
 
@@ -31,8 +33,7 @@ def test_cutout():
     # Get the outer loop
     analysis = AnalysisManager(sdfg)
     loop_analysis = analysis.loop_analysis()
-    j_loop = loop_analysis.find_loop_by_indvar("j")
-    assert j_loop is not None
+    j_loop = expect_type(loop_analysis.find_loop_by_indvar("j"), StructuredLoop)
 
     # Create the cutout of the outer loop (includes inner loop)
     cutout_sdfg = cutout(sdfg, analysis, j_loop)
@@ -46,7 +47,7 @@ def test_cutout():
     cutout_loops = cutout_loop_analysis.loops()
     assert len(cutout_loops) == 1
     cutout_loop = cutout_loops[0]
-    assert cutout_loop.indvar == "j"
+    assert expect_type(cutout_loop, StructuredLoop).indvar == "j"
 
 
 def _two_nests():
@@ -70,7 +71,12 @@ def _two_nests():
 
 def _outermost(sdfg, indvar):
     loops = AnalysisManager(sdfg).loop_analysis().outermost_loops()
-    return next(loop for loop in loops if loop.indvar == indvar)
+    return expect_type(
+        next(
+            loop for loop in loops if expect_type(loop, StructuredLoop).indvar == indvar
+        ),
+        StructuredLoop,
+    )
 
 
 def test_apply_cutout_identity_preserves_signature():
@@ -94,7 +100,7 @@ def test_apply_cutout_merges_transformed_cutout():
     piece = cutout(sdfg, AnalysisManager(sdfg), node)
 
     analysis = AnalysisManager(piece)
-    target = analysis.loop_analysis().outermost_loops()[0]
+    target = expect_type(analysis.loop_analysis().outermost_loops()[0], StructuredLoop)
     piece_builder = StructuredSDFGBuilder(piece)
     tiling = LoopTiling(target, 32)
     assert tiling.can_be_applied(piece_builder, analysis)

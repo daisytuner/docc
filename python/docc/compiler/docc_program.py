@@ -368,12 +368,30 @@ class DoccProgram(ABC):
     def sdfg_pipe(
         self,
         sdfg: StructuredSDFG,
-        output_folder: Optional[str],
+        output_folder: str,
         reuse_sources: bool = False,
         metrics: Optional[DoccMetrics] = None,
     ) -> str:
 
         start_time = time.perf_counter()
+
+        assert self.options.target is not None
+        assert self.options.category is not None
+        assert self.options.remote_tuning is not None
+        assert self.options.pass_options is not None
+        assert self.options.fp_contract is not None
+        assert self.options.contraction_precision is not None
+        assert self.options.capture_args is not None
+        assert self.options.normalize is not None
+        assert self.options.approximate_math is not None
+        assert self.options.device_residency is not None
+        assert self.options.rocm_async_alloc is not None
+        assert self.options.instrumentation_mode is not None
+        assert self.options.debug_dump is not None
+        assert self.options.debug_build is not None
+        assert self.options.build_thread_count is not None
+        assert self.options.default_float is not None
+        assert self.options.default_int is not None
 
         if not reuse_sources and output_folder:
             if self.options.debug_dump:
@@ -394,13 +412,17 @@ class DoccProgram(ABC):
                 sdfg.set_option(key, value)
 
             target_options = TargetOptions()
-            target_options.target = self.options.target
-            target_options.category = self.options.category
-            target_options.remote_tuning = self.options.remote_tuning
-            target_options.fp_contract = self.options.fp_contract
-            target_options.contraction_precision = self.options.contraction_precision
-            target_options.options = sdfg.options
-            metrics.add_target_options(target_options)
+            for name, value in (
+                ("target", self.options.target),
+                ("category", self.options.category),
+                ("remote_tuning", self.options.remote_tuning),
+                ("fp_contract", self.options.fp_contract),
+                ("contraction_precision", self.options.contraction_precision),
+                ("options", sdfg.options),
+            ):
+                setattr(target_options, name, value)
+            if metrics is not None:
+                metrics.add_target_options(target_options)
 
             # Einsum detection
             if self.options.einsum:

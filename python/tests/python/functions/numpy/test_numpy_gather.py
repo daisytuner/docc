@@ -242,7 +242,7 @@ class TestGatherWithMatmul:
         np.testing.assert_array_almost_equal(result, expected)
 
 
-class TestScatter:
+class TestScatterDuplicateIndices:
     """Tests for scatter operations (writing with indirect indices)"""
 
     def test_scatter_simple(self):

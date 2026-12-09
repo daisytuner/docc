@@ -1,6 +1,7 @@
 """Tests for DataFlowNode, AccessNode, and ConstantNode bindings."""
 
 import pytest
+from _type_helpers import expect_type
 from docc.sdfg import (
     StructuredSDFGBuilder,
     Scalar,
@@ -8,6 +9,8 @@ from docc.sdfg import (
     Array,
     DebugInfo,
     TaskletCode,
+    Block,
+    ConstantNode,
 )
 
 
@@ -24,7 +27,7 @@ class TestDataFlowNode:
 
         sdfg = builder.move()
         root = sdfg.root
-        block = root.child(0)
+        block = expect_type(root.child(0), Block)
         nodes = list(block.dataflow.nodes)
 
         assert len(nodes) == 1
@@ -41,7 +44,7 @@ class TestDataFlowNode:
 
         sdfg = builder.move()
         root = sdfg.root
-        block = root.child(0)
+        block = expect_type(root.child(0), Block)
         nodes = list(block.dataflow.nodes)
 
         assert len(nodes) == 1
@@ -62,7 +65,7 @@ class TestAccessNode:
         builder.add_access(block_ptr, "my_var")
 
         sdfg = builder.move()
-        block = sdfg.root.child(0)
+        block = expect_type(sdfg.root.child(0), Block)
         nodes = list(block.dataflow.data_nodes)
 
         assert len(nodes) == 1
@@ -77,7 +80,7 @@ class TestAccessNode:
         builder.add_access(block_ptr, "x")
 
         sdfg = builder.move()
-        block = sdfg.root.child(0)
+        block = expect_type(sdfg.root.child(0), Block)
         nodes = list(block.dataflow.data_nodes)
 
         repr_str = repr(nodes[0])
@@ -100,7 +103,7 @@ class TestAccessNode:
         builder.add_memlet(block_ptr, tasklet_ptr, "_out", y_ptr, "")
 
         sdfg = builder.move()
-        block = sdfg.root.child(0)
+        block = expect_type(sdfg.root.child(0), Block)
 
         # Find read and write nodes
         reads = list(block.dataflow.reads)
@@ -130,11 +133,11 @@ class TestConstantNode:
         builder.add_memlet(block_ptr, tasklet_ptr, "_out", y_ptr, "")
 
         sdfg = builder.move()
-        block = sdfg.root.child(0)
+        block = expect_type(sdfg.root.child(0), Block)
         nodes = list(block.dataflow.nodes)
 
         # Find constant node
-        const_nodes = [n for n in nodes if hasattr(n, "type") and "3.14" in n.data]
+        const_nodes = [n for n in nodes if isinstance(n, ConstantNode)]
         assert len(const_nodes) == 1
         assert const_nodes[0].data == "3.14"
 
@@ -153,7 +156,7 @@ class TestConstantNode:
         builder.add_memlet(block_ptr, tasklet_ptr, "_out", y_ptr, "")
 
         sdfg = builder.move()
-        block = sdfg.root.child(0)
+        block = expect_type(sdfg.root.child(0), Block)
         nodes = list(block.dataflow.nodes)
 
         # Find constant node (has type attribute)
@@ -180,7 +183,7 @@ class TestConstantNode:
         builder.add_memlet(block_ptr, tasklet_ptr, "_out", y_ptr, "")
 
         sdfg = builder.move()
-        block = sdfg.root.child(0)
+        block = expect_type(sdfg.root.child(0), Block)
 
         from docc.sdfg import ConstantNode
 
