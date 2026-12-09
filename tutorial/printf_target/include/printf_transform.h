@@ -27,29 +27,23 @@ public:
 protected:
     /// Storage type for local device variables (simulated)
     types::StorageType local_device_storage_type() override {
-        return types::StorageType(
-            "Printf_Local",
-            SymEngine::null,
-            types::StorageType::AllocationType::Unmanaged,
-            types::StorageType::AllocationType::Unmanaged
-        );
+        return types::StorageType("Printf_Local");
     }
 
     /// Storage type for global device buffers (simulated)
     types::StorageType global_device_storage_type(symbolic::Expression arg_size) override {
-        return types::StorageType(
-            "Printf_Global",
-            arg_size,
-            types::StorageType::AllocationType::Unmanaged,
-            types::StorageType::AllocationType::Unmanaged
-        );
+        return types::StorageType("Printf_Global", arg_size);
     }
 
     /// Returns the schedule type for printf target
-    structured_control_flow::ScheduleType transformed_schedule_type() override { return ScheduleType_Printf::create(); }
+    structured_control_flow::ScheduleType transformed_schedule_type() override {
+        return ScheduleType_Printf::create();
+    }
 
     /// Prefix for device buffer copies
-    std::string copy_prefix() override { return PRINTF_DEVICE_PREFIX; }
+    std::string copy_prefix() override {
+        return PRINTF_DEVICE_PREFIX;
+    }
 
     /// Adds a device buffer container (simulated)
     void add_device_buffer(
@@ -119,12 +113,14 @@ protected:
     ) override;
 
     /// No device setup needed for printf target
-    void setup_device(builder::StructuredSDFGBuilder& builder, structured_control_flow::Block& global_alloc_block)
-        override {}
+    void setup_device(builder::StructuredSDFGBuilder& builder, structured_control_flow::Block& global_alloc_block) override {
+    }
 
     /// No device teardown needed for printf target
-    void teardown_device(builder::StructuredSDFGBuilder& builder, structured_control_flow::Block& global_alloc_block)
-        override {}
+    void teardown_device(
+        builder::StructuredSDFGBuilder& builder, structured_control_flow::Block& global_alloc_block
+    ) override {
+    }
 };
 
 } // namespace printf_target

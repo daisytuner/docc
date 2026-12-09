@@ -32,7 +32,8 @@ jobs:
           python-version: "3.14"
 
       - name: Install formatters
-        run: pip install black==25.9.0
+        run: |
+          pip install -r requirements-formatter.txt
 
       - name: C++ Formatting
         shell: bash

@@ -8,7 +8,9 @@
 namespace sdfg {
 namespace printf_target {
 
-std::string PrintfTransform::name() const { return "PrintfTransform"; }
+std::string PrintfTransform::name() const {
+    return "PrintfTransform";
+}
 
 void PrintfTransform::add_device_buffer(
     builder::StructuredSDFGBuilder& builder,
@@ -37,8 +39,6 @@ void PrintfTransform::allocate_device_arg(
         auto& type = sdfg.type(host_arg_name);
         auto new_type = type.clone();
         new_type->storage_type(global_device_storage_type(arg_size));
-        new_type->storage_type().allocation(types::StorageType::AllocationType::Unmanaged);
-        new_type->storage_type().deallocation(types::StorageType::AllocationType::Unmanaged);
         new_type->storage_type().allocation_size(SymEngine::null);
 
         std::unordered_set<std::string> container_set(sdfg.containers().begin(), sdfg.containers().end());

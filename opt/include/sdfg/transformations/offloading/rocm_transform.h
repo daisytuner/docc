@@ -35,21 +35,11 @@ public:
 
 protected:
     types::StorageType local_device_storage_type() override {
-        return types::StorageType(
-            "AMD_Generic",
-            SymEngine::null,
-            types::StorageType::AllocationType::Unmanaged,
-            types::StorageType::AllocationType::Unmanaged
-        );
+        return types::StorageType("AMD_Generic");
     }
 
     types::StorageType global_device_storage_type(symbolic::Expression arg_size) override {
-        return types::StorageType(
-            "AMD_Generic",
-            arg_size,
-            types::StorageType::AllocationType::Unmanaged,
-            types::StorageType::AllocationType::Unmanaged
-        );
+        return types::StorageType("AMD_Generic", arg_size);
     }
 
     ScheduleType transformed_schedule_type() override {
