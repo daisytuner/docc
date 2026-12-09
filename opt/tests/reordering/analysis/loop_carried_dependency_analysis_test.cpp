@@ -5,9 +5,9 @@
 #include <map>
 
 #include "sdfg/analysis/analysis.h"
-#include "sdfg/analysis/data_dependency_analysis.h"
 #include "sdfg/builder/structured_sdfg_builder.h"
 #include "sdfg/data_flow/library_nodes/math/cmath/cmath_node.h"
+#include "sdfg/memory/reaching_definitions.h"
 #include "sdfg/symbolic/symbolic.h"
 
 using namespace sdfg;

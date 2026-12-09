@@ -18,6 +18,8 @@
 #include "sdfg/element.h"
 #include "sdfg/exceptions.h"
 #include "sdfg/helpers/helpers.h"
+#include "sdfg/memory/lifetime.h"
+#include "sdfg/memory/pointer.h"
 #include "sdfg/structured_control_flow/block.h"
 #include "sdfg/structured_control_flow/control_flow_node.h"
 #include "sdfg/structured_control_flow/sequence.h"
@@ -30,6 +32,133 @@
 
 namespace sdfg {
 namespace passes {
+
+namespace {
+
+analysis::User* user_at(analysis::Users& users, const data_flow::AccessNode* access) {
+    if (!access) {
+        return nullptr;
+    }
+    for (auto* user : users.uses(access->data())) {
+        if (user->element() == access) {
+            return user;
+        }
+    }
+    return nullptr;
+}
+
+/// The library node that allocates or releases @p access, or that it is copied from or to; null if none.
+const data_flow::LibraryNode* memory_node(const data_flow::AccessNode& access) {
+    auto& graph = access.get_parent();
+    for (auto& memlet : graph.out_edges(access)) {
+        if (auto* node = dynamic_cast<const data_flow::LibraryNode*>(&memlet.dst())) {
+            if (dynamic_cast<const offloading::DataOffloadingNode*>(node) || memory::released(graph, *node)) {
+                return node;
+            }
+        }
+    }
+    for (auto& memlet : graph.in_edges(access)) {
+        if (auto* node = dynamic_cast<const data_flow::LibraryNode*>(&memlet.src())) {
+            if (dynamic_cast<const offloading::DataOffloadingNode*>(node) || memory::allocated(graph, *node)) {
+                return node;
+            }
+        }
+    }
+    return nullptr;
+}
+
+/// Whether @p use only reads its container's data: a kernel reading it, or a transfer copying it elsewhere.
+bool reads_only(StructuredSDFG& sdfg, analysis::User& use) {
+    auto* access = dynamic_cast<const data_flow::AccessNode*>(use.element());
+    if (!access) {
+        return false;
+    }
+    if (auto* node = memory_node(*access)) {
+        auto& graph = access->get_parent();
+        if (memory::allocated(graph, *node) || memory::released(graph, *node)) {
+            return false;
+        }
+        for (auto& memlet : graph.in_edges(*access)) {
+            if (&memlet.src() == node) {
+                return false;
+            }
+        }
+        return true;
+    }
+    auto* scope = analysis::Users::scope(&use);
+    if (!scope) {
+        return false;
+    }
+    auto pointer = memory::uses(sdfg, *scope, use.container());
+    return !pointer.writes && !pointer.aliased();
+}
+
+/// Whether @p container may be written under another name, which Users does not attribute to it: a reference views
+/// it or assigns it another pointer. A library node capturing it is trusted, as by the transfer analysis.
+bool aliased(analysis::Users& users, const std::string& container) {
+    return !users.views(container).empty() || !users.moves(container).empty();
+}
+
+/// Whether @p from precedes @p to on every path, and @p container is only read in between.
+bool only_read_between(
+    StructuredSDFG& sdfg, analysis::Users& users, analysis::User& from, analysis::User& to, const std::string& container
+) {
+    if (!users.dominates(from, to)) {
+        return false;
+    }
+    for (auto* use : users.all_uses_between(from, to)) {
+        if (use->container() == container && !reads_only(sdfg, *use)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+/**
+ * Whether the copy in may reuse the buffer @p copy_out copied from. The copy in must restore what the copy out saw:
+ * the buffer S is not written in between, nor used at all if the copy out frees it, as then a later use names new
+ * storage. Reusing S for another buffer T makes the two names share storage: unless S was freed, nothing may use S
+ * after the copy in but its release.
+ */
+bool reusable(
+    StructuredSDFG& sdfg, analysis::Users& users, analysis::OffloadHolder& copy_out, analysis::OffloadHolder& copy_in
+) {
+    auto* out = user_at(users, copy_out.dev_data);
+    auto* in = user_at(users, copy_in.dev_data);
+    if (!out || !in) {
+        return false;
+    }
+    const auto& source = copy_out.dev_data->data();
+    const auto& target = copy_in.dev_data->data();
+    if (aliased(users, source) || aliased(users, target)) {
+        return false;
+    }
+    const bool freed = copy_out.offload_node->is_free();
+    if (!users.dominates(*out, *in)) {
+        return false;
+    }
+    for (auto* use : users.all_uses_between(*out, *in)) {
+        if (use->container() == source && (freed || !reads_only(sdfg, *use))) {
+            return false;
+        }
+    }
+    if (source == target || freed) {
+        return true;
+    }
+    for (auto* use : users.all_uses_after(*in)) {
+        if (use->container() != source) {
+            continue;
+        }
+        auto* access = dynamic_cast<const data_flow::AccessNode*>(use->element());
+        auto* node = access ? dynamic_cast<const offloading::DataOffloadingNode*>(memory_node(*access)) : nullptr;
+        if (!node || !node->is_free() || node->is_d2h()) {
+            return false;
+        }
+    }
+    return true;
+}
+
+} // namespace
 
 DataTransferMinimizationPass::DataTransferMinimizationPass() {
 }
@@ -188,6 +317,23 @@ bool DataTransferMinimizationPass::
 
     auto& cf_analysis = analysis_manager.get<analysis::ControlFlowAnalysis>();
 
+    // Decided on the program as it is: the eliminations below change it.
+    auto& sdfg = builder.subject();
+    auto& users = analysis_manager.get<analysis::Users>();
+    std::vector<bool> redundant;
+    for (auto& [h2d_cand, d2h] : transfer_analysis.redundant_d2h_candidates()) {
+        // The copy back overwrites the host's data: only redundant if the host did not change it meanwhile.
+        auto* in = user_at(users, h2d_cand.offload->host_data);
+        auto* out = user_at(users, d2h.host_data);
+        redundant.push_back(
+            in && out && !aliased(users, in->container()) && only_read_between(sdfg, users, *in, *out, in->container())
+        );
+    }
+    std::vector<bool> reuse;
+    for (auto& [copy_out, copy_in] : transfer_analysis.transfer_reuse_candidates()) {
+        reuse.push_back(reusable(sdfg, users, *copy_out.offload, copy_in));
+    }
+
     int removed = 0;
 
     for (auto& [malloc_cand, first_h2d] : transfer_analysis.empty_malloc_candidates()) {
@@ -208,10 +354,11 @@ bool DataTransferMinimizationPass::
         }
     }
 
+    size_t index = 0;
     for (auto& [h2d_cand, redundant_d2h] : transfer_analysis.redundant_d2h_candidates()) {
         auto& h2d_holder = *h2d_cand.offload;
 
-        if (h2d_holder.updates_on_dev) {
+        if (redundant.at(index++) && h2d_holder.updates_on_dev) {
             DEBUG_PRINTLN(
                 "  Elim h2d: " << "#" << h2d_holder.offload_node->element_id() << " -> " << h2d_holder.host_data->data()
                                << " -> " << h2d_holder.dev_data->data() << " / "
@@ -226,8 +373,11 @@ bool DataTransferMinimizationPass::
         }
     }
 
+    index = 0;
     for (auto& candidate : transfer_analysis.transfer_reuse_candidates()) {
-        auto reads = candidate.first.read_count;
+        if (!reuse.at(index++)) {
+            continue;
+        }
         auto& copy_out = *candidate.first.offload;
         auto& copy_in = candidate.second;
         auto& copy_in_container = copy_in.host_data->data();

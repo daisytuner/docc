@@ -1,4 +1,4 @@
-#include "sdfg/analysis/data_dependency_analysis.h"
+#include "sdfg/memory/reaching_definitions.h"
 
 #include <gtest/gtest.h>
 
@@ -13,7 +13,7 @@
 
 using namespace sdfg;
 
-TEST(DataDependencyAnalysisTest, Block_Define_Scalar) {
+TEST(ReachingDefinitionsTest, Block_Define_Scalar) {
     builder::StructuredSDFGBuilder builder("sdfg_1", FunctionType_CPU);
 
     types::Scalar base_desc(types::PrimitiveType::Int32);
@@ -29,7 +29,7 @@ TEST(DataDependencyAnalysisTest, Block_Define_Scalar) {
 
     // Run analysis
     analysis::AnalysisManager analysis_manager(builder.subject());
-    analysis::DataDependencyAnalysis analysis(builder.subject());
+    memory::ReachingDefinitions analysis(builder.subject());
     auto& users = analysis_manager.get<analysis::Users>();
 
     std::unordered_set<analysis::User*> undefined;
@@ -49,7 +49,7 @@ TEST(DataDependencyAnalysisTest, Block_Define_Scalar) {
     EXPECT_EQ(write_A.second.size(), 0);
 }
 
-TEST(DataDependencyAnalysisTest, Block_Define_Array) {
+TEST(ReachingDefinitionsTest, Block_Define_Array) {
     builder::StructuredSDFGBuilder builder("sdfg_1", FunctionType_CPU);
 
     types::Scalar base_desc(types::PrimitiveType::Int32);
@@ -66,7 +66,7 @@ TEST(DataDependencyAnalysisTest, Block_Define_Array) {
 
     // Run analysis
     analysis::AnalysisManager analysis_manager(builder.subject());
-    analysis::DataDependencyAnalysis analysis(builder.subject());
+    memory::ReachingDefinitions analysis(builder.subject());
     auto& users = analysis_manager.get<analysis::Users>();
 
     std::unordered_set<analysis::User*> undefined;
@@ -86,7 +86,7 @@ TEST(DataDependencyAnalysisTest, Block_Define_Array) {
     EXPECT_EQ(write_A.second.size(), 0);
 }
 
-TEST(DataDependencyAnalysisTest, Block_Undefined_Scalar) {
+TEST(ReachingDefinitionsTest, Block_Undefined_Scalar) {
     builder::StructuredSDFGBuilder builder("sdfg_1", FunctionType_CPU);
 
     types::Scalar base_desc(types::PrimitiveType::Int32);
@@ -103,7 +103,7 @@ TEST(DataDependencyAnalysisTest, Block_Undefined_Scalar) {
 
     // Run analysis
     analysis::AnalysisManager analysis_manager(builder.subject());
-    analysis::DataDependencyAnalysis analysis(builder.subject());
+    memory::ReachingDefinitions analysis(builder.subject());
     auto& users = analysis_manager.get<analysis::Users>();
 
     std::unordered_set<analysis::User*> undefined;
@@ -128,7 +128,7 @@ TEST(DataDependencyAnalysisTest, Block_Undefined_Scalar) {
     EXPECT_EQ(read_A->element(), &input_node);
 }
 
-TEST(DataDependencyAnalysisTest, Block_Undefined_Array) {
+TEST(ReachingDefinitionsTest, Block_Undefined_Array) {
     builder::StructuredSDFGBuilder builder("sdfg_1", FunctionType_CPU);
 
     types::Scalar base_desc(types::PrimitiveType::Int32);
@@ -146,7 +146,7 @@ TEST(DataDependencyAnalysisTest, Block_Undefined_Array) {
 
     // Run analysis
     analysis::AnalysisManager analysis_manager(builder.subject());
-    analysis::DataDependencyAnalysis analysis(builder.subject());
+    memory::ReachingDefinitions analysis(builder.subject());
     auto& users = analysis_manager.get<analysis::Users>();
 
     std::unordered_set<analysis::User*> undefined;
@@ -171,7 +171,7 @@ TEST(DataDependencyAnalysisTest, Block_Undefined_Array) {
     EXPECT_EQ(read_A->element(), &input_node);
 }
 
-TEST(DataDependencyAnalysisTest, Block_Undefined_Array_Subset) {
+TEST(ReachingDefinitionsTest, Block_Undefined_Array_Subset) {
     builder::StructuredSDFGBuilder builder("sdfg_1", FunctionType_CPU);
 
     types::Scalar base_desc(types::PrimitiveType::Int32);
@@ -195,7 +195,7 @@ TEST(DataDependencyAnalysisTest, Block_Undefined_Array_Subset) {
 
     // Run analysis
     analysis::AnalysisManager analysis_manager(builder.subject());
-    analysis::DataDependencyAnalysis analysis(builder.subject());
+    memory::ReachingDefinitions analysis(builder.subject());
     analysis.set_detailed(true);
     auto& users = analysis_manager.get<analysis::Users>();
 
@@ -226,7 +226,7 @@ TEST(DataDependencyAnalysisTest, Block_Undefined_Array_Subset) {
     EXPECT_EQ(definition_C.size(), 0);
 }
 
-TEST(DataDependencyAnalysisTest, Block_Undefined_Symbol) {
+TEST(ReachingDefinitionsTest, Block_Undefined_Symbol) {
     builder::StructuredSDFGBuilder builder("sdfg_1", FunctionType_CPU);
 
     types::Scalar base_desc(types::PrimitiveType::Int32);
@@ -242,7 +242,7 @@ TEST(DataDependencyAnalysisTest, Block_Undefined_Symbol) {
 
     // Run analysis
     analysis::AnalysisManager analysis_manager(builder.subject());
-    analysis::DataDependencyAnalysis analysis(builder.subject());
+    memory::ReachingDefinitions analysis(builder.subject());
     auto& users = analysis_manager.get<analysis::Users>();
 
     std::unordered_set<analysis::User*> undefined;
@@ -267,7 +267,7 @@ TEST(DataDependencyAnalysisTest, Block_Undefined_Symbol) {
     EXPECT_EQ(write_A.second.size(), 0);
 }
 
-TEST(DataDependencyAnalysisTest, Block_Use_Scalar) {
+TEST(ReachingDefinitionsTest, Block_Use_Scalar) {
     builder::StructuredSDFGBuilder builder("sdfg_1", FunctionType_CPU);
 
     types::Scalar base_desc(types::PrimitiveType::Int32);
@@ -290,7 +290,7 @@ TEST(DataDependencyAnalysisTest, Block_Use_Scalar) {
 
     // Run analysis
     analysis::AnalysisManager analysis_manager(builder.subject());
-    analysis::DataDependencyAnalysis analysis(builder.subject());
+    memory::ReachingDefinitions analysis(builder.subject());
     auto& users = analysis_manager.get<analysis::Users>();
 
     std::unordered_set<analysis::User*> undefined;
@@ -320,7 +320,7 @@ TEST(DataDependencyAnalysisTest, Block_Use_Scalar) {
     EXPECT_EQ(definition_C.size(), 0);
 }
 
-TEST(DataDependencyAnalysisTest, Block_Use_Array) {
+TEST(ReachingDefinitionsTest, Block_Use_Array) {
     builder::StructuredSDFGBuilder builder("sdfg_1", FunctionType_CPU);
 
     types::Scalar base_desc(types::PrimitiveType::Int32);
@@ -344,7 +344,7 @@ TEST(DataDependencyAnalysisTest, Block_Use_Array) {
 
     // Run analysis
     analysis::AnalysisManager analysis_manager(builder.subject());
-    analysis::DataDependencyAnalysis analysis(builder.subject());
+    memory::ReachingDefinitions analysis(builder.subject());
     auto& users = analysis_manager.get<analysis::Users>();
 
     std::unordered_set<analysis::User*> undefined;
@@ -374,7 +374,7 @@ TEST(DataDependencyAnalysisTest, Block_Use_Array) {
     EXPECT_EQ(definition_C.size(), 0);
 }
 
-TEST(DataDependencyAnalysisTest, Sequence_Define_Scalar) {
+TEST(ReachingDefinitionsTest, Sequence_Define_Scalar) {
     builder::StructuredSDFGBuilder builder("sdfg_1", FunctionType_CPU);
 
     types::Scalar base_desc(types::PrimitiveType::Int32);
@@ -385,7 +385,7 @@ TEST(DataDependencyAnalysisTest, Sequence_Define_Scalar) {
 
     // Run analysis
     analysis::AnalysisManager analysis_manager(builder.subject());
-    analysis::DataDependencyAnalysis analysis(builder.subject());
+    memory::ReachingDefinitions analysis(builder.subject());
     auto& users = analysis_manager.get<analysis::Users>();
 
     std::unordered_set<analysis::User*> undefined;
@@ -405,7 +405,7 @@ TEST(DataDependencyAnalysisTest, Sequence_Define_Scalar) {
     EXPECT_EQ(write_A.second.size(), 0);
 }
 
-TEST(DataDependencyAnalysisTest, Sequence_Use_Scalar) {
+TEST(ReachingDefinitionsTest, Sequence_Use_Scalar) {
     builder::StructuredSDFGBuilder builder("sdfg_1", FunctionType_CPU);
 
     types::Scalar base_desc(types::PrimitiveType::Int32);
@@ -418,7 +418,7 @@ TEST(DataDependencyAnalysisTest, Sequence_Use_Scalar) {
 
     // Run analysis
     analysis::AnalysisManager analysis_manager(builder.subject());
-    analysis::DataDependencyAnalysis analysis(builder.subject());
+    memory::ReachingDefinitions analysis(builder.subject());
     auto& users = analysis_manager.get<analysis::Users>();
 
     std::unordered_set<analysis::User*> undefined;
@@ -444,7 +444,7 @@ TEST(DataDependencyAnalysisTest, Sequence_Use_Scalar) {
     EXPECT_EQ(definition_B.size(), 0);
 }
 
-TEST(DataDependencyAnalysisTest, Sequence_Close_Scalar) {
+TEST(ReachingDefinitionsTest, Sequence_Close_Scalar) {
     builder::StructuredSDFGBuilder builder("sdfg_1", FunctionType_CPU);
 
     types::Scalar base_desc(types::PrimitiveType::Int32);
@@ -456,7 +456,7 @@ TEST(DataDependencyAnalysisTest, Sequence_Close_Scalar) {
 
     // Run analysis
     analysis::AnalysisManager analysis_manager(builder.subject());
-    analysis::DataDependencyAnalysis analysis(builder.subject());
+    memory::ReachingDefinitions analysis(builder.subject());
     auto& users = analysis_manager.get<analysis::Users>();
 
     std::unordered_set<analysis::User*> undefined;
@@ -479,7 +479,7 @@ TEST(DataDependencyAnalysisTest, Sequence_Close_Scalar) {
     EXPECT_EQ(definition_A_2.size(), 0);
 }
 
-TEST(DataDependencyAnalysisTest, Sequence_Close_Array) {
+TEST(ReachingDefinitionsTest, Sequence_Close_Array) {
     builder::StructuredSDFGBuilder builder("sdfg_1", FunctionType_CPU);
 
     types::Scalar base_desc(types::PrimitiveType::Int32);
@@ -503,7 +503,7 @@ TEST(DataDependencyAnalysisTest, Sequence_Close_Array) {
 
     // Run analysis
     analysis::AnalysisManager analysis_manager(builder.subject());
-    analysis::DataDependencyAnalysis analysis(builder.subject());
+    memory::ReachingDefinitions analysis(builder.subject());
     analysis.set_detailed(true);
     auto& users = analysis_manager.get<analysis::Users>();
 
@@ -527,7 +527,7 @@ TEST(DataDependencyAnalysisTest, Sequence_Close_Array) {
     EXPECT_EQ(definition_A_2.size(), 0);
 }
 
-TEST(DataDependencyAnalysisTest, Sequence_Define_Array_Subsets) {
+TEST(ReachingDefinitionsTest, Sequence_Define_Array_Subsets) {
     builder::StructuredSDFGBuilder builder("sdfg_1", FunctionType_CPU);
 
     types::Scalar base_desc(types::PrimitiveType::Int32);
@@ -547,7 +547,7 @@ TEST(DataDependencyAnalysisTest, Sequence_Define_Array_Subsets) {
 
     // Run analysis
     analysis::AnalysisManager analysis_manager(builder.subject());
-    analysis::DataDependencyAnalysis analysis(builder.subject());
+    memory::ReachingDefinitions analysis(builder.subject());
     auto& users = analysis_manager.get<analysis::Users>();
 
     std::unordered_set<analysis::User*> undefined;
@@ -570,7 +570,7 @@ TEST(DataDependencyAnalysisTest, Sequence_Define_Array_Subsets) {
     EXPECT_EQ(definition_A_2.size(), 0);
 }
 
-TEST(DataDependencyAnalysisTest, IfElse_Condition_Undefined) {
+TEST(ReachingDefinitionsTest, IfElse_Condition_Undefined) {
     builder::StructuredSDFGBuilder builder("sdfg_1", FunctionType_CPU);
 
     types::Scalar base_desc(types::PrimitiveType::Int32);
@@ -582,7 +582,7 @@ TEST(DataDependencyAnalysisTest, IfElse_Condition_Undefined) {
 
     // Run analysis
     analysis::AnalysisManager analysis_manager(builder.subject());
-    analysis::DataDependencyAnalysis analysis(builder.subject());
+    memory::ReachingDefinitions analysis(builder.subject());
     auto& users = analysis_manager.get<analysis::Users>();
 
     std::unordered_set<analysis::User*> undefined;
@@ -600,7 +600,7 @@ TEST(DataDependencyAnalysisTest, IfElse_Condition_Undefined) {
     EXPECT_NE(undefined_A, undefined.end());
 }
 
-TEST(DataDependencyAnalysisTest, IfElse_Condition_Use) {
+TEST(ReachingDefinitionsTest, IfElse_Condition_Use) {
     builder::StructuredSDFGBuilder builder("sdfg_1", FunctionType_CPU);
 
     types::Scalar base_desc(types::PrimitiveType::Int32);
@@ -613,7 +613,7 @@ TEST(DataDependencyAnalysisTest, IfElse_Condition_Use) {
 
     // Run analysis
     analysis::AnalysisManager analysis_manager(builder.subject());
-    analysis::DataDependencyAnalysis analysis(builder.subject());
+    memory::ReachingDefinitions analysis(builder.subject());
     auto& users = analysis_manager.get<analysis::Users>();
 
     std::unordered_set<analysis::User*> undefined;
@@ -634,7 +634,7 @@ TEST(DataDependencyAnalysisTest, IfElse_Condition_Use) {
     EXPECT_EQ((*definition_A.begin())->element(), &if_else);
 }
 
-TEST(DataDependencyAnalysisTest, IfElse_Define_Complete_Scalar) {
+TEST(ReachingDefinitionsTest, IfElse_Define_Complete_Scalar) {
     builder::StructuredSDFGBuilder builder("sdfg_1", FunctionType_CPU);
 
     types::Scalar base_desc(types::PrimitiveType::Int32);
@@ -651,7 +651,7 @@ TEST(DataDependencyAnalysisTest, IfElse_Define_Complete_Scalar) {
 
     // Run analysis
     analysis::AnalysisManager analysis_manager(builder.subject());
-    analysis::DataDependencyAnalysis analysis(builder.subject());
+    memory::ReachingDefinitions analysis(builder.subject());
     auto& users = analysis_manager.get<analysis::Users>();
 
     std::unordered_set<analysis::User*> undefined;
@@ -685,7 +685,7 @@ TEST(DataDependencyAnalysisTest, IfElse_Define_Complete_Scalar) {
     EXPECT_EQ(definition_B.size(), 0);
 }
 
-TEST(DataDependencyAnalysisTest, IfElse_Define_Incomplete_Scalar) {
+TEST(ReachingDefinitionsTest, IfElse_Define_Incomplete_Scalar) {
     builder::StructuredSDFGBuilder builder("sdfg_1", FunctionType_CPU);
 
     types::Scalar base_desc(types::PrimitiveType::Int32);
@@ -701,7 +701,7 @@ TEST(DataDependencyAnalysisTest, IfElse_Define_Incomplete_Scalar) {
 
     // Run analysis
     analysis::AnalysisManager analysis_manager(builder.subject());
-    analysis::DataDependencyAnalysis analysis(builder.subject());
+    memory::ReachingDefinitions analysis(builder.subject());
     auto& users = analysis_manager.get<analysis::Users>();
 
     std::unordered_set<analysis::User*> undefined;
@@ -731,7 +731,7 @@ TEST(DataDependencyAnalysisTest, IfElse_Define_Incomplete_Scalar) {
     EXPECT_EQ(definition_B.size(), 0);
 }
 
-TEST(DataDependencyAnalysisTest, IfElse_Define_Array) {
+TEST(ReachingDefinitionsTest, IfElse_Define_Array) {
     builder::StructuredSDFGBuilder builder("sdfg_1", FunctionType_CPU);
 
     types::Scalar base_desc(types::PrimitiveType::Int32);
@@ -760,7 +760,7 @@ TEST(DataDependencyAnalysisTest, IfElse_Define_Array) {
 
     // Run analysis
     analysis::AnalysisManager analysis_manager(builder.subject());
-    analysis::DataDependencyAnalysis analysis(builder.subject());
+    memory::ReachingDefinitions analysis(builder.subject());
     analysis.set_detailed(true);
     auto& users = analysis_manager.get<analysis::Users>();
 
@@ -788,7 +788,7 @@ TEST(DataDependencyAnalysisTest, IfElse_Define_Array) {
     EXPECT_EQ(definition_A_3.size(), 0);
 }
 
-TEST(DataDependencyAnalysisTest, IfElse_Define_Array_Subsets) {
+TEST(ReachingDefinitionsTest, IfElse_Define_Array_Subsets) {
     builder::StructuredSDFGBuilder builder("sdfg_1", FunctionType_CPU);
 
     types::Scalar base_desc(types::PrimitiveType::Int32);
@@ -817,7 +817,7 @@ TEST(DataDependencyAnalysisTest, IfElse_Define_Array_Subsets) {
 
     // Run analysis
     analysis::AnalysisManager analysis_manager(builder.subject());
-    analysis::DataDependencyAnalysis analysis(builder.subject());
+    memory::ReachingDefinitions analysis(builder.subject());
     auto& users = analysis_manager.get<analysis::Users>();
 
     std::unordered_set<analysis::User*> undefined;
@@ -844,7 +844,7 @@ TEST(DataDependencyAnalysisTest, IfElse_Define_Array_Subsets) {
     EXPECT_EQ(definition_A_3.size(), 0);
 }
 
-TEST(DataDependencyAnalysisTest, IfElse_Close_Array) {
+TEST(ReachingDefinitionsTest, IfElse_Close_Array) {
     builder::StructuredSDFGBuilder builder("sdfg_1", FunctionType_CPU);
 
     types::Scalar base_desc(types::PrimitiveType::Int32);
@@ -873,7 +873,7 @@ TEST(DataDependencyAnalysisTest, IfElse_Close_Array) {
 
     // Run analysis
     analysis::AnalysisManager analysis_manager(builder.subject());
-    analysis::DataDependencyAnalysis analysis(builder.subject());
+    memory::ReachingDefinitions analysis(builder.subject());
     analysis.set_detailed(true);
     auto& users = analysis_manager.get<analysis::Users>();
 
@@ -901,7 +901,7 @@ TEST(DataDependencyAnalysisTest, IfElse_Close_Array) {
     EXPECT_EQ(definition_A_3.size(), 0);
 }
 
-TEST(DataDependencyAnalysisTest, For_Indvar) {
+TEST(ReachingDefinitionsTest, For_Indvar) {
     builder::StructuredSDFGBuilder builder("sdfg_1", FunctionType_CPU);
 
     builder.add_container("i", types::Scalar(types::PrimitiveType::Int32));
@@ -917,7 +917,7 @@ TEST(DataDependencyAnalysisTest, For_Indvar) {
     );
 
     analysis::AnalysisManager analysis_manager(builder.subject());
-    analysis::DataDependencyAnalysis analysis(builder.subject());
+    memory::ReachingDefinitions analysis(builder.subject());
     auto& users = analysis_manager.get<analysis::Users>();
 
     std::unordered_set<analysis::User*> undefined;
@@ -946,7 +946,7 @@ TEST(DataDependencyAnalysisTest, For_Indvar) {
     EXPECT_NE(definition_update_i_write.find(condition_i), definition_update_i_write.end());
 }
 
-TEST(DataDependencyAnalysisTest, For_Close_Scalar) {
+TEST(ReachingDefinitionsTest, For_Close_Scalar) {
     builder::StructuredSDFGBuilder builder("sdfg_1", FunctionType_CPU);
 
     builder.add_container("i", types::Scalar(types::PrimitiveType::Int32));
@@ -975,7 +975,7 @@ TEST(DataDependencyAnalysisTest, For_Close_Scalar) {
         .add_computational_memlet(block2, tasklet2, "_out", output_node2, {}, types::Scalar(types::PrimitiveType::Int32));
 
     analysis::AnalysisManager analysis_manager(builder.subject());
-    analysis::DataDependencyAnalysis analysis(builder.subject());
+    memory::ReachingDefinitions analysis(builder.subject());
     auto& users = analysis_manager.get<analysis::Users>();
 
     std::unordered_set<analysis::User*> undefined;
@@ -998,7 +998,7 @@ TEST(DataDependencyAnalysisTest, For_Close_Scalar) {
     EXPECT_EQ(definition_A_after.size(), 0);
 }
 
-TEST(DataDependencyAnalysisTest, For_Open_Array) {
+TEST(ReachingDefinitionsTest, For_Open_Array) {
     builder::StructuredSDFGBuilder builder("sdfg_1", FunctionType_CPU);
 
     types::Scalar base_desc(types::PrimitiveType::Int32);
@@ -1040,7 +1040,7 @@ TEST(DataDependencyAnalysisTest, For_Open_Array) {
     builder.add_computational_memlet(block2, tasklet2, "_out", output_node2, {symbolic::symbol("j")}, array_desc);
 
     analysis::AnalysisManager analysis_manager(builder.subject());
-    analysis::DataDependencyAnalysis analysis(builder.subject());
+    memory::ReachingDefinitions analysis(builder.subject());
     auto& users = analysis_manager.get<analysis::Users>();
 
     std::unordered_set<analysis::User*> undefined;
@@ -1054,7 +1054,7 @@ TEST(DataDependencyAnalysisTest, For_Open_Array) {
     EXPECT_EQ(closed_definitions.size(), 0);
 }
 
-TEST(DataDependencyAnalysisTest, For_Open_Array_Subsets) {
+TEST(ReachingDefinitionsTest, For_Open_Array_Subsets) {
     builder::StructuredSDFGBuilder builder("sdfg_1", FunctionType_CPU);
 
     types::Scalar base_desc(types::PrimitiveType::Int32);
@@ -1092,7 +1092,7 @@ TEST(DataDependencyAnalysisTest, For_Open_Array_Subsets) {
     builder.add_computational_memlet(block2, tasklet2, "_out", output_node2, {symbolic::symbol("j")}, array_desc);
 
     analysis::AnalysisManager analysis_manager(builder.subject());
-    analysis::DataDependencyAnalysis analysis(builder.subject());
+    memory::ReachingDefinitions analysis(builder.subject());
     auto& users = analysis_manager.get<analysis::Users>();
 
     std::unordered_set<analysis::User*> undefined;
@@ -1115,7 +1115,7 @@ TEST(DataDependencyAnalysisTest, For_Open_Array_Subsets) {
     EXPECT_EQ(definition_A_after.size(), 0);
 }
 
-TEST(DataDependencyAnalysisTest, Reduce_Materialized_Writeback_And_Partial_Dependencies) {
+TEST(ReachingDefinitionsTest, Reduce_Materialized_Writeback_And_Partial_Dependencies) {
     for (bool detailed : {false, true}) {
         SCOPED_TRACE(detailed);
         builder::StructuredSDFGBuilder builder("reduction_writeback", FunctionType_CPU);
@@ -1172,7 +1172,7 @@ TEST(DataDependencyAnalysisTest, Reduce_Materialized_Writeback_And_Partial_Depen
         builder.add_computational_memlet(consumption, consume, "out", result, {});
 
         analysis::AnalysisManager manager(builder.subject());
-        analysis::DataDependencyAnalysis dependencies(builder.subject());
+        memory::ReachingDefinitions dependencies(builder.subject());
         dependencies.set_detailed(detailed);
         dependencies.run(manager);
         auto& users = manager.get<analysis::Users>();
@@ -1202,7 +1202,7 @@ TEST(DataDependencyAnalysisTest, Reduce_Materialized_Writeback_And_Partial_Depen
     }
 }
 
-TEST(DataDependencyAnalysisTest, Reduce_Materialized_Chained_And_Disjoint_Writebacks) {
+TEST(ReachingDefinitionsTest, Reduce_Materialized_Chained_And_Disjoint_Writebacks) {
     for (bool detailed : {false, true}) {
         SCOPED_TRACE(detailed);
         builder::StructuredSDFGBuilder builder("reduction_writeback_subsets", FunctionType_CPU);
@@ -1228,7 +1228,7 @@ TEST(DataDependencyAnalysisTest, Reduce_Materialized_Chained_And_Disjoint_Writeb
         auto& disjoint = add_reduction(9);
 
         analysis::AnalysisManager manager(builder.subject());
-        analysis::DataDependencyAnalysis dependencies(builder.subject());
+        memory::ReachingDefinitions dependencies(builder.subject());
         dependencies.set_detailed(detailed);
         dependencies.run(manager);
         auto& users = manager.get<analysis::Users>();
@@ -1253,7 +1253,7 @@ TEST(DataDependencyAnalysisTest, Reduce_Materialized_Chained_And_Disjoint_Writeb
     }
 }
 
-TEST(DataDependencyAnalysisTest, Reduce_Materialized_Nested_Multiple_Accumulators_And_Index_Symbols) {
+TEST(ReachingDefinitionsTest, Reduce_Materialized_Nested_Multiple_Accumulators_And_Index_Symbols) {
     for (bool detailed : {false, true}) {
         for (bool initialize_offset : {false, true}) {
             SCOPED_TRACE(detailed);
@@ -1299,7 +1299,7 @@ TEST(DataDependencyAnalysisTest, Reduce_Materialized_Nested_Multiple_Accumulator
             reduction.original_index("other", symbolic::add(index, symbolic::one()));
 
             analysis::AnalysisManager manager(builder.subject());
-            analysis::DataDependencyAnalysis dependencies(builder.subject());
+            memory::ReachingDefinitions dependencies(builder.subject());
             dependencies.set_detailed(detailed);
             dependencies.run(manager);
             auto& users = manager.get<analysis::Users>();
@@ -1333,7 +1333,7 @@ TEST(DataDependencyAnalysisTest, Reduce_Materialized_Nested_Multiple_Accumulator
     }
 }
 
-TEST(DataDependencyAnalysisTest, Reduce_Unmaterialized_Uses_Body_Accesses) {
+TEST(ReachingDefinitionsTest, Reduce_Unmaterialized_Uses_Body_Accesses) {
     for (bool detailed : {false, true}) {
         SCOPED_TRACE(detailed);
         builder::StructuredSDFGBuilder builder("logical_reduction", FunctionType_CPU);
@@ -1361,7 +1361,7 @@ TEST(DataDependencyAnalysisTest, Reduce_Unmaterialized_Uses_Body_Accesses) {
         builder.add_computational_memlet(body, accumulate, "out", output, {symbolic::integer(7)}, array);
 
         analysis::AnalysisManager manager(builder.subject());
-        analysis::DataDependencyAnalysis dependencies(builder.subject());
+        memory::ReachingDefinitions dependencies(builder.subject());
         dependencies.set_detailed(detailed);
         dependencies.run(manager);
         auto& users = manager.get<analysis::Users>();
@@ -1377,7 +1377,7 @@ TEST(DataDependencyAnalysisTest, Reduce_Unmaterialized_Uses_Body_Accesses) {
     }
 }
 
-TEST(DataDependencyAnalysisTest, For_Open_Array_Subsets_Trivial) {
+TEST(ReachingDefinitionsTest, For_Open_Array_Subsets_Trivial) {
     builder::StructuredSDFGBuilder builder("sdfg_1", FunctionType_CPU);
 
     types::Scalar base_desc(types::PrimitiveType::Int32);
@@ -1419,7 +1419,7 @@ TEST(DataDependencyAnalysisTest, For_Open_Array_Subsets_Trivial) {
     builder.add_computational_memlet(block2, tasklet2, "_out", output_node2, {symbolic::integer(0)}, array_desc);
 
     analysis::AnalysisManager analysis_manager(builder.subject());
-    analysis::DataDependencyAnalysis analysis(builder.subject());
+    memory::ReachingDefinitions analysis(builder.subject());
     auto& users = analysis_manager.get<analysis::Users>();
 
     std::unordered_set<analysis::User*> undefined;

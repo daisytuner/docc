@@ -1,10 +1,10 @@
 #include "sdfg/passes/dataflow/dead_data_elimination.h"
 
 #include "sdfg/analysis/base_user_visitor.h"
-#include "sdfg/analysis/data_dependency_analysis.h"
-#include "sdfg/analysis/pointer_analyzers.h"
 #include "sdfg/data_flow/library_nodes/stdlib/free.h"
 #include "sdfg/data_flow/library_nodes/stdlib/malloc.h"
+#include "sdfg/memory/pointer_analyzers.h"
+#include "sdfg/memory/reaching_definitions.h"
 #include "sdfg/targets/offloading/data_offloading_node.h"
 #include "sdfg/visitor/structured_sdfg_visitor.h"
 #include "sdfg/visualizer/dot_visualizer.h"
@@ -66,8 +66,8 @@ public:
  * general, as you must prove no reference to that data ever escapes our control
  */
 class MemoryOwnershipAnalysis : public analysis::BaseUserVisitor,
-                                analysis::PointerEscapeAnalyzer<BlockerListPolicy, true>,
-                                analysis::PointerOverwriteAnalyzer<BlockerListPolicy>,
+                                memory::PointerEscapeAnalyzer<BlockerListPolicy, true>,
+                                memory::PointerOverwriteAnalyzer<BlockerListPolicy>,
                                 BlockerListPolicy {
     struct FreeCluster {
         const Block* block;
@@ -475,7 +475,7 @@ bool DeadDataElimination::run_pass(builder::StructuredSDFGBuilder& builder, anal
         // slightly expensive, because for fully_owned_areas we already looked for uses. But classified differently and
         // did not look at, whether the entire container can be removed
         auto& users = analysis_manager.get<analysis::Users>();
-        auto& data_dependency_analysis = analysis_manager.get<analysis::DataDependencyAnalysis>();
+        auto& data_dependency_analysis = analysis_manager.get<memory::ReachingDefinitions>();
 
         for (auto& name : sdfg.containers()) {
             if (!sdfg.is_transient(name)) {

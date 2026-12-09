@@ -113,7 +113,7 @@ The enum `LoopCarriedDependency` labels the result:
 - `LOOP_CARRIED_DEPENDENCY_WRITE_WRITE` — a WAW (false, potentially privatizable),
 - `LOOP_CARRIED_DEPENDENCY_UNDEFINED` — a dependency exists but its distance is *unrepresentable*, so it must be treated conservatively as a hazard.
 
-> **Why precision matters.** A linearized access like `A[i*N + j]` hides its structure from ISL. LCDA therefore pulls *delinearized* subsets (`[i, j]`) from `MemoryLayoutAnalysis` when available, and uses a branch-condition-aware `AssumptionsAnalysis`, so that halo-style patterns whose accesses only *appear* to overlap can be proven independent rather than conservatively rejected.
+> **Why precision matters.** A linearized access like `A[i*N + j]` hides its structure from ISL. LCDA therefore pulls *delinearized* subsets (`[i, j]`) from `memory::LayoutAnalysis` when available, and uses a branch-condition-aware `AssumptionsAnalysis`, so that halo-style patterns whose accesses only *appear* to overlap can be proven independent rather than conservatively rejected.
 
 The undefined case covers what the algebra cannot pin down: two accesses to a **scalar** (any two touch the same single cell, so a dependency certainly exists, but there is no meaningful distance vector), or **indirect** accesses like `A[B[i]]` whose index is itself data-dependent. When in doubt, the analysis reports a hazard — soundness over optimism.
 

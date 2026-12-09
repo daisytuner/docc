@@ -8,9 +8,9 @@
 #include "sdfg/structured_control_flow/control_flow_node.h"
 
 namespace sdfg {
-namespace analysis {
-class DataDependencyAnalysis;
-} // namespace analysis
+namespace memory {
+class ReachingDefinitions;
+} // namespace memory
 
 namespace users {
 
@@ -28,7 +28,7 @@ enum Use {
 class User {
     friend class Users;
     friend class UsersView;
-    friend class analysis::DataDependencyAnalysis;
+    friend class memory::ReachingDefinitions;
 
 private:
     // Creation order during traversal; users of a control-flow node occupy a contiguous range.

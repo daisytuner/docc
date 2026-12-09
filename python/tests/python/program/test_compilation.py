@@ -5,6 +5,8 @@ import os
 import ctypes
 import shutil
 import getpass
+import platform
+import sys
 
 
 def test_default_output_folder():
@@ -127,3 +129,42 @@ def test_reserved_cpp_names():
     compiled = exit.compile(10)
     assert compiled(10) == 10
     shutil.rmtree(os.path.dirname(compiled.lib_path))
+
+
+def _needed_libraries(lib_path):
+    import subprocess
+
+    dynamic = subprocess.run(
+        ["readelf", "-d", lib_path], capture_output=True, text=True, check=True
+    ).stdout
+    return [
+        line.split("[")[-1].rstrip("]")
+        for line in dynamic.splitlines()
+        if "NEEDED" in line
+    ]
+
+
+@pytest.mark.skipif(
+    not (sys.platform.startswith("linux") and platform.machine() == "x86_64")
+    or shutil.which("readelf") is None,
+    reason="glibc's vector math library is used on Linux x86-64",
+)
+@pytest.mark.parametrize("target", ["none", "sequential", "openmp"])
+def test_approximate_math_links_vector_math_library(target):
+    import numpy as np
+
+    def exponential(a):
+        return np.exp(a)
+
+    a = np.linspace(-4.0, 4.0, 64, dtype=np.float32)
+    for approximate in (False, True):
+        program = native(
+            exponential,
+            target=target,
+            approximate_math=approximate,
+            symbolic_shapes=False,
+        )
+        compiled = program.compile(a)
+        needed = _needed_libraries(compiled.lib_path)
+        assert any(name.startswith("libmvec") for name in needed) == approximate
+        assert np.allclose(compiled(a), np.exp(a), rtol=1e-5)

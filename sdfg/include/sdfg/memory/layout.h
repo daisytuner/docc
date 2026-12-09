@@ -28,15 +28,21 @@
 #include "sdfg/symbolic/symbolic.h"
 
 namespace sdfg {
+namespace users {
+class User;
+}
 namespace analysis {
+using users::User;
+}
+namespace memory {
 
-typedef math::tensor::TensorLayout MemoryLayout;
+typedef math::tensor::TensorLayout Layout;
 
-struct MemoryTile {
+struct Access {
     std::string container; // Container name
     data_flow::Subset min_subset; // Minimum accessed indices in this tile
     data_flow::Subset max_subset; // Maximum accessed indices (empty for point tiles: max == min)
-    MemoryLayout layout; // Inferred tile layout at this loop level
+    Layout layout; // Inferred tile layout at this loop level
     bool first_dim_bounded; // True if first dimension is bounded (Tensor/Array), false for unbounded pointers
 
     // A pre-ranged access already spans its full accessed region in [min_subset,
@@ -75,7 +81,7 @@ struct MemoryTile {
     std::pair<symbolic::Expression, symbolic::Expression> contiguous_range() const;
 };
 
-/// Which accesses of a library-node operand @ref library_node_operand_layout describes.
+/// Which accesses of a library-node operand @ref operand_layout describes.
 enum class OperandAccess { Read, Write, Any };
 
 /**
@@ -87,15 +93,15 @@ enum class OperandAccess { Read, Write, Any };
  * @param memlet An input memlet (AccessNode -> LibraryNode) with an empty subset
  * @return None if @p memlet is no such operand or neither bounds the elements
  */
-std::optional<MemoryLayout> library_node_operand_layout(const data_flow::Memlet& memlet, OperandAccess access);
+std::optional<Layout> operand_layout(const data_flow::Memlet& memlet, OperandAccess access);
 
-struct MemoryTileGroup {
-    MemoryTile tile; // Bounding box for this group
+struct AccessGroup {
+    Access tile; // Bounding box for this group
     std::vector<const data_flow::Memlet*> memlets; // Memlets belonging to this group
 };
 
 /**
- * @class MemoryLayoutAnalysis
+ * @class LayoutAnalysis
  * @brief Analysis that infers the assumed memory layouts of memlets
  *
  * This analysis attempts to infer the memory layout of memlets using
@@ -106,9 +112,9 @@ struct MemoryTileGroup {
  * by Grosser et al.
  * https://dl.acm.org/doi/10.1145/2751205.2751248
  */
-class MemoryLayoutAnalysis : public Analysis {
+class LayoutAnalysis : public analysis::Analysis {
 private:
-    std::unordered_map<const data_flow::Memlet*, MemoryTile> accesses_;
+    std::unordered_map<const data_flow::Memlet*, Access> accesses_;
     // Per node, the memlets in its subtree whose accesses are recorded, and the nodes whose tiles are up to date.
     // Queries compute a scope that is not, from its children that are not either: after a local invalidation, only
     // what is queried is computed again.
@@ -116,8 +122,8 @@ private:
         scope_memlets_;
     std::unordered_set<const structured_control_flow::ControlFlowNode*> computed_;
     analysis::AnalysisManager* analysis_manager_ = nullptr;
-    std::map<std::pair<const structured_control_flow::ControlFlowNode*, std::string>, MemoryTile> tiles_;
-    std::map<std::pair<const structured_control_flow::ControlFlowNode*, std::string>, std::vector<MemoryTileGroup>>
+    std::map<std::pair<const structured_control_flow::ControlFlowNode*, std::string>, Access> tiles_;
+    std::map<std::pair<const structured_control_flow::ControlFlowNode*, std::string>, std::vector<AccessGroup>>
         tile_groups_;
 
     // Owned, branch-condition-aware `AssumptionsAnalysis` instance. The
@@ -125,7 +131,7 @@ private:
     // assumptions; MLA's per-scope tile inference must see the refined
     // halo-style coupled constraints emitted at IfElse guards, so it owns
     // its own instance rebuilt on every `run()`.
-    std::unique_ptr<AssumptionsAnalysis> detailed_assumptions_;
+    std::unique_ptr<analysis::AssumptionsAnalysis> detailed_assumptions_;
 
     // Per-run bounds/proof caches, shared by all blocks with the same assumption set.
     std::unordered_map<const symbolic::Assumptions*, std::unique_ptr<symbolic::AssumptionsBounds>> bounds_cache_;
@@ -137,7 +143,7 @@ private:
 
     void process_block(structured_control_flow::Block& block, analysis::AnalysisManager& analysis_manager);
 
-    void record_access(const data_flow::Memlet& memlet, MemoryTile access);
+    void record_access(const data_flow::Memlet& memlet, Access access);
 
     void merge_scope_layouts(
         structured_control_flow::ControlFlowNode& scope,
@@ -149,7 +155,7 @@ private:
         structured_control_flow::ControlFlowNode& scope,
         const std::string& container,
         const std::vector<const data_flow::Memlet*>& memlets,
-        const MemoryLayout& reference_layout,
+        const Layout& reference_layout,
         size_t ndims,
         symbolic::BoundAnalysis& ba_tight,
         symbolic::BoundAnalysis& ba_loose,
@@ -160,11 +166,11 @@ protected:
     void run(analysis::AnalysisManager& analysis_manager) override;
 
 public:
-    MemoryLayoutAnalysis(StructuredSDFG& sdfg);
-    MemoryLayoutAnalysis(StructuredSDFG& sdfg, const Options& options);
+    LayoutAnalysis(StructuredSDFG& sdfg);
+    LayoutAnalysis(StructuredSDFG& sdfg, const Options& options);
 
     std::string name() const override {
-        return "MemoryLayoutAnalysis";
+        return "LayoutAnalysis";
     }
 
     /// Marks the subtree of @p changed and the scopes around it as out of date; queries compute them again.
@@ -175,7 +181,7 @@ public:
      * @param memlet The memlet to query
      * @return A pointer to the inferred memory layout information if inference was successful, nullptr otherwise
      */
-    const MemoryTile* access(const data_flow::Memlet& memlet) const;
+    const Access* access(const data_flow::Memlet& memlet) const;
 
     /**
      * @brief Get the inferred memory layout for a container at a specific scope
@@ -183,7 +189,7 @@ public:
      * @param container The container name
      * @return A pointer to the memory tile at that scope, nullptr if not available
      */
-    const MemoryTile* tile(const structured_control_flow::ControlFlowNode& scope, const std::string& container) const;
+    const Access* tile(const structured_control_flow::ControlFlowNode& scope, const std::string& container) const;
 
     /**
      * @brief Get tile groups for a container at a specific scope
@@ -191,7 +197,7 @@ public:
      * @param container The container name
      * @return A pointer to the vector of tile groups, nullptr if not available
      */
-    const std::vector<MemoryTileGroup>*
+    const std::vector<AccessGroup>*
     tile_groups(const structured_control_flow::ControlFlowNode& scope, const std::string& container) const;
 
     /**
@@ -200,9 +206,16 @@ public:
      * @param memlet The memlet to find
      * @return A pointer to the tile group containing the memlet, nullptr if not found
      */
-    const MemoryTileGroup*
+    const AccessGroup*
     tile_group_for(const structured_control_flow::ControlFlowNode& scope, const data_flow::Memlet& memlet) const;
 };
 
-} // namespace analysis
+/**
+ * The subsets @p user addresses, one per memlet of its access node: the indices LayoutAnalysis delinearizes it to
+ * where it does, so that `A[i*N + j]` compares as `A[i, j]`, else the memlet's subset. A use that is no access node,
+ * as a symbol in a header, gives its own subsets.
+ */
+std::vector<data_flow::Subset> indices(analysis::User& user, const LayoutAnalysis& layouts);
+
+} // namespace memory
 } // namespace sdfg

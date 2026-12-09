@@ -22,6 +22,12 @@ namespace passes {
  * the runtime knows to pass device pointers. The decision is whole-program and
  * conservative: if any argument is touched by host code, nothing is promoted and
  * the program keeps its original (all-host) behavior.
+ *
+ * A staging buffer fed by one resident argument then aliases it, its copies and free removed, if that leaves the
+ * results as they were: the argument sees a staging buffer's writes only at a copy out, another copy of it none. So a
+ * written buffer is aliased only if a copy out to its argument post-dominates each write, and two copies of one
+ * argument whose lifetimes overlap (memory::interferes) only if neither is written. The others stay staged; their
+ * copies become device-to-device copies.
  */
 class DeviceResidentArgPromotionPass : public Pass {
 private:

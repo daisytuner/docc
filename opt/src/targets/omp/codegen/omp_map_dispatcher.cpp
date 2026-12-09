@@ -2,6 +2,8 @@
 
 #include "sdfg/targets/omp/schedule.h"
 
+#include <sdfg/analysis/arguments_analysis.h>
+#include <sdfg/analysis/base_user_visitor.h>
 #include <sdfg/analysis/loop_analysis.h>
 #include <sdfg/analysis/users.h>
 #include <sdfg/codegen/dispatchers/node_dispatcher_registry.h>
@@ -9,8 +11,68 @@
 #include <sdfg/codegen/instrumentation/instrumentation_info.h>
 #include <sdfg/structured_control_flow/map.h>
 
+#include <unordered_set>
+
 namespace sdfg {
 namespace omp {
+
+namespace {
+
+/**
+ * The variables a loop body assigns or takes the address of, which each thread must therefore not copy. As
+ * analysis::PointerOverwriteAnalyzer does for pointers, writing through a variable (a memlet into its elements) is no
+ * assignment of it, and neither is taking the address of an element.
+ */
+class AssignedVariables : public analysis::BaseUserVisitor {
+public:
+    std::unordered_set<std::string> assigned;
+
+    void use_as_dst_node(
+        const std::string& container,
+        const data_flow::AccessNode&,
+        const data_flow::Memlet& edge,
+        const structured_control_flow::Block&
+    ) override {
+        if (edge.is_dst_write()) {
+            assigned.insert(container);
+        }
+    }
+
+    void use_as_src_node(
+        const std::string& container,
+        const data_flow::AccessNode&,
+        const data_flow::Memlet& edge,
+        const structured_control_flow::Block&
+    ) override {
+        if (edge.is_src_address_leak()) {
+            assigned.insert(container);
+        }
+    }
+
+    void use_as_symbol_write(
+        const symbolic::Symbol& container,
+        const structured_control_flow::ControlFlowNode*,
+        const Element*,
+        SymbolWriteLocation
+    ) override {
+        assigned.insert(container->get_name());
+    }
+
+    void use_as_symbol_read(
+        const std::string&,
+        const structured_control_flow::ControlFlowNode*,
+        const Element*,
+        SymbolReadLocation,
+        int,
+        symbolic::Expression
+    ) override {
+    }
+
+    void use_as_return_src(const std::string&, const structured_control_flow::Return&) override {
+    }
+};
+
+} // namespace
 
 OMPMapDispatcher::OMPMapDispatcher(
     codegen::LanguageExtension& language_extension,
@@ -42,6 +104,24 @@ void OMPMapDispatcher::dispatch_node(
         }
     }
 
+    // The scalars and pointers the body uses but neither assigns nor addresses are copied into each thread
+    // (firstprivate), as the GPU dispatchers pass them to kernels by value, rather than shared: a shared variable is
+    // accessed through its address, so that with -fno-strict-aliasing every store may change an array's pointer, and
+    // the loops over the array do not vectorize. The arrays themselves stay shared.
+    AssignedVariables assigned_variables;
+    assigned_variables.visit(node_.root());
+    auto& arguments_analysis = analysis_manager.get<analysis::ArgumentsAnalysis>();
+    std::vector<std::string> copies;
+    for (auto& [container, argument] : arguments_analysis.arguments(analysis_manager, node_)) {
+        auto type = sdfg_.type(container).type_id();
+        if (container == node_.indvar()->get_name() || sdfg_.is_external(container) ||
+            assigned_variables.assigned.contains(container) ||
+            (type != types::TypeID::Scalar && type != types::TypeID::Pointer)) {
+            continue;
+        }
+        copies.push_back(container);
+    }
+
     // Generate code
     main_stream << "// Map" << std::endl;
     main_stream << "#pragma omp parallel for";
@@ -65,6 +145,9 @@ void OMPMapDispatcher::dispatch_node(
 
     if (locals.size() > 0) {
         main_stream << " private(" << helpers::join(locals, ", ") << ")";
+    }
+    if (copies.size() > 0) {
+        main_stream << " firstprivate(" << helpers::join(copies, ", ") << ")";
     }
     main_stream << std::endl;
     main_stream << "for";

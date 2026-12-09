@@ -1,10 +1,10 @@
 #pragma once
 
 #include "sdfg/analysis/base_user_visitor.h"
-#include "sdfg/analysis/pointer_analyzers.h"
 #include "sdfg/analysis/structured_data_flow_analysis.h"
 #include "sdfg/data_flow/library_node.h"
 #include "sdfg/data_flow/library_nodes/stdlib/malloc.h"
+#include "sdfg/memory/pointer_analyzers.h"
 #include "sdfg/targets/offloading/data_offloading_node.h"
 
 namespace sdfg::analysis {
@@ -178,8 +178,8 @@ public:
 
 class DataTransferEliminationAnalysis : public BaseUserVisitor,
                                         public ForwardStructuredDataFlowAnalysis<OffloadState>,
-                                        PointerEscapeAnalyzer<ForwardingEscapePolicy>,
-                                        PointerUsedAnalyzer<ForwardingEscapePolicy>,
+                                        memory::PointerEscapeAnalyzer<ForwardingEscapePolicy>,
+                                        memory::PointerUsedAnalyzer<ForwardingEscapePolicy>,
                                         ForwardingEscapePolicy,
                                         public DataTransferEliminationCandidateCollector {
 private:

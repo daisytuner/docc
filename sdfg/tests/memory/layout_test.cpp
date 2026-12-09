@@ -1,4 +1,4 @@
-#include "sdfg/analysis/memory_layout_analysis.h"
+#include "sdfg/memory/layout.h"
 
 #include <gtest/gtest.h>
 
@@ -58,7 +58,7 @@ TEST(MemoryLayoutAnalysisTest, Linearized_2D_RowMajor) {
 
     // Run the analysis
     analysis::AnalysisManager analysis_manager(sdfg);
-    auto& analysis = analysis_manager.get<analysis::MemoryLayoutAnalysis>();
+    auto& analysis = analysis_manager.get<memory::LayoutAnalysis>();
 
     // Check access in body
     auto result_in = analysis.access(memlet_in);
@@ -184,7 +184,7 @@ TEST(MemoryLayoutAnalysisTest, Linearized_2D_ColMajor) {
 
     // Run the analysis
     analysis::AnalysisManager analysis_manager(sdfg);
-    auto& analysis = analysis_manager.get<analysis::MemoryLayoutAnalysis>();
+    auto& analysis = analysis_manager.get<memory::LayoutAnalysis>();
 
     // Check access in body
     auto result_in = analysis.access(memlet_in);
@@ -318,7 +318,7 @@ TEST(MemoryLayoutAnalysisTest, Linearized_3D_RowMajor) {
     auto& memlet_out = builder.add_computational_memlet(block, tasklet, "_out", access_out, {linearized});
 
     analysis::AnalysisManager analysis_manager(sdfg);
-    auto& analysis = analysis_manager.get<analysis::MemoryLayoutAnalysis>();
+    auto& analysis = analysis_manager.get<memory::LayoutAnalysis>();
 
     // Check access in body
     auto result_in = analysis.access(memlet_in);
@@ -509,7 +509,7 @@ TEST(MemoryLayoutAnalysisTest, Linearized_3D_ColMajor) {
     auto& memlet_out = builder.add_computational_memlet(block, tasklet, "_out", access_out, {linearized});
 
     analysis::AnalysisManager analysis_manager(sdfg);
-    auto& analysis = analysis_manager.get<analysis::MemoryLayoutAnalysis>();
+    auto& analysis = analysis_manager.get<memory::LayoutAnalysis>();
 
     // Check access in body: delinearization recovers [k, j, i] with strides [N*M, N, 1]
     auto result_in = analysis.access(memlet_in);
@@ -717,7 +717,7 @@ TEST(MemoryLayoutAnalysisTest, Stencil_2D_5Point) {
     auto& m_out = builder.add_computational_memlet(block, tasklet, "_out", b_out, {center});
 
     analysis::AnalysisManager analysis_manager(sdfg);
-    auto& analysis = analysis_manager.get<analysis::MemoryLayoutAnalysis>();
+    auto& analysis = analysis_manager.get<memory::LayoutAnalysis>();
 
     // All 5 input accesses to A should delinearize to 2D with the same layout
     for (auto* memlet : {&m_center, &m_north, &m_south, &m_west, &m_east}) {
@@ -913,7 +913,7 @@ TEST(MemoryLayoutAnalysisTest, Linearized_2D_TriangularLoop) {
     auto& memlet_out = builder.add_computational_memlet(block, tasklet, "_out", access_out, {linearized});
 
     analysis::AnalysisManager analysis_manager(sdfg);
-    auto& analysis = analysis_manager.get<analysis::MemoryLayoutAnalysis>();
+    auto& analysis = analysis_manager.get<memory::LayoutAnalysis>();
 
     // Check access in body: delinearizes to [i, j] with stride N
     auto result_in = analysis.access(memlet_in);
@@ -1043,7 +1043,7 @@ TEST(MemoryLayoutAnalysisTest, Linearized_2D_TiledLoop) {
     auto& memlet_out = builder.add_computational_memlet(block, tasklet, "_out", access_out, {linearized});
 
     analysis::AnalysisManager analysis_manager(sdfg);
-    auto& analysis = analysis_manager.get<analysis::MemoryLayoutAnalysis>();
+    auto& analysis = analysis_manager.get<memory::LayoutAnalysis>();
 
     // Check access in body: delinearizes to [i, j] with stride M
     auto result_in = analysis.access(memlet_in);
@@ -1226,7 +1226,7 @@ TEST(MemoryLayoutAnalysisTest, Linearized_2D_TiledLoop_ColMajor) {
     auto& memlet_out = builder.add_computational_memlet(block, tasklet, "_out", access_out, {linearized});
 
     analysis::AnalysisManager analysis_manager(sdfg);
-    auto& analysis = analysis_manager.get<analysis::MemoryLayoutAnalysis>();
+    auto& analysis = analysis_manager.get<memory::LayoutAnalysis>();
 
     // Check access in body: delinearizes to [j, i] with strides [N, 1]
     auto result_in = analysis.access(memlet_in);
@@ -1365,7 +1365,7 @@ TEST(MemoryLayoutAnalysisTest, Halo_1D) {
     }
 
     analysis::AnalysisManager analysis_manager(sdfg);
-    auto& analysis = analysis_manager.get<analysis::MemoryLayoutAnalysis>();
+    auto& analysis = analysis_manager.get<memory::LayoutAnalysis>();
 
     auto* tile = analysis.tile(outer, "A");
     ASSERT_NE(tile, nullptr);
@@ -1427,7 +1427,7 @@ TEST(MemoryLayoutAnalysisTest, Halo_2D) {
     }
 
     analysis::AnalysisManager analysis_manager(sdfg);
-    auto& analysis = analysis_manager.get<analysis::MemoryLayoutAnalysis>();
+    auto& analysis = analysis_manager.get<memory::LayoutAnalysis>();
 
     auto* tile = analysis.tile(outer, "A");
     ASSERT_NE(tile, nullptr);
@@ -1497,7 +1497,7 @@ TEST(MemoryLayoutAnalysisTest, Halo_2D_Circle) {
     }
 
     analysis::AnalysisManager analysis_manager(sdfg);
-    auto& analysis = analysis_manager.get<analysis::MemoryLayoutAnalysis>();
+    auto& analysis = analysis_manager.get<memory::LayoutAnalysis>();
 
     auto* tile = analysis.tile(outer, "A");
     ASSERT_NE(tile, nullptr);
@@ -1569,7 +1569,7 @@ TEST(MemoryLayoutAnalysisTest, Halo_2D_Skewed_NegativeCoeff) {
     }
 
     analysis::AnalysisManager analysis_manager(sdfg);
-    auto& analysis = analysis_manager.get<analysis::MemoryLayoutAnalysis>();
+    auto& analysis = analysis_manager.get<memory::LayoutAnalysis>();
 
     auto* tile = analysis.tile(outer, "A");
     ASSERT_NE(tile, nullptr);
@@ -1636,7 +1636,7 @@ TEST(MemoryLayoutAnalysisTest, Halo_2D_StrictInequality) {
     }
 
     analysis::AnalysisManager analysis_manager(sdfg);
-    auto& analysis = analysis_manager.get<analysis::MemoryLayoutAnalysis>();
+    auto& analysis = analysis_manager.get<memory::LayoutAnalysis>();
 
     auto* tile = analysis.tile(outer, "A");
     ASSERT_NE(tile, nullptr);
@@ -1721,7 +1721,7 @@ TEST(MemoryLayoutAnalysisTest, Halo_3D_Coupled) {
     }
 
     analysis::AnalysisManager analysis_manager(sdfg);
-    auto& analysis = analysis_manager.get<analysis::MemoryLayoutAnalysis>();
+    auto& analysis = analysis_manager.get<memory::LayoutAnalysis>();
 
     auto* tile = analysis.tile(outer, "A");
     ASSERT_NE(tile, nullptr);
@@ -1793,7 +1793,7 @@ TEST(MemoryLayoutAnalysisTest, Halo_2D_LowerOnly) {
     }
 
     analysis::AnalysisManager analysis_manager(sdfg);
-    auto& analysis = analysis_manager.get<analysis::MemoryLayoutAnalysis>();
+    auto& analysis = analysis_manager.get<memory::LayoutAnalysis>();
 
     auto* tile = analysis.tile(outer, "A");
     ASSERT_NE(tile, nullptr);
@@ -1867,7 +1867,7 @@ TEST(MemoryLayoutAnalysisTest, Halo_2D_MultipleCases) {
     make_access(case_high);
 
     analysis::AnalysisManager analysis_manager(sdfg);
-    auto& analysis = analysis_manager.get<analysis::MemoryLayoutAnalysis>();
+    auto& analysis = analysis_manager.get<memory::LayoutAnalysis>();
 
     auto* tile = analysis.tile(outer, "A");
     ASSERT_NE(tile, nullptr);
@@ -1939,7 +1939,7 @@ TEST(MemoryLayoutAnalysisTest, Halo_2D_InnerScopeTile) {
     }
 
     analysis::AnalysisManager analysis_manager(sdfg);
-    auto& analysis = analysis_manager.get<analysis::MemoryLayoutAnalysis>();
+    auto& analysis = analysis_manager.get<memory::LayoutAnalysis>();
 
     // Inner-loop tile: per outer-iteration, the access touches a row segment
     // that depends on i. Confirm a tile exists with 2 dims, and that the
@@ -2011,7 +2011,7 @@ TEST(MemoryLayoutAnalysisTest, TileGroups_TwoIndependentAccesses) {
     builder.add_computational_memlet(block, tasklet, "_out", access_tmp, {});
 
     analysis::AnalysisManager analysis_manager(sdfg);
-    auto& analysis = analysis_manager.get<analysis::MemoryLayoutAnalysis>();
+    auto& analysis = analysis_manager.get<memory::LayoutAnalysis>();
 
     // Check that raw accesses delinearize correctly
     auto* acc_ik = analysis.access(memlet_A_ik);
@@ -2116,7 +2116,7 @@ TEST(MemoryLayoutAnalysisTest, TileGroups_SingleAccess) {
     auto& memlet_out = builder.add_computational_memlet(block, tasklet, "_out", access_out, {linearized});
 
     analysis::AnalysisManager analysis_manager(sdfg);
-    auto& analysis = analysis_manager.get<analysis::MemoryLayoutAnalysis>();
+    auto& analysis = analysis_manager.get<memory::LayoutAnalysis>();
 
     // tile_groups at j_loop should have 1 group (both memlets access same [i,j] pattern)
     auto* groups = analysis.tile_groups(j_loop, "A");
@@ -2201,7 +2201,7 @@ TEST(MemoryLayoutAnalysisTest, TileGroups_StencilPattern) {
     builder.add_computational_memlet(block, tasklet, "_out", access_out, {center});
 
     analysis::AnalysisManager analysis_manager(sdfg);
-    auto& analysis = analysis_manager.get<analysis::MemoryLayoutAnalysis>();
+    auto& analysis = analysis_manager.get<memory::LayoutAnalysis>();
 
     // The merged tile at j_loop should still work (extents [3, M-2] are integer)
     auto* regular_tile = analysis.tile(j_loop, "A");
@@ -2308,7 +2308,7 @@ TEST(MemoryLayoutAnalysisTest, TileGroups_TiledTwoAccesses) {
     builder.add_computational_memlet(block, tasklet, "_out", access_tmp, {});
 
     analysis::AnalysisManager analysis_manager(sdfg);
-    auto& analysis = analysis_manager.get<analysis::MemoryLayoutAnalysis>();
+    auto& analysis = analysis_manager.get<memory::LayoutAnalysis>();
 
     // At the k_loop level, tile groups should separate A[i,k] from A[j,k]
     auto* k_groups = analysis.tile_groups(k_loop, "A");
@@ -2509,7 +2509,7 @@ TEST(MemoryLayoutAnalysisTest, LU_Factorization_Diagnostic) {
 
     // Run the analysis
     analysis::AnalysisManager analysis_manager(sdfg);
-    auto& analysis = analysis_manager.get<analysis::MemoryLayoutAnalysis>();
+    auto& analysis = analysis_manager.get<memory::LayoutAnalysis>();
 
     auto fmt_subset = [](const data_flow::Subset& s) {
         std::string out = "[";
@@ -2796,7 +2796,7 @@ TEST(MemoryLayoutAnalysisTest, LU_BlockedFactorization_Diagnostic) {
     }
 
     analysis::AnalysisManager analysis_manager(sdfg);
-    auto& analysis = analysis_manager.get<analysis::MemoryLayoutAnalysis>();
+    auto& analysis = analysis_manager.get<memory::LayoutAnalysis>();
 
     auto fmt_subset = [](const data_flow::Subset& s) {
         std::string out = "[";
@@ -2833,7 +2833,7 @@ TEST(MemoryLayoutAnalysisTest, LU_BlockedFactorization_Diagnostic) {
     auto* a_S7t_in = get("S7 A[i*N+(i+j20)] in (trailing)", mlt_S7_t_in);
     auto* a_S7t_out = get("S7 A[i*N+(i+j20)] out (trailing)", mlt_S7_t_out);
 
-    auto check_2d = [](const analysis::MemoryTile* acc,
+    auto check_2d = [](const memory::Access* acc,
                        const char* label,
                        const symbolic::Expression& d0,
                        const symbolic::Expression& d1) {
@@ -2902,7 +2902,7 @@ TEST(MemoryLayoutAnalysisTest, ScopeAPI_RootSequence_SingleNestedLoop) {
     builder.add_computational_memlet(block, tasklet, "_out", access_out, {linearized});
 
     analysis::AnalysisManager analysis_manager(sdfg);
-    auto& analysis = analysis_manager.get<analysis::MemoryLayoutAnalysis>();
+    auto& analysis = analysis_manager.get<memory::LayoutAnalysis>();
 
     // Outer-loop tile is the established reference.
     auto* tile_outer = analysis.tile(outer_loop, "A");
@@ -2976,7 +2976,7 @@ TEST(MemoryLayoutAnalysisTest, ScopeAPI_RootSequence_TwoSiblingLoops) {
     }
 
     analysis::AnalysisManager analysis_manager(sdfg);
-    auto& analysis = analysis_manager.get<analysis::MemoryLayoutAnalysis>();
+    auto& analysis = analysis_manager.get<memory::LayoutAnalysis>();
 
     // Root sequence tile should exist and union both child loop tiles. Each loop
     // covers [0..N-1, 0..M-1], so the union is identical.
@@ -3036,7 +3036,7 @@ TEST(MemoryLayoutAnalysisTest, ScopeAPI_IfElse_BothBranches) {
     build_nest(branch_false);
 
     analysis::AnalysisManager analysis_manager(sdfg);
-    auto& analysis = analysis_manager.get<analysis::MemoryLayoutAnalysis>();
+    auto& analysis = analysis_manager.get<memory::LayoutAnalysis>();
 
     // Each branch sequence has its own tile.
     auto* tile_branch_true = analysis.tile(branch_true, "A");
@@ -3099,7 +3099,7 @@ TEST(MemoryLayoutAnalysisTest, ScopeAPI_While_PassThrough) {
     builder.add_computational_memlet(block, tasklet, "_out", a_out, {idx});
 
     analysis::AnalysisManager analysis_manager(sdfg);
-    auto& analysis = analysis_manager.get<analysis::MemoryLayoutAnalysis>();
+    auto& analysis = analysis_manager.get<memory::LayoutAnalysis>();
 
     auto* tile_body = analysis.tile(while_loop.root(), "A");
     ASSERT_NE(tile_body, nullptr);
@@ -3161,7 +3161,7 @@ TEST(MemoryLayoutAnalysisTest, ScopeAPI_TileGroups_NonLoopScope) {
     builder.add_computational_memlet(block, tasklet, "_out", a_out, {idx_c});
 
     analysis::AnalysisManager analysis_manager(sdfg);
-    auto& analysis = analysis_manager.get<analysis::MemoryLayoutAnalysis>();
+    auto& analysis = analysis_manager.get<memory::LayoutAnalysis>();
 
     // Loop-level groups: stencil bases merge into one group at the j-loop level.
     auto* groups_j = analysis.tile_groups(loop_j, "A");
@@ -3264,10 +3264,10 @@ TEST(MemoryLayoutAnalysisTest, TwoLevelTiled2D_ExtentDivergence) {
     builder.add_computational_memlet(block, tasklet, "_out", a_out, {lin});
 
     analysis::AnalysisManager am(sdfg);
-    auto& mla = am.get<analysis::MemoryLayoutAnalysis>();
+    auto& mla = am.get<memory::LayoutAnalysis>();
 
-    auto dump = [&](const char* name, structured_control_flow::StructuredLoop& L) -> const analysis::MemoryTile* {
-        const analysis::MemoryTile* tl = mla.tile(L, "A");
+    auto dump = [&](const char* name, structured_control_flow::StructuredLoop& L) -> const memory::Access* {
+        const memory::Access* tl = mla.tile(L, "A");
         std::cout << "tile(" << name << ") extents_approx = [";
         if (tl) {
             for (auto& e : tl->extents_approx()) {
@@ -3281,22 +3281,22 @@ TEST(MemoryLayoutAnalysisTest, TwoLevelTiled2D_ExtentDivergence) {
     };
 
     // Bottom-to-top. dim 0 = row (i), dim 1 = col (j).
-    const analysis::MemoryTile* t_j = dump("j", L_j);
+    const memory::Access* t_j = dump("j", L_j);
     ASSERT_NE(t_j, nullptr);
     ASSERT_EQ(t_j->extents_approx().size(), 2u);
     EXPECT_TRUE(symbolic::eq(t_j->extents_approx().at(1), T2e)) << "inner j col extent should be T2=8";
 
-    const analysis::MemoryTile* t_jt1 = dump("j_t1", L_jt1);
+    const memory::Access* t_jt1 = dump("j_t1", L_jt1);
     ASSERT_NE(t_jt1, nullptr);
     EXPECT_TRUE(symbolic::eq(t_jt1->extents_approx().at(1), T1e)) << "j_t1 col extent should be T1=128";
 
     dump("j_t0", L_jt0); // grid level: expected to span the full symbolic N.
 
-    const analysis::MemoryTile* t_i = dump("i", L_i);
+    const memory::Access* t_i = dump("i", L_i);
     ASSERT_NE(t_i, nullptr);
     EXPECT_TRUE(symbolic::eq(t_i->extents_approx().at(0), T2e)) << "inner i row extent should be T2=8";
 
-    const analysis::MemoryTile* t_it1 = dump("i_t1", L_it1);
+    const memory::Access* t_it1 = dump("i_t1", L_it1);
     ASSERT_NE(t_it1, nullptr);
     EXPECT_TRUE(symbolic::eq(t_it1->extents_approx().at(0), T1e)) << "i_t1 row extent should be T1=128";
 
@@ -3384,10 +3384,10 @@ TEST(MemoryLayoutAnalysisTest, PeeledOffsetInSubset_ExtentDivergence) {
     builder.add_computational_memlet(block, tasklet, "_out", a_out, {lin});
 
     analysis::AnalysisManager am(sdfg);
-    auto& mla = am.get<analysis::MemoryLayoutAnalysis>();
+    auto& mla = am.get<memory::LayoutAnalysis>();
 
-    auto dump = [&](const char* name, structured_control_flow::StructuredLoop& L) -> const analysis::MemoryTile* {
-        const analysis::MemoryTile* tl = mla.tile(L, "A");
+    auto dump = [&](const char* name, structured_control_flow::StructuredLoop& L) -> const memory::Access* {
+        const memory::Access* tl = mla.tile(L, "A");
         std::cout << "tile(" << name << ") extents_approx = [";
         if (tl) {
             for (auto& e : tl->extents_approx()) {
@@ -3400,8 +3400,8 @@ TEST(MemoryLayoutAnalysisTest, PeeledOffsetInSubset_ExtentDivergence) {
         return tl;
     };
 
-    const analysis::MemoryTile* t_i = dump("i (register)", L_i);
-    const analysis::MemoryTile* t_k = dump("k (reduction, localize here)", L_k);
+    const memory::Access* t_i = dump("i (register)", L_i);
+    const memory::Access* t_k = dump("k (reduction, localize here)", L_k);
 
     // The per-thread panel staged at the k loop must be a constant T2 x TK block.
     ASSERT_NE(t_k, nullptr);
@@ -3491,9 +3491,9 @@ TEST(MemoryLayoutAnalysisTest, PeeledWithBoundaryGuard_ExtentDivergence) {
     builder.add_computational_memlet(block, tasklet, "_out", a_out, {lin});
 
     analysis::AnalysisManager am(sdfg);
-    auto& mla = am.get<analysis::MemoryLayoutAnalysis>();
+    auto& mla = am.get<memory::LayoutAnalysis>();
 
-    const analysis::MemoryTile* t_k = mla.tile(L_k, "A");
+    const memory::Access* t_k = mla.tile(L_k, "A");
     std::cout << "tile(k) with guard extents_approx = [";
     if (t_k) {
         for (auto& e : t_k->extents_approx()) {
@@ -3509,7 +3509,7 @@ TEST(MemoryLayoutAnalysisTest, PeeledWithBoundaryGuard_ExtentDivergence) {
 }
 
 // A MatMul library node consumes its whole operands through empty-subset
-// (bare-pointer) memlets. MemoryLayoutAnalysis asks the node for each operand's
+// (bare-pointer) memlets. LayoutAnalysis asks the node for each operand's
 // affine layout and exposes it as a bounded [0..shape-1] tile.
 TEST(MemoryLayoutAnalysisTest, LibraryNode_MatMul_Operands) {
     builder::StructuredSDFGBuilder builder("mla_matmul", FunctionType_CPU);
@@ -3541,7 +3541,7 @@ TEST(MemoryLayoutAnalysisTest, LibraryNode_MatMul_Operands) {
     builder.add_computational_memlet(block, y_node, matmul, "Y", {}, tensor_y, block.debug_info());
 
     analysis::AnalysisManager analysis_manager(sdfg);
-    auto& analysis = analysis_manager.get<analysis::MemoryLayoutAnalysis>();
+    auto& analysis = analysis_manager.get<memory::LayoutAnalysis>();
 
     // access() reports the operand's consumed affine layout.
     auto* acc_a = analysis.access(ml_a);
@@ -3627,7 +3627,7 @@ TEST(MemoryLayoutAnalysisTest, LibraryNode_GEMM_LeadingDimension) {
     builder.add_computational_memlet(block, beta, gemm, "__beta", {}, desc);
 
     analysis::AnalysisManager analysis_manager(sdfg);
-    auto& analysis = analysis_manager.get<analysis::MemoryLayoutAnalysis>();
+    auto& analysis = analysis_manager.get<memory::LayoutAnalysis>();
 
     auto* tile_a = analysis.tile(block, "A");
     ASSERT_NE(tile_a, nullptr);
@@ -3684,7 +3684,7 @@ TEST(MemoryLayoutAnalysisTest, LibraryNode_MatMul_InLoopPropagates) {
     builder.add_computational_memlet(block, y_node, matmul, "Y", {}, tensor_y, block.debug_info());
 
     analysis::AnalysisManager analysis_manager(sdfg);
-    auto& analysis = analysis_manager.get<analysis::MemoryLayoutAnalysis>();
+    auto& analysis = analysis_manager.get<memory::LayoutAnalysis>();
 
     auto* tile_a = analysis.tile(loop, "a");
     ASSERT_NE(tile_a, nullptr);
@@ -3759,7 +3759,7 @@ TEST(MemoryLayoutAnalysisTest, LibraryNode_MatMul_TiledOverGrid) {
     builder.add_computational_memlet(block, y_node, matmul, "Y", {}, desc_ptr, block.debug_info());
 
     analysis::AnalysisManager analysis_manager(sdfg);
-    auto& analysis = analysis_manager.get<analysis::MemoryLayoutAnalysis>();
+    auto& analysis = analysis_manager.get<memory::LayoutAnalysis>();
 
     // Outer-loop tile spans the full 32x32x16 footprint of each operand.
     auto* tile_a = analysis.tile(i1_loop, "a");
@@ -3869,7 +3869,7 @@ TEST(MemoryLayoutAnalysisTest, LibraryNode_MatMul_GpuThreadsShareTile_Idiv) {
     builder.add_computational_memlet(block, y_node, matmul, "Y", {}, desc_ptr, block.debug_info());
 
     analysis::AnalysisManager analysis_manager(sdfg);
-    auto& analysis = analysis_manager.get<analysis::MemoryLayoutAnalysis>();
+    auto& analysis = analysis_manager.get<memory::LayoutAnalysis>();
 
     // A depends only on block_y: full 32x16.
     auto* tile_a = analysis.tile(bx_loop, "a");
@@ -3937,7 +3937,7 @@ TEST(MemoryLayoutAnalysisTest, TileIncludesAccessesBesideInnerLoops) {
     assign_one(loop_j.root(), {j, i});
 
     analysis::AnalysisManager analysis_manager(builder.subject());
-    auto& analysis = analysis_manager.get<analysis::MemoryLayoutAnalysis>();
+    auto& analysis = analysis_manager.get<memory::LayoutAnalysis>();
     auto* tile = analysis.tile(loop_i, "C");
     ASSERT_NE(tile, nullptr);
     auto range = tile->contiguous_range();
