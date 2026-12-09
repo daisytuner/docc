@@ -40,7 +40,9 @@ set(SOURCE_FILES
     src/fp_math/contractions/row_major_operand.cpp
     src/fp_math/library_nodes/ozaki_matmul_node.cpp
     src/fp_math/passes/contraction_precision.cpp
+    src/fp_math/passes/approximate_math.cpp
     src/fp_math/passes/fp_contraction.cpp
+    src/fp_math/passes/float_widening.cpp
     src/fp_math/transformations/ozaki_contraction.cpp
     src/fp_math/transformations/quantize_contraction.cpp
     src/fp_math/transformations/fuse_fma.cpp

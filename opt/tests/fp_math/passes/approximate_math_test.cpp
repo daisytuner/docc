@@ -1,4 +1,4 @@
-#include "sdfg/passes/dataflow/approximate_math.h"
+#include "sdfg/fp_math/passes/approximate_math.h"
 
 #include <gtest/gtest.h>
 
@@ -34,7 +34,7 @@ TEST(ApproximateMath, MarksAllCMathNodes) {
     EXPECT_FALSE(passes::uses_approximate_math(builder.subject()));
 
     analysis::AnalysisManager analysis_manager(builder.subject());
-    passes::ApproximateMathPass pass;
+    fp_math::ApproximateMathPass pass;
     EXPECT_TRUE(pass.run(builder, analysis_manager));
     EXPECT_TRUE(exp_node.approximate());
     EXPECT_TRUE(log_node.approximate());

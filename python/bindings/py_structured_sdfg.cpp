@@ -20,13 +20,13 @@
 #include <sdfg/codegen/instrumentation/instrumentation_plan.h>
 #include <sdfg/codegen/loop_report.h>
 #include <sdfg/einsum/einsum.h>
+#include <sdfg/fp_math/passes/approximate_math.h>
 #include <sdfg/fp_math/passes/contraction_precision.h>
+#include <sdfg/fp_math/passes/float_widening.h>
 #include <sdfg/fp_math/passes/fp_contraction.h>
 #include <sdfg/loops/passes/loop_normal_form.h>
 #include <sdfg/parallelization/passes/auto_parallelization.h>
-#include <sdfg/passes/dataflow/approximate_math.h>
 #include <sdfg/passes/dataflow/dead_data_elimination.h>
-#include <sdfg/passes/dataflow/float_widening.h>
 #include <sdfg/passes/dataflow/tensor_to_pointer_conversion.h>
 #include <sdfg/passes/dot_expansion_pass.h>
 #include <sdfg/passes/offloading/cuda_library_node_rewriter_pass.h>
@@ -181,14 +181,14 @@ void PyStructuredSDFG::einsum() {
 void PyStructuredSDFG::approximate_math() {
     sdfg::builder::StructuredSDFGBuilder builder(*sdfg_);
     sdfg::analysis::AnalysisManager analysis_manager(*sdfg_, options_);
-    sdfg::passes::ApproximateMathPass pass;
+    sdfg::fp_math::ApproximateMathPass pass;
     pass.run(builder, analysis_manager);
 }
 
 void PyStructuredSDFG::widen_floats(const std::vector<sdfg::types::PrimitiveType>& types) {
     sdfg::builder::StructuredSDFGBuilder builder(*sdfg_);
     sdfg::analysis::AnalysisManager analysis_manager(*sdfg_, options_);
-    sdfg::passes::FloatWidening pass({types.begin(), types.end()});
+    sdfg::fp_math::FloatWidening pass({types.begin(), types.end()});
     pass.run(builder, analysis_manager);
 }
 

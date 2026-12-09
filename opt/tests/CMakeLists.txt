@@ -39,7 +39,9 @@ set(TEST_FILES
     einsum/transformations/einsum_lift_test.cpp
     einsum/transformations/einsum_promotion_test.cpp
     fp_math/contractions/contraction_test.cpp
+    fp_math/passes/approximate_math_test.cpp
     fp_math/passes/fp_contraction_test.cpp
+    fp_math/passes/float_widening_test.cpp
     fp_math/transformations/fuse_fma_test.cpp
     fp_math/transformations/unfuse_fma_test.cpp
     loops/passes/loop_normal_form_test.cpp

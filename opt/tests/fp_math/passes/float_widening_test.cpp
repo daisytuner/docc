@@ -1,4 +1,4 @@
-#include "sdfg/passes/dataflow/float_widening.h"
+#include "sdfg/fp_math/passes/float_widening.h"
 
 #include <gtest/gtest.h>
 #include <nlohmann/json.hpp>
@@ -18,7 +18,7 @@ const std::set<PrimitiveType> NARROW = {PrimitiveType::Half, PrimitiveType::BFlo
 
 bool widen(builder::StructuredSDFGBuilder& builder, const std::set<PrimitiveType>& widened = NARROW) {
     analysis::AnalysisManager analysis_manager(builder.subject());
-    passes::FloatWidening pass(widened);
+    fp_math::FloatWidening pass(widened);
     return pass.run(builder, analysis_manager);
 }
 
@@ -119,7 +119,7 @@ TEST(FloatWidening, EmptySet) {
 
     EXPECT_FALSE(widen(builder, {}));
     EXPECT_EQ(builder.subject().type("x").primitive_type(), PrimitiveType::Half);
-    EXPECT_FALSE(builder.subject().metadata().contains(passes::FloatWidening::ARGUMENT_TYPES));
+    EXPECT_FALSE(builder.subject().metadata().contains(fp_math::FloatWidening::ARGUMENT_TYPES));
 }
 
 TEST(FloatWidening, Memlet) {
@@ -231,7 +231,7 @@ TEST(FloatWidening, ArgumentTypes) {
     builder.add_container("t", types::Scalar(PrimitiveType::BFloat));
 
     EXPECT_TRUE(widen(builder));
-    auto recorded = nlohmann::json::parse(builder.subject().metadata(passes::FloatWidening::ARGUMENT_TYPES));
+    auto recorded = nlohmann::json::parse(builder.subject().metadata(fp_math::FloatWidening::ARGUMENT_TYPES));
     EXPECT_EQ(recorded, (nlohmann::json{{"a", "BFloat"}, {"b", "Half"}}));
 }
 
@@ -241,6 +241,6 @@ TEST(FloatWidening, Idempotent) {
 
     EXPECT_TRUE(widen(builder));
     EXPECT_FALSE(widen(builder));
-    auto recorded = nlohmann::json::parse(builder.subject().metadata(passes::FloatWidening::ARGUMENT_TYPES));
+    auto recorded = nlohmann::json::parse(builder.subject().metadata(fp_math::FloatWidening::ARGUMENT_TYPES));
     EXPECT_EQ(recorded, (nlohmann::json{{"a", "BFloat"}}));
 }
