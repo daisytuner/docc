@@ -137,7 +137,7 @@ class PythonHandler:
         if name in self.container_table:
             source_dtype = self.container_table[name]
             if isinstance(source_dtype, Pointer):
-                source_dtype = source_dtype.base_type
+                source_dtype = source_dtype.pointee_type
         elif self._is_int(arg):
             source_dtype = Scalar(PrimitiveType.Int64)
         elif arg == "true" or arg == "false":

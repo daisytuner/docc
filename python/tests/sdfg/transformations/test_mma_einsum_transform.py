@@ -23,6 +23,7 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+from _type_helpers import expect_type
 
 PYTEST_OUTPUT_DIR = Path(__file__).resolve().parents[3] / "pytestOutput"
 
@@ -142,15 +143,18 @@ def _localize_operands(builder, a_name, b_name, k_panel_blocks=2, transpose_b=Fa
     localizes each read operand on the inner (per-panel) loop ``tile_k0``.
     """
     am = AnalysisManager(builder)
-    k_loop = am.loop_analysis().find_loop_by_indvar("tile_k0")
-    assert k_loop is not None, "expander must create the 'tile_k0' K-block loop"
+    k_loop = expect_type(
+        am.loop_analysis().find_loop_by_indvar("tile_k0"), StructuredLoop
+    )
     tiling = LoopTiling(k_loop, k_panel_blocks, True)
     assert tiling.can_be_applied(builder, am)
     tiling.apply(builder, am)
 
     for container in (a_name, b_name):
         am = AnalysisManager(builder)
-        k_loop = am.loop_analysis().find_loop_by_indvar("tile_k0")
+        k_loop = expect_type(
+            am.loop_analysis().find_loop_by_indvar("tile_k0"), StructuredLoop
+        )
         access = _access_in_loop(k_loop, container, want_read=True)
         ls = LocalStorage(
             k_loop,

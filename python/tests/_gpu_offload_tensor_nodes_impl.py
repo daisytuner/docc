@@ -80,7 +80,7 @@ class NodeSpec:
 
     name: str
     operands: Callable[[dict], list]
-    add_node: Callable[[StructuredSDFGBuilder, dict, dict], None]
+    add_node: Callable[[StructuredSDFGBuilder, dict, dict], object]
     inputs: Callable[[dict, np.random.Generator], dict]
     reference: Callable[[dict, dict], dict]
     cases: tuple

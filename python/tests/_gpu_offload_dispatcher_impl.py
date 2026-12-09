@@ -30,7 +30,7 @@ import itertools
 import math
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Callable
+from typing import Any, Callable, TypedDict
 
 import ml_dtypes
 import numpy as np
@@ -84,7 +84,7 @@ class GpuBackend:
     target: str
     source_glob: str
     _storage: Callable[[], object]
-    _schedule: Callable[[object, int], object]
+    _schedule: Callable[..., ScheduleType]
     _offload_method: str
     _lane_width: Callable[[], int]
     bf16_float_compute: bool = False
@@ -514,9 +514,9 @@ def _compile(backend, sdfg, output_dir: Path):
     ],
     ids=["1024x128", "1000x250", "1000x256", "100x32", "100x128", "size1"],
 )
-def test_offload_map(target_level, op, n, parallel_size, tmp_path):
-    sdfg = build_offloaded_elementwise(n, op, target_level, parallel_size)
-    compiled = _compile(sdfg, tmp_path / "map")
+def _test_offload_map(backend, target_level, op, n, parallel_size, tmp_path):
+    sdfg = build_offloaded_elementwise(backend, n, op, target_level, parallel_size)
+    compiled = _compile(backend, sdfg, tmp_path / "map")
 
     rng = np.random.default_rng(0)
     a = rng.standard_normal(n).astype(np.float32)
@@ -542,9 +542,9 @@ def test_offload_map(target_level, op, n, parallel_size, tmp_path):
     ],
     ids=["1000x256", "1000x250", "100x32", "size1"],
 )
-def test_offload_reduce(op, n, parallel_size, tmp_path):
-    sdfg = build_offloaded_reduction(n, op, TargetLevel.X_GRID, parallel_size)
-    compiled = _compile(sdfg, tmp_path / "reduce")
+def _test_offload_reduce(backend, op, n, parallel_size, tmp_path):
+    sdfg = build_offloaded_reduction(backend, n, op, TargetLevel.X_GRID, parallel_size)
+    compiled = _compile(backend, sdfg, tmp_path / "reduce")
 
     a = _rng_input(op, n, 1)
     acc = np.full(1, _identity(op), dtype=np.float32)
@@ -1484,7 +1484,11 @@ def _with_lanes_variants(scenarios, ws, fields, reductions):
             continue
         variant = dict(scenario) if isinstance(scenario, dict) else list(scenario)
         name_field = "id" if isinstance(scenario, dict) else 0
-        variant[name_field] = f"{scenario[name_field]}_lanes"
+        variant_name = f"{scenario[name_field]}_lanes"
+        if isinstance(variant, dict):
+            variant["id"] = variant_name
+        else:
+            variant[0] = variant_name
         for f, table, is_bare, original in zip(
             fields, lanes, bare, [scenario[f] for f in fields]
         ):
@@ -2147,7 +2151,15 @@ def make_lanes_map_reduce_scenarios():
     return scenarios
 
 
-def lanes_map_reduce_tables(scn, lanes):
+class LaneMapReduceOptions(TypedDict):
+    map_specs: Any
+    reduce_specs: Any
+    loop_order: Any
+    reduce_options: Any
+    map_options: Any
+
+
+def lanes_map_reduce_tables(scn, lanes) -> LaneMapReduceOptions:
     """build_reduce_nest arguments of a lanes-map reduce recipe (``K`` = 6)."""
     rows, parallel_size = scn["rows"], scn["parallel_size"]
     strategy = {"shared": ReduceStrategy.Shared, "global": ReduceStrategy.Global}[
@@ -2165,13 +2177,14 @@ def lanes_map_reduce_tables(scn, lanes):
             else ["m0", "r0", "m1"]
         )
         lanes_name = "m1"
-    return dict(
-        map_specs=_spec(maps),
-        reduce_specs=_spec(reductions),
-        loop_order=order,
-        reduce_options={"r0": {"partial_storage": strategy}},
-        map_options={lanes_name: {"lanes": lanes}},
-    )
+    options: LaneMapReduceOptions = {
+        "map_specs": _spec(maps),
+        "reduce_specs": _spec(reductions),
+        "loop_order": order,
+        "reduce_options": {"r0": {"partial_storage": strategy}},
+        "map_options": {lanes_name: {"lanes": lanes}},
+    }
+    return options
 
 
 def lanes_map_reference(body, a, rows):

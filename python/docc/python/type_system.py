@@ -55,7 +55,7 @@ INT_PRIMITIVE_TYPES = frozenset(
 )
 
 
-def sdfg_type_from_type(python_type):
+def sdfg_type_from_type(python_type) -> Type:
     if isinstance(python_type, Type):
         return python_type
 
@@ -376,23 +376,25 @@ class TypeSystem:
         self,
         container_table,
         tensor_table=None,
-        default_float="float64",
-        default_int="int64",
+        default_float: str | Type = "float64",
+        default_int: str | Type = "int64",
     ):
         self.container_table = container_table
         self.tensor_table = tensor_table if tensor_table is not None else {}
-        self.default_float = sdfg_type_from_type(default_float)
-        self.default_int = sdfg_type_from_type(default_int)
-        if self.default_float is None or self.default_float.primitive_type not in (
+        float_type = sdfg_type_from_type(default_float)
+        int_type = sdfg_type_from_type(default_int)
+        if not isinstance(float_type, Scalar) or float_type.primitive_type not in (
             PrimitiveType.Float,
             PrimitiveType.Double,
         ):
             raise ValueError(f"Invalid default_float {default_float!r}")
-        if self.default_int is None or self.default_int.primitive_type not in (
+        if not isinstance(int_type, Scalar) or int_type.primitive_type not in (
             PrimitiveType.Int32,
             PrimitiveType.Int64,
         ):
             raise ValueError(f"Invalid default_int {default_int!r}")
+        self.default_float = float_type
+        self.default_int = int_type
 
     @staticmethod
     def _base_name(operand):

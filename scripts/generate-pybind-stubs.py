@@ -57,6 +57,11 @@ def replace_all_names(pyi_file: Path) -> None:
     # emitted as collections.abc.Sequence, so typing.Sequence always means our class.
     if re.search(r"^class Sequence\b", content, re.MULTILINE):
         content = re.sub(r"\btyping\.Sequence\b", "Sequence", content)
+    content = re.sub(
+        r"(:\s*[A-Z][A-Za-z0-9_]*(?:\[[^\]\n]*\])?) = None\b",
+        r"\1 | None = None",
+        content,
+    )
     pyi_file.write_text(content, encoding="utf-8")
 
 

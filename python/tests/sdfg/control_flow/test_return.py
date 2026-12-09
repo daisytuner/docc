@@ -1,12 +1,14 @@
 """Tests for Return bindings."""
 
 import pytest
+from _type_helpers import expect_type
 from docc.sdfg import (
     StructuredSDFGBuilder,
     Scalar,
     PrimitiveType,
     DebugInfo,
     Return,
+    IfElse,
 )
 
 
@@ -20,7 +22,7 @@ class TestReturn:
         builder.add_return("x")
 
         sdfg = builder.move()
-        return_node = sdfg.root.child(0)
+        return_node = expect_type(sdfg.root.child(0), Return)
 
         assert isinstance(return_node, Return)
 
@@ -31,7 +33,7 @@ class TestReturn:
         builder.add_return("result")
 
         sdfg = builder.move()
-        return_node = sdfg.root.child(0)
+        return_node = expect_type(sdfg.root.child(0), Return)
 
         assert return_node.data == "result"
 
@@ -41,7 +43,7 @@ class TestReturn:
         builder.add_constant_return("42", Scalar(PrimitiveType.Int32))
 
         sdfg = builder.move()
-        return_node = sdfg.root.child(0)
+        return_node = expect_type(sdfg.root.child(0), Return)
 
         assert return_node.data == "42"
 
@@ -52,7 +54,7 @@ class TestReturn:
         builder.add_return("x")
 
         sdfg = builder.move()
-        return_node = sdfg.root.child(0)
+        return_node = expect_type(sdfg.root.child(0), Return)
 
         # Type property is accessible (may be None if type is inferred)
         _ = return_node.type
@@ -64,7 +66,7 @@ class TestReturn:
         builder.add_return("x")
 
         sdfg = builder.move()
-        return_node = sdfg.root.child(0)
+        return_node = expect_type(sdfg.root.child(0), Return)
 
         assert return_node.is_data is True
         assert return_node.is_constant is False
@@ -75,7 +77,7 @@ class TestReturn:
         builder.add_constant_return("42", Scalar(PrimitiveType.Int32))
 
         sdfg = builder.move()
-        return_node = sdfg.root.child(0)
+        return_node = expect_type(sdfg.root.child(0), Return)
 
         assert return_node.is_constant is True
         assert return_node.is_data is False
@@ -87,7 +89,7 @@ class TestReturn:
         builder.add_return("x")
 
         sdfg = builder.move()
-        return_node = sdfg.root.child(0)
+        return_node = expect_type(sdfg.root.child(0), Return)
 
         repr_str = repr(return_node)
         assert "Return" in repr_str
@@ -101,7 +103,7 @@ class TestReturn:
         builder.add_return("x")
 
         sdfg = builder.move()
-        return_node = sdfg.root.child(0)
+        return_node = expect_type(sdfg.root.child(0), Return)
 
         assert return_node.element_id >= 0
 
@@ -111,7 +113,7 @@ class TestReturn:
         builder.add_constant_return("3.14159", Scalar(PrimitiveType.Double))
 
         sdfg = builder.move()
-        return_node = sdfg.root.child(0)
+        return_node = expect_type(sdfg.root.child(0), Return)
 
         assert return_node.data == "3.14159"
         assert return_node.is_constant is True
@@ -128,7 +130,7 @@ class TestReturn:
         builder.end_if()
 
         sdfg = builder.move()
-        ifelse = sdfg.root.child(0)
+        ifelse = expect_type(sdfg.root.child(0), IfElse)
 
         then_case = ifelse.case(0)
         else_case = ifelse.case(1)

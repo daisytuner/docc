@@ -1,6 +1,7 @@
 """Tests for loop bindings (For, Map, While, StructuredLoop)."""
 
 import pytest
+from _type_helpers import expect_type
 from docc.sdfg import (
     StructuredSDFGBuilder,
     Scalar,
@@ -26,7 +27,7 @@ class TestStructuredLoop:
         builder.end_for()
 
         sdfg = builder.move()
-        for_node = sdfg.root.child(0)
+        for_node = expect_type(sdfg.root.child(0), For)
 
         indvar = for_node.indvar
         assert isinstance(indvar, str)
@@ -41,7 +42,7 @@ class TestStructuredLoop:
         builder.end_for()
 
         sdfg = builder.move()
-        for_node = sdfg.root.child(0)
+        for_node = expect_type(sdfg.root.child(0), For)
 
         init = for_node.init
         assert isinstance(init, str)
@@ -56,7 +57,7 @@ class TestStructuredLoop:
         builder.end_for()
 
         sdfg = builder.move()
-        for_node = sdfg.root.child(0)
+        for_node = expect_type(sdfg.root.child(0), For)
 
         update = for_node.update
         assert isinstance(update, str)
@@ -72,7 +73,7 @@ class TestStructuredLoop:
         builder.end_for()
 
         sdfg = builder.move()
-        for_node = sdfg.root.child(0)
+        for_node = expect_type(sdfg.root.child(0), For)
 
         condition = for_node.condition
         assert isinstance(condition, str)
@@ -89,7 +90,7 @@ class TestStructuredLoop:
         builder.end_for()
 
         sdfg = builder.move()
-        for_node = sdfg.root.child(0)
+        for_node = expect_type(sdfg.root.child(0), For)
 
         body = for_node.body
         assert isinstance(body, Sequence)
@@ -105,7 +106,7 @@ class TestStructuredLoop:
         builder.end_for()
 
         sdfg = builder.move()
-        for_node = sdfg.root.child(0)
+        for_node = expect_type(sdfg.root.child(0), For)
 
         assert for_node.parent is sdfg.root
         assert for_node.body.parent is for_node
@@ -124,7 +125,7 @@ class TestFor:
         builder.end_for()
 
         sdfg = builder.move()
-        for_node = sdfg.root.child(0)
+        for_node = expect_type(sdfg.root.child(0), For)
 
         assert isinstance(for_node, For)
 
@@ -137,7 +138,7 @@ class TestFor:
         builder.end_for()
 
         sdfg = builder.move()
-        for_node = sdfg.root.child(0)
+        for_node = expect_type(sdfg.root.child(0), For)
 
         assert isinstance(for_node, StructuredLoop)
 
@@ -150,7 +151,7 @@ class TestFor:
         builder.end_for()
 
         sdfg = builder.move()
-        for_node = sdfg.root.child(0)
+        for_node = expect_type(sdfg.root.child(0), For)
 
         repr_str = repr(for_node)
         assert "For" in repr_str
@@ -165,7 +166,7 @@ class TestFor:
         builder.end_for()
 
         sdfg = builder.move()
-        for_node = sdfg.root.child(0)
+        for_node = expect_type(sdfg.root.child(0), For)
 
         update = for_node.update
         # Update should contain i + 5
@@ -182,7 +183,7 @@ class TestFor:
         builder.end_for()
 
         sdfg = builder.move()
-        for_node = sdfg.root.child(0)
+        for_node = expect_type(sdfg.root.child(0), For)
 
         condition = for_node.condition
         assert "n" in condition
@@ -228,7 +229,7 @@ class TestWhile:
         builder.end_while()
 
         sdfg = builder.move()
-        while_node = sdfg.root.child(0)
+        while_node = expect_type(sdfg.root.child(0), While)
 
         assert isinstance(while_node, While)
 
@@ -246,7 +247,7 @@ class TestWhile:
         builder.end_while()
 
         sdfg = builder.move()
-        while_node = sdfg.root.child(0)
+        while_node = expect_type(sdfg.root.child(0), While)
 
         body = while_node.body
         assert isinstance(body, Sequence)
@@ -261,7 +262,7 @@ class TestWhile:
         builder.end_while()
 
         sdfg = builder.move()
-        while_node = sdfg.root.child(0)
+        while_node = expect_type(sdfg.root.child(0), While)
 
         repr_str = repr(while_node)
         assert "While" in repr_str
@@ -279,7 +280,7 @@ class TestBreakContinue:
         builder.end_while()
 
         sdfg = builder.move()
-        while_node = sdfg.root.child(0)
+        while_node = expect_type(sdfg.root.child(0), While)
         break_node = while_node.body.child(0)
 
         from docc.sdfg import Break
@@ -296,7 +297,7 @@ class TestBreakContinue:
         builder.end_while()
 
         sdfg = builder.move()
-        while_node = sdfg.root.child(0)
+        while_node = expect_type(sdfg.root.child(0), While)
         continue_node = while_node.body.child(0)
 
         from docc.sdfg import Continue
@@ -312,7 +313,7 @@ class TestBreakContinue:
         builder.end_while()
 
         sdfg = builder.move()
-        while_node = sdfg.root.child(0)
+        while_node = expect_type(sdfg.root.child(0), While)
         break_node = while_node.body.child(0)
 
         repr_str = repr(break_node)
@@ -328,7 +329,7 @@ class TestBreakContinue:
         builder.end_while()
 
         sdfg = builder.move()
-        while_node = sdfg.root.child(0)
+        while_node = expect_type(sdfg.root.child(0), While)
         continue_node = while_node.body.child(0)
 
         repr_str = repr(continue_node)
