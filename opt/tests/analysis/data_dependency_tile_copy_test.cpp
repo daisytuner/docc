@@ -3,9 +3,9 @@
 #include <vector>
 
 #include "sdfg/analysis/analysis.h"
-#include "sdfg/analysis/data_dependency_analysis.h"
 #include "sdfg/builder/structured_sdfg_builder.h"
 #include "sdfg/data_flow/library_node.h"
+#include "sdfg/memory/reaching_definitions.h"
 #include "sdfg/tiles/layout.h"
 #include "sdfg/tiles/library_nodes/tile_copy_node.h"
 #include "sdfg/tiles/tiled_copy.h"
@@ -17,7 +17,7 @@ using namespace sdfg;
 
 // Regression: an Array shared buffer written *through* a TileCopyNode's _dst
 // pointer input is classified WRITE by analysis::Users (ungated by element type),
-// but DataDependencyAnalysis used to gate that classification on Pointer types and
+// but memory::ReachingDefinitions used to gate that classification on Pointer types and
 // fell back to READ for the Array buffer, then called Users::get_user(READ) for a
 // user Users never registered -> std::out_of_range ("unordered_map::at"). This
 // surfaced as "[Runtime] device-residency promotion failed: unordered_map::at".
@@ -46,5 +46,5 @@ TEST(DataDependencyTileCopyTest, ArrayBufferWrittenByTileCopyNodeNoThrow) {
     builder.add_computational_memlet(block, src_acc, node, "_src", {}, ptr);
 
     analysis::AnalysisManager analysis_manager(builder.subject());
-    EXPECT_NO_THROW({ analysis_manager.get<analysis::DataDependencyAnalysis>(); });
+    EXPECT_NO_THROW({ analysis_manager.get<memory::ReachingDefinitions>(); });
 }

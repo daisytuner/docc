@@ -2,9 +2,9 @@
 
 #include <memory>
 
-#include "sdfg/analysis/data_dependency_analysis.h"
 #include "sdfg/analysis/users.h"
 #include "sdfg/deepcopy/structured_sdfg_deep_copy.h"
+#include "sdfg/memory/reaching_definitions.h"
 #include "sdfg/reordering/analysis/loop_carried_dependency_analysis.h"
 
 namespace sdfg {
@@ -177,7 +177,7 @@ bool LoopDistribute::can_be_applied(builder::StructuredSDFGBuilder& builder, ana
     // never sees them as loop-carried -- we must catch them directly.
     // Only reads in the body matter, which only code in the loop defines: the loop's own DDA, computed only for such
     // a scalar, answers as the whole program's would.
-    std::unique_ptr<analysis::DataDependencyAnalysis> dda;
+    std::unique_ptr<memory::ReachingDefinitions> dda;
     auto& users = analysis_manager.get<analysis::Users>();
     analysis::UsersView body_view(users, this->loop_.root());
     for (auto* writer : body_view.writes()) {
@@ -205,7 +205,7 @@ bool LoopDistribute::can_be_applied(builder::StructuredSDFGBuilder& builder, ana
             continue;
         }
         if (!dda) {
-            dda = std::make_unique<analysis::DataDependencyAnalysis>(builder.subject(), this->loop_);
+            dda = std::make_unique<memory::ReachingDefinitions>(builder.subject(), this->loop_);
             dda->run(analysis_manager);
         }
         for (auto* reader : dda->defines(*writer)) {

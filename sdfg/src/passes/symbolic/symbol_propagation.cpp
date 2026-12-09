@@ -1,7 +1,7 @@
 #include "sdfg/passes/symbolic/symbol_propagation.h"
 
-#include "sdfg/analysis/data_dependency_analysis.h"
 #include "sdfg/analysis/users.h"
+#include "sdfg/memory/reaching_definitions.h"
 
 namespace sdfg {
 namespace passes {
@@ -70,7 +70,7 @@ bool SymbolPropagation::run_pass(builder::StructuredSDFGBuilder& builder, analys
 
     auto& sdfg = builder.subject();
     auto& users = analysis_manager.get<analysis::Users>();
-    auto& data_dependency_analysis = analysis_manager.get<analysis::DataDependencyAnalysis>();
+    auto& data_dependency_analysis = analysis_manager.get<memory::ReachingDefinitions>();
     std::unordered_set<data_flow::AccessNode*> replaced_nodes;
     std::unordered_set<std::string> skip;
     for (auto& name : sdfg.containers()) {

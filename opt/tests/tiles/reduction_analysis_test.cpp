@@ -10,8 +10,8 @@
 #include <type_traits>
 
 #include "sdfg/analysis/analysis.h"
-#include "sdfg/analysis/data_dependency_analysis.h"
 #include "sdfg/builder/structured_sdfg_builder.h"
+#include "sdfg/memory/reaching_definitions.h"
 #include "sdfg/structured_control_flow/for.h"
 #include "sdfg/structured_control_flow/reduce.h"
 #include "sdfg/structured_control_flow/sequence.h"
@@ -726,7 +726,7 @@ TEST(ReductionBufferAnalysisTest, OriginalTargetSurvivesCloneAndReplacement) {
     auto& current_users = manager.get<analysis::Users>();
     auto* readback = current_users.get_user("acc", &following, analysis::Use::READ);
     auto* writeback = current_users.get_user("acc", &cloned, analysis::Use::WRITE);
-    EXPECT_TRUE(manager.get<analysis::DataDependencyAnalysis>().defined_by(*readback).contains(writeback));
+    EXPECT_TRUE(manager.get<memory::ReachingDefinitions>().defined_by(*readback).contains(writeback));
     cloned.original_index("acc", symbolic::symbol("missing"));
     EXPECT_THROW(cloned.validate(*clone), InvalidSDFGException);
     cloned.original_index("acc", step);

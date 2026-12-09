@@ -912,3 +912,176 @@ TEST(DataTransferMinimizationPassTest, RemoveRedundantD2HTest) {
         offloading::BufferLifecycle::FREE
     );
 };
+
+namespace {
+
+// A device kernel incrementing every element of `container`.
+void add_increment_kernel(builder::StructuredSDFGBuilder& builder, const std::string& container) {
+    types::Scalar base_desc(types::PrimitiveType::Float);
+    types::Pointer desc(base_desc);
+    auto indvar = symbolic::symbol("i");
+    auto& map = builder.add_map(
+        builder.subject().root(),
+        indvar,
+        symbolic::Lt(indvar, symbolic::integer(400)),
+        symbolic::zero(),
+        symbolic::add(indvar, symbolic::one()),
+        cuda::ScheduleType_CUDA::create()
+    );
+    auto& block = builder.add_block(map.root());
+    auto& in = builder.add_access(block, container);
+    auto& one = builder.add_constant(block, "1.0", base_desc);
+    auto& out = builder.add_access(block, container);
+    auto& add = builder.add_tasklet(block, data_flow::fp_add, "out", {"a", "b"}, {});
+    builder.add_computational_memlet(block, in, add, "a", {indvar}, desc);
+    builder.add_computational_memlet(block, one, add, "b", {}, base_desc);
+    builder.add_computational_memlet(block, add, "out", out, {indvar}, desc);
+}
+
+offloading::DataOffloadingNode& add_transfer(
+    builder::StructuredSDFGBuilder& builder,
+    const std::string& host,
+    const std::string& device,
+    offloading::DataTransferDirection direction,
+    offloading::BufferLifecycle lifecycle
+) {
+    types::Pointer desc{types::Scalar(types::PrimitiveType::Float)};
+    auto [block, node] = offloading::add_offloading_block<cuda::CUDADataOffloadingNode>(
+        builder,
+        builder.subject().root(),
+        host,
+        device,
+        direction,
+        lifecycle,
+        desc,
+        {},
+        symbolic::integer(400),
+        symbolic::zero()
+    );
+    return dynamic_cast<offloading::DataOffloadingNode&>(node);
+}
+
+struct Staging {
+    builder::StructuredSDFGBuilder builder{"staging", FunctionType_CPU};
+
+    Staging(const std::string& out_device, const std::string& in_device) {
+        types::Pointer desc{types::Scalar(types::PrimitiveType::Float)};
+        builder.add_container("A", desc, true);
+        builder.add_container("B", desc, true);
+        builder.add_container(out_device, desc);
+        if (in_device != out_device) {
+            builder.add_container(in_device, desc);
+        }
+        builder.add_container("i", types::Scalar(types::PrimitiveType::Int32));
+    }
+
+    /// The transfers in @p direction touching @p container left after the pass.
+    int transfers(const std::string& container, bool h2d) {
+        int count = 0;
+        auto& root = builder.subject().root();
+        for (size_t i = 0; i < root.size(); ++i) {
+            auto* block = dyn_cast<structured_control_flow::Block*>(&root.at(i));
+            if (!block) {
+                continue;
+            }
+            for (auto& node : block->dataflow().nodes()) {
+                auto* transfer = dynamic_cast<offloading::DataOffloadingNode*>(&node);
+                if (!transfer || (h2d ? !transfer->is_h2d() : !transfer->is_d2h())) {
+                    continue;
+                }
+                bool touches = false;
+                for (auto& memlet : block->dataflow().out_edges(*transfer)) {
+                    auto* access = dynamic_cast<const data_flow::AccessNode*>(&memlet.dst());
+                    touches = touches || (access && access->data() == container);
+                }
+                for (auto& memlet : block->dataflow().in_edges(*transfer)) {
+                    auto* access = dynamic_cast<const data_flow::AccessNode*>(&memlet.src());
+                    touches = touches || (access && access->data() == container);
+                }
+                count += touches;
+            }
+        }
+        return count;
+    }
+
+    /// Sets A[0] on the host.
+    void add_host_write() {
+        auto& block = builder.add_block(builder.subject().root());
+        auto& one = builder.add_constant(block, "1.0", types::Scalar(types::PrimitiveType::Float));
+        auto& out = builder.add_access(block, "A");
+        auto& assign = builder.add_tasklet(block, data_flow::assign, "_out", {"_in"});
+        types::Pointer desc{types::Scalar(types::PrimitiveType::Float)};
+        builder.add_computational_memlet(block, one, assign, "_in", {}, types::Scalar(types::PrimitiveType::Float));
+        builder.add_computational_memlet(block, assign, "_out", out, {symbolic::zero()}, desc);
+    }
+
+    bool minimize() {
+        analysis::AnalysisManager analysis_manager(builder.subject());
+        passes::DataTransferMinimizationPass pass;
+        return pass.run(builder, analysis_manager);
+    }
+};
+
+} // namespace
+
+// S is still in use after its data was staged to A, and the kernel changes it before A is copied in again: the copy
+// in must keep A's (older) data instead of reusing S.
+TEST(DataTransferMinimizationPassTest, KeepsTheCopyInOfDataChangedOnTheDeviceAfterTheCopyOut) {
+    Staging staging("S", "T");
+    auto& builder = staging.builder;
+    add_transfer(builder, "A", "S", offloading::DataTransferDirection::H2D, offloading::BufferLifecycle::ALLOC);
+    add_transfer(builder, "A", "S", offloading::DataTransferDirection::D2H, offloading::BufferLifecycle::NO_CHANGE);
+    add_increment_kernel(builder, "S");
+    add_transfer(builder, "A", "T", offloading::DataTransferDirection::H2D, offloading::BufferLifecycle::ALLOC);
+    add_increment_kernel(builder, "T");
+    add_transfer(builder, "A", "T", offloading::DataTransferDirection::D2H, offloading::BufferLifecycle::FREE);
+    add_transfer(builder, "B", "S", offloading::DataTransferDirection::D2H, offloading::BufferLifecycle::FREE);
+
+    staging.minimize();
+
+    EXPECT_EQ(staging.transfers("T", true), 1);
+}
+
+// Same as above with one device buffer: the copy in restores the data the kernel changed.
+TEST(DataTransferMinimizationPassTest, KeepsTheCopyInRestoringDataChangedOnTheDevice) {
+    Staging staging("S", "S");
+    auto& builder = staging.builder;
+    add_transfer(builder, "A", "S", offloading::DataTransferDirection::H2D, offloading::BufferLifecycle::ALLOC);
+    add_transfer(builder, "A", "S", offloading::DataTransferDirection::D2H, offloading::BufferLifecycle::NO_CHANGE);
+    add_increment_kernel(builder, "S");
+    add_transfer(builder, "B", "S", offloading::DataTransferDirection::D2H, offloading::BufferLifecycle::NO_CHANGE);
+    add_transfer(builder, "A", "S", offloading::DataTransferDirection::H2D, offloading::BufferLifecycle::NO_CHANGE);
+    add_transfer(builder, "A", "S", offloading::DataTransferDirection::D2H, offloading::BufferLifecycle::FREE);
+
+    staging.minimize();
+
+    EXPECT_EQ(staging.transfers("S", true), 2);
+}
+
+// S stays live after the copy in to T and is read later; the kernel changing T must not change S.
+TEST(DataTransferMinimizationPassTest, KeepsTheCopyInOfABufferChangedWhileTheSourceIsStillRead) {
+    Staging staging("S", "T");
+    auto& builder = staging.builder;
+    add_transfer(builder, "A", "S", offloading::DataTransferDirection::H2D, offloading::BufferLifecycle::ALLOC);
+    add_transfer(builder, "A", "S", offloading::DataTransferDirection::D2H, offloading::BufferLifecycle::NO_CHANGE);
+    add_transfer(builder, "A", "T", offloading::DataTransferDirection::H2D, offloading::BufferLifecycle::ALLOC);
+    add_increment_kernel(builder, "T");
+    add_transfer(builder, "A", "T", offloading::DataTransferDirection::D2H, offloading::BufferLifecycle::FREE);
+    add_transfer(builder, "B", "S", offloading::DataTransferDirection::D2H, offloading::BufferLifecycle::FREE);
+
+    staging.minimize();
+
+    EXPECT_EQ(staging.transfers("T", true), 1);
+}
+// The host changes A while S holds a copy; the copy back must still overwrite the change.
+TEST(DataTransferMinimizationPassTest, KeepsTheCopyOutOverwritingAHostWrite) {
+    Staging staging("S", "S");
+    auto& builder = staging.builder;
+    add_transfer(builder, "A", "S", offloading::DataTransferDirection::H2D, offloading::BufferLifecycle::ALLOC);
+    staging.add_host_write();
+    add_transfer(builder, "A", "S", offloading::DataTransferDirection::D2H, offloading::BufferLifecycle::FREE);
+
+    staging.minimize();
+
+    EXPECT_EQ(staging.transfers("S", false), 1);
+}

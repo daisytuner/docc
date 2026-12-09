@@ -18,12 +18,14 @@
 #include "sdfg/analysis/arguments_analysis.h"
 #include "sdfg/analysis/assumptions_analysis.h"
 #include "sdfg/analysis/loop_analysis.h"
-#include "sdfg/analysis/memory_layout_analysis.h"
 #include "sdfg/analysis/users.h"
 #include "sdfg/builder/structured_sdfg_builder.h"
 #include "sdfg/data_flow/data_flow_graph.h"
 #include "sdfg/data_flow/library_node.h"
 #include "sdfg/data_flow/pointer_metadata.h"
+#include "sdfg/memory/layout.h"
+#include "sdfg/memory/pointer.h"
+#include "sdfg/memory/region.h"
 #include "sdfg/structured_control_flow/block.h"
 #include "sdfg/structured_control_flow/for.h"
 #include "sdfg/structured_control_flow/if_else.h"
@@ -125,25 +127,6 @@ renamed(const symbolic::Assumptions& assumptions, const symbolic::Symbol& from, 
     return result;
 }
 
-/// The elements @p layout lays out, as an expression over fresh counters bounded in @p assumptions.
-symbolic::MultiExpression
-footprint(const math::tensor::TensorLayout& layout, symbolic::Assumptions& assumptions, size_t& counters) {
-    auto element = layout.offset();
-    for (size_t d = 0; d < layout.shape().size(); ++d) {
-        auto counter = symbolic::symbol("__tile_fusion_element" + std::to_string(counters++));
-        auto assumption = symbolic::Assumption::create(counter, types::Scalar(types::PrimitiveType::Int64));
-        auto last = symbolic::sub(layout.shape().at(d), symbolic::one());
-        assumption.add_lower_bound(symbolic::zero());
-        assumption.add_upper_bound(last);
-        assumption.tight_lower_bound(symbolic::zero());
-        assumption.tight_upper_bound(last);
-        assumption.constant(false);
-        assumptions.insert_or_assign(counter, std::move(assumption));
-        element = symbolic::add(element, symbolic::mul(counter, layout.strides().at(d)));
-    }
-    return symbolic::MultiExpression{element};
-}
-
 /// The assumptions of @p extra, else @p scope, on the symbols @p expressions use and on those their assumptions use:
 /// all an access with these elements needs.
 symbolic::Assumptions reachable(
@@ -184,7 +167,7 @@ symbolic::Assumptions reachable(
 /**
  * Collects every access of a container in @p node into @p accesses, with @p from renamed to @p to and the counters
  * @p varying varying. Memlets access the elements their subsets give; a library node accesses through a pointer the
- * elements analysis::library_node_operand_layout lays out, and any element if it gives none; references and other
+ * elements memory::operand_layout lays out, and any element if it gives none; references and other
  * memlets may access any element of both containers.
  * @return false if @p node holds control flow the accesses of which cannot be bounded
  */
@@ -252,14 +235,12 @@ bool collect_accesses(
                             return;
                         }
                         Access access{src->data(), write, std::nullopt, {}};
-                        auto layout = analysis::library_node_operand_layout(
-                            memlet, write ? analysis::OperandAccess::Write : analysis::OperandAccess::Read
-                        );
+                        auto layout = memory::
+                            operand_layout(memlet, write ? memory::OperandAccess::Write : memory::OperandAccess::Read);
                         if (layout) {
-                            symbolic::Assumptions elements_bounds;
-                            auto elements = footprint(*layout, elements_bounds, counters);
-                            access.assumptions = needed(elements, elements_bounds);
-                            access.elements = symbolic::MultiExpression{rename(elements.front())};
+                            auto elements = memory::elements(*layout, counters);
+                            access.assumptions = needed(elements.indices, elements.assumptions);
+                            access.elements = symbolic::MultiExpression{rename(elements.indices.front())};
                         }
                         accesses.push_back(std::move(access));
                     };
@@ -323,30 +304,14 @@ Access at_iteration(
     return result;
 }
 
-/// @p assumptions with an assumption for each symbol only @p other bounds, so that both bound every symbol of a pair.
-symbolic::Assumptions completed(symbolic::Assumptions assumptions, const symbolic::Assumptions& other) {
-    for (auto& [symbol, assumption] : other) {
-        if (!assumptions.contains(symbol)) {
-            assumptions.insert_or_assign(symbol, assumption);
-        }
-    }
-    return assumptions;
-}
-
 /// Whether @p first, in an iteration of the loop counting @p counter, and @p second, in a later one, may access the
 /// same element.
 bool later_overlap(const Access& first, const Access& second, const symbolic::Symbol& counter) {
     if (!first.elements || !second.elements) {
         return true;
     }
-    auto deltas = symbolic::maps::dependence_deltas(
-        *first.elements,
-        *second.elements,
-        counter,
-        completed(first.assumptions, second.assumptions),
-        completed(second.assumptions, first.assumptions)
-    );
-    return !deltas.empty;
+    return !memory::distances({*first.elements, first.assumptions}, {*second.elements, second.assumptions}, counter)
+                .empty;
 }
 
 /**
@@ -358,8 +323,9 @@ halo(const Access& producer, const Access& consumer, const symbolic::Symbol& poi
     if (!producer.elements || !consumer.elements || producer.elements->size() != consumer.elements->size()) {
         return std::nullopt;
     }
-    auto producer_assumptions = completed(producer.assumptions, consumer.assumptions);
-    auto consumer_assumptions = completed(consumer.assumptions, producer.assumptions);
+    auto producer_assumptions = producer.assumptions;
+    auto consumer_assumptions = consumer.assumptions;
+    memory::share(producer_assumptions, consumer_assumptions);
     auto [map_1, map_2, map_3] = symbolic::expressions_to_intersection_map_str(
         *producer.elements, *consumer.elements, counter, producer_assumptions, consumer_assumptions
     );
@@ -549,8 +515,8 @@ bool TileFusion::can_be_applied(builder::StructuredSDFGBuilder& builder, analysi
         }
     }
     for (auto* loop : {&first_map_, &second_map_}) {
-        for (auto& [container, summary] : tiles::TileAnalysis::summarize(builder.subject(), loop->root())) {
-            if (summary.aliased && containers.contains(container)) {
+        for (auto& [container, summary] : memory::uses(builder.subject(), loop->root())) {
+            if (summary.aliased() && containers.contains(container)) {
                 return false;
             }
         }
@@ -731,7 +697,7 @@ bool TileFusion::can_be_applied(builder::StructuredSDFGBuilder& builder, analysi
 
     // ==========================================================================
     // Criterion 8: Analyze cyclic containers for double buffering
-    // Use MemoryLayoutAnalysis to delinearize accesses and reason about
+    // Use memory::LayoutAnalysis to delinearize accesses and reason about
     // multi-dimensional stencil patterns (e.g., A[i*N+j] → A[i][j]).
     // For each cyclic container, identify the tiled dimension, extract
     // stencil offsets in that dimension, and compute buffer geometry.
@@ -740,7 +706,7 @@ bool TileFusion::can_be_applied(builder::StructuredSDFGBuilder& builder, analysi
     cyclic_containers_.clear();
 
     if (overall_radius > 0) {
-        auto& mla = analysis_manager.get<analysis::MemoryLayoutAnalysis>();
+        auto& mla = analysis_manager.get<memory::LayoutAnalysis>();
 
         for (const auto& container : cyclic_container_names) {
             // Collect all K1 read memlets for this container
@@ -779,7 +745,7 @@ bool TileFusion::can_be_applied(builder::StructuredSDFGBuilder& builder, analysi
             symbolic::Expression layout_offset = symbolic::integer(0);
 
             for (auto& info : read_memlets) {
-                // Use MemoryLayoutAnalysis to get delinearized access
+                // Use memory::LayoutAnalysis to get delinearized access
                 auto* mem_access = mla.access(*info.memlet);
                 if (mem_access == nullptr) {
                     return false; // Delinearization failed
@@ -1020,7 +986,7 @@ void TileFusion::apply(builder::StructuredSDFGBuilder& builder, analysis::Analys
     // ==========================================================================
     // Step 3.5: Double-buffer pre-fetch for cyclic containers
     //
-    // Uses layout info from MemoryLayoutAnalysis (computed in can_be_applied)
+    // Uses layout info from memory::LayoutAnalysis (computed in can_be_applied)
     // to handle multi-dimensional stencils. For each cyclic container,
     // generates nested copy loops and rewrites K1's reads to use the buffer.
     // ==========================================================================
@@ -1213,7 +1179,7 @@ void TileFusion::apply(builder::StructuredSDFGBuilder& builder, analysis::Analys
 
         // ==================================================================
         // 3.5c: Redirect K1's reads of container to buf_cur
-        // Use MemoryLayoutAnalysis to get delinearized indices, rebase
+        // Use memory::LayoutAnalysis to get delinearized indices, rebase
         // the tiled dimension, then re-linearize into the flat buffer.
         // ==================================================================
         auto buf_cur_base_tiled = symbolic::sub(symbolic::add(new_tile_indvar, min_offset_expr), radius_expr);

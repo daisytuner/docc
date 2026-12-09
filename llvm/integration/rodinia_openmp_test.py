@@ -1082,9 +1082,9 @@ def test_pathfinder(compiler="clang++-21"):
     verifier = SDFGVerification(
         verification={
             "sdfgs": 1,
-            "FOR": 5,
+            "FOR": 6,
             "SEQUENTIAL": 6,
-            "MAP": 2,
+            "MAP": 1,
             "CPU_PARALLEL": 1,
         },
     )

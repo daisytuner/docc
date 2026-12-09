@@ -38,9 +38,9 @@ private:
     // per-branch assumption bounds / coupled constraints. The branch bodies
     // simply inherit the outer scope's assumptions. This shortcut keeps the
     // overall analysis pipeline cheap; analyses that need the precise
-    // branch-refined bounds (`MemoryLayoutAnalysis`,
+    // branch-refined bounds (`memory::LayoutAnalysis`,
     // `LoopCarriedDependencyAnalysis`, detailed
-    // `DataDependencyAnalysis`) construct their own instance with this
+    // `memory::ReachingDefinitions`) construct their own instance with this
     // flag set to true rather than going through `AnalysisManager`.
     bool with_branch_conditions_ = false;
 

@@ -12,12 +12,16 @@ set(TEST_FILES
     analysis/arguments_analysis_test.cpp
     analysis/assumptions_analysis_test.cpp
     analysis/control_flow_analysis_test.cpp
-    analysis/data_dependency_analysis_test.cpp
+    memory/reaching_definitions_test.cpp
     analysis/loop_analysis_info_test.cpp
     analysis/loop_analysis_test.cpp
-    analysis/memory_layout_analysis_test.cpp
     analysis/type_analysis_test.cpp
     analysis/users_test.cpp
+    memory/accesses_test.cpp
+    memory/layout_test.cpp
+    memory/lifetime_test.cpp
+    memory/pointer_test.cpp
+    memory/region_test.cpp
     builder/function_builder_test.cpp
     builder/sdfg_builder_test.cpp
     builder/structured_sdfg_builder_test.cpp
@@ -84,7 +88,6 @@ set(TEST_FILES
     passes/dataflow/constant_propagation_test.cpp
     passes/dataflow/float_widening_test.cpp
     passes/dataflow/dead_data_elimination_test.cpp
-    passes/dataflow/local_buffer_reuse_test.cpp
     passes/dataflow/memlet_linearization_test.cpp
     passes/dataflow/approximate_math_test.cpp
     passes/dataflow/memlet_simplification_test.cpp

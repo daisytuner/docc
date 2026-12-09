@@ -16,14 +16,15 @@
 
 #include "sdfg/analysis/analysis.h"
 #include "sdfg/analysis/assumptions_analysis.h"
-#include "sdfg/analysis/data_dependency_analysis.h"
 #include "sdfg/analysis/loop_analysis.h"
-#include "sdfg/analysis/memory_layout_analysis.h"
 #include "sdfg/analysis/users.h"
 #include "sdfg/data_flow/access_node.h"
 #include "sdfg/data_flow/library_nodes/math/cmath/cmath_node.h"
 #include "sdfg/data_flow/memlet.h"
 #include "sdfg/data_flow/tasklet.h"
+#include "sdfg/memory/layout.h"
+#include "sdfg/memory/reaching_definitions.h"
+#include "sdfg/memory/region.h"
 #include "sdfg/structured_control_flow/block.h"
 #include "sdfg/structured_control_flow/if_else.h"
 #include "sdfg/structured_control_flow/sequence.h"
@@ -55,7 +56,7 @@ analysis::AssumptionsAnalysis& LoopCarriedDependencyAnalysis::detailed_assumptio
     return *detailed_assumptions_;
 }
 
-analysis::DataDependencyAnalysis& LoopCarriedDependencyAnalysis::nest_dda(structured_control_flow::StructuredLoop& loop) {
+memory::ReachingDefinitions& LoopCarriedDependencyAnalysis::nest_dda(structured_control_flow::StructuredLoop& loop) {
     // Boundary snapshots of a loop do not depend on the code around it, so one run over the outermost
     // loop of the nest serves every loop inside it.
     structured_control_flow::StructuredLoop* outermost = &loop;
@@ -67,7 +68,7 @@ analysis::DataDependencyAnalysis& LoopCarriedDependencyAnalysis::nest_dda(struct
     auto& dda = nest_ddas_[outermost];
     if (!dda) {
         passes::CompileStatistics::enter_analysis_if_enabled("DetailedDDA");
-        dda = std::make_unique<analysis::DataDependencyAnalysis>(this->sdfg_, *outermost);
+        dda = std::make_unique<memory::ReachingDefinitions>(this->sdfg_, *outermost);
         dda->set_detailed(true);
         dda->run(*analysis_manager_);
         passes::CompileStatistics::exit_analysis_if_enabled();
@@ -92,44 +93,6 @@ namespace {
 bool is_undefined_user(analysis::User& user) {
     // Mirror DDA::is_undefined_user — undefined users have a null vertex.
     return user.element() == nullptr;
-}
-
-// Collect a user's subsets, preferring delinearized (multi-dim) subsets from
-// MemoryLayoutAnalysis when available. ISL cannot reason precisely about
-// linearized expressions like `i*N + j`; delinearization recovers `[i, j]` so
-// `dependence_deltas` can compute exact distance vectors.
-//
-// The returned vector is index-aligned with the user's underlying memlets:
-// for each memlet, either MLA's delinearized subset (when MLA succeeded) or
-// the memlet's original subset (linearized fallback).
-std::vector<data_flow::Subset> collect_subsets(analysis::User& user, analysis::MemoryLayoutAnalysis& mla) {
-    std::vector<data_flow::Subset> result;
-    auto* access_node = dynamic_cast<data_flow::AccessNode*>(user.element());
-    if (access_node == nullptr) {
-        for (auto& s : user.subsets()) {
-            result.push_back(s);
-        }
-        return result;
-    }
-    auto& graph = access_node->get_parent();
-    if (user.use() == analysis::Use::READ || user.use() == analysis::Use::VIEW) {
-        for (auto& edge : graph.out_edges(*access_node)) {
-            if (auto* acc = mla.access(edge)) {
-                result.push_back(acc->min_subset);
-            } else {
-                result.push_back(edge.subset());
-            }
-        }
-    } else if (user.use() == analysis::Use::WRITE || user.use() == analysis::Use::MOVE) {
-        for (auto& edge : graph.in_edges(*access_node)) {
-            if (auto* acc = mla.access(edge)) {
-                result.push_back(acc->min_subset);
-            } else {
-                result.push_back(edge.subset());
-            }
-        }
-    }
-    return result;
 }
 
 // Compute the union of iteration-distance delta sets between two users wrt
@@ -213,70 +176,16 @@ symbolic::maps::DependenceDeltas pair_deltas(
 
     // Use MLA-delinearized subsets when available so ISL can reason precisely
     // about multi-dimensional pointer accesses.
-    auto& mla = analysis_manager.get<analysis::MemoryLayoutAnalysis>();
-    auto previous_subsets = collect_subsets(previous, mla);
-    auto current_subsets = collect_subsets(current, mla);
+    auto& mla = analysis_manager.get<memory::LayoutAnalysis>();
+    auto previous_subsets = memory::indices(previous, mla);
+    auto current_subsets = memory::indices(current, mla);
 
     auto& previous_bounds =
         scope_bounds(bounds_cache, *analysis::Users::scope(&previous), analysis_manager, assumptions_analysis, loop);
     auto& current_bounds =
         scope_bounds(bounds_cache, *analysis::Users::scope(&current), analysis_manager, assumptions_analysis, loop);
 
-    // Collect deltas across all subset pairs and union them.
-    isl_ctx* union_ctx = nullptr;
-    isl_set* accumulated = nullptr;
-    std::vector<std::string> result_dimensions;
-
-    for (auto& previous_subset : previous_subsets) {
-        for (auto& current_subset : current_subsets) {
-            auto deltas = symbolic::maps::
-                dependence_deltas(previous_subset, current_subset, loop.indvar(), previous_bounds, current_bounds);
-            if (deltas.empty) {
-                continue;
-            }
-            if (deltas.deltas_str.empty()) {
-                if (accumulated) {
-                    isl_set_free(accumulated);
-                    isl_ctx_free(union_ctx);
-                }
-                return symbolic::maps::DependenceDeltas{false, "", {}};
-            }
-            if (!union_ctx) {
-                union_ctx = isl_ctx_alloc();
-                isl_options_set_on_error(union_ctx, ISL_ON_ERROR_CONTINUE);
-                accumulated = isl_set_read_from_str(union_ctx, deltas.deltas_str.c_str());
-                result_dimensions = deltas.dimensions;
-            } else {
-                isl_set* new_set = isl_set_read_from_str(union_ctx, deltas.deltas_str.c_str());
-                if (new_set && accumulated) {
-                    accumulated = isl_set_union(accumulated, new_set);
-                } else if (new_set) {
-                    isl_set_free(new_set);
-                }
-            }
-        }
-    }
-
-    if (!accumulated) {
-        if (union_ctx) {
-            isl_ctx_free(union_ctx);
-        }
-        return empty_result;
-    }
-
-    char* str = isl_set_to_str(accumulated);
-    if (!str) {
-        isl_set_free(accumulated);
-        isl_ctx_free(union_ctx);
-        return symbolic::maps::DependenceDeltas{false, "", {}};
-    }
-    std::string union_str(str);
-    free(str);
-
-    isl_set_free(accumulated);
-    isl_ctx_free(union_ctx);
-
-    return symbolic::maps::DependenceDeltas{false, union_str, result_dimensions};
+    return memory::distances(previous_subsets, previous_bounds, current_subsets, current_bounds, loop.indvar());
 }
 
 void merge_deltas(LoopCarriedDependencyInfo& info, const symbolic::maps::DependenceDeltas& add) {

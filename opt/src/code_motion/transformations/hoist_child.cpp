@@ -2,7 +2,8 @@
 
 #include "sdfg/analysis/assumptions_analysis.h"
 #include "sdfg/analysis/users.h"
-#include "sdfg/code_motion/conflicts.h"
+#include "sdfg/code_motion/movable.h"
+#include "sdfg/memory/accesses.h"
 #include "sdfg/serializer/json_serializer.h"
 #include "sdfg/structured_control_flow/sequence.h"
 #include "sdfg/symbolic/extreme_values.h"
@@ -50,7 +51,7 @@ bool HoistChild::can_be_applied(builder::StructuredSDFGBuilder& builder, analysi
     if (!child_users.uses(loop_.indvar()->get_name()).empty()) {
         return false;
     }
-    auto child = accesses_of(builder.subject(), analysis_manager, child_);
+    auto child = analysis_manager.get<memory::AccessAnalysis>().accesses(child_);
     if (reads_what_it_writes(child)) {
         return false;
     }
@@ -68,8 +69,8 @@ bool HoistChild::can_be_applied(builder::StructuredSDFGBuilder& builder, analysi
         if (k == index) {
             continue;
         }
-        Dependences kinds{.flow = after_ || k < index, .anti = true, .output = true};
-        if (may_conflict(child, accesses_of(builder.subject(), analysis_manager, sibling), scope, kinds)) {
+        memory::Dependences kinds{.flow = after_ || k < index, .anti = true, .output = true};
+        if (memory::may_conflict(child, analysis_manager.get<memory::AccessAnalysis>().accesses(sibling), scope, kinds)) {
             return false;
         }
     }

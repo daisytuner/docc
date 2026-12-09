@@ -144,3 +144,19 @@ TEST(SetsTest, is_disjoint_1d_not_disjoint) {
 
     EXPECT_FALSE(symbolic::is_disjoint({expr1}, {expr2}, assums, assums));
 }
+
+TEST(SetsTest, is_disjoint_different_dimensions_unknown) {
+    // A linear element and a delinearized one address different index spaces: element 5 may be [1, 2] of a 4x3 array.
+    auto i = symbolic::symbol("i");
+    auto j = symbolic::symbol("j");
+    types::Scalar desc(types::PrimitiveType::Int64);
+    symbolic::Assumptions assums;
+    for (auto& [symbol, last] : {std::pair{i, 3}, std::pair{j, 2}}) {
+        auto assumption = symbolic::Assumption::create(symbol, desc);
+        assumption.add_lower_bound(symbolic::zero());
+        assumption.add_upper_bound(symbolic::integer(last));
+        assums.insert({symbol, assumption});
+    }
+    EXPECT_FALSE(symbolic::is_disjoint({symbolic::integer(5)}, {i, j}, assums, assums));
+    EXPECT_FALSE(symbolic::is_subset({symbolic::integer(5)}, {i, j}, assums, assums));
+}

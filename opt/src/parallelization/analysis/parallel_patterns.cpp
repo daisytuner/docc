@@ -4,10 +4,10 @@
 #include <cassert>
 #include <limits>
 
-#include "sdfg/analysis/memory_layout_analysis.h"
 #include "sdfg/analysis/users.h"
 #include "sdfg/data_flow/access_node.h"
 #include "sdfg/data_flow/tasklet.h"
+#include "sdfg/memory/layout.h"
 #include "sdfg/structured_control_flow/block.h"
 
 namespace sdfg::parallelization {
@@ -56,7 +56,7 @@ std::optional<StencilNeighborhood> ParallelPatterns::detect(structured_control_f
     auto& users = analysis_manager_->get<analysis::Users>();
     auto locals = users.locals(map.root());
     analysis::UsersView body_users(users, map.root());
-    auto& layout = analysis_manager_->get<analysis::MemoryLayoutAnalysis>();
+    auto& layout = analysis_manager_->get<memory::LayoutAnalysis>();
     struct Access {
         std::string container;
         data_flow::Subset index;
