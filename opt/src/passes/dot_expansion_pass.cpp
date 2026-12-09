@@ -20,6 +20,7 @@ DotExpansion::DotExpansion(builder::StructuredSDFGBuilder& builder, analysis::An
 bool DotExpansion::visit() {
     std::cout << "Starting dot expansion\n";
     std::cerr << "Dot expansion target: " << this->builder_.subject().name() << '\n';
+    std::cerr << "Dot expansion target: " << this->builder_.subject().name() << '\n';
     DEBUG_PRINTLN("Running DotExpansionPass on " << this->builder_.subject().name());
     return visitor::NonStoppingStructuredSDFGVisitor::visit();
 }
