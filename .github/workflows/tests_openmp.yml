@@ -6,6 +6,11 @@ on:
 permissions:
   contents: read
 
+env:
+  # Shared self-hosted runners saturate the link to PyPI; pip defaults are 15s / 5 retries
+  PIP_DEFAULT_TIMEOUT: 60
+  PIP_RETRIES: 10
+
 jobs:
   tests-openmp:
     timeout-minutes: 90
@@ -124,10 +129,15 @@ jobs:
 
   tests-openmp-arm64:
     timeout-minutes: 120
+    env:
+      OPENBLAS_NUM_THREADS: 8
     runs-on:
       group: aster
+      labels: L4
     container:
       image: daisytuner/docc-run-env-llvm21-ubuntu-24.04-host:latest-arm64
+      options: >-
+        --pids-limit=-1
 
     steps:
       - uses: actions/checkout@v7
@@ -190,14 +200,14 @@ jobs:
           cd llvm/integration
 
           # Polybench
-          pytest -n auto -v -rx polybench_none_test.py
-          pytest -n auto -v -rx polybench_sequential_test.py
-          pytest -n auto -v -rx polybench_openmp_test.py
+          pytest -n 16 -v -rx polybench_none_test.py
+          pytest -n 16 -v -rx polybench_sequential_test.py
+          pytest -n 16 -v -rx polybench_openmp_test.py
 
           # Rodinia
-          pytest -v -rx rodinia_none_test.py
-          pytest -v -rx rodinia_sequential_test.py
-          pytest -v -rx rodinia_openmp_test.py
+          pytest -n 16 -v -rx rodinia_none_test.py
+          pytest -n 16 -v -rx rodinia_sequential_test.py
+          pytest -n 16 -v -rx rodinia_openmp_test.py
 
       - name: LLVM Tests - Apps (nightly only)
         if: github.event_name == 'schedule'
@@ -206,9 +216,9 @@ jobs:
 
           cd llvm/integration
 
-          pytest -v -rx apps_none_test.py
-          pytest -v -rx apps_sequential_test.py
-          pytest -v -rx apps_openmp_test.py
+          pytest -n 16 -v -rx apps_none_test.py
+          pytest -n 16 -v -rx apps_sequential_test.py
+          pytest -n 16 -v -rx apps_openmp_test.py
 
       - name: Python Tests
         env:
@@ -216,7 +226,7 @@ jobs:
         run: |
           export LD_LIBRARY_PATH=/usr/local/lib:$LD_LIBRARY_PATH
 
-          pytest -v -n auto python/benchmarks/ -k openmp
+          pytest -n 16 -v python/benchmarks/ -k openmp
 
       - name: PyTorch Tests
         env:
@@ -224,4 +234,4 @@ jobs:
         run: |
           export LD_LIBRARY_PATH=/usr/local/lib:$LD_LIBRARY_PATH
 
-          pytest -v -n auto pytorch/tests --target=openmp
+          pytest -n 16 -v pytorch/tests --target=openmp
