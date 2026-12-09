@@ -3,6 +3,23 @@
 #include <sdfg/targets/gpu/gpu_mma_fragment.h>
 #include <sdfg/targets/rocm/rocm_arch.h>
 
+// Attached after ScheduleType is registered: ScheduleType.rocm_offload takes a GpuArch, so GpuArch is registered first.
+void register_gpu_arch_schedule_lookup(py::module& m) {
+    py::object gpu_arch = m.attr("GpuArch");
+    gpu_arch.attr("get_from_schedule_type") = py::staticmethod(
+        py::cpp_function(
+            [](const sdfg::structured_control_flow::ScheduleType& schedule) -> const sdfg::gpu::GpuArch* {
+                return sdfg::gpu::GpuArch::get_from_schedule_type(schedule);
+            },
+            py::name("get_from_schedule_type"),
+            py::scope(gpu_arch),
+            py::arg("schedule"),
+            py::return_value_policy::reference,
+            "Return the GpuArch matching the given ScheduleType; returns None if unknown."
+        )
+    );
+}
+
 void register_gpu_arch(py::module& m, sdfg::plugins::Context& context) {
     // MmaBlockSize: an MxNxK tensor-core block size (e.g. 32x32x8).
     py::class_<sdfg::gpu::MmaBlockSize>(m, "MmaBlockSize")
@@ -44,16 +61,7 @@ void register_gpu_arch(py::module& m, sdfg::plugins::Context& context) {
         });
 
     py::class_<sdfg::gpu::GpuArch>(m, "GpuArch")
-        .def_property_readonly("name", &sdfg::gpu::GpuArch::name, "Get the GPU architecture name")
-        .def_static(
-            "get_from_schedule_type",
-            [](const sdfg::structured_control_flow::ScheduleType& schedule) -> const sdfg::gpu::GpuArch* {
-                return sdfg::gpu::GpuArch::get_from_schedule_type(schedule);
-            },
-            py::arg("schedule"),
-            py::return_value_policy::reference,
-            "Return the GpuArch matching the given ScheduleType; returns None if unknown."
-        );
+        .def_property_readonly("name", &sdfg::gpu::GpuArch::name, "Get the GPU architecture name");
 
     // RocmArch: a ROCm GPU architecture descriptor (e.g. gfx1201, gfx90a).
     py::class_<sdfg::gpu::rocm::RocmArch, sdfg::gpu::GpuArch>(m, "RocmArch")
