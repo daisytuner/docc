@@ -1,0 +1,8 @@
+{
+    "typeCheckingMode": "basic",
+    "reportMissingImports": "information",
+    "exclude": [
+        "benchmarks/pylulesh",
+        "benchmarks/npbench/**/test_*.py"
+    ]
+}
