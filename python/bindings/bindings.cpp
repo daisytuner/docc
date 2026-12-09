@@ -175,62 +175,9 @@ PYBIND11_MODULE(_sdfg, m) {
     });
 
     register_types(m);
-    register_data_flow_node(m);
-    register_code_node(m);
-    register_tasklet(m);
-    register_memlet(m);
-    register_data_flow_graph(m);
-    register_control_flow(m);
-    register_cmath(m);
-    register_analysis(m);
-    register_replayer(m);
-    register_transformations(m);
-    register_passes(m, docc_context);
-    register_cutout(m);
-    register_metrics(m);
-    register_gpu_arch(m, docc_context);
 
-    py::class_<sdfg::passes::rpc::RpcContext>(m, "RpcContext");
-
-    py::class_<sdfg::passes::rpc::SimpleRpcContext, sdfg::passes::rpc::RpcContext>(m, "SimpleRpcContext")
-        .def(
-            py::init<std::string, std::string, std::unordered_map<std::string, std::string>>(),
-            py::arg("host"),
-            py::arg("endpoint"),
-            py::arg("headers")
-        )
-        .def_static(
-            "build_from_file",
-            &sdfg::passes::rpc::build_rpc_context_from_file,
-            py::arg("path"),
-            "Read Server Context from JSON file"
-        )
-        .def_static(
-            "build_from_env",
-            []() {
-                sdfg::passes::rpc::SimpleRpcContextBuilder b;
-                return b.from_env().build();
-            },
-            "Read from the file pointed to by $SDFG_RPC_CONFIG"
-        )
-        .def_static(
-            "build_auto",
-            &sdfg::passes::rpc::build_rpc_context_auto,
-            "Use whatever config you can find to build a context. Default to local server"
-        )
-        .def_static(
-            "build_local", &sdfg::passes::rpc::build_rpc_context_local, "Use localhost:8080/docc as in example server"
-        );
-
-
-    py::class_<sdfg::passes::rpc::DaisytunerRpcContext, sdfg::passes::rpc::SimpleRpcContext>(m, "DaisytunerRpcContext")
-        .def(py::init<std::string, bool>(), py::arg("license_token"), py::arg("is_job_token") = false)
-        .def_static(
-            "from_docc_config",
-            sdfg::passes::rpc::DaisytunerRpcContext::from_docc_config,
-            "Read license config from an already setup DOCC"
-        );
-
+    // Classes referenced by signatures in the bindings below must be registered before them,
+    // otherwise pybind11 writes their C++ names into the docstrings.
     py::class_<sdfg::DebugInfo>(m, "DebugInfo")
         .def(py::init<>())
         .def(
@@ -309,6 +256,63 @@ PYBIND11_MODULE(_sdfg, m) {
         .def_readwrite<>("fp_contract", &docc::target::TargetOptions::fp_contract)
         .def_readwrite<>("contraction_precision", &docc::target::TargetOptions::contraction_precision)
         .def_readwrite<>("options", &docc::target::TargetOptions::options);
+
+    register_gpu_arch(m, docc_context);
+    register_data_flow_node(m);
+    register_tasklet(m);
+    register_code_node(m);
+    register_memlet(m);
+    register_data_flow_graph(m);
+    register_control_flow(m);
+    register_gpu_arch_schedule_lookup(m);
+    register_cmath(m);
+    register_analysis(m);
+    register_replayer(m);
+    register_transformations(m);
+    register_passes(m, docc_context);
+    register_cutout(m);
+    register_metrics(m);
+
+    py::class_<sdfg::passes::rpc::RpcContext>(m, "RpcContext");
+
+    py::class_<sdfg::passes::rpc::SimpleRpcContext, sdfg::passes::rpc::RpcContext>(m, "SimpleRpcContext")
+        .def(
+            py::init<std::string, std::string, std::unordered_map<std::string, std::string>>(),
+            py::arg("host"),
+            py::arg("endpoint"),
+            py::arg("headers")
+        )
+        .def_static(
+            "build_from_file",
+            &sdfg::passes::rpc::build_rpc_context_from_file,
+            py::arg("path"),
+            "Read Server Context from JSON file"
+        )
+        .def_static(
+            "build_from_env",
+            []() {
+                sdfg::passes::rpc::SimpleRpcContextBuilder b;
+                return b.from_env().build();
+            },
+            "Read from the file pointed to by $SDFG_RPC_CONFIG"
+        )
+        .def_static(
+            "build_auto",
+            &sdfg::passes::rpc::build_rpc_context_auto,
+            "Use whatever config you can find to build a context. Default to local server"
+        )
+        .def_static(
+            "build_local", &sdfg::passes::rpc::build_rpc_context_local, "Use localhost:8080/docc as in example server"
+        );
+
+
+    py::class_<sdfg::passes::rpc::DaisytunerRpcContext, sdfg::passes::rpc::SimpleRpcContext>(m, "DaisytunerRpcContext")
+        .def(py::init<std::string, bool>(), py::arg("license_token"), py::arg("is_job_token") = false)
+        .def_static(
+            "from_docc_config",
+            sdfg::passes::rpc::DaisytunerRpcContext::from_docc_config,
+            "Read license config from an already setup DOCC"
+        );
 
     // Register SDFG class
     py::class_<PyStructuredSDFG>(m, "StructuredSDFG")
@@ -405,7 +409,7 @@ PYBIND11_MODULE(_sdfg, m) {
         .def(
             "simplify",
             &PyStructuredSDFG::simplify,
-            py::arg("options") = docc::target::TargetOptions{},
+            py::arg_v("options", docc::target::TargetOptions{}, "TargetOptions()"),
             "Simplify the SDFG"
         )
         .def(
