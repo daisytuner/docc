@@ -95,6 +95,23 @@ enum class OperandAccess { Read, Write, Any };
  */
 std::optional<Layout> operand_layout(const data_flow::Memlet& memlet, OperandAccess access);
 
+/**
+ * @brief Which dimension of @p from each dimension of @p access indexes
+ *
+ * An access of a container that @p from lays out addresses its elements with @p from's dimensions if it starts at
+ * the same offset and each of its dimensions of extent other than one strides as a dimension of @p from (each one
+ * at most once): it may permute and squeeze them. Extent-one dimensions index none.
+ * @return None if @p access addresses the elements otherwise
+ */
+std::optional<std::vector<std::optional<size_t>>> dimensions_in(const Layout& access, const Layout& from);
+
+/// @p access, whose dimensions index @p dimensions of a layout like @p to, addressing the elements @p to lays out.
+Layout relocate(const Layout& access, const std::vector<std::optional<size_t>>& dimensions, const Layout& to);
+
+/// The address in @p to of the element at @p index of an access whose dimensions index @p dimensions of @p to.
+symbolic::Expression
+relocate(const data_flow::Subset& index, const std::vector<std::optional<size_t>>& dimensions, const Layout& to);
+
 struct AccessGroup {
     Access tile; // Bounding box for this group
     std::vector<const data_flow::Memlet*> memlets; // Memlets belonging to this group
