@@ -15,6 +15,9 @@ on:
         type: boolean
         default: false
 
+permissions:
+  contents: read
+
 env:
   # Shared self-hosted runners saturate the link to PyPI; pip defaults are 15s / 5 retries
   PIP_DEFAULT_TIMEOUT: 60
