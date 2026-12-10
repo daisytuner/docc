@@ -176,6 +176,8 @@ You can also cross-compile for GPU accelerators. For CUDA:
 docc -g -O3 -docc-tune=cuda example.c -o example.out
 ```
 
+Use `-docc-einsum` to lift loop contractions and  `-docc-contraction-precision` to emulate them with low-precision hardware acceleration (for example, `ozaki1:2`).
+
 For further details, check out the [the documentation](https://docs.daisytuner.com/getting-started-docc/install).
 
 ## Attribution

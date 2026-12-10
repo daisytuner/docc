@@ -3,9 +3,11 @@
 
 #include <gtest/gtest.h>
 
+#include "sdfg/analysis/analysis.h"
 #include "sdfg/builder/structured_sdfg_builder.h"
 #include "sdfg/data_flow/library_nodes/math/tensor/matmul_node.h"
 #include "sdfg/einsum/einsum_detection.h"
+#include "sdfg/einsum/passes/einsum_passes.h"
 #include "sdfg/function.h"
 #include "sdfg/passes/expansion/library_node_expansion_pass.h"
 #include "sdfg/structured_control_flow/block.h"
@@ -177,4 +179,19 @@ TEST(Einsum2MatMulTest, NarrowedOperandsStayLoops) {
         EXPECT_EQ(cluster->compute_type, types::PrimitiveType::Void);
         EXPECT_FALSE(einsum::Einsum2MatMul().can_be_applied(*cluster));
     }
+}
+
+TEST(Einsum2MatMulTest, ClusterPassKeepsWidenedLoops) {
+    // An EinsumNode multiplies its operands as it reads them, so the generic lifting leaves a widened contraction
+    // alone.
+    builder::StructuredSDFGBuilder builder("int8_cluster_pass", FunctionType_CPU);
+    expanded_matmul(
+        builder,
+        math::tensor::ContractionTypes{
+            types::PrimitiveType::Int8, types::PrimitiveType::Int32, types::PrimitiveType::Int32
+        }
+    );
+    analysis::AnalysisManager analysis_manager(builder.subject());
+    einsum::EinsumClusterDetectionPass pass;
+    EXPECT_FALSE(pass.run(builder, analysis_manager));
 }

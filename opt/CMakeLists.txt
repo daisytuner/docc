@@ -308,6 +308,21 @@ install(FILES
     DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/sdfg
 )
 
+# Helpers shared by the tests of opt and of the frontends: compiling SDFGs and loading them, numeric references and
+# artificial targets.
+add_library(docc_test_support INTERFACE)
+target_include_directories(docc_test_support INTERFACE ${CMAKE_CURRENT_SOURCE_DIR}/tests/support)
+target_link_libraries(docc_test_support INTERFACE ${CMAKE_DL_LIBS})
+# Generated C++ holds bfloat16 as __bf16, which not every compiler has (GCC only from 13).
+include(CheckCXXSourceCompiles)
+check_cxx_source_compiles("int main() { __bf16 x = 1.0f; return static_cast<float>(x) == 1.0f ? 0 : 1; }"
+    DOCC_TEST_CXX_HAS_BF16)
+target_compile_definitions(docc_test_support INTERFACE
+    DOCC_TEST_CXX_COMPILER="${CMAKE_CXX_COMPILER}"
+    DOCC_TEST_RTL_INCLUDE="${CMAKE_CURRENT_SOURCE_DIR}/../rtl/include"
+    DOCC_TEST_CXX_HAS_BF16=$<BOOL:${DOCC_TEST_CXX_HAS_BF16}>
+)
+
 if(SDFG_BUILD_TESTS)
     set(INSTALL_GTEST OFF)
     add_subdirectory(tests)

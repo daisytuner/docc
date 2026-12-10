@@ -17,6 +17,12 @@ llvm::cl::opt<std::string> DOCC_TUNE(
     llvm::cl::value_desc("none|openmp|sequential|cuda|tenstorrent|rocm")
 );
 
+llvm::cl::opt<std::string> DOCC_CONTRACTION_PRECISION(
+    "docc-contraction-precision",
+    llvm::cl::desc("Contraction precision: native, int2..int8, ozaki, ozaki1[:s], or ozaki2[:L] (default: target)"),
+    llvm::cl::init("")
+);
+
 llvm::cl::opt<std::string> DOCC_WORK_DIR(
     "docc-work-dir", llvm::cl::desc("Sets the directory DOCC will output intermediate files to"), llvm::cl::init("")
 );

@@ -120,6 +120,10 @@ public:
      * type's significand + 2, or max_bits if smaller. Integer operands of 8 bits or less need one slice.
      */
     std::pair<int, int> operand_splits() const;
+    /// Number of 7-bit slices needed for an operand, bounded by the result's precision.
+    static int slices_for_bits(int operand_bits, int result_bits);
+    /// Slice a floating-point operand to its own precision, optionally capped by the target.
+    static int slices_for_type(types::PrimitiveType type, int max_bits = 0);
     /// The bits operand @p connector ("A" or "B") needs represented, before the result's bounds; 0 if unknown.
     int operand_bits(const std::string& connector) const;
 
