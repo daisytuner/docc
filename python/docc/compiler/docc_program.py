@@ -16,7 +16,7 @@ from docc.sdfg import (
     TargetOptions,
     DoccMetrics,
     registered_options,
-    target_default_contraction_precision,
+    resolve_contraction_precision,
     target_default_scalar_types,
     target_default_einsum,
 )
@@ -219,17 +219,14 @@ class DoccOptions:
             )
         if self.fp_contract is None:
             self.fp_contract = True
-        if self.contraction_precision is None:
-            self.contraction_precision = target_default_contraction_precision(
-                self.target
-            )
         if self.rocm_async_alloc is None:
             self.rocm_async_alloc = False
-        if not _CONTRACTION_PRECISION.fullmatch(self.contraction_precision):
-            raise ValueError(
-                f"Invalid contraction_precision {self.contraction_precision!r}: expected native, "
-                "int2 ... int8, ozaki, ozaki1[:s] or ozaki2[:L]"
+        try:
+            self.contraction_precision = resolve_contraction_precision(
+                self.target, self.contraction_precision
             )
+        except ValueError as error:
+            raise ValueError(f"Invalid contraction_precision: {error}") from None
 
         if self.pass_options is None:
             self.pass_options = {}
@@ -407,6 +404,24 @@ class DoccProgram(ABC):
 
         start_time = time.perf_counter()
         options = self.options._require_resolved()
+
+        assert self.options.target is not None
+        assert self.options.category is not None
+        assert self.options.remote_tuning is not None
+        assert self.options.pass_options is not None
+        assert self.options.fp_contract is not None
+        assert self.options.contraction_precision is not None
+        assert self.options.capture_args is not None
+        assert self.options.normalize is not None
+        assert self.options.approximate_math is not None
+        assert self.options.device_residency is not None
+        assert self.options.rocm_async_alloc is not None
+        assert self.options.instrumentation_mode is not None
+        assert self.options.debug_dump is not None
+        assert self.options.debug_build is not None
+        assert self.options.build_thread_count is not None
+        assert self.options.default_float is not None
+        assert self.options.default_int is not None
 
         if not reuse_sources and output_folder:
             if options.debug_dump:

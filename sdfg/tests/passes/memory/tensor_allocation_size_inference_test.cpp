@@ -70,11 +70,6 @@ TEST(TensorAllocationSizeInferenceTest, ContiguousTensors) {
     EXPECT_TRUE(symbolic::eq(allocation_size(builder, "W"), symbolic::integer(160)));
     EXPECT_TRUE(symbolic::eq(allocation_size(builder, "I"), symbolic::integer(24)));
     EXPECT_TRUE(symbolic::eq(allocation_size(builder, "Y"), symbolic::integer(48)));
-    for (auto& container : {"W", "I", "Y"}) {
-        auto storage = builder.subject().type(container).storage_type();
-        EXPECT_EQ(storage.allocation(), types::StorageType::Unmanaged);
-        EXPECT_EQ(storage.deallocation(), types::StorageType::Unmanaged);
-    }
 }
 
 TEST(TensorAllocationSizeInferenceTest, StridedLayoutIncludesGaps) {
@@ -159,29 +154,6 @@ TEST(TensorAllocationSizeInferenceTest, MultipleUsesTakeMaximum) {
     EXPECT_TRUE(symbolic::eq(allocation_size(builder, "W"), symbolic::integer(320)));
     EXPECT_TRUE(symbolic::eq(allocation_size(builder, "I"), symbolic::integer(24)));
     EXPECT_TRUE(symbolic::eq(allocation_size(builder, "Y"), symbolic::integer(48)));
-}
-
-TEST(TensorAllocationSizeInferenceTest, ManagedAllocationUntouched) {
-    builder::StructuredSDFGBuilder builder("sdfg_test", FunctionType_CPU);
-    types::Pointer managed(
-        types::StorageType::CPU_Heap(symbolic::integer(1024), types::StorageType::Managed, types::StorageType::Managed),
-        0,
-        "",
-        float_desc
-    );
-    builder.add_container("W", managed);
-    builder.add_container("I", types::Pointer(index_desc), true);
-    builder.add_container("Y", types::Pointer(float_desc), true);
-    add_tensor_use(
-        builder,
-        tensor(float_desc, {symbolic::integer(10), symbolic::integer(4)}),
-        tensor(index_desc, {symbolic::integer(3)}),
-        tensor(float_desc, {symbolic::integer(3), symbolic::integer(4)})
-    );
-
-    EXPECT_TRUE(run_pass(builder));
-
-    EXPECT_TRUE(symbolic::eq(allocation_size(builder, "W"), symbolic::integer(1024)));
 }
 
 TEST(TensorAllocationSizeInferenceTest, Idempotent) {

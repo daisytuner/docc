@@ -538,11 +538,14 @@ void JSONSerializer::schedule_type_to_json(nlohmann::json& j, const ScheduleType
 
 void JSONSerializer::storage_type_to_json(nlohmann::json& j, const types::StorageType& storage_type) {
     j["value"] = storage_type.value();
-    j["allocation"] = storage_type.allocation();
-    j["deallocation"] = storage_type.deallocation();
     if (!storage_type.allocation_size().is_null()) {
         j["allocation_size"] = expression(storage_type.allocation_size());
     }
+
+    // Backward compatibility for older JSON formats
+    j["allocation"] = 0;
+    j["deallocation"] = 0;
+
     auto& args = storage_type.args();
     if (!args.empty()) {
         auto jargs = nlohmann::json::array();
@@ -1378,10 +1381,7 @@ types::StorageType JSONSerializer::json_to_storage_type(const nlohmann::json& j)
         allocation_size = symbolic::parse(j["allocation_size"].get<std::string>());
     }
 
-    types::StorageType::AllocationType allocation = j["allocation"];
-    types::StorageType::AllocationType deallocation = j["deallocation"];
-
-    auto storageType = types::StorageType(j["value"].get<std::string>(), allocation_size, allocation, deallocation);
+    auto storageType = types::StorageType(j["value"].get<std::string>(), allocation_size);
 
     if (j.contains("args")) {
         nlohmann::json::array_t jargs = j["args"];

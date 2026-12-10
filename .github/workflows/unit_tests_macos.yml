@@ -42,9 +42,10 @@ jobs:
 
       - name: Install Python dependencies
         run: |
-          uv pip install pybind11 coverage black==25.9.0 build scikit-build-core
+          uv pip install pybind11 coverage build scikit-build-core
           uv pip install pytest pytest-xdist
           uv pip install sympy numpy scipy ml_dtypes jsonschema
+          uv pip install -r requirements-formatter.txt
 
       - name: Build
         run: |

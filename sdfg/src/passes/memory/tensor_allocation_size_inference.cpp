@@ -100,9 +100,6 @@ bool TensorAllocationSizeInference::
     for (auto& [container, size] : collector.sizes) {
         auto& type = sdfg.type(container);
         auto storage = type.storage_type();
-        if (storage.allocation() == types::StorageType::Managed) {
-            continue;
-        }
 
         auto new_size = size;
         if (!storage.allocation_size().is_null()) {

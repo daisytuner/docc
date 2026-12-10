@@ -161,6 +161,7 @@ set(SOURCE_FILES
     src/passes/dataflow/dead_data_elimination.cpp
     src/passes/dataflow/dead_reference_elimination.cpp
     src/passes/dataflow/memlet_linearization.cpp
+    src/passes/dataflow/matmul_batch_flattening.cpp
     src/passes/dataflow/memlet_simplification.cpp
     src/passes/dataflow/reference_propagation.cpp
     src/passes/dataflow/tasklet_fusion.cpp
@@ -171,7 +172,6 @@ set(SOURCE_FILES
     src/passes/debug_info_propagation.cpp
     src/passes/expansion/lib_node_expansion_context.cpp
     src/passes/expansion/library_node_expansion_pass.cpp
-    src/passes/memory/allocation_management.cpp
     src/passes/memory/tensor_allocation_size_inference.cpp
     src/passes/pass.cpp
     src/passes/pipeline.cpp

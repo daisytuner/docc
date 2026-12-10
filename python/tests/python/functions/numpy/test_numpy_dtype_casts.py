@@ -15,6 +15,10 @@ import pytest
 
 from docc.python import native
 
+import numpy as np
+import pytest
+
+from docc.python import native
 
 # --------------------------------------------------------------------------- #
 # Scalar casts

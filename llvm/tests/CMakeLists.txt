@@ -8,6 +8,7 @@ FetchContent_MakeAvailable(googletest)
 
 set(TEST_FILES
     lifting/blas_lifting_test.cpp
+    lifting/contraction_precision_test.cpp
     lifting/function_lifting_test.cpp
     lifting/intrinsic_lifting_test.cpp
     lifting/libfunc_lifting_test.cpp
@@ -19,7 +20,9 @@ set(TEST_FILES
 # Now simply link against gtest or gtest_main as needed. Eg
 add_executable(docc_llvm_pass_test ${TEST_FILES})
 target_include_directories(docc_llvm_pass_test PRIVATE ./)
-target_link_libraries(docc_llvm_pass_test gtest_main docc_llvm_pass_internal)
+# The frontend's passes run under a PassBuilder of the test's own, as under clang.
+llvm_map_components_to_libnames(LLVM_PASSES_LIBS passes)
+target_link_libraries(docc_llvm_pass_test gtest_main docc_llvm_pass_internal docc_test_support ${LLVM_PASSES_LIBS})
 
 if(SDFG_ENABLE_COVERAGE)
 target_compile_options(docc_llvm_pass_test PRIVATE

@@ -2,7 +2,6 @@ from io import StringIO
 
 from docc.benchmarks import PerfControl
 
-
 MARKER = "#### DAISYTUNER Marker ####"
 
 
