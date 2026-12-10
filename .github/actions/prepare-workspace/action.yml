@@ -1,5 +1,5 @@
 name: Prepare workspace
-description: Marks the checked-out workspace as safe for git and optionally installs Python. Run after actions/checkout.
+description: Marks the checked-out workspace as safe for git, points pip at the runner's persistent tool cache, and optionally installs Python. Run after actions/checkout.
 
 inputs:
   python-version:
@@ -13,6 +13,11 @@ runs:
     - name: Mark GitHub Actions workdir as safe
       shell: bash
       run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+
+    # The runner's tool cache persists across jobs and is mounted into job containers
+    - name: Use persistent pip cache
+      shell: bash
+      run: echo "PIP_CACHE_DIR=$RUNNER_TOOL_CACHE/pip" >> "$GITHUB_ENV"
 
     - name: Set up Python
       if: inputs.python-version != ''
