@@ -3521,11 +3521,17 @@ class NumPyHandler:
         try:
             import re
             import sympy
+            from sympy.parsing.sympy_parser import (
+                convert_xor,
+                parse_expr,
+                standard_transformations,
+            )
 
             names = set(re.findall(r"[A-Za-z_]\w*", a_text + " " + b_text))
-            local_dict = {n: sympy.Symbol(n) for n in names}
-            expr_a = sympy.sympify(a_text, locals=local_dict)
-            expr_b = sympy.sympify(b_text, locals=local_dict)
+            local_dict: dict[str, object] = {n: sympy.Symbol(n) for n in names}
+            transformations = standard_transformations + (convert_xor,)
+            expr_a = parse_expr(a_text, local_dict, transformations)
+            expr_b = parse_expr(b_text, local_dict, transformations)
             if not isinstance(expr_a, sympy.Expr) or not isinstance(expr_b, sympy.Expr):
                 return False
             return sympy.simplify(expr_a - expr_b) == 0
