@@ -1,6 +1,6 @@
 import ast
 import numpy as np
-from typing import Any, cast
+from typing import cast
 from docc.sdfg import (
     Scalar,
     PrimitiveType,
@@ -3506,7 +3506,7 @@ class NumPyHandler:
 
         return strides
 
-    def _exprs_equal(self, a, b):
+    def _exprs_equal(self, a: object, b: object) -> bool:
         """Return True if two stride/shape expressions are mathematically equal.
 
         Stride expressions are produced by different code paths with different
@@ -3516,21 +3516,22 @@ class NumPyHandler:
         plain symbol so reserved names (``N``, ``E``, ``I``, ...) are not given
         special meaning.
         """
-        a, b = str(a), str(b)
-        if a.replace(" ", "") == b.replace(" ", ""):
+        a_text, b_text = str(a), str(b)
+        if a_text.replace(" ", "") == b_text.replace(" ", ""):
             return True
         try:
             import re
             import sympy
 
-            names = set(re.findall(r"[A-Za-z_]\w*", a + " " + b))
+            names = set(re.findall(r"[A-Za-z_]\w*", a_text + " " + b_text))
             local_dict = {n: sympy.Symbol(n) for n in names}
-            sympify = cast(Any, sympy.sympify)
-            expr_a = sympify(a, locals=local_dict)
-            expr_b = sympify(b, locals=local_dict)
+            expr_a = sympy.sympify(a_text, locals=local_dict)
+            expr_b = sympy.sympify(b_text, locals=local_dict)
+            if not isinstance(expr_a, sympy.Expr) or not isinstance(expr_b, sympy.Expr):
+                return False
             return sympy.simplify(expr_a - expr_b) == 0
         except Exception:
-            return a.replace(" ", "") == b.replace(" ", "")
+            return False
 
     def _strides_equal(self, a_strides, b_strides):
         """Compare two stride lists element-wise up to mathematical equality."""
