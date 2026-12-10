@@ -201,12 +201,25 @@ class ScanParser(GraphParserModule):
         # the stacked ones, so that the body addresses no element by the counter: targets that run the body as the
         # same tasks every iteration, moving only the blocks, can.
         # Per staged position, the slice's block in the stacked tensor and its buffer.
-        staged: dict[int, tuple[Tensor, TensorInfo]] = {}
+        # A slice that is no contiguous block but that the metadata lays out contiguously is gathered into a buffer
+        # of that layout instead.
+        staged: dict[int, tuple[Tensor, Tensor, TensorInfo]] = {}
         for position, info in enumerate(stacked, start=carries):
             view = step(info)
             block = _flat(view, view.offset)
-            if block is None:
-                continue
+            if block is not None:
+                target_view = Tensor(block.element_type, list(block.shape), ["1"], "0")
+            else:
+                meta = placeholders[position].meta.get("val")
+                if (
+                    not view.shape
+                    or not isinstance(meta, torch.Tensor)
+                    or not meta.is_contiguous()
+                    or [str(s) for s in meta.shape] != [str(s) for s in view.shape]
+                ):
+                    continue
+                block = view
+                target_view = Tensor(view.element_type, list(view.shape))
             name: str = builder.find_new_name(f"_{node.name}_slice")
             local_type = Pointer(view.element_type)
             builder.add_container(name, local_type, False)
@@ -215,19 +228,19 @@ class ScanParser(GraphParserModule):
             )
             buffer = TensorInfo(name, Tensor(view.element_type, list(view.shape)), name)
             self.allocate_memory(node, builder, metadata, buffer, debug_info)
-            staged[position] = (block, buffer)
+            staged[position] = (block, target_view, buffer)
 
         builder.begin_for(counter, "0", length, "1", debug_info)
         for position, (placeholder, (info, view)) in enumerate(
             zip(placeholders, bound)
         ):
             if position in staged:
-                block, buffer = staged[position]
+                block, target_view, buffer = staged[position]
                 builder.add_copy_op(
                     info.container(),
                     block,
                     buffer.container(),
-                    Tensor(block.element_type, list(block.shape), ["1"], "0"),
+                    target_view,
                     debug_info,
                 )
                 bound_info = TensorInfo(
@@ -372,7 +385,7 @@ class ScanParser(GraphParserModule):
             builder.add_free_block(container, debug_info)
             metadata.container(container).set_memory(ContainerMemory.UNMANAGED)
         builder.end_for()
-        for _, buffer in staged.values():
+        for _, _, buffer in staged.values():
             builder.add_free_block(buffer.container(), debug_info)
 
 
