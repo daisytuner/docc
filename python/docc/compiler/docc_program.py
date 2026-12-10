@@ -9,7 +9,7 @@ import warnings
 
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, fields
-from typing import Any, Dict, Optional, get_args, get_type_hints
+from typing import Any, Dict, Optional, Protocol, cast, get_args, get_type_hints
 
 from docc.sdfg import (
     StructuredSDFG,
@@ -55,6 +55,30 @@ def _coerce_pass_option(spec: dict, value: Any) -> Any:
     if kind == "double":
         return float(value)
     return str(value)
+
+
+class _ResolvedDoccOptions(Protocol):
+    target: str
+    category: str
+    remote_tuning: bool
+    debug_dump: bool
+    debug_build: bool
+    build_thread_count: int
+    instrumentation_mode: str
+    capture_args: bool
+    reuse_binaries: bool
+    reuse_sources: bool
+    einsum: bool
+    normalize: bool
+    device_residency: bool
+    approximate_math: bool
+    fp_contract: bool
+    contraction_precision: str
+    rocm_async_alloc: bool
+    symbolic_shapes: bool
+    default_float: str
+    default_int: str
+    pass_options: Dict[str, Any]
 
 
 # Mirrors fp_math::ContractionPrecision::parse.
@@ -209,6 +233,14 @@ class DoccOptions:
 
         if self.pass_options is None:
             self.pass_options = {}
+
+    def _require_resolved(self) -> _ResolvedDoccOptions:
+        unresolved = [f.name for f in fields(self) if getattr(self, f.name) is None]
+        if unresolved:
+            raise RuntimeError(
+                f"DoccOptions contains unresolved fields: {', '.join(unresolved)}"
+            )
+        return cast(_ResolvedDoccOptions, self)
 
     @classmethod
     def from_kwargs(cls, **kwargs: Any) -> DoccOptions:
@@ -374,27 +406,10 @@ class DoccProgram(ABC):
     ) -> str:
 
         start_time = time.perf_counter()
-
-        assert self.options.target is not None
-        assert self.options.category is not None
-        assert self.options.remote_tuning is not None
-        assert self.options.pass_options is not None
-        assert self.options.fp_contract is not None
-        assert self.options.contraction_precision is not None
-        assert self.options.capture_args is not None
-        assert self.options.normalize is not None
-        assert self.options.approximate_math is not None
-        assert self.options.device_residency is not None
-        assert self.options.rocm_async_alloc is not None
-        assert self.options.instrumentation_mode is not None
-        assert self.options.debug_dump is not None
-        assert self.options.debug_build is not None
-        assert self.options.build_thread_count is not None
-        assert self.options.default_float is not None
-        assert self.options.default_int is not None
+        options = self.options._require_resolved()
 
         if not reuse_sources and output_folder:
-            if self.options.debug_dump:
+            if options.debug_dump:
                 sdfg.dump(output_folder, "py0.parsed", dump_dot=True)
 
             if not output_folder is None:
@@ -408,16 +423,16 @@ class DoccProgram(ABC):
             sdfg.validate()
 
             # Forward user-set pass options before running any pass.
-            for key, value in self.options.pass_options.items():
+            for key, value in options.pass_options.items():
                 sdfg.set_option(key, value)
 
             target_options = TargetOptions()
             for name, value in (
-                ("target", self.options.target),
-                ("category", self.options.category),
-                ("remote_tuning", self.options.remote_tuning),
-                ("fp_contract", self.options.fp_contract),
-                ("contraction_precision", self.options.contraction_precision),
+                ("target", options.target),
+                ("category", options.category),
+                ("remote_tuning", options.remote_tuning),
+                ("fp_contract", options.fp_contract),
+                ("contraction_precision", options.contraction_precision),
                 ("options", sdfg.options),
             ):
                 setattr(target_options, name, value)
@@ -425,30 +440,30 @@ class DoccProgram(ABC):
                 metrics.add_target_options(target_options)
 
             # Einsum detection
-            if self.options.einsum:
+            if options.einsum:
                 sdfg.einsum()
-                if self.options.debug_dump:
+                if options.debug_dump:
                     sdfg.dump(output_folder, "py1.einsum", dump_dot=True)
 
             # Tensor targets keep tensor nodes
             sdfg.expand(target_options)
-            if self.options.debug_dump:
+            if options.debug_dump:
                 sdfg.dump(output_folder, "py2.expanded", dump_dot=True)
 
             # Simplify pipelines
             sdfg.simplify(target_options)
-            if self.options.debug_dump:
+            if options.debug_dump:
                 sdfg.dump(output_folder, "py3.opt", dump_dot=True)
 
             # Schedule for the target: its normal form, then its loop schedulers
             sdfg.schedule(
                 target_options,
-                not self.options.capture_args,
-                self.options.normalize,
+                not options.capture_args,
+                options.normalize,
             )
 
             # CMath nodes exist only after expansion.
-            if self.options.approximate_math:
+            if options.approximate_math:
                 sdfg.approximate_math()
 
             # Promote pointer arguments to device residency when the whole program keeps
@@ -456,25 +471,25 @@ class DoccProgram(ABC):
             # not through SDFG metadata.
             self._device_resident = False
             self._device_backend = None
-            if self.options.device_residency:
+            if options.device_residency:
                 self._device_resident = sdfg.promote_device_residency(
-                    self.options.target == "rocm"
+                    options.target == "rocm"
                 )
 
             # Read by the ROCm offloading dispatcher during code generation.
             sdfg.add_metadata(
-                "rocm_async_alloc", "1" if self.options.rocm_async_alloc else "0"
+                "rocm_async_alloc", "1" if options.rocm_async_alloc else "0"
             )
 
             sdfg.add_metadata("device_resident", "1" if self._device_resident else "0")
             if self._device_resident:
-                self._device_backend = self.options.target
-                sdfg.add_metadata("device_backend", self.options.target)
+                self._device_backend = options.target
+                sdfg.add_metadata("device_backend", options.target)
 
             if (
-                self.options.debug_dump
-                or self.options.instrumentation_mode
-                or self.options.capture_args
+                options.debug_dump
+                or options.instrumentation_mode
+                or options.capture_args
             ):
                 sdfg.dump(
                     output_folder,
@@ -499,14 +514,14 @@ class DoccProgram(ABC):
 
         lib_path = sdfg._compile(
             output_folder=output_folder,
-            target=self.options.target,
-            instrumentation_mode=self.options.instrumentation_mode,
-            capture_args=self.options.capture_args,
-            debug_build=self.options.debug_build,
-            threads=self.options.build_thread_count,
+            target=options.target,
+            instrumentation_mode=options.instrumentation_mode,
+            capture_args=options.capture_args,
+            debug_build=options.debug_build,
+            threads=options.build_thread_count,
             reuse_sources=reuse_sources,
         )
-        build_artifact(self.options.target, lib_path, sdfg.name)
+        build_artifact(options.target, lib_path, sdfg.name)
 
         bin_build_time = time.perf_counter() - compile_end_time
         if metrics is not None:

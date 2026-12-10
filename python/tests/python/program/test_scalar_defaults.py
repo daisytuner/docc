@@ -183,3 +183,11 @@ def test_explicit_defaults_override_target_defaults(monkeypatch):
     assert (options.default_float, options.default_int) == ("float32", "int32")
     options = DoccOptions(default_float="float64", default_int="int64")
     assert (options.default_float, options.default_int) == ("float64", "int64")
+
+
+def test_unresolved_options_are_rejected():
+    options = DoccOptions()
+    options.target = None
+
+    with pytest.raises(RuntimeError, match="target"):
+        options._require_resolved()
