@@ -230,12 +230,13 @@ class ScanParser(GraphParserModule):
                     Tensor(block.element_type, list(block.shape), ["1"], "0"),
                     debug_info,
                 )
-                metadata.add_tensor(
-                    placeholder.name,
-                    TensorInfo(
-                        placeholder.name, buffer.sdfg_tensor_type(), buffer.container()
-                    ),
+                bound_info = TensorInfo(
+                    placeholder.name, buffer.sdfg_tensor_type(), buffer.container()
                 )
+                meta = placeholder.meta.get("val")
+                if isinstance(meta, torch.Tensor):
+                    bound_info.set_meta_offset(str(meta.storage_offset()))
+                metadata.add_tensor(placeholder.name, bound_info)
                 metadata.live(buffer.container())
                 continue
             if view is not None and not view.shape:
@@ -246,7 +247,20 @@ class ScanParser(GraphParserModule):
                     scalar,
                     ContainerInfo(scalar, view.element_type, ContainerMemory.MANAGED),
                 )
-                _assign(builder, info.container(), view.offset, scalar, "", debug_info)
+                _assign(
+                    builder,
+                    info.container(),
+                    (
+                        ""
+                        if isinstance(
+                            metadata.container(info.container()).sdfg_type(), Scalar
+                        )
+                        else view.offset
+                    ),
+                    scalar,
+                    "",
+                    debug_info,
+                )
                 metadata.add_tensor(
                     placeholder.name,
                     TensorInfo(placeholder.name, Tensor(view.element_type, []), scalar),
@@ -311,7 +325,13 @@ class ScanParser(GraphParserModule):
                     value.container(),
                     "" if not value.shape() else value.offset(),
                     result.container(),
-                    target.offset,
+                    (
+                        ""
+                        if isinstance(
+                            metadata.container(result.container()).sdfg_type(), Scalar
+                        )
+                        else target.offset
+                    ),
                     debug_info,
                 )
                 continue

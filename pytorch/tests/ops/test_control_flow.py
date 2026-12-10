@@ -1,3 +1,4 @@
+import pytest
 import torch
 import torch.nn as nn
 from torch._higher_order_ops.scan import scan
@@ -51,6 +52,55 @@ def test_scan_reads_additional_inputs_whole(target: str) -> None:
             return scan(step, init, xs)
 
     check(ScaledNet(), torch.randn(4), torch.randn(5, 4), target=target)
+
+
+@pytest.mark.parametrize("carry_shape", [(), (4,)], ids=["scalar", "vector"])
+@pytest.mark.parametrize("capture_scalar", [False, True])
+def test_scan_scalar_slices_and_outputs(
+    target: str, carry_shape: tuple[int, ...], capture_scalar: bool
+) -> None:
+    class ScalarNet(nn.Module):
+        def __init__(self) -> None:
+            super().__init__()
+            self.scale = nn.Parameter(torch.tensor(0.5), requires_grad=False)
+
+        def forward(self, init, xs):
+            def step(carry, x):
+                value = x * self.scale if capture_scalar else x
+                return carry + value, value * 2.0
+
+            return scan(step, init, xs)
+
+    check(ScalarNet(), torch.randn(carry_shape), torch.randn(3), target=target)
+
+
+@pytest.mark.parametrize("layout", ["contiguous", "offset", "strided"])
+@pytest.mark.parametrize("with_scan", [False, True], ids=["layout", "scan-layout"])
+def test_scan_chained_views(target: str, layout: str, with_scan: bool) -> None:
+    """Check layouts alone, then the same layouts combined with scan."""
+
+    class ViewsNet(nn.Module):
+        def forward(self, init, xs):
+            if layout == "offset":
+                xs = xs[1:]
+            elif layout == "strided":
+                xs = xs[1:, :, ::2]
+
+            def step(carry, x):
+                view = x.transpose(0, 1)[1:, 1::2].transpose(0, 1)
+                return carry + view, carry - view
+
+            if with_scan:
+                return scan(step, init, xs)
+            return step(init, xs[0])
+
+    width = 4 if layout == "strided" else 8
+    check(
+        ViewsNet(),
+        torch.randn(3, width - 1),
+        torch.randn(4, 6, 8),
+        target=target,
+    )
 
 
 def test_scan_reads_a_cache_updated_in_place_after(target: str) -> None:
