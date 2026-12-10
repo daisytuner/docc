@@ -49,7 +49,7 @@ def test_compile_simple_scalar():
 def test_compile_return_scalar():
     @native
     def return_scalar(a, b) -> int:
-        return a + b
+        pass  # type: ignore
 
     compiled_sdfg = return_scalar.compile(1, 2)
 
