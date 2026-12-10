@@ -206,18 +206,19 @@ class ScanParser(GraphParserModule):
         staged: dict[int, tuple[Tensor, Tensor, TensorInfo]] = {}
         for position, info in enumerate(stacked, start=carries):
             view = step(info)
+            meta = placeholders[position].meta.get("val")
+            if (
+                not view.shape
+                or not isinstance(meta, torch.Tensor)
+                or not meta.is_contiguous()
+                or str(meta.storage_offset()) != "0"
+                or [str(s) for s in meta.shape] != [str(s) for s in view.shape]
+            ):
+                continue
             block = _flat(view, view.offset)
             if block is not None:
                 target_view = Tensor(block.element_type, list(block.shape), ["1"], "0")
             else:
-                meta = placeholders[position].meta.get("val")
-                if (
-                    not view.shape
-                    or not isinstance(meta, torch.Tensor)
-                    or not meta.is_contiguous()
-                    or [str(s) for s in meta.shape] != [str(s) for s in view.shape]
-                ):
-                    continue
                 block = view
                 target_view = Tensor(view.element_type, list(view.shape))
             name: str = builder.find_new_name(f"_{node.name}_slice")
@@ -246,9 +247,6 @@ class ScanParser(GraphParserModule):
                 bound_info = TensorInfo(
                     placeholder.name, buffer.sdfg_tensor_type(), buffer.container()
                 )
-                meta = placeholder.meta.get("val")
-                if isinstance(meta, torch.Tensor):
-                    bound_info.set_meta_offset(str(meta.storage_offset()))
                 metadata.add_tensor(placeholder.name, bound_info)
                 metadata.live(buffer.container())
                 continue
@@ -290,8 +288,6 @@ class ScanParser(GraphParserModule):
                         node,
                         f"{placeholder.name}'s strides differ from the metadata's in a scan's body",
                     )
-                if str(meta.storage_offset()) != str(view.offset):
-                    bound_info.set_meta_offset(str(meta.storage_offset()))
             metadata.add_tensor(placeholder.name, bound_info)
             metadata.live(info.container())
 

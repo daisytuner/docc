@@ -442,8 +442,7 @@ class SlicingParser(GraphParserModule):
                     node,
                     f"Strides mismatch: {new_strides} != {new_tensor.strides}",
                 )
-            # Where the actual offset differs from the metadata's, the view takes the difference (see create_view).
-            if self_info.offset_delta() is None and new_offset != new_tensor.offset:
+            if new_offset != new_tensor.offset:
                 raise GraphParserError(
                     self, node, f"Offset mismatch: {new_offset} != {new_tensor.offset}"
                 )
