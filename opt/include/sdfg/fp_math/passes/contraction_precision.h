@@ -93,11 +93,11 @@ std::vector<std::string> check_precision(
  * In order: folds the batches of matmuls with a shared right operand into one matrix, which precisions emulate where
  * they do not emulate batches; runs the target's pre-precision mapping; lowers the contractions to
  * @p options.contraction_precision (see lower_contractions); then, if @p widen_floats, widens FP8, which no code
- * generator stores, and the float types the target does not store to Float (passes::FloatWidening), after the
+ * generator stores, and the float types the target does not store to Float (fp_math::FloatWidening), after the
  * precision, which slices operands by their own types. Finally asserts check_precision.
  *
  * @param widen_floats whether the frontend converts arguments of the widened types at the boundary, as the Python
- * runtime does (see passes::FloatWidening::ARGUMENT_TYPES). Without, widening would read the caller's buffers in
+ * runtime does (see fp_math::FloatWidening::ARGUMENT_TYPES). Without, widening would read the caller's buffers in
  * another type, so a program storing such a type fails check_precision instead.
  * @return whether the SDFG changed
  * @throws std::runtime_error if check_precision finds a violation

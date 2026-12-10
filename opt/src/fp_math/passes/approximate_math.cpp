@@ -1,4 +1,4 @@
-#include "sdfg/passes/dataflow/approximate_math.h"
+#include "sdfg/fp_math/passes/approximate_math.h"
 
 #include "sdfg/data_flow/library_nodes/math/cmath/cmath_node.h"
 #include "sdfg/structured_control_flow/if_else.h"
@@ -7,7 +7,7 @@
 #include "sdfg/structured_control_flow/while.h"
 
 namespace sdfg {
-namespace passes {
+namespace fp_math {
 
 ApproximateMath::ApproximateMath(builder::StructuredSDFGBuilder& builder, analysis::AnalysisManager& analysis_manager)
     : visitor::NonStoppingStructuredSDFGVisitor(builder, analysis_manager) {
@@ -62,5 +62,5 @@ bool uses_approximate_math(StructuredSDFG& sdfg) {
     return approximates(sdfg.root());
 }
 
-} // namespace passes
+} // namespace fp_math
 } // namespace sdfg

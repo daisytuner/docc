@@ -18,8 +18,8 @@
 #include "sdfg/data_flow/library_nodes/math/tensor/spatial_tensor_node.h"
 #include "sdfg/einsum/einsum_node.h"
 #include "sdfg/fp_math/library_nodes/ozaki_matmul_node.h"
+#include "sdfg/fp_math/passes/float_widening.h"
 #include "sdfg/fp_math/transformations/quantize_contraction.h"
-#include "sdfg/passes/dataflow/float_widening.h"
 #include "sdfg/passes/dataflow/matmul_batch_flattening.h"
 #include "sdfg/types/array.h"
 #include "sdfg/types/pointer.h"
@@ -305,7 +305,7 @@ bool holds(const types::IType& type, const std::set<types::PrimitiveType>& types
     return false;
 }
 
-/// The element types @p node stores itself, as passes::FloatWidening widens them.
+/// The element types @p node stores itself, as fp_math::FloatWidening widens them.
 std::vector<types::PrimitiveType> stored_types(const data_flow::LibraryNode& node) {
     if (auto* elementwise = dynamic_cast<const math::tensor::ElementWiseDataflowTensorNode*>(&node)) {
         return {elementwise->fixed_quantization()};
@@ -423,7 +423,7 @@ bool lower_precision(
         widened(target_precision.widened_float_types.begin(), target_precision.widened_float_types.end());
     widened.insert({types::PrimitiveType::Float8E4M3, types::PrimitiveType::Float8E5M2});
     if (widen_floats) {
-        passes::FloatWidening widening(widened);
+        fp_math::FloatWidening widening(widened);
         changed |= widening.run(builder, analysis_manager);
     }
 

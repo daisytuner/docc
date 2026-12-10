@@ -1,4 +1,4 @@
-#include "sdfg/passes/dataflow/approximate_math.h"
+#include "sdfg/fp_math/passes/approximate_math.h"
 
 #include <gtest/gtest.h>
 
@@ -31,14 +31,14 @@ TEST(ApproximateMath, MarksAllCMathNodes) {
 
     EXPECT_FALSE(exp_node.approximate());
     EXPECT_FALSE(log_node.approximate());
-    EXPECT_FALSE(passes::uses_approximate_math(builder.subject()));
+    EXPECT_FALSE(fp_math::uses_approximate_math(builder.subject()));
 
     analysis::AnalysisManager analysis_manager(builder.subject());
-    passes::ApproximateMathPass pass;
+    fp_math::ApproximateMathPass pass;
     EXPECT_TRUE(pass.run(builder, analysis_manager));
     EXPECT_TRUE(exp_node.approximate());
     EXPECT_TRUE(log_node.approximate());
-    EXPECT_TRUE(passes::uses_approximate_math(builder.subject()));
+    EXPECT_TRUE(fp_math::uses_approximate_math(builder.subject()));
 
     // Idempotent: a second run changes nothing.
     EXPECT_FALSE(pass.run(builder, analysis_manager));
@@ -58,7 +58,7 @@ TEST(ApproximateMath, FindsApproximateNodesInWhileLoops) {
     builder.add_computational_memlet(block, builder.add_access(block, "x"), exp_node, "_in1", {}, desc);
     builder.add_computational_memlet(block, exp_node, "_out", builder.add_access(block, "y"), {}, desc);
 
-    EXPECT_FALSE(passes::uses_approximate_math(builder.subject()));
+    EXPECT_FALSE(fp_math::uses_approximate_math(builder.subject()));
     exp_node.approximate(true);
-    EXPECT_TRUE(passes::uses_approximate_math(builder.subject()));
+    EXPECT_TRUE(fp_math::uses_approximate_math(builder.subject()));
 }

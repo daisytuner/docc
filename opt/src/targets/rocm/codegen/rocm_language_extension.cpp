@@ -51,7 +51,7 @@ std::string ROCMLanguageExtension::primitive_type(const types::PrimitiveType pri
             return "__float128";
         case types::PrimitiveType::Float8E4M3:
         case types::PrimitiveType::Float8E5M2:
-            // No C type: expansion widens FP8 to Float (passes::FloatWidening).
+            // No C type: expansion widens FP8 to Float (fp_math::FloatWidening).
             throw InvalidSDFGException(
                 std::string("Unsupported primitive type ") + types::primitive_type_to_string(prim_type) +
                 ": FP8 has no C type"

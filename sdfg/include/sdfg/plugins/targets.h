@@ -82,7 +82,7 @@ struct TargetPrecision {
     double contraction_min_normal = 0;
     /// Float types the target does not store, such as bfloat16 on a unit without it, besides FP8, which no code
     /// generator stores: after the contraction precision, which slices by the operands' own types,
-    /// passes::FloatWidening turns them into Float, and the runtime converts the arguments of these types at the
+    /// fp_math::FloatWidening turns them into Float, and the runtime converts the arguments of these types at the
     /// boundary.
     std::vector<sdfg::types::PrimitiveType> widened_float_types = {};
 };
