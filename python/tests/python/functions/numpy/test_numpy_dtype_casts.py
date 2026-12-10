@@ -247,7 +247,7 @@ def test_array_element_cast_in_loop():
 def test_cast_wrong_arg_count_raises():
     @native
     def cast_bad_arity(x: float):
-        return cast(Any, np.float32)(x, x)
+        return np.float32(x, x)  # type: ignore
 
     with pytest.raises((NotImplementedError, TypeError)):
         cast_bad_arity(1.0)
