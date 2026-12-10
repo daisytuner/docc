@@ -671,7 +671,7 @@ class CompiledSDFG:
         # Map from _arg_info index to result position (for O(1) lookup)
         self._output_pos_map = {idx: pos for pos, idx in enumerate(self._output_order)}
 
-        # Arguments whose float type the target does not store, widened to Float (passes::FloatWidening): the
+        # Arguments whose float type the target does not store, widened to Float (fp_math::FloatWidening): the
         # caller's arrays of their original types are converted at the boundary, by user position and result position.
         widened = self.sdfg.metadata("widened_argument_types")
         widened = json.loads(widened) if widened else {}

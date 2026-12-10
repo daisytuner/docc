@@ -3,7 +3,7 @@
 Floating-point arithmetic is not real arithmetic: every operation rounds its result to the nearest representable value.
 Transformations that are trivially correct over the reals — reassociating a sum, contracting a multiply and an add — change *where* that rounding happens and therefore, in general, the bits of the result.
 Compilers expose these rewrites behind explicit opt-ins (`-ffp-contract`, `-fassociative-math`, `-ffast-math`, ...).
-This module collects the SDFG transformations that rely on such relaxed floating-point semantics.
+This module collects the SDFG transformations that rely on such relaxed floating-point semantics, and the passes that choose the precision a computation runs in.
 
 ## Contraction: `-ffp-contract=fast`
 
@@ -72,3 +72,16 @@ The Python frontends select it with `DoccOptions(contraction_precision=...)` (`T
 | `ozaki1[:s]` / `ozaki2[:L]` | `OzakiContraction`, slicing with s slices / modular with L moduli (default: by precision) |
 
 With the frontend's default symbolic shapes K is not a constant, so pass `symbolic_shapes=False` for the transformations to apply.
+
+## Approximate math functions: `-ffast-math`
+
+`ApproximateMathPass` marks every `CMathNode` as approximate.
+On CUDA and ROCm, the code generator then calls the fast device intrinsic with the same input domain, e.g. `__expf` for `expf`; functions without one, such as `pow`, whose intrinsic loses negative bases, keep the exact call.
+The Python frontends run it if `DoccOptions(approximate_math=...)` is set; the PyTorch frontend does by default, like Inductor.
+
+## Widening floats a target does not store
+
+`FloatWidening` turns the float types a target cannot store, e.g. FP8 on the C, CUDA and ROCm code generators, into Float, which holds all their values exactly.
+Containers, memlets, constants and the types library nodes store themselves (cast targets, quantizations, contraction and cmath types) take Float, so tasklets compute in Float.
+It runs after `ContractionPrecisionPass`, which picks each contraction's precision by its operands' own types.
+The widened arguments' original types are recorded in the metadata `FloatWidening::ARGUMENT_TYPES`, from which the runtime converts what callers pass and get back.

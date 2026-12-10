@@ -20,13 +20,13 @@
 #include <sdfg/codegen/instrumentation/instrumentation_plan.h>
 #include <sdfg/codegen/loop_report.h>
 #include <sdfg/einsum/einsum.h>
+#include <sdfg/fp_math/passes/approximate_math.h>
 #include <sdfg/fp_math/passes/contraction_precision.h>
+#include <sdfg/fp_math/passes/float_widening.h>
 #include <sdfg/fp_math/passes/fp_contraction.h>
 #include <sdfg/loops/passes/loop_normal_form.h>
 #include <sdfg/parallelization/passes/auto_parallelization.h>
-#include <sdfg/passes/dataflow/approximate_math.h>
 #include <sdfg/passes/dataflow/dead_data_elimination.h>
-#include <sdfg/passes/dataflow/float_widening.h>
 #include <sdfg/passes/dataflow/tensor_to_pointer_conversion.h>
 #include <sdfg/passes/dot_expansion_pass.h>
 #include <sdfg/passes/offloading/cuda_library_node_rewriter_pass.h>
@@ -181,14 +181,14 @@ void PyStructuredSDFG::einsum() {
 void PyStructuredSDFG::approximate_math() {
     sdfg::builder::StructuredSDFGBuilder builder(*sdfg_);
     sdfg::analysis::AnalysisManager analysis_manager(*sdfg_, options_);
-    sdfg::passes::ApproximateMathPass pass;
+    sdfg::fp_math::ApproximateMathPass pass;
     pass.run(builder, analysis_manager);
 }
 
 void PyStructuredSDFG::widen_floats(const std::vector<sdfg::types::PrimitiveType>& types) {
     sdfg::builder::StructuredSDFGBuilder builder(*sdfg_);
     sdfg::analysis::AnalysisManager analysis_manager(*sdfg_, options_);
-    sdfg::passes::FloatWidening pass({types.begin(), types.end()});
+    sdfg::fp_math::FloatWidening pass({types.begin(), types.end()});
     pass.run(builder, analysis_manager);
 }
 
@@ -649,7 +649,7 @@ std::string PyStructuredSDFG::compile(
     // Approximate math lets the CPU targets' loops call glibc's vector math library, whose functions err by a few ulp
     // where libm's round correctly; vectorizing calls needs them not to set errno. GPU targets use device intrinsics.
     bool cpu_target = target == "none" || target == "sequential" || target == "openmp";
-    if (cpu_target && sdfg::passes::uses_approximate_math(*sdfg_)) {
+    if (cpu_target && sdfg::fp_math::uses_approximate_math(*sdfg_)) {
         compile_builder.add_compile_option("-fno-math-errno").add_compile_option("-fveclib=libmvec");
         compile_builder.add_link_option("-lmvec");
     }

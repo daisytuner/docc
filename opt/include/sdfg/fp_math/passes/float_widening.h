@@ -7,7 +7,7 @@
 #include "sdfg/types/type.h"
 
 namespace sdfg {
-namespace passes {
+namespace fp_math {
 
 /**
  * @brief Widens the float types a target does not store to Float, which holds all their values exactly.
@@ -19,7 +19,7 @@ namespace passes {
  * recorded in the metadata ARGUMENT_TYPES as a JSON object of argument names and type names, from which the runtime
  * converts what the caller passes and returns, so that callers keep their types.
  */
-class FloatWidening : public Pass {
+class FloatWidening : public passes::Pass {
 public:
     /// Metadata key of the original types of the widened arguments.
     static constexpr const char* ARGUMENT_TYPES = "widened_argument_types";
@@ -34,5 +34,5 @@ private:
     std::set<types::PrimitiveType> widened_;
 };
 
-} // namespace passes
+} // namespace fp_math
 } // namespace sdfg

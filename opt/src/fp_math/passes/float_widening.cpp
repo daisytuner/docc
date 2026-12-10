@@ -1,4 +1,4 @@
-#include "sdfg/passes/dataflow/float_widening.h"
+#include "sdfg/fp_math/passes/float_widening.h"
 
 #include <functional>
 #include <memory>
@@ -24,7 +24,7 @@
 #include "sdfg/types/tensor.h"
 
 namespace sdfg {
-namespace passes {
+namespace fp_math {
 
 namespace {
 
@@ -219,5 +219,5 @@ bool FloatWidening::run_pass(builder::StructuredSDFGBuilder& builder, analysis::
     return changed;
 }
 
-} // namespace passes
+} // namespace fp_math
 } // namespace sdfg

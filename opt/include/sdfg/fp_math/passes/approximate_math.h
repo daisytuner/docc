@@ -9,7 +9,7 @@
 #include "sdfg/visitor/structured_sdfg_visitor.h"
 
 namespace sdfg {
-namespace passes {
+namespace fp_math {
 
 /// Marks every CMathNode as approximate, permitting fast device intrinsics (e.g. __expf) and, on CPUs, vector math
 /// libraries (e.g. glibc's libmvec).
@@ -24,10 +24,10 @@ public:
     virtual bool accept(structured_control_flow::Block& block) override;
 };
 
-typedef VisitorPass<ApproximateMath> ApproximateMathPass;
+typedef passes::VisitorPass<ApproximateMath> ApproximateMathPass;
 
 /// Whether a CMathNode of @p sdfg is approximate.
 bool uses_approximate_math(StructuredSDFG& sdfg);
 
-} // namespace passes
+} // namespace fp_math
 } // namespace sdfg

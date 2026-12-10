@@ -65,14 +65,14 @@ A `Pipeline` is a pass that runs a list of passes. It runs each pass repeatedly 
 
 | Directory in `sdfg/include/sdfg/passes/` | Examples                                                                                   |
 | ---------------------------------------- | ------------------------------------------------------------------------------------------ |
-| `dataflow/`                              | `TaskletFusion`, `ConstantPropagation`, `DeadDataElimination`, `ApproximateMath`             |
+| `dataflow/`                              | `TaskletFusion`, `ConstantPropagation`, `DeadDataElimination`                                |
 | `structured_control_flow/`               | `BlockFusion`, `SequenceFusion`, `WhileToForConversion`, `DeadCFGElimination`                |
 | `symbolic/`                              | `SymbolPropagation`, `SymbolPromotion`, `SymbolEvolution`                                    |
 | `memory/`                                | `AllocationManagement`, `TensorAllocationSizeInference`                                      |
 | `expansion/`                             | `LibraryNodeExpansionPass`: library nodes such as `gemm` or `einsum` become loops            |
 | `scheduler/`                             | `LoopScheduler`, the interface for target schedulers                                         |
 
-Passes that need `opt/`, for example `AutoParallelization`, loop fusion, normalization, and the target schedulers, live in `opt/include/sdfg/passes/` and `opt/include/sdfg/parallelization/passes/`.
+Passes that need `opt/`, for example `AutoParallelization`, loop fusion, normalization, and the target schedulers, live in `opt/include/sdfg/passes/` and `opt/include/sdfg/parallelization/passes/`. Passes on floating-point semantics and precision, such as `FPContraction`, `ContractionPrecisionPass`, `ApproximateMath` and `FloatWidening`, live in `opt/include/sdfg/fp_math/passes/` and are described in `opt/include/sdfg/fp_math/README.md`.
 
 ## Scheduling
 
