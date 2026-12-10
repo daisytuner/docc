@@ -15,6 +15,9 @@ class FreeNode : public StdlibNode {
 public:
     FreeNode(size_t element_id, const DebugInfo& debug_info, const graph::Vertex vertex, data_flow::DataFlowGraph& parent);
 
+    /// The container @p graph frees, if it holds nothing but a free of one; empty otherwise.
+    static std::string released(const data_flow::DataFlowGraph& graph);
+
     void validate(const Function& function) const override;
 
     symbolic::SymbolSet symbols() const override;
