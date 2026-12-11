@@ -139,3 +139,47 @@ def test_other_updates_are_written_back(target: str) -> None:
     )
     torch.testing.assert_close(actual, expected)
     torch.testing.assert_close(updated[0], reference[0])
+
+
+def _updated_in_place(model: nn.Module, target: str, own_container: bool) -> None:
+    """``model`` updates its first input in place, as eager PyTorch does, and returns the same; the update writes
+    into the input's container unless ``own_container``, where the new value takes a container of its own.
+    """
+    cache = torch.randn(1, 2, 16, 8)
+    positions, k = torch.tensor([5]), torch.randn(1, 2, 1, 8)
+    expected_cache = cache.clone()
+    sdfgs = []
+    options = {"target": target, "on_compile": lambda info: sdfgs.append(info["sdfg"])}
+    program = torch.compile(model, backend="docc", dynamic=False, options=options)
+    with torch.no_grad():
+        expected = model(expected_cache, positions, k)
+        actual = program(cache, positions, k)
+    torch.testing.assert_close(actual, expected)
+    torch.testing.assert_close(cache, expected_cache)
+    (sdfg,) = sdfgs
+    assert ('"index_put"' in sdfg.to_json()) == own_container
+
+
+def test_cache_read_before_its_update(target: str) -> None:
+    """The sums read the cache before index_copy_ writes into it in place."""
+
+    class ReadThenUpdateNet(nn.Module):
+        def forward(self, cache, positions, k):
+            sums = cache.sum(dim=-1)
+            cache.index_copy_(2, positions, k)
+            return sums
+
+    _updated_in_place(ReadThenUpdateNet(), target, own_container=False)
+
+
+def test_cache_view_read_after_its_update(target: str) -> None:
+    """A view of the cache taken before the update is read after it, and sees the new rows: the exported program takes
+    the view of the updated cache, which the update then writes in place as well."""
+
+    class ViewAcrossUpdateNet(nn.Module):
+        def forward(self, cache, positions, k):
+            heads = cache[:, 1]
+            cache.index_copy_(2, positions, k)
+            return heads.sum(dim=-1)
+
+    _updated_in_place(ViewAcrossUpdateNet(), target, own_container=False)

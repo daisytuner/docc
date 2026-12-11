@@ -38,7 +38,6 @@
 #include <sdfg/passes/opt_pipeline.h>
 #include <sdfg/passes/pipeline.h>
 #include <sdfg/passes/rpc/rpc_scheduling_pass.h>
-#include <sdfg/passes/scheduler/omp_scheduler.h>
 #include <sdfg/passes/structured_control_flow/common_assignment_elimination.h>
 #include <sdfg/passes/structured_control_flow/condition_elimination.h>
 #include <sdfg/passes/structured_control_flow/pointer_evolution.h>
@@ -76,7 +75,6 @@
 #include "sdfg/passes/schedules/expansion_pass.h"
 #include "sdfg/passes/targets/target_mapping_pass.h"
 #include "sdfg/reordering/passes/loop_fusion/loop_fusion_pass.h"
-#include "sdfg/targets/omp/schedule.h"
 #include "sdfg/util/offloading_instrumentation_plan.h"
 
 #ifdef DOCC_HAS_TARGET_ET
@@ -498,9 +496,13 @@ void PyStructuredSDFG::schedule(const docc::target::TargetOptions& options, bool
     };
 
     if (options.remote_tuning) {
-        config.remote_tuning = [&options, schedule_loops](bool remote_normalize) {
+        config.remote_tuning = [this, &options, schedule_loops](bool remote_normalize) {
             return std::make_unique<sdfg::passes::scheduler::RpcOptimizationPass>(
-                sdfg::passes::rpc::DaisytunerRpcContext::from_docc_config(), options, remote_normalize, schedule_loops
+                docc_context_,
+                sdfg::passes::rpc::DaisytunerRpcContext::from_docc_config(),
+                options,
+                remote_normalize,
+                schedule_loops
             );
         };
     }

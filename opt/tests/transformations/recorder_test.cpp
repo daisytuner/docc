@@ -1,3 +1,5 @@
+#include "test_context.h"
+
 #include <gtest/gtest.h>
 #include <sdfg/transformations/recorder.h>
 #include <sdfg/transformations/replayer.h>
@@ -106,7 +108,7 @@ TEST_F(RecorderLoopTilingTest, Save_SingleTransformation) {
 TEST_F(RecorderLoopTilingTest, Replay_Transformations) {
     builder::StructuredSDFGBuilder replay_builder("sdfg_test", FunctionType_CPU);
 
-    transformations::Replayer replayer;
+    transformations::Replayer replayer(test_context());
 
     nlohmann::json j_array = nlohmann::json::array();
     nlohmann::json j;
@@ -304,7 +306,7 @@ TEST_F(RecorderMultiTransformationTest, Apply_Transformations) {
 }
 
 TEST_F(RecorderMultiTransformationTest, Replay_Transformations) {
-    transformations::Replayer recorder;
+    transformations::Replayer recorder(test_context());
 
     nlohmann::json j_array = nlohmann::json::array();
     nlohmann::json j;
@@ -335,7 +337,7 @@ TEST_F(RecorderMultiTransformationTest, Replay_InvalidTransformation) {
     j["parameters"] = {{"tile_size", 0}};
     j_array.push_back(j);
 
-    transformations::Replayer replayer;
+    transformations::Replayer replayer(test_context());
 
     EXPECT_THROW(
         replayer.replay(*builder_, *analysis_manager_, j_array, false), transformations::InvalidTransformationException
@@ -419,7 +421,7 @@ protected:
 };
 
 TEST_F(ReplayerTest, Replay_Transformations) {
-    transformations::Replayer recorder;
+    transformations::Replayer recorder(test_context());
 
     nlohmann::json j = nlohmann::json::array();
     j.push_back(
@@ -448,7 +450,7 @@ TEST_F(ReplayerTest, Replay_InvalidTransformation) {
          {"parameters", {{"tile_size", 0}}}}
     );
 
-    transformations::Replayer recorder;
+    transformations::Replayer recorder(test_context());
 
     EXPECT_THROW(recorder.replay(*builder_, *analysis_manager_, j, false), transformations::InvalidTransformationException);
 }

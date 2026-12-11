@@ -1,3 +1,5 @@
+#include "test_context.h"
+
 #include "sdfg/tiles/transformations/software_pipelining.h"
 #include "sdfg/tiles/transformations/tile_vectorizer.h"
 
@@ -730,7 +732,7 @@ TEST(SoftwarePipeliningTest, ReplaysFromRecordedHistory) {
     auto& replay_loop = build(replay_builder, /*K=*/8, true, 1, false, 0, types::PrimitiveType::Int64);
     auto& replay_body = static_cast<structured_control_flow::Sequence&>(*replay_loop.get_parent());
     analysis::AnalysisManager replay_am(replay_builder.subject());
-    transformations::Replayer replayer;
+    transformations::Replayer replayer(test_context());
     replayer.replay(replay_builder, replay_am, history, false);
 
     auto* staged = dynamic_cast<const types::Array*>(&replay_builder.subject().type("buf"));

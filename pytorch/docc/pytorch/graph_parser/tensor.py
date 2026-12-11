@@ -349,13 +349,16 @@ class SlicingParser(GraphParserModule):
             raise GraphParserError(
                 self, node, f"Dim arg out of tensor bounds: {dim}, {self_info.shape()}"
             )
-        # For now, until symbolic expressions are supported
+        # For now, until symbolic expressions are supported; the offset may be one, as in a scan's slices.
         try:
             size: int = int(self_info.shape()[dim])
             stride: int = int(self_info.strides()[dim])
-            offset: int = int(self_info.offset())
         except ValueError as ve:
             raise GraphParserError(self, node, str(ve))
+        try:
+            offset: int | str = int(self_info.offset())
+        except ValueError:
+            offset = self_info.offset()
 
         if len(node.args) >= 3:
             start_arg: Argument = node.args[2]
@@ -411,7 +414,10 @@ class SlicingParser(GraphParserModule):
         new_shape[dim] = str(ceil((end - start) / step))
         new_strides: list[str] = self_info.strides()
         new_strides[dim] = str(stride * step)
-        new_offset = str(offset + start * stride)
+        if isinstance(offset, int):
+            new_offset = str(offset + start * stride)
+        else:
+            new_offset = f"({offset}) + {start * stride}"
 
         new_tensor_or_none: Tensor | None = self.get_node_sdfg_tensor(node)
         if new_tensor_or_none is None:
@@ -455,7 +461,7 @@ class SlicingParser(GraphParserModule):
             )
             builder.add_copy_op(
                 self_info.container(),
-                new_tensor,
+                Tensor(new_tensor.element_type, new_shape, new_strides, new_offset),
                 result_info.container(),
                 new_result_tensor,
                 debug_info,

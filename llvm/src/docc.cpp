@@ -7,21 +7,16 @@
 #include <mutex>
 
 #include <sdfg/codegen/dispatchers/node_dispatcher_registry.h>
-#include <sdfg/einsum/einsum.h>
-#include <sdfg/parallelization/parallelization.h>
+#include <sdfg/opt/plugin.h>
 #include <sdfg/plugins/plugins.h>
-#include <sdfg/targets/cuda/plugin.h>
-#include <sdfg/targets/memory/plugin.h>
-#include <sdfg/targets/omp/plugin.h>
-#include <sdfg/tiles/plugin.h>
 #ifdef DOCC_BUILD_TARGET_TENSTORRENT
 #include <docc/target/tenstorrent/target.h>
 #endif
 
 #include "docc/target/docc_target.h"
+#include "docc/target/omp/target.h"
 
 #include "docc/utils.h"
-#include "sdfg/targets/rocm/plugin.h"
 
 namespace docc {
 
@@ -43,18 +38,12 @@ sdfg::plugins::Context& docc_context() {
 
 void register_sdfg_dispatchers() {
     std::call_once(dispatcher_registration_flag, []() {
+        auto& context = docc_context();
         sdfg::codegen::register_default_dispatchers();
         sdfg::serializer::register_default_serializers();
-        sdfg::einsum::register_einsum_plugin();
-        sdfg::parallelization::register_parallelization_plugin();
-        sdfg::tiles::register_tiles_plugin();
-        sdfg::omp::register_omp_plugin();
-        sdfg::cuda::register_cuda_plugin();
-        sdfg::rocm::register_rocm_plugin();
-        sdfg::offloading::register_external_data_transfers_plugin();
-
-        auto& context = docc_context();
+        sdfg::register_opt_plugins(context);
         docc::target::register_builtin_targets(context);
+        docc::target::omp::register_plugin(context);
 #ifdef DOCC_BUILD_TARGET_TENSTORRENT
         docc::target::tenstorrent::register_plugin(context);
 #endif

@@ -1,4 +1,5 @@
 #include "sdfg/transformations/rpc_node_transform.h"
+#include "sdfg/plugins/plugins.h"
 
 #include <cmath>
 #include <cstdlib>
@@ -82,6 +83,7 @@ RpcEnvOptions read_rpc_env_options() {
 
 
 RPCNodeTransform::RPCNodeTransform(
+    const plugins::Context& context,
     structured_control_flow::ControlFlowNode& node,
     const std::string& target,
     const std::string& category,
@@ -90,8 +92,8 @@ RPCNodeTransform::RPCNodeTransform(
     bool schedule_loops,
     bool dump_steps
 )
-    : node_(node), target_(target), category_(category), rpc_context_(rpc_context), dump_steps_(dump_steps),
-      normalize_(normalize), schedule_loops_(schedule_loops) {
+    : context_(context), node_(node), target_(target), category_(category), rpc_context_(rpc_context),
+      dump_steps_(dump_steps), normalize_(normalize), schedule_loops_(schedule_loops) {
 }
 
 std::string RPCNodeTransform::name() const {
@@ -419,7 +421,7 @@ void RPCNodeTransform::
         opt.sdfg_result->sdfg.reset();
     } else if (opt.local_replay.has_value()) {
         try {
-            Replayer replayer;
+            Replayer replayer(context_);
             replayer.replay(builder, analysis_manager, opt.local_replay.value().sequence, false);
         } catch (const std::exception& e) {
             std::cerr << "[ERROR] Failed to replay rpc optimization: " << e.what() << std::endl;

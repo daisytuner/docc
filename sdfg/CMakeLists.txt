@@ -22,7 +22,19 @@ find_package(nlohmann_json REQUIRED)
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(ISL REQUIRED IMPORTED_TARGET isl)
 
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+    "${CMAKE_CURRENT_SOURCE_DIR}/json/transformation.schema.json")
+file(READ "${CMAKE_CURRENT_SOURCE_DIR}/json/transformation.schema.json" TRANSFORMATION_SCHEMA_JSON_CONTENT)
+configure_file(
+    "${CMAKE_CURRENT_SOURCE_DIR}/cmake/transformation_schema_json.h.in"
+    "${CMAKE_CURRENT_BINARY_DIR}/generated/transformation_schema_json.h"
+    @ONLY
+)
+
 set(SOURCE_FILES
+    src/transformations/recorder.cpp
+    src/transformations/replayer.cpp
+    src/transformations/transformation_schema.cpp
     src/analysis/analysis.cpp
     src/analysis/arguments_analysis.cpp
     src/analysis/assumptions_analysis.cpp
@@ -232,6 +244,8 @@ set(SOURCE_FILES
 add_library(sdfglib
     ${SOURCE_FILES}
 )
+target_include_directories(sdfglib PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/generated)
+install(FILES json/transformation.schema.json DESTINATION ${CMAKE_INSTALL_DATADIR}/docc/schemas)
 add_library(sdfg::sdfg ALIAS sdfglib)
 add_library(sdfglib::sdfglib ALIAS sdfglib)
 add_library(docc::core ALIAS sdfglib)

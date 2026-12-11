@@ -1,3 +1,5 @@
+#include "test_context.h"
+
 #include "sdfg/transformations/redundant_zero_init_elimination.h"
 
 #include <gtest/gtest.h>
@@ -381,7 +383,9 @@ TEST(RedundantZeroInitEliminationTest, Serialization) {
 
     std::string error;
     // Dispatches through the transformation registry.
-    EXPECT_TRUE(transformations::verify_transformation_round_trip(builder, j, error)) << error;
+    EXPECT_TRUE(
+        transformations::verify_transformation_round_trip(test_context().transformation_registry(), builder, j, error)
+    ) << error;
 
     auto restored = transformations::RedundantZeroInitElimination::from_json(builder, j);
     analysis::AnalysisManager analysis_manager(builder.subject());

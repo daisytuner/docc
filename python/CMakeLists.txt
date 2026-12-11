@@ -54,6 +54,7 @@ target_link_libraries(sdfg-py PRIVATE
     sdfg::opt
     sdfg::rpc
     docc::c-compile
+    docc::target::omp
     nlohmann_json::nlohmann_json
     ${CMAKE_DL_LIBS}
 )

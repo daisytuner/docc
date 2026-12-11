@@ -6,6 +6,7 @@
 #include "docc/compile/src_file_compiler_builder.h"
 #include "docc/util/cuda_query_compute_capability.h"
 #include "sdfg/data_flow/library_nodes/math/tensor/matmul_node.h"
+#include "sdfg/passes/expansion/conv_im2col_expander.h"
 #include "sdfg/passes/expansion/library_node_expansion_pass.h"
 #include "sdfg/passes/expansion/switch_expander.h"
 #include "sdfg/passes/offloading/cuda_library_node_expansion_pass.h"
@@ -13,12 +14,10 @@
 #include "sdfg/passes/offloading/rocm_library_node_expansion_pass.h"
 #include "sdfg/passes/offloading/rocm_library_node_rewriter_pass.h"
 #include "sdfg/passes/scheduler/cuda_offload_scheduler.h"
-#include "sdfg/passes/scheduler/omp_scheduler.h"
 #include "sdfg/passes/scheduler/rocm_offload_scheduler.h"
 #include "sdfg/scheduling/a_priori_loop_nest_normalization.h"
 #include "sdfg/scheduling/passthrough_scheduler.h"
 #include "sdfg/targets/cuda/cuda_offload_dispatcher_strategy.h"
-#include "sdfg/targets/omp/math/tensor/conv_expander.h"
 #include "sdfg/targets/rocm/rocm_offload_dispatcher_strategy.h"
 
 namespace docc::target {
@@ -190,7 +189,8 @@ static DoccTarget sequential_target = {
                                     sdfg::analysis::AnalysisManager& analysis_manager,
                                     const TargetOptions& options) -> bool {
         auto expander = std::make_shared<sdfg::passes::SwitchExpander>(
-            std::make_shared<sdfg::omp::OMPConvExpander>(), std::make_shared<sdfg::math::tensor::MatMulBlasExpander>()
+            std::make_shared<sdfg::math::tensor::ConvIm2ColExpander>(),
+            std::make_shared<sdfg::math::tensor::MatMulBlasExpander>()
         );
         sdfg::passes::LibraryNodeExpansionPass libnode_expansion_pass(expander, *options.options);
         return libnode_expansion_pass.run(builder, analysis_manager);
@@ -206,38 +206,6 @@ static DoccTarget sequential_target = {
     }
 };
 
-static DoccTarget openmp_target = {
-    .short_name = "openmp",
-    .apply_additional_compile_options = [](compile::SrcFileCompilerBuilder& builder) -> bool {
-#if defined(__APPLE__)
-        builder.add_common_option("-Xpreprocessor -fopenmp");
-        builder.add_library_path("/opt/homebrew/opt/libomp/lib");
-        builder.add_library_path("/opt/homebrew/opt/libomp/include");
-        builder.add_link_option("-lomp");
-#else
-        builder.add_common_option("-fopenmp");
-#endif
-        return true;
-    },
-    .apply_expand_time_mapping = [](sdfg::builder::StructuredSDFGBuilder& builder,
-                                    sdfg::analysis::AnalysisManager& analysis_manager,
-                                    const TargetOptions& options) -> bool {
-        auto expander = std::make_shared<sdfg::passes::SwitchExpander>(
-            std::make_shared<sdfg::omp::OMPConvExpander>(), std::make_shared<sdfg::math::tensor::MatMulBlasExpander>()
-        );
-        sdfg::passes::LibraryNodeExpansionPass libnode_expansion_pass(expander, *options.options);
-        return libnode_expansion_pass.run(builder, analysis_manager);
-    },
-    .scheduling =
-        {.create_sdfg_scheduler = [](const TargetOptions&) -> std::unique_ptr<sdfg::passes::scheduler::SDFGScheduler> {
-             return std::make_unique<sdfg::scheduling::APrioriLoopNestNormalization>();
-         },
-         .create_loop_schedulers =
-             [](const TargetOptions& options) -> std::vector<std::shared_ptr<sdfg::passes::scheduler::LoopScheduler>> {
-             return {std::make_shared<sdfg::passes::scheduler::OMPScheduler>()};
-         }}
-};
-
 /**
  * Temporary workaround. Ideally, these should live with the plugins themselves.
  * But the plugins currently live in sdfgopt. We either need to split out the builder API
@@ -247,7 +215,6 @@ void register_builtin_targets(sdfg::plugins::Context& context) {
     context.add_target(&cuda_target);
     context.add_target(&rocm_target);
     context.add_target(&sequential_target);
-    context.add_target(&openmp_target);
 }
 
 } // namespace docc::target

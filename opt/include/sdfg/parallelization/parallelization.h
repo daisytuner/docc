@@ -5,13 +5,14 @@
 #include <sdfg/serializer/json_serializer.h>
 
 #include "sdfg/parallelization/passes/auto_parallelization.h"
+#include "sdfg/parallelization/transformations/loop_parallelization.h"
 #include "sdfg/reordering/analysis/loop_carried_dependency_analysis.h"
 
 namespace sdfg {
 namespace parallelization {
 
 inline void register_parallelization_plugin(plugins::Context& context) {
-    // Register library nodes
+    context.transformation_registry().add<transformations::LoopParallelization>("LoopParallelization");
 }
 
 /**

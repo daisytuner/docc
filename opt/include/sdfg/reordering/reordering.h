@@ -11,13 +11,22 @@
 #include <sdfg/passes/structured_control_flow/dead_cfg_elimination.h>
 #include <sdfg/structured_sdfg.h>
 
+#include "sdfg/plugins/plugins.h"
 #include "sdfg/reordering/passes/loop_fusion/loop_fusion_pass.h"
 #include "sdfg/reordering/passes/map_fusion.h"
 #include "sdfg/reordering/passes/perfect_loop_distribution.h"
 #include "sdfg/reordering/passes/stride_minimization.h"
+#include "sdfg/reordering/transformations/loop_distribute.h"
+#include "sdfg/reordering/transformations/loop_interchange.h"
 
 namespace sdfg {
 namespace reordering {
+
+inline void register_reordering_plugin(plugins::Context& context) {
+    auto& registry = context.transformation_registry();
+    registry.add<transformations::LoopDistribute>("LoopDistribute");
+    registry.add<transformations::LoopInterchange>("LoopInterchange");
+}
 
 inline passes::Pipeline loop_normalization() {
     passes::Pipeline pipeline("Loop Normalization");
