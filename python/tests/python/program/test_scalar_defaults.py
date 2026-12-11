@@ -4,7 +4,7 @@ import pytest
 
 from docc.compiler.docc_program import DoccOptions
 from docc.python import native
-from docc.sdfg import PrimitiveType
+from docc.sdfg import Pointer, PrimitiveType
 
 
 def _literal_expressions(a):
@@ -38,6 +38,8 @@ def test_literal_defaults_and_arithmetic(options, float_type, int_type, expected
     program = native(_literal_expressions, **options)
     a = np.array([16777216.0, 1.0], dtype=np.float32)
     assert program(a) == (expected_sum, 3, -1.5, -3, 3.0, 1.5, -3, 1, 2.0)
+    sdfg = program.last_sdfg
+    assert sdfg is not None
     expected_types = [
         float_type,
         int_type,
@@ -50,10 +52,9 @@ def test_literal_defaults_and_arithmetic(options, float_type, int_type, expected
         float_type,
     ]
     for i, dtype in enumerate(expected_types):
-        assert (
-            program.last_sdfg.type(f"_docc_ret_{i}").pointee_type.primitive_type
-            == dtype
-        )
+        return_type = sdfg.type(f"_docc_ret_{i}")
+        assert isinstance(return_type, Pointer)
+        assert return_type.pointee_type.primitive_type == dtype
 
 
 def test_explicit_types_and_weak_promotion_are_preserved():
@@ -82,6 +83,8 @@ def test_explicit_types_and_weak_promotion_are_preserved():
     a = np.array([1.0, 2.0], dtype=np.float32)
     b = np.array([0.0, 1.0], dtype=np.float64)
     results = kernel(a, b, np.float64(3.0))
+    sdfg = kernel.last_sdfg
+    assert sdfg is not None
     assert results[:4] == (16777217.0, 2147483648, 16777217.0, 2147483648)
     assert results[4].dtype == np.float64
     assert results[5].dtype == np.float32
@@ -96,9 +99,9 @@ def test_explicit_types_and_weak_promotion_are_preserved():
         (3, PrimitiveType.Int64),
         (6, PrimitiveType.Double),
     ]:
-        assert (
-            kernel.last_sdfg.type(f"_docc_ret_{i}").pointee_type.primitive_type == dtype
-        )
+        return_type = sdfg.type(f"_docc_ret_{i}")
+        assert isinstance(return_type, Pointer)
+        assert return_type.pointee_type.primitive_type == dtype
 
 
 def _inline_sum(a):
@@ -180,3 +183,11 @@ def test_explicit_defaults_override_target_defaults(monkeypatch):
     assert (options.default_float, options.default_int) == ("float32", "int32")
     options = DoccOptions(default_float="float64", default_int="int64")
     assert (options.default_float, options.default_int) == ("float64", "int64")
+
+
+def test_unresolved_options_are_rejected():
+    options = DoccOptions()
+    options.target = None
+
+    with pytest.raises(RuntimeError, match="target"):
+        options._require_resolved()

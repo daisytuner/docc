@@ -1,6 +1,7 @@
 """Tests for IfElse bindings."""
 
 import pytest
+from _type_helpers import expect_type
 from docc.sdfg import (
     StructuredSDFGBuilder,
     Scalar,
@@ -24,7 +25,7 @@ class TestIfElse:
         builder.end_if()
 
         sdfg = builder.move()
-        ifelse = sdfg.root.child(0)
+        ifelse = expect_type(sdfg.root.child(0), IfElse)
 
         assert isinstance(ifelse, IfElse)
 
@@ -38,7 +39,7 @@ class TestIfElse:
         builder.end_if()
 
         sdfg = builder.move()
-        ifelse = sdfg.root.child(0)
+        ifelse = expect_type(sdfg.root.child(0), IfElse)
 
         assert ifelse.size == 1
 
@@ -54,7 +55,7 @@ class TestIfElse:
         builder.end_if()
 
         sdfg = builder.move()
-        ifelse = sdfg.root.child(0)
+        ifelse = expect_type(sdfg.root.child(0), IfElse)
 
         assert ifelse.size == 2
 
@@ -68,7 +69,7 @@ class TestIfElse:
         builder.end_if()
 
         sdfg = builder.move()
-        ifelse = sdfg.root.child(0)
+        ifelse = expect_type(sdfg.root.child(0), IfElse)
 
         case = ifelse.case(0)
         assert isinstance(case, Sequence)
@@ -83,7 +84,7 @@ class TestIfElse:
         builder.end_if()
 
         sdfg = builder.move()
-        ifelse = sdfg.root.child(0)
+        ifelse = expect_type(sdfg.root.child(0), IfElse)
 
         condition = ifelse.condition(0)
         assert isinstance(condition, str)
@@ -101,7 +102,7 @@ class TestIfElse:
         builder.end_if()
 
         sdfg = builder.move()
-        ifelse = sdfg.root.child(0)
+        ifelse = expect_type(sdfg.root.child(0), IfElse)
 
         cases = ifelse.cases()
         assert len(cases) == 2
@@ -119,7 +120,7 @@ class TestIfElse:
         builder.end_if()
 
         sdfg = builder.move()
-        ifelse = sdfg.root.child(0)
+        ifelse = expect_type(sdfg.root.child(0), IfElse)
 
         conditions = ifelse.conditions()
         assert len(conditions) == 2
@@ -137,7 +138,7 @@ class TestIfElse:
         builder.end_if()
 
         sdfg = builder.move()
-        ifelse = sdfg.root.child(0)
+        ifelse = expect_type(sdfg.root.child(0), IfElse)
 
         # If-else with complementary conditions should be complete
         assert ifelse.is_complete is True
@@ -152,7 +153,7 @@ class TestIfElse:
         builder.end_if()
 
         sdfg = builder.move()
-        ifelse = sdfg.root.child(0)
+        ifelse = expect_type(sdfg.root.child(0), IfElse)
 
         # Single if without else is incomplete
         assert ifelse.is_complete is False
@@ -169,7 +170,7 @@ class TestIfElse:
         builder.end_if()
 
         sdfg = builder.move()
-        ifelse = sdfg.root.child(0)
+        ifelse = expect_type(sdfg.root.child(0), IfElse)
 
         assert len(ifelse) == 2
 
@@ -183,7 +184,7 @@ class TestIfElse:
         builder.end_if()
 
         sdfg = builder.move()
-        ifelse = sdfg.root.child(0)
+        ifelse = expect_type(sdfg.root.child(0), IfElse)
 
         repr_str = repr(ifelse)
         assert "IfElse" in repr_str
@@ -204,7 +205,7 @@ class TestIfElse:
         builder.end_if()
 
         sdfg = builder.move()
-        outer_ifelse = sdfg.root.child(0)
+        outer_ifelse = expect_type(sdfg.root.child(0), IfElse)
 
         assert isinstance(outer_ifelse, IfElse)
 
@@ -225,6 +226,6 @@ class TestIfElse:
         builder.end_if()
 
         sdfg = builder.move()
-        ifelse = sdfg.root.child(0)
+        ifelse = expect_type(sdfg.root.child(0), IfElse)
 
         assert ifelse.element_id >= 0

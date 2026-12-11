@@ -1,5 +1,6 @@
 import ast
 import numpy as np
+from typing import cast
 from docc.sdfg import (
     Scalar,
     PrimitiveType,
@@ -19,6 +20,19 @@ from docc.python.type_system import (
 )
 from docc.python.ast_utils import get_debug_info
 from docc.python.memory import ManagedMemoryHandler
+
+
+def _literal_int(node: ast.AST) -> int | None:
+    if isinstance(node, ast.Constant) and isinstance(node.value, int):
+        return node.value
+    if (
+        isinstance(node, ast.UnaryOp)
+        and isinstance(node.op, ast.USub)
+        and isinstance(node.operand, ast.Constant)
+        and isinstance(node.operand.value, int)
+    ):
+        return -node.operand.value
+    return None
 
 
 class NumPyHandler:
@@ -166,7 +180,11 @@ class NumPyHandler:
 
     # ========== Linear Algebra Helper Methods (from LinearAlgebraHandler) ==========
 
-    def parse_arg(self, node):
+    def parse_arg(
+        self, node: ast.expr
+    ) -> (
+        tuple[str, list[str], list[str], list[ast.AST]] | tuple[None, None, None, None]
+    ):
         """Parse an array argument, returning (name, start_indices, slice_shape, indices).
 
         Returns None for 0-d arrays since they are scalars, not valid array operands
@@ -182,7 +200,7 @@ class NumPyHandler:
         elif isinstance(node, ast.Subscript):
             if isinstance(node.value, ast.Name) and node.value.id in self.tensor_table:
                 name = node.value.id
-                indices = []
+                indices: list[ast.AST] = []
                 if isinstance(node.slice, ast.Tuple):
                     indices = list(node.slice.elts)
                 else:
@@ -212,7 +230,7 @@ class NumPyHandler:
                         if isinstance(idx, ast.Name) and idx.id in self.tensor_table:
                             # This is an array index (gather operation)
                             return None, None, None, None
-                        val = self._ev.visit(idx)
+                        val = cast(str, self._ev.visit(idx))
                         start_indices.append(val)
 
                 # Missing trailing indices select whole dimensions, as in NumPy: W[e] is W[e, :, :].
@@ -512,7 +530,7 @@ class NumPyHandler:
         res_a = self.parse_arg(A_node)
         res_b = self.parse_arg(B_node)
 
-        if not res_a[0] or not res_b[0]:
+        if res_a[0] is None or res_b[0] is None:
             return False
 
         A_name, subset_a, shape_a, indices_a = res_a
@@ -653,10 +671,11 @@ class NumPyHandler:
             arg0 = dot_node.left
             arg1 = dot_node.right
 
+        if arg0 is None or arg1 is None:
+            return False
         res_a = self.parse_arg(arg0)
         res_b = self.parse_arg(arg1)
-
-        if not res_a[0] or not res_b[0]:
+        if res_a[0] is None or res_b[0] is None:
             return False
 
         name_a, subset_a, shape_a, indices_a = res_a
@@ -1011,6 +1030,8 @@ class NumPyHandler:
                 dtype = input_type.pointee_type
             else:
                 dtype = input_type
+        if not isinstance(dtype, Scalar):
+            raise TypeError("Array view element type must be scalar")
 
         ptr_type = Pointer(dtype)
 
@@ -1128,23 +1149,10 @@ class NumPyHandler:
         # Parse axis argument
         axis = None
         if len(node.args) > 1:
-            axis_node = node.args[1]
-            if isinstance(axis_node, ast.Constant):
-                axis = axis_node.value
-            elif isinstance(axis_node, ast.UnaryOp) and isinstance(
-                axis_node.op, ast.USub
-            ):
-                if isinstance(axis_node.operand, ast.Constant):
-                    axis = -axis_node.operand.value
+            axis = _literal_int(node.args[1])
         for kw in node.keywords:
             if kw.arg == "axis":
-                if isinstance(kw.value, ast.Constant):
-                    axis = kw.value.value
-                elif isinstance(kw.value, ast.UnaryOp) and isinstance(
-                    kw.value.op, ast.USub
-                ):
-                    if isinstance(kw.value.operand, ast.Constant):
-                        axis = -kw.value.operand.value
+                axis = _literal_int(kw.value)
 
         # Determine which axes to flip
         if axis is None:
@@ -1411,8 +1419,11 @@ class NumPyHandler:
                 elif isinstance(elt, ast.Name):
                     result.append(elt.id)
                 elif isinstance(elt, ast.UnaryOp) and isinstance(elt.op, ast.USub):
-                    if isinstance(elt.operand, ast.Constant):
-                        result.append(str(-elt.operand.value))
+                    value = _literal_int(elt)
+                    if value is not None:
+                        result.append(str(value))
+                    else:
+                        result.append(self._shape_to_runtime_expr(elt))
                 else:
                     result.append(self._shape_to_runtime_expr(elt))
             return result
@@ -2015,6 +2026,8 @@ class NumPyHandler:
                 dtype_arg = kw.value
             elif kw.arg == "order":
                 if isinstance(kw.value, ast.Constant):
+                    if not isinstance(kw.value.value, str):
+                        raise ValueError("Array allocation order must be a string")
                     order = kw.value.value
             elif kw.arg == "strides":
                 # Parse explicit strides tuple/list
@@ -2061,6 +2074,8 @@ class NumPyHandler:
                 dtype_arg = kw.value
             elif kw.arg == "order":
                 if isinstance(kw.value, ast.Constant):
+                    if not isinstance(kw.value.value, str):
+                        raise ValueError("Array allocation order must be a string")
                     order = kw.value.value
 
         element_type = None
@@ -2101,6 +2116,8 @@ class NumPyHandler:
                 dtype_arg = kw.value
             elif kw.arg == "order":
                 if isinstance(kw.value, ast.Constant):
+                    if not isinstance(kw.value.value, str):
+                        raise ValueError("Array allocation order must be a string")
                     order = kw.value.value
 
         element_type = None
@@ -2571,16 +2588,18 @@ class NumPyHandler:
         """Helper for matrix multiplication operations."""
         res_a = self.parse_arg(left_node)
         res_b = self.parse_arg(right_node)
-        if not res_a[0]:
+        if res_a[0] is None:
             left_name = self.visit(left_node)
             left_node = ast.Name(id=left_name)
             res_a = self.parse_arg(left_node)
 
-        if not res_b[0]:
+        if res_b[0] is None:
             right_name = self.visit(right_node)
             right_node = ast.Name(id=right_name)
             res_b = self.parse_arg(right_node)
 
+        if res_a[0] is None or res_b[0] is None:
+            raise NotImplementedError("Could not resolve matmul operands")
         name_a, subset_a, shape_a, indices_a = res_a
         name_b, subset_b, shape_b, indices_b = res_b
 
@@ -2734,16 +2753,18 @@ class NumPyHandler:
         res_a = self.parse_arg(arg0)
         res_b = self.parse_arg(arg1)
 
-        if not res_a[0]:
+        if res_a[0] is None:
             left_name = self.visit(arg0)
             arg0 = ast.Name(id=left_name)
             res_a = self.parse_arg(arg0)
 
-        if not res_b[0]:
+        if res_b[0] is None:
             right_name = self.visit(arg1)
             arg1 = ast.Name(id=right_name)
             res_b = self.parse_arg(arg1)
 
+        if res_a[0] is None or res_b[0] is None:
+            raise NotImplementedError("Could not resolve outer operands")
         name_a, subset_a, shape_a, indices_a = res_a
         name_b, subset_b, shape_b, indices_b = res_b
 
@@ -3030,23 +3051,22 @@ class NumPyHandler:
         if axis is None:
             axes = list(range(ndim))
         elif isinstance(axis, ast.Constant):
-            val = axis.value
-            if val < 0:
-                val += ndim
-            axes = [val]
+            val = _literal_int(axis)
+            if val is not None:
+                if val < 0:
+                    val += ndim
+                axes = [val]
         elif isinstance(axis, ast.Tuple):
             for elt in axis.elts:
-                if isinstance(elt, ast.Constant):
-                    val = elt.value
+                val = _literal_int(elt)
+                if val is not None:
                     if val < 0:
                         val += ndim
                     axes.append(val)
-        elif (
-            isinstance(axis, ast.UnaryOp)
-            and isinstance(axis.op, ast.USub)
-            and isinstance(axis.operand, ast.Constant)
-        ):
-            val = -axis.operand.value
+        elif isinstance(axis, ast.UnaryOp):
+            val = _literal_int(axis)
+            if val is None:
+                raise NotImplementedError("Reduction axis must be an integer")
             if val < 0:
                 val += ndim
             axes = [val]
@@ -3485,7 +3505,7 @@ class NumPyHandler:
 
         return strides
 
-    def _exprs_equal(self, a, b):
+    def _exprs_equal(self, a: object, b: object) -> bool:
         """Return True if two stride/shape expressions are mathematically equal.
 
         Stride expressions are produced by different code paths with different
@@ -3495,20 +3515,28 @@ class NumPyHandler:
         plain symbol so reserved names (``N``, ``E``, ``I``, ...) are not given
         special meaning.
         """
-        a, b = str(a), str(b)
-        if a.replace(" ", "") == b.replace(" ", ""):
+        a_text, b_text = str(a), str(b)
+        if a_text.replace(" ", "") == b_text.replace(" ", ""):
             return True
         try:
             import re
             import sympy
+            from sympy.parsing.sympy_parser import (
+                convert_xor,
+                parse_expr,
+                standard_transformations,
+            )
 
-            names = set(re.findall(r"[A-Za-z_]\w*", a + " " + b))
-            local_dict = {n: sympy.Symbol(n) for n in names}
-            expr_a = sympy.sympify(a, locals=local_dict)
-            expr_b = sympy.sympify(b, locals=local_dict)
+            names = set(re.findall(r"[A-Za-z_]\w*", a_text + " " + b_text))
+            local_dict: dict[str, object] = {n: sympy.Symbol(n) for n in names}
+            transformations = standard_transformations + (convert_xor,)
+            expr_a = parse_expr(a_text, local_dict, transformations)
+            expr_b = parse_expr(b_text, local_dict, transformations)
+            if not isinstance(expr_a, sympy.Expr) or not isinstance(expr_b, sympy.Expr):
+                return False
             return sympy.simplify(expr_a - expr_b) == 0
         except Exception:
-            return a.replace(" ", "") == b.replace(" ", "")
+            return False
 
     def _strides_equal(self, a_strides, b_strides):
         """Compare two stride lists element-wise up to mathematical equality."""
@@ -3787,7 +3815,7 @@ class NumPyHandler:
                     arr_name = val.value.id
                     if isinstance(shape_node.slice, ast.Constant):
                         idx = shape_node.slice.value
-                        if arr_name in self.tensor_table:
+                        if isinstance(idx, int) and arr_name in self.tensor_table:
                             shapes = self.tensor_table[arr_name].shape
                             if idx < len(shapes):
                                 return shapes[idx]

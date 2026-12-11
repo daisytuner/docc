@@ -15,7 +15,7 @@ def test_bfloat16_add():
     a = np.array([1.0, 2.0, 3.0, 4.0], dtype=ml_dtypes.bfloat16)
     b = np.array([10.0, 20.0, 30.0, 40.0], dtype=ml_dtypes.bfloat16)
     result = add_bf16(a, b)
-    expected = a + b
+    expected = np.add(a, b)
 
     assert result.dtype == ml_dtypes.bfloat16
     assert result.shape == (4,)
@@ -33,7 +33,7 @@ def test_bfloat16_mul():
     a = np.array([1.0, 2.0, 3.0, 4.0], dtype=ml_dtypes.bfloat16)
     b = np.array([2.0, 3.0, 4.0, 5.0], dtype=ml_dtypes.bfloat16)
     result = mul_bf16(a, b)
-    expected = a * b
+    expected = np.multiply(a, b)
 
     assert result.dtype == ml_dtypes.bfloat16
     assert result.shape == (4,)

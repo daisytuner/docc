@@ -8,9 +8,17 @@ function name plus its argument signature (not its body), so two identically
 named kernels with the same signature would otherwise alias to the same binary.
 """
 
-from docc.python import native
-import pytest
+from typing import Any, cast
+
 import numpy as np
+import pytest
+
+from docc.python import native
+
+import numpy as np
+import pytest
+
+from docc.python import native
 
 # --------------------------------------------------------------------------- #
 # Scalar casts
@@ -243,7 +251,7 @@ def test_array_element_cast_in_loop():
 def test_cast_wrong_arg_count_raises():
     @native
     def cast_bad_arity(x: float):
-        return np.float32(x, x)
+        return np.float32(x, x)  # type: ignore
 
     with pytest.raises((NotImplementedError, TypeError)):
         cast_bad_arity(1.0)

@@ -2,6 +2,7 @@
 
 from pathlib import Path
 import glob
+import re
 
 UNRESOLVED_NAMES = [
     ("PyStructuredSDFGBuilder", "StructuredSDFGBuilder"),
@@ -51,6 +52,16 @@ def replace_all_names(pyi_file: Path) -> None:
     content: str = pyi_file.read_text(encoding="utf-8")
     for old_name, new_name in UNRESOLVED_NAMES:
         content: str = content.replace(old_name, new_name)
+    # pybind11-stubgen strips the module prefix from docc.sdfg._sdfg.Sequence and
+    # then mistakes the bare name for typing.Sequence. Real sequence parameters are
+    # emitted as collections.abc.Sequence, so typing.Sequence always means our class.
+    if re.search(r"^class Sequence\b", content, re.MULTILINE):
+        content = re.sub(r"\btyping\.Sequence\b", "Sequence", content)
+    content = re.sub(
+        r"(:\s*[A-Z][A-Za-z0-9_]*(?:\[[^\]\n]*\])?) = None\b",
+        r"\1 | None = None",
+        content,
+    )
     pyi_file.write_text(content, encoding="utf-8")
 
 

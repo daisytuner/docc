@@ -1,6 +1,7 @@
 """Tests for Memlet bindings."""
 
 import pytest
+from _type_helpers import expect_type
 from docc.sdfg import (
     StructuredSDFGBuilder,
     Scalar,
@@ -8,6 +9,7 @@ from docc.sdfg import (
     PrimitiveType,
     TaskletCode,
     MemletType,
+    Block,
 )
 
 
@@ -30,7 +32,7 @@ class TestMemlet:
         builder.add_memlet(block_ptr, tasklet_ptr, "_out", y_ptr, "")
 
         sdfg = builder.move()
-        block = sdfg.root.child(0)
+        block = expect_type(sdfg.root.child(0), Block)
         edges = list(block.dataflow.edges)
 
         assert len(edges) == 2
@@ -53,7 +55,7 @@ class TestMemlet:
         builder.add_memlet(block_ptr, tasklet_ptr, "_out", y_ptr, "")
 
         sdfg = builder.move()
-        block = sdfg.root.child(0)
+        block = expect_type(sdfg.root.child(0), Block)
         edges = list(block.dataflow.edges)
 
         assert len(edges) == 2
@@ -77,7 +79,7 @@ class TestMemlet:
         builder.add_memlet(block_ptr, tasklet_ptr, "_out", y_ptr, "")
 
         sdfg = builder.move()
-        block = sdfg.root.child(0)
+        block = expect_type(sdfg.root.child(0), Block)
         edges = list(block.dataflow.edges)
 
         # Find edge to tasklet and edge from tasklet
@@ -105,7 +107,7 @@ class TestMemlet:
         builder.add_memlet(block_ptr, tasklet_ptr, "_out", y_ptr, "")
 
         sdfg = builder.move()
-        block = sdfg.root.child(0)
+        block = expect_type(sdfg.root.child(0), Block)
         edges = list(block.dataflow.edges)
 
         for edge in edges:
@@ -131,7 +133,7 @@ class TestMemlet:
         builder.add_memlet(block_ptr, tasklet_ptr, "_out", y_ptr, "")
 
         sdfg = builder.move()
-        block = sdfg.root.child(0)
+        block = expect_type(sdfg.root.child(0), Block)
         edges = list(block.dataflow.edges)
 
         # Find the edge from array
@@ -158,7 +160,7 @@ class TestMemlet:
         builder.add_memlet(block_ptr, tasklet_ptr, "_out", y_ptr, "")
 
         sdfg = builder.move()
-        block = sdfg.root.child(0)
+        block = expect_type(sdfg.root.child(0), Block)
         edges = list(block.dataflow.edges)
 
         for edge in edges:
@@ -181,7 +183,7 @@ class TestMemlet:
         builder.add_memlet(block_ptr, tasklet_ptr, "_out", y_ptr, "")
 
         sdfg = builder.move()
-        block = sdfg.root.child(0)
+        block = expect_type(sdfg.root.child(0), Block)
         edges = list(block.dataflow.edges)
 
         for edge in edges:
@@ -203,7 +205,7 @@ class TestMemlet:
         builder.add_memlet(block_ptr, tasklet_ptr, "_out", y_ptr, "")
 
         sdfg = builder.move()
-        block = sdfg.root.child(0)
+        block = expect_type(sdfg.root.child(0), Block)
         edges = list(block.dataflow.edges)
 
         for edge in edges:

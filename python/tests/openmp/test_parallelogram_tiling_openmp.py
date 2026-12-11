@@ -13,14 +13,17 @@ import pytest
 
 from docc.sdfg import (
     AnalysisManager,
+    For,
     LoopInterchange,
     LoopParallelization,
     LoopSkewing,
     LoopTiling,
+    Map,
     OMPTransform,
     Pointer,
     PrimitiveType,
     Scalar,
+    StructuredLoop,
     StructuredSDFGBuilder,
     TaskletCode,
 )
@@ -31,7 +34,9 @@ I = Scalar(PrimitiveType.Int64)
 
 
 def _loop(builder, indvar):
-    return AnalysisManager(builder).loop_analysis().find_loop_by_indvar(indvar)
+    loop = AnalysisManager(builder).loop_analysis().find_loop_by_indvar(indvar)
+    assert isinstance(loop, StructuredLoop), indvar
+    return loop
 
 
 def _apply(builder, transformation):
@@ -155,8 +160,12 @@ def test_parallelogram_tiling_gauss_seidel(N, M, tmp_path):
     _apply(
         builder, LoopInterchange(_loop(builder, "i_tile0"), _loop(builder, "j_tile0"))
     )
-    _apply(builder, LoopParallelization(_loop(builder, "i_tile0")))
-    _apply(builder, OMPTransform(_loop(builder, "i_tile0")))
+    parallel_loop = _loop(builder, "i_tile0")
+    assert isinstance(parallel_loop, For)
+    _apply(builder, LoopParallelization(parallel_loop))
+    omp_loop = _loop(builder, "i_tile0")
+    assert isinstance(omp_loop, Map)
+    _apply(builder, OMPTransform(omp_loop))
 
     compiled = _compile(builder, f"gauss_seidel_{N}x{M}", tmp_path)
 
@@ -240,8 +249,12 @@ def test_parallelogram_tiling_jacobi_1d(T, N, tmp_path):
     _apply(
         builder, LoopInterchange(_loop(builder, "t_tile0"), _loop(builder, "f_tile0"))
     )
-    _apply(builder, LoopParallelization(_loop(builder, "t_tile0")))
-    _apply(builder, OMPTransform(_loop(builder, "t_tile0")))
+    parallel_loop = _loop(builder, "t_tile0")
+    assert isinstance(parallel_loop, For)
+    _apply(builder, LoopParallelization(parallel_loop))
+    omp_loop = _loop(builder, "t_tile0")
+    assert isinstance(omp_loop, Map)
+    _apply(builder, OMPTransform(omp_loop))
 
     compiled = _compile(builder, f"jacobi_1d_{T}x{N}", tmp_path)
 

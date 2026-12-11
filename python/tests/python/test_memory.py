@@ -22,7 +22,9 @@ def test_simple_alloc_hoisted():
     assert result.shape == (10,)
     assert result[0] == 1.0
 
-    stats = simple_alloc.last_sdfg.loop_report()
+    sdfg = simple_alloc.last_sdfg
+    assert sdfg is not None
+    stats = sdfg.loop_report()
     assert stats["Malloc"] == 1
     assert stats["Free"] == 1
 
@@ -39,7 +41,9 @@ def test_zeros_hoisted_with_memset():
     assert result.shape == (5,)
     assert np.all(result == 0.0)
 
-    stats = zeros_alloc.last_sdfg.loop_report()
+    sdfg = zeros_alloc.last_sdfg
+    assert sdfg is not None
+    stats = sdfg.loop_report()
     assert stats["Malloc"] == 1
     assert stats["Memset"] == 1
     assert stats["Free"] == 1
@@ -57,7 +61,9 @@ def test_ones_not_hoisted():
     assert result.shape == (5,)
     assert np.all(result == 1.0)
 
-    stats = ones_alloc.last_sdfg.loop_report()
+    sdfg = ones_alloc.last_sdfg
+    assert sdfg is not None
+    stats = sdfg.loop_report()
     assert stats.get("Malloc", 0) == 0
     assert stats.get("Free", 0) == 0  # return value, not freed
 
@@ -77,7 +83,9 @@ def test_free_before_return():
     assert result.shape == (3,)
     assert np.allclose(result, [2.0, 4.0, 6.0])
 
-    stats = sum_with_temp.last_sdfg.loop_report()
+    sdfg = sum_with_temp.last_sdfg
+    assert sdfg is not None
+    stats = sdfg.loop_report()
     assert stats["Malloc"] == 1
     assert stats["Memset"] == 1
     assert stats["Free"] == 1
@@ -100,7 +108,9 @@ def test_multiple_allocs_multiple_frees():
     assert result.shape == (5,)
     assert np.allclose(result, [1.0, 2.0, 3.0, 4.0, 5.0])
 
-    stats = multi_alloc.last_sdfg.loop_report()
+    sdfg = multi_alloc.last_sdfg
+    assert sdfg is not None
+    stats = sdfg.loop_report()
     assert stats["Malloc"] == 2
     assert stats["Memset"] == 2
     assert stats["Free"] == 2
@@ -118,7 +128,9 @@ def test_sum_reduction_hoisted():
     assert result.shape == (2, 1)
     assert np.allclose(result, [[3.0], [7.0]])
 
-    stats = sum_rows.last_sdfg.loop_report()
+    sdfg = sum_rows.last_sdfg
+    assert sdfg is not None
+    stats = sdfg.loop_report()
     assert stats["Malloc"] == 1
     assert stats["Free"] == 1
 

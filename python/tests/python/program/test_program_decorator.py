@@ -49,8 +49,9 @@ def test_arrays_runtime():
     sdfg = array_func.last_sdfg
 
     assert isinstance(sdfg, docc.sdfg.StructuredSDFG)
-    assert isinstance(sdfg.type("A"), docc.sdfg.Pointer)
-    assert sdfg.type("A").pointee_type.primitive_type == docc.sdfg.PrimitiveType.Float
+    a_type = sdfg.type("A")
+    assert isinstance(a_type, docc.sdfg.Pointer)
+    assert a_type.pointee_type.primitive_type == docc.sdfg.PrimitiveType.Float
 
 
 def test_arrays_multidim():
@@ -64,8 +65,9 @@ def test_arrays_multidim():
     sdfg = multidim_func.last_sdfg
 
     assert isinstance(sdfg, docc.sdfg.StructuredSDFG)
-    assert isinstance(sdfg.type("A"), docc.sdfg.Pointer)
-    assert sdfg.type("A").pointee_type.primitive_type == docc.sdfg.PrimitiveType.Double
+    a_type = sdfg.type("A")
+    assert isinstance(a_type, docc.sdfg.Pointer)
+    assert a_type.pointee_type.primitive_type == docc.sdfg.PrimitiveType.Double
 
 
 def test_mixed_arguments():
@@ -133,6 +135,7 @@ def test_symbolic_shapes_default():
     add.compile(a, b)
     sdfg = add.last_sdfg
 
+    assert isinstance(sdfg, docc.sdfg.StructuredSDFG)
     assert add.options.symbolic_shapes is True
     shape_args = [name for name in sdfg.arguments if name.startswith("_s")]
     assert shape_args, "expected symbolic shape arguments in symbolic mode"
@@ -150,6 +153,7 @@ def test_symbolic_shapes_disabled_no_symbols():
     add.compile(a, b)
     sdfg = add.last_sdfg
 
+    assert isinstance(sdfg, docc.sdfg.StructuredSDFG)
     assert add.options.symbolic_shapes is False
     shape_args = [name for name in sdfg.arguments if name.startswith("_s")]
     assert not shape_args, "concrete mode must not emit symbolic shape arguments"

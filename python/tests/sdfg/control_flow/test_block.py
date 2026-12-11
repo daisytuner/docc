@@ -1,6 +1,7 @@
 """Tests for Block bindings."""
 
 import pytest
+from _type_helpers import expect_type
 from docc.sdfg import (
     StructuredSDFGBuilder,
     Scalar,
@@ -21,7 +22,7 @@ class TestBlock:
         block_ptr = builder.add_block()
 
         sdfg = builder.move()
-        block = sdfg.root.child(0)
+        block = expect_type(sdfg.root.child(0), Block)
 
         assert sdfg.root.parent is None
 
@@ -37,7 +38,7 @@ class TestBlock:
         builder.add_access(block_ptr, "x")
 
         sdfg = builder.move()
-        block = sdfg.root.child(0)
+        block = expect_type(sdfg.root.child(0), Block)
 
         # Block should have a dataflow property
         dataflow = block.dataflow
@@ -56,7 +57,7 @@ class TestBlock:
         block_ptr = builder.add_block()
 
         sdfg = builder.move()
-        block = sdfg.root.child(0)
+        block = expect_type(sdfg.root.child(0), Block)
 
         # Block should have element_id from ControlFlowNode
         assert block.element_id >= 0
@@ -70,7 +71,7 @@ class TestBlock:
         builder.add_block()
 
         sdfg = builder.move()
-        block = sdfg.root.child(0)
+        block = expect_type(sdfg.root.child(0), Block)
 
         assert isinstance(block, Block)
 
@@ -90,7 +91,7 @@ class TestBlock:
         builder.add_memlet(block_ptr, tasklet_ptr, "_out", y_ptr, "")
 
         sdfg = builder.move()
-        block = sdfg.root.child(0)
+        block = expect_type(sdfg.root.child(0), Block)
 
         # Check dataflow has expected structure
         assert len(list(block.dataflow.nodes)) == 3
@@ -103,7 +104,7 @@ class TestBlock:
         builder.add_block()
 
         sdfg = builder.move()
-        block = sdfg.root.child(0)
+        block = expect_type(sdfg.root.child(0), Block)
 
         repr_str = repr(block)
         assert "Block" in repr_str
@@ -140,7 +141,7 @@ class TestBlock:
         builder.add_block()
 
         sdfg = builder.move()
-        block = sdfg.root.child(0)
+        block = expect_type(sdfg.root.child(0), Block)
 
         dataflow = block.dataflow
         nodes = list(dataflow.nodes)
