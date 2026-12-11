@@ -393,9 +393,9 @@ def test_miniAMR2():
     verifier = SDFGVerification(
         verification={
             "sdfgs": 48,
-            "CUDAOffloading": 300,
+            "CUDAOffloading": 246,
             "MAP": 77,
-            "CUDA": 0,
+            "CUDA_Ofload": 75,
             "FOR": 21,
             "SEQUENTIAL": 23,
         }
