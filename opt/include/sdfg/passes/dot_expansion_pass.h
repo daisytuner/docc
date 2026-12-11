@@ -17,6 +17,9 @@ public:
     virtual bool visit() override;
 
     virtual bool accept(structured_control_flow::Block& block) override;
+
+private:
+    bool expand_first_dot(structured_control_flow::Block& block);
 };
 
 typedef VisitorPass<DotExpansion> DotExpansionPass;
