@@ -118,7 +118,7 @@ size_t row_pad(
     const std::function<std::optional<size_t>(const PackedBuffer&)>& cost
 ) {
     buffer.conflict = ConflictPolicy::PadRow;
-    const size_t candidates = std::max<size_t>(1, model.banks * model.bank_bytes / std::max<size_t>(1, elem_bytes));
+    const size_t candidates = std::max<size_t>(1, (static_cast<size_t>(model.banks) * static_cast<size_t>(model.bank_bytes)) / std::max<size_t>(1, elem_bytes));
     std::optional<std::tuple<size_t, bool, size_t>> best;
     for (size_t pad = 0; pad < candidates; ++pad) {
         buffer.pad = pad;
