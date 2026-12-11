@@ -19,7 +19,7 @@ side-effecting library nodes and loops containing locally aliased pointers in pl
 writes to loop-header symbols. `CommonBranchCodeMotion` factors identical boundary blocks of complete
 branches, without moving writes to branch-condition symbols or their local aliases before the conditions. It recognizes
 assignment blocks, single-tasklet blocks, pointer moves, and selected standard-library operations.
-The frontend code-motion pipeline runs both passes to a fixed point.
+The frontend code-motion pipeline, `sdfg::code_motion::pipeline()` in `code_motion.h`, runs both passes to a fixed point.
 
 The dependence analysis compares accesses by container name. It does not relate different names for
 locally aliased storage, and distinct pointer arguments may alias at runtime. `HoistChild` conservatively
