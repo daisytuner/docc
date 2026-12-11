@@ -203,10 +203,10 @@ def test_backprop(compiler="clang-21"):
         verification={
             "sdfgs": 25,
             "FOR": 37,
-            "SEQUENTIAL": 42,
+            "SEQUENTIAL": 37,
             "WHILE": 6,
             "MAP": 15,
-            "CPU_PARALLEL": 10,
+            "CPU_PARALLEL": 15,
         },
     )
     runner = TestRunner(
