@@ -63,8 +63,6 @@
 #include "docc/util/docc_paths.h"
 #include "sdfg/passes/dataflow/tasklet_fusion.h"
 #include "sdfg/passes/memory/tensor_allocation_size_inference.h"
-#include "sdfg/passes/offloading/code_motion/block_hoisting.h"
-#include "sdfg/passes/offloading/code_motion/block_sorting.h"
 #include "sdfg/passes/offloading/cuda_library_node_expansion_pass.h"
 #include "sdfg/passes/offloading/data_transfer_minimization_pass.h"
 #include "sdfg/passes/offloading/rocm_library_node_expansion_pass.h"
@@ -345,10 +343,8 @@ void PyStructuredSDFG::simplify(const docc::target::TargetOptions& options) {
     memlet_combine.run(builder_opt, analysis_manager);
 
     // Move code out of loops where possible
-    // sdfg::passes::BlockSortingPass block_sorting_pass;
-    // block_sorting_pass.run(builder_opt, analysis_manager);
-    sdfg::passes::BlockHoistingPass block_hoisting;
-    block_hoisting.run(builder_opt, analysis_manager);
+    auto code_motion = sdfg::passes::code_motion();
+    code_motion.run(builder_opt, analysis_manager);
 
     // Convert pointer-based iterators to indvar usage
     sdfg::passes::PointerEvolution pointer_evolution_pass;
@@ -366,8 +362,7 @@ void PyStructuredSDFG::simplify(const docc::target::TargetOptions& options) {
     map_conversion_pass.run(builder_opt, analysis_manager);
 
     // Move code out of maps where possible
-    // block_sorting_pass.run(builder_opt, analysis_manager);
-    block_hoisting.run(builder_opt, analysis_manager);
+    code_motion.run(builder_opt, analysis_manager);
 
     // Dead code elimination
     dde.run(builder_opt, analysis_manager);
