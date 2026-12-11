@@ -34,7 +34,6 @@
 #include <sdfg/transformations/offloading/cuda_transform.h>
 #include <sdfg/transformations/offloading/gpu_offload_nested_loop.h>
 #include <sdfg/transformations/offloading/rocm_offload_transform.h>
-#include <sdfg/transformations/omp_transform.h>
 #include <sdfg/transformations/recorder.h>
 #include <sdfg/transformations/redundant_zero_init_elimination.h>
 #include <sdfg/transformations/stream_k.h>
@@ -43,6 +42,8 @@
 
 #include "analysis/py_analysis.h"
 #include "builder/py_structured_sdfg_builder.h"
+
+#include <docc/target/omp/transformations/omp_transform.h>
 
 using namespace sdfg::transformations;
 using namespace sdfg::structured_control_flow;
@@ -576,7 +577,7 @@ void register_transformations(py::module& m) {
         });
 
     // OMPTransform transformation
-    py::class_<OMPTransform, Transformation>(m, "OMPTransform")
+    py::class_<docc::target::omp::OMPTransform, Transformation>(m, "OMPTransform")
         .def(
             py::init<Map&>(),
             py::arg("loop"),
@@ -584,7 +585,7 @@ void register_transformations(py::module& m) {
             "Args:\n"
             "    loop: The sequential loop to parallelize with OpenMP"
         )
-        .def("__repr__", [](const OMPTransform& t) {
+        .def("__repr__", [](const docc::target::omp::OMPTransform& t) {
             std::ostringstream oss;
             oss << "<OMPTransform name='" << t.name() << "'>";
             return oss.str();

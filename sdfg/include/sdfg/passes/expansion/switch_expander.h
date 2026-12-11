@@ -38,7 +38,7 @@ namespace sdfg::passes {
  *
  * @code
  * auto expander = std::make_shared<SwitchExpander>(
- *     std::make_shared<omp::OMPConvExpander>(),
+ *     std::make_shared<math::tensor::ConvIm2ColExpander>(),
  *     std::make_shared<math::tensor::MatMulBlasExpander>()
  * );
  * // optionally wire an expander that covers a whole node subclass under specific codes:

@@ -22,11 +22,18 @@
 #include "sdfg/targets/gpu/gpu_tile_target.h"
 #include "sdfg/targets/gpu/gpu_wave_barrier_node.h"
 #include "sdfg/tiles/tile_target_registry.h"
+#include "sdfg/transformations/offloading/cuda_offload_transform.h"
+#include "sdfg/transformations/offloading/cuda_parallelize_nested_map.h"
+#include "sdfg/transformations/offloading/cuda_transform.h"
 
 
 namespace sdfg::cuda {
 
 void register_cuda_plugin(plugins::Context& context) {
+    auto& registry = context.transformation_registry();
+    registry.add<CUDATransform>("CUDATransform");
+    registry.add<CUDAOffloadTransform>("CUDAOffloadTransform");
+    registry.add<transformations::CUDAParallelizeNestedMap>("CUDAParallelizeNestedMap");
     auto& libNodeDispatcherRegistry = context.get_library_node_dispatcher_registry();
     auto& mapDispatcherRegistry = context.get_map_dispatcher_registry();
     auto& reduceDispatcherRegistry = context.get_reduce_dispatcher_registry();

@@ -1,3 +1,5 @@
+#include "test_context.h"
+
 #include <cstdlib>
 #include <gtest/gtest.h>
 #include <memory>
@@ -36,7 +38,7 @@ static bool run_rpc_scheduling(std::unique_ptr<StructuredSDFG> init_sdfg) {
 
     auto rpc_context = passes::rpc::DaisytunerRpcContext::from_docc_config();
     passes::scheduler::RpcOptimizationPass
-        rpc_optimization_pass(rpc_context, docc::target::TargetOptions{"sequential", "server", false});
+        rpc_optimization_pass(test_context(), rpc_context, docc::target::TargetOptions{"sequential", "server", false});
     return rpc_optimization_pass.run(builder, analysis_manager);
 }
 

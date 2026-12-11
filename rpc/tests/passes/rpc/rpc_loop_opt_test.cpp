@@ -1,3 +1,5 @@
+#include "test_context.h"
+
 #include <gtest/gtest.h>
 #include <memory>
 
@@ -127,7 +129,7 @@ TEST_F(RPCLoopOptTest, Matmul_FMA) {
     auto rpc_context = ctx_builder.initialize_local_default().from_env().from_header_env().build();
 
     passes::scheduler::RpcOptimizationPass
-        rpc_optimization_pass(rpc_context, docc::target::TargetOptions{"sequential", "server", false});
+        rpc_optimization_pass(test_context(), rpc_context, docc::target::TargetOptions{"sequential", "server", false});
     rpc_optimization_pass.run(*builder_, analysis_manager);
 
     sdfg::analysis::AnalysisManager test_analysis_manager(builder_->subject());
@@ -167,7 +169,7 @@ TEST_F(RPCLoopOptTest, RunPassInvalidatesLoopAnalysis) {
     auto rpc_context = ctx_builder.initialize_local_default().from_env().from_header_env().build();
 
     passes::scheduler::RpcOptimizationPass
-        rpc_optimization_pass(rpc_context, docc::target::TargetOptions{"sequential", "server", false});
+        rpc_optimization_pass(test_context(), rpc_context, docc::target::TargetOptions{"sequential", "server", false});
 
     bool applied = rpc_optimization_pass.run_pass(*builder_, analysis_manager);
     ASSERT_TRUE(applied);
@@ -203,7 +205,7 @@ TEST_F(RPCLoopOptTest, Double_Matmul) {
     auto rpc_context = ctx_builder.initialize_local_default().from_env().from_header_env().build();
 
     passes::scheduler::RpcOptimizationPass
-        rpc_optimization_pass(rpc_context, docc::target::TargetOptions{"sequential", "server", false});
+        rpc_optimization_pass(test_context(), rpc_context, docc::target::TargetOptions{"sequential", "server", false});
     rpc_optimization_pass.run(*builder_, analysis_manager);
 
     sdfg::analysis::AnalysisManager test_analysis_manager(builder_->subject());
@@ -401,7 +403,7 @@ TEST_F(RPCLoopOptMoveChildrenTest, MoveAllChildrenFromRPCResult) {
     // Run the scheduling pass through the full pipeline
     analysis::AnalysisManager analysis_manager(builder_->subject());
     passes::scheduler::RpcOptimizationPass
-        rpc_optimization_pass(test_ctx_, docc::target::TargetOptions{"sequential", "server", false});
+        rpc_optimization_pass(test_context(), test_ctx_, docc::target::TargetOptions{"sequential", "server", false});
     rpc_optimization_pass.run(*builder_, analysis_manager);
 
     // After the pass: the single map should be replaced by all 3 children from the response

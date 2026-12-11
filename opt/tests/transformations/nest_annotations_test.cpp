@@ -15,7 +15,6 @@
 #include "sdfg/targets/gpu/gpu_schedule_type.h"
 #include "sdfg/targets/rocm/rocm.h"
 #include "sdfg/transformations/offloading/rocm_offload_transform.h"
-#include "sdfg/transformations/omp_transform.h"
 
 using namespace sdfg;
 using structured_control_flow::ScheduleType_NoFusion;
@@ -193,20 +192,6 @@ TEST(NestAnnotationsTest, RocmOffloadKeepsNestAnnotations) {
     offload.apply(builder, analysis_manager);
 
     EXPECT_EQ(outer_map.schedule_type().value(), rocm::ScheduleType_ROCM_Offload::value());
-    EXPECT_TRUE(has_nest_annotations(outer_map));
-}
-
-TEST(NestAnnotationsTest, OmpTransformKeepsNestAnnotations) {
-    builder::StructuredSDFGBuilder builder("sdfg_test", FunctionType_CPU);
-    auto [outer, inner] = add_zero_init_nest(builder);
-    auto& outer_map = static_cast<structured_control_flow::Map&>(*outer);
-
-    analysis::AnalysisManager analysis_manager(builder.subject());
-    transformations::OMPTransform omp(outer_map);
-    ASSERT_TRUE(omp.can_be_applied(builder, analysis_manager));
-    omp.apply(builder, analysis_manager);
-
-    EXPECT_NE(outer_map.schedule_type().value(), structured_control_flow::ScheduleType_Sequential::value());
     EXPECT_TRUE(has_nest_annotations(outer_map));
 }
 

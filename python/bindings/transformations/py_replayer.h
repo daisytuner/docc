@@ -22,16 +22,11 @@ namespace py = pybind11;
  * This class allows to replay recorded transformations on an SDFG using a JSON description.
  */
 class PyReplayer {
-private:
-    sdfg::transformations::Replayer replayer_;
-
 public:
-    PyReplayer() : replayer_() {
-    }
-
     void apply(PyStructuredSDFGBuilder& builder, PyAnalysisManager& analysis_manager, const std::string& desc) {
         nlohmann::json json_desc = nlohmann::json::parse(desc);
-        replayer_.replay(builder.builder(), analysis_manager.manager(), json_desc, false, 0);
+        sdfg::transformations::Replayer replayer(builder.docc_context());
+        replayer.replay(builder.builder(), analysis_manager.manager(), json_desc, false, 0);
     };
 };
 

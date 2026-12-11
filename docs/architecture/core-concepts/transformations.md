@@ -70,7 +70,7 @@ Create a new `AnalysisManager` after each change, or reuse one and call `invalid
 | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------- |
 | Loop structure  | `LoopTiling`, `MultiLevelTiling`, `LoopInterchange`, `LoopSkewing`, `LoopDistribute`, `LoopSplit`, `LoopPeeling`, `LoopShift`, `LoopRotate`, `LoopUnitStride`, `TrivialLoopElimination`, `UnrollTransform` | `opt/include/sdfg/transformations/`        |
 | Maps            | `MapCollapse`, `MapFusion`, `MapDelinearize`                                                                                               | `opt/include/sdfg/transformations/`        |
-| Parallelization | `LoopParallelization` (`For` → `Map`), `OMPTransform` (OpenMP schedule), `StreamK`                                                          | `opt/include/sdfg/parallelization/`, `opt/include/sdfg/transformations/` |
+| Parallelization | `LoopParallelization` (`For` → `Map`), `OMPTransform` (OpenMP schedule), `StreamK`                                                          | `opt/include/sdfg/parallelization/`, `opt/include/sdfg/transformations/`, `targets/omp/` |
 | Vectorization   | `VectorizeTransform`, `TileVectorizer`                                                                                                     | `opt/include/sdfg/loops/transformations/`, `opt/include/sdfg/tiles/` |
 | Tiles           | `TileFusion`, `LocalStorage`, `SoftwarePipelining`                                                                                         | `opt/include/sdfg/tiles/transformations/` |
 | GPU             | `CUDATransform`, `CUDAOffloadTransform`, `ROCMOffloadTransform`, `CUDAOffloadNestedLoop`, `ROCMOffloadNestedLoop`, `GpuMmaTransform`         | `opt/include/sdfg/transformations/offloading/`, `opt/include/sdfg/targets/` |
@@ -143,4 +143,19 @@ public:
 };
 ```
 
-To make it replayable, add a static `from_json(builder, j)` that finds the node with `builder.find_element_by_id(...)` and returns the transformation, and register the type in `dispatch_transformation` in `opt/include/sdfg/transformations/transformation_registry.h`. Registration checks at compile time that `from_json` and `to_json` have the required form. `LoopInterchange` shows the complete pattern.
+The base `Transformation`, `Recorder`, `Replayer`, and `TransformationRegistry` live in SDFG core
+(`sdfg/include/sdfg/transformations/`); concrete optimization transformations remain in opt and target plugins.
+
+To make a transformation replayable, add a static `from_json(builder, j)` that finds the node with
+`builder.find_element_by_id(...)` and returns the transformation. Register it in its plugin's registration
+function:
+
+```cpp
+context.transformation_registry().add<MyTransformation>("MyTransformation");
+```
+
+Typed registration checks the serialization contract at compile time. `LoopInterchange` shows the complete
+pattern. Frontends call `sdfg::register_opt_plugins(context)` once, register their target plugins, and pass
+that same persistent context to `sdfg::transformations::Replayer(context)`. Python's `Replayer` uses the
+builder's frontend context automatically. Unknown names and duplicate registrations are errors; factories
+are not stored in a process-global registry.

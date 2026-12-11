@@ -1,6 +1,9 @@
 #include "docc/passes/dumps/opt_report_pass.h"
 
+#include <docc/target/omp/schedule.h>
+#include <docc/target/omp/transformations/omp_transform.h>
 #include <docc/target/tenstorrent/tenstorrent_transform.h>
+
 #include <sdfg/analysis/analysis.h>
 #include <sdfg/analysis/loop_analysis.h>
 #include <sdfg/builder/structured_sdfg_builder.h>
@@ -8,9 +11,7 @@
 #include <sdfg/serializer/json_serializer.h>
 #include <sdfg/targets/cuda/cuda_data_offloading_node.h>
 #include "sdfg/structured_control_flow/map.h"
-#include "sdfg/targets/omp/schedule.h"
 #include "sdfg/transformations/offloading/cuda_transform.h"
-#include "sdfg/transformations/omp_transform.h"
 
 namespace docc {
 namespace passes {
@@ -57,10 +58,10 @@ llvm::PreservedAnalyses OPTReportPass::
                     }
 
                     if (auto map = sdfg::dyn_cast<sdfg::structured_control_flow::Map*>(loop_nest)) {
-                        sdfg::transformations::OMPTransform omp_transform(*map);
+                        docc::target::omp::OMPTransform omp_transform(*map);
                         opt_report.add_target_test(
                             loopnest_index,
-                            sdfg::omp::ScheduleType_OMP::create().value(),
+                            docc::target::omp::ScheduleType_OMP::create().value(),
                             omp_transform.can_be_applied(builder, manager)
                         );
                         sdfg::cuda::CUDATransform cuda_transform(*map);
@@ -76,7 +77,8 @@ llvm::PreservedAnalyses OPTReportPass::
                             tt_transform.can_be_applied(builder, manager)
                         );
                     } else {
-                        opt_report.add_target_test(loopnest_index, sdfg::omp::ScheduleType_OMP::create().value(), false);
+                        opt_report
+                            .add_target_test(loopnest_index, docc::target::omp::ScheduleType_OMP::create().value(), false);
                         opt_report
                             .add_target_test(loopnest_index, sdfg::cuda::ScheduleType_CUDA::create().value(), false);
                         opt_report.add_target_test(
