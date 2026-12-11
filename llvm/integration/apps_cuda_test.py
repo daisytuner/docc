@@ -395,7 +395,7 @@ def test_miniAMR2():
             "sdfgs": 48,
             "CUDAOffloading": 246,
             "MAP": 77,
-            "CUDA_Ofload": 75,
+            "CUDA_Offload": 75,
             "FOR": 21,
             "SEQUENTIAL": 23,
         }
