@@ -12,6 +12,7 @@
 #include "sdfg/serializer/json_serializer.h"
 #include "sdfg/structured_sdfg.h"
 #include "sdfg/tiles/tile_target_registry.h"
+#include "sdfg/transformations/transformation_registry.h"
 
 namespace sdfg {
 namespace plugins {
@@ -63,9 +64,17 @@ struct Context {
         return option_registry_;
     }
 
+    transformations::TransformationRegistry& transformation_registry() {
+        return transformation_registry_;
+    }
+    const transformations::TransformationRegistry& transformation_registry() const {
+        return transformation_registry_;
+    }
+
 protected:
     std::unordered_map<std::string, docc::target::DoccTarget*> available_targets;
     OptionRegistry option_registry_;
+    transformations::TransformationRegistry transformation_registry_;
     tiles::TileTargetRegistry& tile_target_registry_;
 
 public:

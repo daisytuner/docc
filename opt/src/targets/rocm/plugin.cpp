@@ -23,10 +23,17 @@
 #include "sdfg/targets/rocm/tiles/pipeline_node.h"
 #include "sdfg/targets/rocm/tiles/tile_copy_node.h"
 #include "sdfg/tiles/tile_target_registry.h"
+#include "sdfg/transformations/offloading/rocm_offload_transform.h"
+#include "sdfg/transformations/offloading/rocm_parallelize_nested_map.h"
+#include "sdfg/transformations/offloading/rocm_transform.h"
 
 namespace sdfg::rocm {
 
 void register_rocm_plugin(plugins::Context& context) {
+    auto& registry = context.transformation_registry();
+    registry.add<ROCMTransform>("ROCMTransform");
+    registry.add<ROCMOffloadTransform>("ROCMOffloadTransform");
+    registry.add<transformations::ROCMParallelizeNestedMap>("ROCMParallelizeNestedMap");
     auto& libNodeDispatcherRegistry = context.get_library_node_dispatcher_registry();
     auto& mapDispatcherRegistry = context.get_map_dispatcher_registry();
     auto& reduceDispatcherRegistry = context.get_reduce_dispatcher_registry();

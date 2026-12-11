@@ -7,23 +7,8 @@ endif()
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(ISL REQUIRED IMPORTED_TARGET isl)
 
-# Embed the transformation serialization schema (documentation + runtime access).
-# The schema document is the single source of truth; it is compiled into the
-# library so it ships with the binary and cannot drift from the install path.
-# Re-run CMake configuration whenever the schema document changes so the embedded
-# copy never goes stale (file(READ) is not tracked as a configure dependency).
-set_property(
-    DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
-    "${CMAKE_CURRENT_SOURCE_DIR}/json/transformation.schema.json"
-)
-file(READ "${CMAKE_CURRENT_SOURCE_DIR}/json/transformation.schema.json" TRANSFORMATION_SCHEMA_JSON_CONTENT)
-configure_file(
-    "${CMAKE_CURRENT_SOURCE_DIR}/cmake/transformation_schema_json.h.in"
-    "${CMAKE_CURRENT_BINARY_DIR}/generated/transformation_schema_json.h"
-    @ONLY
-)
-
 set(SOURCE_FILES
+    src/plugin.cpp
     src/analysis/data_transfer_elimination_analysis.cpp
     src/einsum/einsum_node.cpp
     src/einsum/einsum_detection.cpp
@@ -106,6 +91,7 @@ set(SOURCE_FILES
     src/passes/redundant_zero_init_elimination_pass.cpp
     src/passes/buffer_forwarding_pass.cpp
     src/passes/dot_expansion_pass.cpp
+    src/passes/expansion/conv_im2col_expander.cpp
     src/passes/offloading/code_motion/block_hoisting.cpp
     src/passes/offloading/code_motion/block_sorting.cpp
     src/passes/offloading/cuda_library_node_expansion_pass.cpp
@@ -128,7 +114,6 @@ set(SOURCE_FILES
     src/passes/redundant_load_elimination_pass.cpp
     src/passes/scalar_promotion_pass.cpp
     src/passes/scheduler/cuda_offload_scheduler.cpp
-    src/passes/scheduler/omp_scheduler.cpp
     src/passes/scheduler/rocm_offload_scheduler.cpp
     src/passes/targets/device_residency.cpp
     src/passes/targets/target_mapping_pass.cpp
@@ -179,8 +164,6 @@ set(SOURCE_FILES
     src/targets/gpu/math/tensor/conv_expander.cpp
     src/targets/offloading/external_offloading_node.cpp
     src/targets/offloading/utils.cpp
-    src/targets/omp/codegen/omp_map_dispatcher.cpp
-    src/targets/omp/math/tensor/conv_expander.cpp
     src/targets/rocm/blas/batched_gemm.cpp
     src/targets/rocm/blas/dot.cpp
     src/targets/rocm/blas/gemm.cpp
@@ -218,12 +201,9 @@ set(SOURCE_FILES
     src/transformations/offloading/rocm_parallelize_nested_map.cpp
     src/transformations/offloading/rocm_stdlib_data_transfer_extraction.cpp
     src/transformations/offloading/rocm_transform.cpp
-    src/transformations/omp_transform.cpp
-    src/transformations/recorder.cpp
-    src/transformations/replayer.cpp
+    src/transformations/register_transformations.cpp
     src/transformations/stream_k.cpp
     src/transformations/redundant_zero_init_elimination.cpp
-    src/transformations/transformation_schema.cpp
 )
 add_library(sdfgopt
     ${SOURCE_FILES}
@@ -235,8 +215,6 @@ target_include_directories(sdfgopt
     PUBLIC
         $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
         $<INSTALL_INTERFACE:include>
-    PRIVATE
-        ${CMAKE_CURRENT_BINARY_DIR}/generated
 )
 
 target_compile_options(sdfgopt PRIVATE ${SDFG_COMPILE_OPTS})
@@ -278,10 +256,6 @@ install(TARGETS sdfgopt
     INCLUDES DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}
 )
 install(DIRECTORY include/sdfg DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
-
-install(FILES json/transformation.schema.json
-    DESTINATION ${CMAKE_INSTALL_DATADIR}/docc/schemas
-)
 
 ## CMAKE CONFIGURATION
 

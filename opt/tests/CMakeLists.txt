@@ -119,18 +119,14 @@ set(TEST_FILES
     passes/offloading/rocm_library_node_rewriter_pass_test.cpp
     passes/scheduler/cuda_offload_scheduler_test.cpp
     passes/scheduler/gpu_post_schedule_test.cpp
-    passes/scheduler/omp_scheduler_test.cpp
     passes/scheduler/rocm_offload_scheduler_test.cpp
     scheduling/target_scheduling_test.cpp
     targets/cuda/cuda_language_extension_test.cpp
     targets/cuda/cuda_lib_dispatcher_test.cpp
-    targets/omp/codegen/omp_map_dispatcher_test.cpp
     targets/gpu/gpu_static_storage_test.cpp
     targets/gpu/gpu_tile_arrival_test.cpp
     targets/gpu/wave_map_test.cpp
     targets/gpu/wave_convergence_test.cpp
-    targets/omp/schedule_test.cpp
-    transformations/omp_transform_test.cpp
     transformations/nest_annotations_test.cpp
     transformations/redundant_zero_init_elimination_test.cpp
     transformations/stream_k_test.cpp

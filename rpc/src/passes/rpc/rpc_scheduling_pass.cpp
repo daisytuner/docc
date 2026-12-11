@@ -12,7 +12,7 @@ bool RpcOptimizationPass::run_pass(builder::StructuredSDFGBuilder& builder, anal
     auto& root = builder.subject().root();
 
     transformations::RPCNodeTransform
-        rpc_transform(root, options_.target, options_.category, *rpc_context_, normalize_, schedule_loops_);
+        rpc_transform(context_, root, options_.target, options_.category, *rpc_context_, normalize_, schedule_loops_);
 
     rpc_transform.set_report(report_);
     if (rpc_transform.can_be_applied(builder, analysis_manager)) {

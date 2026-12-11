@@ -21,8 +21,21 @@ The core keeps registries for everything that is target- or domain-specific. A p
 | `add_target(target)`                        | A target and its [scheduling](./core-concepts/passes.md#scheduling): its normal form and loop schedulers |
 | `get_tile_target_registry()`                | Tile-level code generation for a target                                                       |
 | `option_registry()`                         | [Pass options](./core-concepts/passes.md#pass-options) declared by the plugin                 |
+| `transformation_registry()`                 | Factories for replaying serialized transformations                                            |
 
-The built-in plugins are registered at startup, for example `register_omp_plugin`, `register_cuda_plugin`, `register_rocm_plugin`, and `register_tenstorrent_plugin`, together with the einsum, parallelization, and tiles plugins (`llvm/src/docc.cpp`).
+The built-in plugins are registered at startup, for example `register_cuda_plugin`, `register_rocm_plugin`, and the target plugins under `targets/` (`docc::target::omp::register_plugin`, `docc::target::tenstorrent::register_plugin`), together with the einsum, parallelization, and tiles plugins (`llvm/src/docc.cpp`).
+
+Frontends register opt's built-in plugins with `sdfg::register_opt_plugins(context)`
+(`opt/include/sdfg/opt/plugin.h`), then register target plugins separately.
+The transformation registry belongs to the context. Domain plugins register their own transformations in
+`register_einsum_plugin(context)`, `register_loops_plugin(context)`, `register_reordering_plugin(context)`,
+`register_code_motion_plugin(context)`, `register_tiles_plugin(context)`, `register_fp_math_plugin(context)`,
+and the parallelization, CUDA, and ROCm registration functions. Register the remaining shared opt transformations
+with `sdfg::transformations::register_transformations(context)` and target-specific transformations in the target's
+registration callback. The opt entry point calls these domain functions and registers the shared transformations.
+Call it once on the persistent frontend context; the deprecated
+no-context overloads cannot retain transformation factories. Replay must use the same context, which must outlive
+the replayer and its plugin factories.
 
 ## External plugins
 
