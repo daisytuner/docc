@@ -4,6 +4,7 @@
 
 #include "sdfg/builder/structured_sdfg_builder.h"
 
+#include <cstdint>
 #include <sstream>
 
 #include "sdfg/data_flow/data_flow_node.h"
@@ -41,6 +42,7 @@ void GpuMmaMatmulNode::validate(const Function& function) const {
     }
 }
 
+
 symbolic::SymbolSet GpuMmaMatmulNode::symbols() const {
     symbolic::SymbolSet syms;
     return syms;
@@ -76,16 +78,18 @@ symbolic::Expression GpuMmaMatmulNode::flop() const {
 data_flow::PointerAccessType GpuMmaMatmulNode::pointer_access_type(int input_idx) const {
     if (input_idx == Y_INPUT_IDX) {
         return data_flow::PointerAccessMeta::create_generic(
-            data_flow::ConvexAccessPattern::create(symbolic::integer(mma_block_size_.m * mma_block_size_.n), true),
-            data_flow::ConvexAccessPattern::create(symbolic::integer(mma_block_size_.m * mma_block_size_.n), true),
+            data_flow::ConvexAccessPattern::
+                create(symbolic::integer(static_cast<int64_t>(mma_block_size_.m) * mma_block_size_.n), true),
+            data_flow::ConvexAccessPattern::
+                create(symbolic::integer(static_cast<int64_t>(mma_block_size_.m) * mma_block_size_.n), true),
             true
         );
     } else if (input_idx == A_INPUT_IDX) {
         return data_flow::PointerAccessMeta::
-            create_read_only(symbolic::integer(mma_block_size_.m * mma_block_size_.k), true);
+            create_read_only(symbolic::integer(static_cast<int64_t>(mma_block_size_.m) * mma_block_size_.k), true);
     } else if (input_idx == B_INPUT_IDX) {
         return data_flow::PointerAccessMeta::
-            create_read_only(symbolic::integer(mma_block_size_.k * mma_block_size_.n), true);
+            create_read_only(symbolic::integer(static_cast<int64_t>(mma_block_size_.k) * mma_block_size_.n), true);
     }
     throw std::invalid_argument("GpuMmaNode: Invalid input index for pointer access type");
 }
