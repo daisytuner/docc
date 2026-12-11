@@ -27,10 +27,10 @@
 #include <sdfg/fp_math/passes/fp_contraction.h>
 #include <sdfg/loops/passes/loop_normal_form.h>
 #include <sdfg/parallelization/passes/auto_parallelization.h>
-#include <sdfg/passes/buffer_forwarding_pass.h>
 #include <sdfg/passes/dataflow/dead_data_elimination.h>
 #include <sdfg/passes/dataflow/tensor_to_pointer_conversion.h>
 #include <sdfg/passes/dot_expansion_pass.h>
+#include <sdfg/passes/memory/buffer_forwarding_pass.h>
 #include <sdfg/passes/offloading/cuda_library_node_rewriter_pass.h>
 #include <sdfg/passes/offloading/device_buffer_reuse_pass.h>
 #include <sdfg/passes/offloading/lanes_map_predication.h>

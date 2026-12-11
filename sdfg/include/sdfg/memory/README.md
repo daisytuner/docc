@@ -18,3 +18,5 @@ The facts underneath are the IR's own: the memlet predicates (`Memlet::is_src_ad
 `AccessAnalysis` takes aliasing from the pointer facts alone: a container whose pointer escapes or is captured is read and written anywhere, one whose pointer is overwritten is written anywhere. The Users analysis only adds the reads and writes of scalars and symbols, which have no pointer.
 
 `AccessAnalysis` caches the accesses of each subtree it is asked for. Any change invalidates all of them, since a removed node's address may come back as a new node's; debug builds compute every cached entry again on each query and throw if it went stale.
+
+`passes/memory/buffer_forwarding_pass.h` uses these analyses to compute intermediates directly into caller-provided result buffers.

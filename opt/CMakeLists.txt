@@ -89,7 +89,6 @@ set(SOURCE_FILES
     src/tiles/transformations/tile_streaming_copy.cpp
     src/tiles/transformations/tile_vectorizer.cpp
     src/passes/redundant_zero_init_elimination_pass.cpp
-    src/passes/buffer_forwarding_pass.cpp
     src/passes/dot_expansion_pass.cpp
     src/passes/expansion/conv_im2col_expander.cpp
     src/passes/offloading/code_motion/block_hoisting.cpp
