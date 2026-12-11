@@ -3,6 +3,7 @@
 #include <sstream>
 #include <vector>
 
+#include <docc/target/omp/schedule.h>
 #include <sdfg/structured_control_flow/block.h>
 #include <sdfg/structured_control_flow/control_flow_node.h>
 #include <sdfg/structured_control_flow/for.h>
@@ -18,7 +19,6 @@
 #include <sdfg/targets/cuda/cuda.h>
 #include <sdfg/targets/gpu/gpu_offload_schedule_type.h>
 #include <sdfg/targets/offloading/data_offloading_node.h>
-#include <sdfg/targets/omp/schedule.h>
 #include <sdfg/targets/rocm/rocm.h>
 
 #include "sdfg/targets/rocm/rocm_arch.h"
@@ -324,9 +324,9 @@ void register_control_flow(py::module& m) {
         .def_static(
             "omp",
             [](py::object num_threads) {
-                auto schedule = sdfg::omp::ScheduleType_OMP::create();
+                auto schedule = docc::target::omp::ScheduleType_OMP::create();
                 if (!num_threads.is_none()) {
-                    sdfg::omp::ScheduleType_OMP::
+                    docc::target::omp::ScheduleType_OMP::
                         num_threads(schedule, sdfg::symbolic::integer(num_threads.cast<int64_t>()));
                 }
                 return schedule;

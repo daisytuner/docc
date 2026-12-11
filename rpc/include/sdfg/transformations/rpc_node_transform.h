@@ -16,10 +16,14 @@
 #include "sdfg/util/utils_curl.h"
 
 namespace sdfg {
+namespace plugins {
+struct Context;
+}
 namespace transformations {
 
 class RPCNodeTransform : public sdfg::transformations::Transformation {
 private:
+    const plugins::Context& context_;
     structured_control_flow::ControlFlowNode& node_;
     std::string target_;
     std::string category_;
@@ -45,6 +49,7 @@ private:
 
 public:
     RPCNodeTransform(
+        const plugins::Context& context,
         structured_control_flow::ControlFlowNode& node,
         const std::string& target,
         const std::string& category,

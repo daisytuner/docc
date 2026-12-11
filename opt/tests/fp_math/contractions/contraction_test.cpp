@@ -1,3 +1,5 @@
+#include "test_context.h"
+
 #include <gtest/gtest.h>
 
 #include <algorithm>
@@ -197,11 +199,16 @@ TEST(QuantizeContractionTest, JsonRoundTrip) {
     fp_math::QuantizeContraction(matmul, 6).to_json(description);
     EXPECT_EQ(description["parameters"]["bits"], 6);
     std::string error;
-    EXPECT_TRUE(transformations::verify_transformation_round_trip(builder, description, error)) << error;
+    EXPECT_TRUE(
+        transformations::
+            verify_transformation_round_trip(test_context().transformation_registry(), builder, description, error)
+    ) << error;
     nlohmann::json direct;
     fp_math::QuantizeContraction(matmul, 8, fp_math::Rescaling::Direct).to_json(direct);
     EXPECT_EQ(direct["parameters"]["rescaling"], "direct");
-    EXPECT_TRUE(transformations::verify_transformation_round_trip(builder, direct, error)) << error;
+    EXPECT_TRUE(
+        transformations::verify_transformation_round_trip(test_context().transformation_registry(), builder, direct, error)
+    ) << error;
 }
 
 TEST(QuantizeContractionTest, Direct_MultipliesOnly) {
@@ -453,7 +460,10 @@ TEST(OzakiContractionTest, JsonRoundTrip) {
         nlohmann::json description;
         fp_math::OzakiContraction(matmul, variant, 3, rescaling).to_json(description);
         std::string error;
-        EXPECT_TRUE(transformations::verify_transformation_round_trip(builder, description, error)) << error;
+        EXPECT_TRUE(
+            transformations::
+                verify_transformation_round_trip(test_context().transformation_registry(), builder, description, error)
+        ) << error;
     }
 }
 

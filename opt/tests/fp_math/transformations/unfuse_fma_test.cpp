@@ -1,3 +1,5 @@
+#include "test_context.h"
+
 #include "sdfg/fp_math/transformations/unfuse_fma.h"
 
 #include <gtest/gtest.h>
@@ -121,5 +123,7 @@ TEST(UnfuseFMATest, RoundTripJson) {
     transformation.to_json(desc);
     EXPECT_EQ(desc["transformation_type"], "UnfuseFMA");
     std::string error;
-    EXPECT_TRUE(transformations::verify_transformation_round_trip(builder, desc, error)) << error;
+    EXPECT_TRUE(
+        transformations::verify_transformation_round_trip(test_context().transformation_registry(), builder, desc, error)
+    ) << error;
 }

@@ -26,7 +26,6 @@
 #include "sdfg/passes/rpc/rpc_context.h"
 #include "sdfg/structured_control_flow/block.h"
 #include "sdfg/symbolic/extreme_values.h"
-#include "sdfg/targets/cuda/plugin.h"
 #include "targets/py_gpu_arch.h"
 #include "transformations/py_replayer.h"
 #include "transformations/py_transformations.h"
@@ -43,22 +42,17 @@
 
 #include <sdfg/codegen/dispatchers/node_dispatcher_registry.h>
 #include <sdfg/codegen/instrumentation/instrumentation_plan.h>
-#include <sdfg/einsum/einsum.h>
 #include <sdfg/fp_math/passes/contraction_precision.h>
-#include <sdfg/fp_math/plugin.h>
-#include <sdfg/parallelization/parallelization.h>
+#include <sdfg/opt/plugin.h>
 #include <sdfg/passes/expansion/library_node_expansion_pass.h>
 #include <sdfg/plugins/plugins.h>
 #include <sdfg/serializer/json_serializer.h>
-#include <sdfg/targets/cuda/plugin.h>
-#include <sdfg/targets/omp/plugin.h>
-#include <sdfg/targets/rocm/plugin.h>
 #include <sdfg/tiles/analysis/reduction_buffer_analysis.h>
-#include <sdfg/tiles/plugin.h>
 
 #include <sdfg/passes/statistics.h>
 
 #include "docc/target/docc_target.h"
+#include "docc/target/omp/target.h"
 #include "docc/util/docc_paths.h"
 
 #ifdef DOCC_HAS_TARGET_ET
@@ -103,14 +97,9 @@ PYBIND11_MODULE(_sdfg, m) {
     sdfg::codegen::register_default_dispatchers();
     sdfg::serializer::register_default_serializers();
     sdfg::passes::register_core_passes(docc_context);
-    sdfg::einsum::register_einsum_plugin();
-    sdfg::parallelization::register_parallelization_plugin(docc_context);
-    sdfg::tiles::register_tiles_plugin(docc_context);
-    sdfg::fp_math::register_fp_math_plugin(docc_context);
-    sdfg::omp::register_omp_plugin();
-    sdfg::cuda::register_cuda_plugin(docc_context);
-    sdfg::rocm::register_rocm_plugin(docc_context);
+    sdfg::register_opt_plugins(docc_context);
     docc::target::register_builtin_targets(docc_context);
+    docc::target::omp::register_plugin(docc_context);
 #ifdef DOCC_HAS_TARGET_ET
     docc::target::et::register_plugin(docc_context);
 #endif
@@ -354,6 +343,13 @@ PYBIND11_MODULE(_sdfg, m) {
                 return reinterpret_cast<uintptr_t>(&self.sdfg());
             },
             "Get native pointer to StructuredSDFG for external plugin use"
+        )
+        .def_property_readonly(
+            "_context_ptr",
+            [](PyStructuredSDFG& self) {
+                return reinterpret_cast<uintptr_t>(&self.docc_context());
+            },
+            "Get native pointer to the SDFG's plugin context"
         )
         .def_property_readonly(
             "_options_ptr",

@@ -40,6 +40,9 @@ endif()
 if(NOT TARGET docc::c-compile)
     find_package(docc-c-compile CONFIG REQUIRED)
 endif()
+if(NOT TARGET docc::target::omp)
+    find_package(docc-target-omp CONFIG REQUIRED)
+endif()
 
 # LLVM dependency
 find_package(LLVM 21.1 REQUIRED CONFIG)
@@ -111,6 +114,7 @@ if(DOCC_BUILD_TARGET_TENSTORRENT)
             docc::opt
             docc::rpc
             docc::target::tenstorrent
+            docc::target::omp
             docc::c-compile
             LLVM
     )
@@ -122,6 +126,7 @@ else()
             docc::core
             docc::opt
             docc::rpc
+            docc::target::omp
             docc::c-compile
             LLVM
     )
@@ -155,6 +160,7 @@ target_link_libraries(
         docc::opt
         docc::rpc
         docc::target::tenstorrent
+        docc::target::omp
         docc::c-compile
 )
 target_compile_options(docc_llvm_pass_internal PUBLIC -fexceptions)

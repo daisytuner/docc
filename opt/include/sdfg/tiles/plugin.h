@@ -4,11 +4,24 @@
 #include "sdfg/serializer/json_serializer.h"
 #include "sdfg/tiles/library_nodes/pipeline_node.h"
 #include "sdfg/tiles/library_nodes/tile_copy_node.h"
+#include "sdfg/tiles/transformations/local_storage.h"
+#include "sdfg/tiles/transformations/software_pipelining.h"
+#include "sdfg/tiles/transformations/tile_forwarding.h"
+#include "sdfg/tiles/transformations/tile_fusion.h"
+#include "sdfg/tiles/transformations/tile_streaming_copy.h"
+#include "sdfg/tiles/transformations/tile_vectorizer.h"
 
 namespace sdfg {
 namespace tiles {
 
 inline void register_tiles_plugin(plugins::Context& context) {
+    auto& registry = context.transformation_registry();
+    registry.add<transformations::LocalStorage>("LocalStorage");
+    registry.add<transformations::SoftwarePipelining>("SoftwarePipelining");
+    registry.add<transformations::TileForwarding>("TileForwarding");
+    registry.add<transformations::TileFusion>("TileFusion");
+    registry.add<transformations::TileVectorizer>("TileVectorizer");
+    registry.add<transformations::TileStreamingCopy>("TileStreamingCopy");
     auto& libNodeSerRegistry = context.library_node_serializer_registry;
 
     // Pipeline primitives

@@ -15,10 +15,16 @@
 #include <sdfg/structured_sdfg.h>
 #include <sdfg/symbolic/symbolic.h>
 
+#include <sdfg/einsum/einsum.h>
+#include <sdfg/fp_math/plugin.h>
+#include <sdfg/loops/plugin.h>
 #include <sdfg/loops/transformations/loop_skewing.h>
 #include <sdfg/loops/transformations/loop_tiling.h>
+#include <sdfg/opt/plugin.h>
+#include <sdfg/reordering/reordering.h>
 #include <sdfg/reordering/transformations/loop_distribute.h>
 #include <sdfg/reordering/transformations/loop_interchange.h>
+#include <sdfg/tiles/plugin.h>
 #include <sdfg/tiles/transformations/local_storage.h>
 #include <sdfg/transformations/transformation_schema.h>
 #include <sdfg/types/type.h>
@@ -27,7 +33,6 @@
 #include <sdfg/transformations/offloading/cuda_transform.h>
 #include <sdfg/transformations/offloading/gpu_condition_propagation.h>
 #include <sdfg/transformations/offloading/gpu_loop_reordering.h>
-#include <sdfg/transformations/omp_transform.h>
 
 #include <sdfg/targets/gpu/gpu_mma_einsum_transform.h>
 #include <sdfg/targets/gpu/gpu_mma_fragment.h>
@@ -53,7 +58,7 @@ void ValidateSerialization(const nlohmann::json& j, std::size_t expected_subgrap
 } // namespace
 
 TEST(TransformationSerializationTest, EmbeddedSchemaIsLoadableAndDocumentsContract) {
-    // The schema document (opt/json/transformation.schema.json) is embedded into
+    // The schema document (sdfg/json/transformation.schema.json) is embedded into
     // the library and must parse as valid JSON.
     const auto& schema = transformations::transformation_schema();
     ASSERT_TRUE(schema.is_object());
@@ -131,6 +136,57 @@ struct LoopFixture {
         access_A = &builder.add_access(block, "A");
     }
 };
+
+TEST(TransformationSerializationTest, DomainPluginsRegisterIsolatedFactories) {
+    LoopFixture f;
+    auto loops_context = plugins::Context::global_context();
+    auto other_context = plugins::Context::global_context();
+    loops::register_loops_plugin(loops_context);
+
+    nlohmann::json desc;
+    loops::transformations::LoopTiling(*f.outer_map, 4).to_json(desc);
+    EXPECT_EQ(loops_context.transformation_registry().create(f.builder, desc)->name(), "LoopTiling");
+    EXPECT_THROW(
+        other_context.transformation_registry().create(f.builder, desc),
+        transformations::InvalidTransformationDescriptionException
+    );
+    reordering::register_reordering_plugin(other_context);
+    EXPECT_FALSE(other_context.transformation_registry().contains("LoopTiling"));
+    EXPECT_FALSE(loops_context.transformation_registry().contains("LoopInterchange"));
+    reordering::transformations::LoopInterchange(*f.outer_map, *f.inner_map).to_json(desc);
+    EXPECT_EQ(other_context.transformation_registry().create(f.builder, desc)->name(), "LoopInterchange");
+
+    tiles::register_tiles_plugin(other_context);
+    transformations::LocalStorage(*f.outer_map, *f.access_A).to_json(desc);
+    EXPECT_EQ(other_context.transformation_registry().create(f.builder, desc)->name(), "LocalStorage");
+    einsum::register_einsum_plugin(other_context);
+    fp_math::register_fp_math_plugin(other_context);
+    EXPECT_TRUE(other_context.transformation_registry().contains("EinsumLift"));
+    EXPECT_TRUE(other_context.transformation_registry().contains("FuseFMA"));
+}
+
+TEST(TransformationSerializationTest, OptEntryPointPreservesFactories) {
+    LoopFixture f;
+    auto context = plugins::Context::global_context();
+    register_opt_plugins(context);
+
+    nlohmann::json desc;
+    loops::transformations::LoopTiling(*f.outer_map, 4).to_json(desc);
+    std::string error;
+    EXPECT_TRUE(
+        transformations::verify_transformation_round_trip(context.transformation_registry(), f.builder, desc, error)
+    ) << error;
+    EXPECT_THROW(register_opt_plugins(context), std::invalid_argument);
+    EXPECT_FALSE(context.transformation_registry().contains("OMPTransform"));
+    EXPECT_THROW(
+        context.transformation_registry().create(f.builder, {{"transformation_type", "Unknown"}}),
+        transformations::InvalidTransformationDescriptionException
+    );
+    EXPECT_THROW(
+        context.transformation_registry().create(f.builder, nlohmann::json::object()),
+        transformations::InvalidTransformationDescriptionException
+    );
+}
 
 TEST(TransformationSerializationTest, CoreLoopTransformationsShape) {
     LoopFixture f;
@@ -223,14 +279,6 @@ TEST(TransformationSerializationTest, OffloadingAndGPUTransformationsShape) {
 
 TEST(TransformationSerializationTest, OtherScheduleTransformationsShape) {
     LoopFixture f;
-
-    // OMPTransform
-    transformations::OMPTransform omp_t(*f.outer_map);
-    nlohmann::json jo;
-    omp_t.to_json(jo);
-    ValidateSerialization(jo, 1);
-    auto omp_t2 = transformations::OMPTransform::from_json(f.builder, jo);
-    ASSERT_EQ(omp_t2.name(), omp_t.name());
 
 #ifdef DOCC_HAS_TARGET_TENSTORRENT
     // TenstorrentTransform
