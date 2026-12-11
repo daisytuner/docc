@@ -10,7 +10,21 @@ Unlike the loop reorderings in `reordering/`, the subtree's instances stay the s
 |---|---|---|
 | `MoveChild(child, position)` | a child of a sequence to `position` in it | the child and the siblings it passes are movable, and the child depends on none of them |
 | `BlockFission(block)` | each weakly connected component of a block's dataflow into a block of its own, in topological order; constants shared between components are copied | the block is movable and no component writes a container another uses, as data or as a symbol |
-| `HoistChild(loop, child, after)` | a child of a loop's body before (or after) the loop | the loop runs at least once, the child does not use the counter or read what it writes, and no other child writes what it accesses in any pair of iterations; only children after it in the body may read what it writes, and only when moving before the loop |
+| `HoistChild(loop, child, after)` | a child of a loop's body before (or after) the loop | the loop runs at least once, the child has no side-effecting library nodes, does not use the counter or read what it writes, and does not write loop-header symbols; the loop uses no locally aliased pointer, and no other child writes what the child accesses in any pair of iterations; only children after it in the body may read what it writes, and only when moving before the loop |
+
+## Passes
+
+`LoopInvariantCodeMotion` discovers invariant blocks in `For` and `Map` loops and applies `HoistChild`. It conservatively keeps
+side-effecting library nodes and loops containing locally aliased pointers in place, and does not move
+writes to loop-header symbols. `CommonBranchCodeMotion` factors identical boundary blocks of complete
+branches, without moving writes to branch-condition symbols or their local aliases before the conditions. It recognizes
+assignment blocks, single-tasklet blocks, pointer moves, and selected standard-library operations.
+The frontend code-motion pipeline runs both passes to a fixed point.
+
+The dependence analysis compares accesses by container name. It does not relate different names for
+locally aliased storage, and distinct pointer arguments may alias at runtime. `HoistChild` conservatively
+rejects loops that use locally aliased or overwritten pointers, but `MoveChild` and other clients of
+`memory::may_conflict` still require inter-container alias analysis.
 
 A subtree is *movable* if it transfers no control (return, or break and continue outside a while loop within) and calls no library node with side effects other than its accesses: a library node with side effects may move if it has memlets and describes every pointer it takes (`LibraryNode::pointer_use_creates_side_effects`), as allocations, frees and tile copies do; one without memlets, as a barrier, stays. A pointer a library node invalidates, as a free does, counts as written all over.
 

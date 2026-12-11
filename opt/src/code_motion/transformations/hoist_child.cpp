@@ -3,10 +3,13 @@
 #include "sdfg/analysis/assumptions_analysis.h"
 #include "sdfg/analysis/users.h"
 #include "sdfg/code_motion/movable.h"
+#include "sdfg/data_flow/library_node.h"
 #include "sdfg/memory/accesses.h"
+#include "sdfg/memory/pointer.h"
 #include "sdfg/serializer/json_serializer.h"
 #include "sdfg/structured_control_flow/sequence.h"
 #include "sdfg/symbolic/extreme_values.h"
+#include "sdfg/visitor/for_each.h"
 
 namespace sdfg {
 namespace code_motion {
@@ -46,14 +49,53 @@ bool HoistChild::can_be_applied(builder::StructuredSDFGBuilder& builder, analysi
         }
     }
 
+    // Commuting a side effect is not enough to replace its repeated execution with one execution.
+    bool side_effect = false;
+    visitor::for_each_block(
+        child_,
+        [&](structured_control_flow::Block& block) {
+            for (auto* library : block.dataflow().library_nodes()) {
+                side_effect |= library->side_effect();
+            }
+        },
+        /*include_while=*/true
+    );
+    if (side_effect) {
+        return false;
+    }
+
+    // Dependences are compared by name. An explicit local alias can connect different names even if it is
+    // established outside this loop, so refuse motion when the loop uses one of those pointers.
+    auto& accesses = analysis_manager.get<memory::AccessAnalysis>();
+    auto pointers = memory::uses(builder.subject(), builder.subject().root());
+    auto loop_accesses = accesses.accesses(loop_);
+    for (auto& [name, use] : loop_accesses) {
+        auto found = pointers.find(name);
+        if (found != pointers.end() && found->second.aliased()) {
+            return false;
+        }
+    }
+
     // Every iteration runs the child alike, and running it again changes nothing.
     analysis::UsersView child_users(analysis_manager.get<analysis::Users>(), child_);
     if (!child_users.uses(loop_.indvar()->get_name()).empty()) {
         return false;
     }
-    auto child = analysis_manager.get<memory::AccessAnalysis>().accesses(child_);
+    auto child = accesses.accesses(child_);
     if (reads_what_it_writes(child)) {
         return false;
+    }
+
+    auto header = symbolic::atoms(loop_.init());
+    auto condition = symbolic::atoms(loop_.condition());
+    auto update = symbolic::atoms(loop_.update());
+    header.insert(condition.begin(), condition.end());
+    header.insert(update.begin(), update.end());
+    for (auto& symbol : header) {
+        auto found = child.find(symbol->get_name());
+        if (found != child.end() && found->second.writes) {
+            return false;
+        }
     }
 
     // No other child of the body writes what it accesses, in any pair of iterations. Those after it may read what it
@@ -70,7 +112,7 @@ bool HoistChild::can_be_applied(builder::StructuredSDFGBuilder& builder, analysi
             continue;
         }
         memory::Dependences kinds{.flow = after_ || k < index, .anti = true, .output = true};
-        if (memory::may_conflict(child, analysis_manager.get<memory::AccessAnalysis>().accesses(sibling), scope, kinds)) {
+        if (memory::may_conflict(child, accesses.accesses(sibling), scope, kinds)) {
             return false;
         }
     }

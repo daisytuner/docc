@@ -63,6 +63,7 @@ set(TEST_FILES
     loops/transformations/unroll_transform_test.cpp
     loops/transformations/vectorize_transform_test.cpp
     code_motion/transformations/block_fission_test.cpp
+    code_motion/passes/code_motion_test.cpp
     code_motion/transformations/hoist_child_test.cpp
     code_motion/transformations/move_child_test.cpp
     parallelization/analysis/parallel_patterns_test.cpp
@@ -84,8 +85,6 @@ set(TEST_FILES
     rocm/rocm_mma_test.cpp
     rocm/rocm_reduce_dispatcher_test.cpp
     passes/expansion/matmul_naive_expansion_test.cpp
-    passes/offloading/code_motion/block_hoisting_test.cpp
-    passes/offloading/code_motion/block_sorting_test.cpp
     passes/offloading/data_transfer_minimization_pass_test.cpp
     passes/offloading/device_buffer_reuse_pass_test.cpp
     passes/offloading/device_resident_arg_promotion_pass_test.cpp
