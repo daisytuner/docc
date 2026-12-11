@@ -101,7 +101,7 @@ jobs:
           pytest -v -rx rodinia_openmp_test.py
 
       - name: LLVM Tests - Apps (nightly only)
-        # if: github.event_name == 'schedule'
+        if: github.event_name == 'schedule'
         run: |
           export LLVM_SYMBOLIZER_PATH=$(which llvm-symbolizer-21)
 

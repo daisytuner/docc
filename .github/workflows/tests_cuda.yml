@@ -106,7 +106,7 @@ jobs:
           pytest -v -n auto -rx rodinia_cuda_test.py
 
       - name: LLVM Tests - Apps (nightly only)
-        # if: github.event_name == 'schedule'
+        if: github.event_name == 'schedule'
         run: |
           export CPATH=/usr/local/include:$CPATH
           export LIBRARY_PATH=/usr/local/lib:$LIBRARY_PATH
