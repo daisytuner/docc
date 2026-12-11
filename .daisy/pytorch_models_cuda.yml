@@ -10,8 +10,7 @@ parameters:
   timeout: 120
   docc_telemetry: true
   docc_version: ~
-  partitions:
-    - chamomile
+  accelerator: nvidia_a10
 
 steps:
   build: |
@@ -31,21 +30,15 @@ steps:
     export DOCC_CUDA_ARCH=sm_86
 
     # Compile and cache binaries
-    venv/bin/python3 pytorch/benchmarks/models/resnet18.py --n_runs=1 --device cpu
     venv/bin/python3 pytorch/benchmarks/models/resnet18.py --n_runs=1 --device cuda
-    venv/bin/python3 pytorch/benchmarks/models/resnet18.py --n_runs=1 --device docc --target=openmp --remote-tuning
     venv/bin/python3 pytorch/benchmarks/models/resnet18.py --n_runs=1 --device docc --target=cuda --remote-tuning
 
-    # venv/bin/python3 pytorch/benchmarks/models/segformer.py --n_runs=1 --device cpu --variant segformer --batch-size 16
     venv/bin/python3 pytorch/benchmarks/models/segformer.py --n_runs=1 --device cuda --variant segformer --batch-size 16
-    # venv/bin/python3 pytorch/benchmarks/models/segformer.py --n_runs=1 --device docc --target=openmp --variant segformer --batch-size 16 --remote-tuning
     venv/bin/python3 pytorch/benchmarks/models/segformer.py --n_runs=1 --device docc --target=cuda --variant segformer --batch-size 16 --remote-tuning
 
     # Compile and cache instrumented binaries
-    DOCC_CI=regions venv/bin/python3 pytorch/benchmarks/models/resnet18.py --n_runs=1 --device docc --target=openmp --remote-tuning
     DOCC_CI=regions venv/bin/python3 pytorch/benchmarks/models/resnet18.py --n_runs=1 --device docc --target=cuda --remote-tuning
 
-    # DOCC_CI=regions venv/bin/python3 pytorch/benchmarks/models/segformer.py --n_runs=1 --device docc --target=openmp --variant segformer --batch-size 16 --remote-tuning
     DOCC_CI=regions venv/bin/python3 pytorch/benchmarks/models/segformer.py --n_runs=1 --device docc --target=cuda --variant segformer --batch-size 16 --remote-tuning
 
   run:
@@ -57,19 +50,9 @@ steps:
         DOCC_REUSE_BINARIES: 1
         DOCC_CUDA_ARCH: sm_86
       variants:
-        torch:
-          command: venv/bin/python3 pytorch/benchmarks/models/resnet18.py --n_runs=1 --device cpu
-          tags: { framework: torch, device: cpu, model: openmp, precision: float, baseline: true }
         torch-cuda:
           command: venv/bin/python3 pytorch/benchmarks/models/resnet18.py --n_runs=1 --device cuda
           tags: { framework: torch, device: gpu, model: cuda, precision: float, baseline: true }
-        docc-omp:
-          command: venv/bin/python3 pytorch/benchmarks/models/resnet18.py --n_runs=1 --device docc --target=openmp --remote-tuning
-          tags: { framework: docc, device: cpu, model: openmp, precision: float, remote-tuning: true }
-        docc-omp-prof:
-          command: venv/bin/python3 pytorch/benchmarks/models/resnet18.py --n_runs=1 --device docc --target=openmp --remote-tuning
-          tags: { framework: docc, device: cpu, model: openmp, precision: float, profiling: true, remote-tuning: true }
-          metrics: ["flop_fp64", "flop_fp32", "dram_volume", "l2_volume"]
         docc-cuda:
           command: venv/bin/python3 pytorch/benchmarks/models/resnet18.py --n_runs=1 --device docc --target=cuda --remote-tuning
           tags: { framework: docc, device: gpu, model: cuda, precision: float, remote-tuning: true }
@@ -86,19 +69,9 @@ steps:
         NVIDIA_TF32_OVERRIDE: 1
         DOCC_CUDA_ARCH: sm_86
       variants:
-        # torch:
-        #   command: venv/bin/python3 pytorch/benchmarks/models/segformer.py --device cpu --n_runs=1 --variant segformer --batch-size 16
-        #   tags: { framework: torch, device: cpu, model: openmp, precision: float, baseline: true }
         torch-cuda:
           command: venv/bin/python3 pytorch/benchmarks/models/segformer.py --device cuda --n_runs=1 --variant segformer --batch-size 16
           tags: { framework: torch, device: gpu, model: cuda, precision: float, baseline: true }
-        # docc-omp:
-        #   command: venv/bin/python3 pytorch/benchmarks/models/segformer.py --device docc --target=openmp --n_runs=1 --variant segformer --batch-size 16 --remote-tuning
-        #   tags: { framework: docc, device: cpu, model: openmp, precision: float, remote-tuning: true }
-        # docc-omp-prof:
-        #   command: venv/bin/python3 pytorch/benchmarks/models/segformer.py --device docc --target=openmp --n_runs=1 --variant segformer --batch-size 16 --remote-tuning
-        #   tags: { framework: docc, device: cpu, model: openmp, precision: float, profiling: true, remote-tuning: true }
-        #   metrics: ["flop_fp64", "flop_fp32", "dram_volume", "l2_volume"]
         docc-cuda:
           command: venv/bin/python3 pytorch/benchmarks/models/segformer.py --device docc --target=cuda --n_runs=1 --variant segformer --batch-size 16 --remote-tuning
           tags: { framework: docc, device: gpu, model: cuda, precision: float, remote-tuning: true }

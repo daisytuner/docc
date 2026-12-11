@@ -1,0 +1,78 @@
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    types: [opened, reopened, synchronize]
+
+parameters:
+  container: daisytuner/docc-run-env-llvm21-ubuntu-24.04-cuda12.8:latest-amd64
+  timeout: 120
+  docc_telemetry: true
+  docc_version: ~
+  partitions:
+    - chamomile
+
+steps:
+  build: |
+    apt-get install -y python3-venv python3-pip
+
+    python3 -m venv venv
+    . venv/bin/activate
+
+    python -m pip install --upgrade pip
+    pip install -r pytorch/requirements.txt
+
+    pip install --no-build-isolation -e python/
+    pip install --no-build-isolation -e pytorch/
+
+    # Warm start
+    export DOCC_DEBUG=dump
+
+    # Compile and cache binaries
+    venv/bin/python3 pytorch/benchmarks/models/resnet18.py --n_runs=1 --device cpu
+    venv/bin/python3 pytorch/benchmarks/models/resnet18.py --n_runs=1 --device docc --target=openmp --remote-tuning
+
+    # venv/bin/python3 pytorch/benchmarks/models/segformer.py --n_runs=1 --device cpu --variant segformer --batch-size 16
+    # venv/bin/python3 pytorch/benchmarks/models/segformer.py --n_runs=1 --device docc --target=openmp --variant segformer --batch-size 16 --remote-tuning
+
+    # Compile and cache instrumented binaries
+    DOCC_CI=regions venv/bin/python3 pytorch/benchmarks/models/resnet18.py --n_runs=1 --device docc --target=openmp --remote-tuning
+
+    # DOCC_CI=regions venv/bin/python3 pytorch/benchmarks/models/segformer.py --n_runs=1 --device docc --target=openmp --variant segformer --batch-size 16 --remote-tuning
+
+  run:
+    resnet18:
+      energy: true
+      mode: "control"
+      measurements: 3
+      env:
+        DOCC_REUSE_BINARIES: 1
+      variants:
+        torch:
+          command: venv/bin/python3 pytorch/benchmarks/models/resnet18.py --n_runs=1 --device cpu
+          tags: { framework: torch, device: cpu, model: openmp, precision: float, baseline: true }
+        docc-omp:
+          command: venv/bin/python3 pytorch/benchmarks/models/resnet18.py --n_runs=1 --device docc --target=openmp --remote-tuning
+          tags: { framework: docc, device: cpu, model: openmp, precision: float, remote-tuning: true }
+        docc-omp-prof:
+          command: venv/bin/python3 pytorch/benchmarks/models/resnet18.py --n_runs=1 --device docc --target=openmp --remote-tuning
+          tags: { framework: docc, device: cpu, model: openmp, precision: float, profiling: true, remote-tuning: true }
+          metrics: ["flop_fp64", "flop_fp32", "dram_volume", "l2_volume"]
+    # segformer:
+    #   energy: true
+    #   mode: "control"
+    #   measurements: 3
+    #   env:
+    #     DOCC_REUSE_BINARIES: 1
+    #   variants:
+    #     torch:
+    #       command: venv/bin/python3 pytorch/benchmarks/models/segformer.py --device cpu --n_runs=1 --variant segformer --batch-size 16
+    #       tags: { framework: torch, device: cpu, model: openmp, precision: float, baseline: true }
+    #     docc-omp:
+    #       command: venv/bin/python3 pytorch/benchmarks/models/segformer.py --device docc --target=openmp --n_runs=1 --variant segformer --batch-size 16 --remote-tuning
+    #       tags: { framework: docc, device: cpu, model: openmp, precision: float, remote-tuning: true }
+    #     docc-omp-prof:
+    #       command: venv/bin/python3 pytorch/benchmarks/models/segformer.py --device docc --target=openmp --n_runs=1 --variant segformer --batch-size 16 --remote-tuning
+    #       tags: { framework: docc, device: cpu, model: openmp, precision: float, profiling: true, remote-tuning: true }
+    #       metrics: ["flop_fp64", "flop_fp32", "dram_volume", "l2_volume"]
