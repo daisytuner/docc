@@ -20,6 +20,7 @@ int64_t element_offset(const std::vector<int64_t>& coord, const std::vector<int6
     return off;
 }
 
+
 // Cycles of one access in which every lane reads @p width bytes at its byte address.
 size_t instruction_cycles(const BankModel& model, const std::vector<int64_t>& addresses, size_t width) {
     const size_t bank_bytes = model.bank_bytes;
@@ -118,7 +119,9 @@ size_t row_pad(
     const std::function<std::optional<size_t>(const PackedBuffer&)>& cost
 ) {
     buffer.conflict = ConflictPolicy::PadRow;
-    const size_t candidates = std::max<size_t>(1, (static_cast<size_t>(model.banks) * static_cast<size_t>(model.bank_bytes)) / std::max<size_t>(1, elem_bytes));
+    const size_t candidates = std::max<size_t>(
+        1, (static_cast<size_t>(model.banks) * static_cast<size_t>(model.bank_bytes)) / std::max<size_t>(1, elem_bytes)
+    );
     std::optional<std::tuple<size_t, bool, size_t>> best;
     for (size_t pad = 0; pad < candidates; ++pad) {
         buffer.pad = pad;
