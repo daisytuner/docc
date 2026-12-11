@@ -1,0 +1,393 @@
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    types: [opened, reopened, synchronize]
+
+parameters:
+  container: daisytuner/docc-run-env-llvm21-ubuntu-24.04-cuda12.8:latest-amd64
+  docc_telemetry: true
+  docc_version: ~
+  timeout: 120
+  partitions:
+    - zinnia
+
+steps:
+  build: |
+    apt-get install -y python3-venv python3-pip
+
+    python3 -m venv venv
+    . venv/bin/activate
+
+    python -m pip install --upgrade pip
+    pip install pybind11 pytest coverage build scikit-build-core
+    pip install numpy scipy
+
+    pip install --no-build-isolation -v -e python/
+
+    export DOCC_DEBUG=dump
+
+    # Compile and cache binaries
+    venv/bin/python3 python/benchmarks/npbench/polybench/test_adi.py --docc --size=M --n_runs=1 --target=sequential --remote-tuning
+    venv/bin/python3 python/benchmarks/npbench/polybench/test_adi.py --docc --size=M --n_runs=1 --target=openmp
+
+    venv/bin/python3 python/benchmarks/npbench/polybench/test_atax.py --docc --size=M --n_runs=1 --target=sequential --remote-tuning
+    venv/bin/python3 python/benchmarks/npbench/polybench/test_atax.py --docc --size=M --n_runs=1 --target=openmp
+
+    venv/bin/python3 python/benchmarks/npbench/polybench/test_gemm.py --docc --size=M --n_runs=1 --target=sequential --remote-tuning
+    venv/bin/python3 python/benchmarks/npbench/polybench/test_gemm.py --docc --size=M --n_runs=1 --target=openmp
+
+    venv/bin/python3 python/benchmarks/npbench/polybench/test_gesummv.py --docc --size=M --n_runs=1 --target=sequential --remote-tuning
+    venv/bin/python3 python/benchmarks/npbench/polybench/test_gesummv.py --docc --size=M --n_runs=1 --target=openmp
+
+    venv/bin/python3 python/benchmarks/npbench/polybench/test_gemver.py --docc --size=M --n_runs=1 --target=sequential --remote-tuning
+    venv/bin/python3 python/benchmarks/npbench/polybench/test_gemver.py --docc --size=M --n_runs=1 --target=openmp
+
+    venv/bin/python3 python/benchmarks/npbench/polybench/test_k2mm.py --docc --size=M --n_runs=1 --target=sequential --remote-tuning
+    venv/bin/python3 python/benchmarks/npbench/polybench/test_k2mm.py --docc --size=M --n_runs=1 --target=openmp
+
+    venv/bin/python3 python/benchmarks/npbench/polybench/test_k3mm.py --docc --size=M --n_runs=1 --target=sequential --remote-tuning
+    venv/bin/python3 python/benchmarks/npbench/polybench/test_k3mm.py --docc --size=M --n_runs=1 --target=openmp
+
+    venv/bin/python3 python/benchmarks/npbench/polybench/test_mvt.py --docc --size=M --n_runs=1 --target=sequential --remote-tuning
+    venv/bin/python3 python/benchmarks/npbench/polybench/test_mvt.py --docc --size=M --n_runs=1 --target=openmp
+
+    venv/bin/python3 python/benchmarks/npbench/polybench/test_symm.py --docc --size=M --n_runs=1 --target=sequential --remote-tuning
+    venv/bin/python3 python/benchmarks/npbench/polybench/test_symm.py --docc --size=M --n_runs=1 --target=openmp
+
+    venv/bin/python3 python/benchmarks/npbench/polybench/test_syr2k.py --docc --size=M --n_runs=1 --target=sequential --remote-tuning
+    venv/bin/python3 python/benchmarks/npbench/polybench/test_syr2k.py --docc --size=M --n_runs=1 --target=openmp
+
+    venv/bin/python3 python/benchmarks/npbench/polybench/test_syrk.py --docc --size=M --n_runs=1 --target=sequential --remote-tuning
+    venv/bin/python3 python/benchmarks/npbench/polybench/test_syrk.py --docc --size=M --n_runs=1 --target=openmp
+
+    venv/bin/python3 python/benchmarks/npbench/polybench/test_trmm.py --docc --size=M --n_runs=1 --target=sequential --remote-tuning
+    venv/bin/python3 python/benchmarks/npbench/polybench/test_trmm.py --docc --size=M --n_runs=1 --target=openmp
+
+    # Compile and cache instrumented binaries for profiling
+    DOCC_CI=regions venv/bin/python3 python/benchmarks/npbench/polybench/test_adi.py --docc --size=M --n_runs=1 --target=sequential --remote-tuning
+    DOCC_CI=regions venv/bin/python3 python/benchmarks/npbench/polybench/test_adi.py --docc --size=M --n_runs=1 --target=openmp
+
+    DOCC_CI=regions venv/bin/python3 python/benchmarks/npbench/polybench/test_atax.py --docc --size=M --n_runs=1 --target=sequential --remote-tuning
+    DOCC_CI=regions venv/bin/python3 python/benchmarks/npbench/polybench/test_atax.py --docc --size=M --n_runs=1 --target=openmp
+
+    DOCC_CI=regions venv/bin/python3 python/benchmarks/npbench/polybench/test_gemm.py --docc --size=M --n_runs=1 --target=sequential --remote-tuning
+    DOCC_CI=regions venv/bin/python3 python/benchmarks/npbench/polybench/test_gemm.py --docc --size=M --n_runs=1 --target=openmp
+
+    DOCC_CI=regions venv/bin/python3 python/benchmarks/npbench/polybench/test_gesummv.py --docc --size=M --n_runs=1 --target=sequential --remote-tuning
+    DOCC_CI=regions venv/bin/python3 python/benchmarks/npbench/polybench/test_gesummv.py --docc --size=M --n_runs=1 --target=openmp
+
+    DOCC_CI=regions venv/bin/python3 python/benchmarks/npbench/polybench/test_gemver.py --docc --size=M --n_runs=1 --target=sequential --remote-tuning
+    DOCC_CI=regions venv/bin/python3 python/benchmarks/npbench/polybench/test_gemver.py --docc --size=M --n_runs=1 --target=openmp
+
+    DOCC_CI=regions venv/bin/python3 python/benchmarks/npbench/polybench/test_k2mm.py --docc --size=M --n_runs=1 --target=sequential --remote-tuning
+    DOCC_CI=regions venv/bin/python3 python/benchmarks/npbench/polybench/test_k2mm.py --docc --size=M --n_runs=1 --target=openmp
+
+    DOCC_CI=regions venv/bin/python3 python/benchmarks/npbench/polybench/test_k3mm.py --docc --size=M --n_runs=1 --target=sequential --remote-tuning
+    DOCC_CI=regions venv/bin/python3 python/benchmarks/npbench/polybench/test_k3mm.py --docc --size=M --n_runs=1 --target=openmp
+
+    DOCC_CI=regions venv/bin/python3 python/benchmarks/npbench/polybench/test_mvt.py --docc --size=M --n_runs=1 --target=sequential --remote-tuning
+    DOCC_CI=regions venv/bin/python3 python/benchmarks/npbench/polybench/test_mvt.py --docc --size=M --n_runs=1 --target=openmp
+
+    DOCC_CI=regions venv/bin/python3 python/benchmarks/npbench/polybench/test_symm.py --docc --size=M --n_runs=1 --target=sequential --remote-tuning
+    DOCC_CI=regions venv/bin/python3 python/benchmarks/npbench/polybench/test_symm.py --docc --size=M --n_runs=1 --target=openmp
+
+    DOCC_CI=regions venv/bin/python3 python/benchmarks/npbench/polybench/test_syr2k.py --docc --size=M --n_runs=1 --target=sequential --remote-tuning
+    DOCC_CI=regions venv/bin/python3 python/benchmarks/npbench/polybench/test_syr2k.py --docc --size=M --n_runs=1 --target=openmp
+
+    DOCC_CI=regions venv/bin/python3 python/benchmarks/npbench/polybench/test_syrk.py --docc --size=M --n_runs=1 --target=sequential --remote-tuning
+    DOCC_CI=regions venv/bin/python3 python/benchmarks/npbench/polybench/test_syrk.py --docc --size=M --n_runs=1 --target=openmp
+
+    DOCC_CI=regions venv/bin/python3 python/benchmarks/npbench/polybench/test_trmm.py --docc --size=M --n_runs=1 --target=sequential --remote-tuning
+    DOCC_CI=regions venv/bin/python3 python/benchmarks/npbench/polybench/test_trmm.py --docc --size=M --n_runs=1 --target=openmp
+
+  run:
+    adi:
+      energy: true
+      measurements: 10
+      mode: "control"
+      env:
+        DOCC_REUSE_BINARIES: 1
+      variants:
+        numpy:
+          command: venv/bin/python3 python/benchmarks/npbench/polybench/test_adi.py --numpy --size=M --n_runs=1
+          tags: { framework: numpy, device: cpu, model: openmp, precision: double, baseline: true }
+        docc-sequential:
+          command: venv/bin/python3 python/benchmarks/npbench/polybench/test_adi.py --docc --size=M --n_runs=1 --target=sequential --remote-tuning
+          tags: { framework: docc, device: cpu, model: sequential, precision: double, remote-tuning: true }
+        docc-sequential-prof:
+          command: venv/bin/python3 python/benchmarks/npbench/polybench/test_adi.py --docc --size=M --n_runs=1 --target=sequential --remote-tuning
+          tags: { framework: docc, device: cpu, model: sequential, precision: double, profiling: true, remote-tuning: true }
+          metrics: ["flop_fp64", "flop_fp32", "dram_volume", "l2_volume"]
+        docc-omp:
+          command: venv/bin/python3 python/benchmarks/npbench/polybench/test_adi.py --docc --size=M --n_runs=1 --target=openmp
+          tags: { framework: docc, device: cpu, model: openmp, precision: double }
+        docc-omp-prof:
+          command: venv/bin/python3 python/benchmarks/npbench/polybench/test_adi.py --docc --size=M --n_runs=1 --target=openmp
+          tags: { framework: docc, device: cpu, model: openmp, precision: double, profiling: true }
+          metrics: ["flop_fp64", "flop_fp32", "dram_volume", "l2_volume"]
+    atax:
+      energy: true
+      measurements: 10
+      mode: "control"
+      env:
+        DOCC_REUSE_BINARIES: 1
+      variants:
+        numpy:
+          command: venv/bin/python3 python/benchmarks/npbench/polybench/test_atax.py --numpy --size=M --n_runs=1
+          tags: { framework: numpy, device: cpu, model: openmp, precision: double, baseline: true }
+        docc-sequential:
+          command: venv/bin/python3 python/benchmarks/npbench/polybench/test_atax.py --docc --size=M --n_runs=1 --target=sequential --remote-tuning
+          tags: { framework: docc, device: cpu, model: sequential, precision: double, remote-tuning: true }
+        docc-sequential-prof:
+          command: venv/bin/python3 python/benchmarks/npbench/polybench/test_atax.py --docc --size=M --n_runs=1 --target=sequential --remote-tuning
+          tags: { framework: docc, device: cpu, model: sequential, precision: double, profiling: true, remote-tuning: true }
+          metrics: ["flop_fp64", "flop_fp32", "dram_volume", "l2_volume"]
+        docc-omp:
+          command: venv/bin/python3 python/benchmarks/npbench/polybench/test_atax.py --docc --size=M --n_runs=1 --target=openmp
+          tags: { framework: docc, device: cpu, model: openmp, precision: double }
+        docc-omp-prof:
+          command: venv/bin/python3 python/benchmarks/npbench/polybench/test_atax.py --docc --size=M --n_runs=1 --target=openmp
+          tags: { framework: docc, device: cpu, model: openmp, precision: double, profiling: true }
+          metrics: ["flop_fp64", "flop_fp32", "dram_volume", "l2_volume"]
+    gemm:
+      energy: true
+      measurements: 10
+      mode: "control"
+      env:
+        DOCC_REUSE_BINARIES: 1
+      variants:
+        numpy:
+          command: venv/bin/python3 python/benchmarks/npbench/polybench/test_gemm.py --numpy --size=M --n_runs=1
+          tags: { framework: numpy, device: cpu, model: openmp, precision: double, baseline: true }
+        docc-sequential:
+          command: venv/bin/python3 python/benchmarks/npbench/polybench/test_gemm.py --docc --size=M --n_runs=1 --target=sequential --remote-tuning
+          tags: { framework: docc, device: cpu, model: sequential, precision: double, remote-tuning: true }
+        docc-sequential-prof:
+          command: venv/bin/python3 python/benchmarks/npbench/polybench/test_gemm.py --docc --size=M --n_runs=1 --target=sequential --remote-tuning
+          tags: { framework: docc, device: cpu, model: sequential, precision: double, profiling: true, remote-tuning: true }
+          metrics: ["flop_fp64", "flop_fp32", "dram_volume", "l2_volume"]
+        docc-omp:
+          command: venv/bin/python3 python/benchmarks/npbench/polybench/test_gemm.py --docc --size=M --n_runs=1 --target=openmp
+          tags: { framework: docc, device: cpu, model: openmp, precision: double }
+        docc-omp-prof:
+          command: venv/bin/python3 python/benchmarks/npbench/polybench/test_gemm.py --docc --size=M --n_runs=1 --target=openmp
+          tags: { framework: docc, device: cpu, model: openmp, precision: double, profiling: true }
+          metrics: ["flop_fp64", "flop_fp32", "dram_volume", "l2_volume"]
+    gesummv:
+      energy: true
+      measurements: 10
+      mode: "control"
+      env:
+        DOCC_REUSE_BINARIES: 1
+      variants:
+        numpy:
+          command: venv/bin/python3 python/benchmarks/npbench/polybench/test_gesummv.py --numpy --size=M --n_runs=1
+          tags: { framework: numpy, device: cpu, model: openmp, precision: double, baseline: true }
+        docc-sequential:
+          command: venv/bin/python3 python/benchmarks/npbench/polybench/test_gesummv.py --docc --size=M --n_runs=1 --target=sequential --remote-tuning
+          tags: { framework: docc, device: cpu, model: sequential, precision: double, remote-tuning: true }
+        docc-sequential-prof:
+          command: venv/bin/python3 python/benchmarks/npbench/polybench/test_gesummv.py --docc --size=M --n_runs=1 --target=sequential --remote-tuning
+          tags: { framework: docc, device: cpu, model: sequential, precision: double, profiling: true, remote-tuning: true }
+          metrics: ["flop_fp64", "flop_fp32", "dram_volume", "l2_volume"]
+        docc-omp:
+          command: venv/bin/python3 python/benchmarks/npbench/polybench/test_gesummv.py --docc --size=M --n_runs=1 --target=openmp
+          tags: { framework: docc, device: cpu, model: openmp, precision: double }
+        docc-omp-prof:
+          command: venv/bin/python3 python/benchmarks/npbench/polybench/test_gesummv.py --docc --size=M --n_runs=1 --target=openmp
+          tags: { framework: docc, device: cpu, model: openmp, precision: double, profiling: true }
+          metrics: ["flop_fp64", "flop_fp32", "dram_volume", "l2_volume"]
+    gemver:
+      energy: true
+      measurements: 10
+      mode: "control"
+      env:
+        DOCC_REUSE_BINARIES: 1
+      variants:
+        numpy:
+          command: venv/bin/python3 python/benchmarks/npbench/polybench/test_gemver.py --numpy --size=M --n_runs=1
+          tags: { framework: numpy, device: cpu, model: openmp, precision: double, baseline: true }
+        docc-sequential:
+          command: venv/bin/python3 python/benchmarks/npbench/polybench/test_gemver.py --docc --size=M --n_runs=1 --target=sequential --remote-tuning
+          tags: { framework: docc, device: cpu, model: sequential, precision: double, remote-tuning: true }
+        docc-sequential-prof:
+          command: venv/bin/python3 python/benchmarks/npbench/polybench/test_gemver.py --docc --size=M --n_runs=1 --target=sequential --remote-tuning
+          tags: { framework: docc, device: cpu, model: sequential, precision: double, profiling: true, remote-tuning: true }
+          metrics: ["flop_fp64", "flop_fp32", "dram_volume", "l2_volume"]
+        docc-omp:
+          command: venv/bin/python3 python/benchmarks/npbench/polybench/test_gemver.py --docc --size=M --n_runs=1 --target=openmp
+          tags: { framework: docc, device: cpu, model: openmp, precision: double }
+        docc-omp-prof:
+          command: venv/bin/python3 python/benchmarks/npbench/polybench/test_gemver.py --docc --size=M --n_runs=1 --target=openmp
+          tags: { framework: docc, device: cpu, model: openmp, precision: double, profiling: true }
+          metrics: ["flop_fp64", "flop_fp32", "dram_volume", "l2_volume"]
+    k2mm:
+      energy: true
+      measurements: 10
+      mode: "control"
+      env:
+        DOCC_REUSE_BINARIES: 1
+      variants:
+        numpy:
+          command: venv/bin/python3 python/benchmarks/npbench/polybench/test_k2mm.py --numpy --size=M --n_runs=1
+          tags: { framework: numpy, device: cpu, model: openmp, precision: double, baseline: true }
+        docc-sequential:
+          command: venv/bin/python3 python/benchmarks/npbench/polybench/test_k2mm.py --docc --size=M --n_runs=1 --target=sequential --remote-tuning
+          tags: { framework: docc, device: cpu, model: sequential, precision: double, remote-tuning: true }
+        docc-sequential-prof:
+          command: venv/bin/python3 python/benchmarks/npbench/polybench/test_k2mm.py --docc --size=M --n_runs=1 --target=sequential --remote-tuning
+          tags: { framework: docc, device: cpu, model: sequential, precision: double, profiling: true, remote-tuning: true }
+          metrics: ["flop_fp64", "flop_fp32", "dram_volume", "l2_volume"]
+        docc-omp:
+          command: venv/bin/python3 python/benchmarks/npbench/polybench/test_k2mm.py --docc --size=M --n_runs=1 --target=openmp
+          tags: { framework: docc, device: cpu, model: openmp, precision: double }
+        docc-omp-prof:
+          command: venv/bin/python3 python/benchmarks/npbench/polybench/test_k2mm.py --docc --size=M --n_runs=1 --target=openmp
+          tags: { framework: docc, device: cpu, model: openmp, precision: double, profiling: true }
+          metrics: ["flop_fp64", "flop_fp32", "dram_volume", "l2_volume"]
+    k3mm:
+      energy: true
+      measurements: 10
+      mode: "control"
+      env:
+        DOCC_REUSE_BINARIES: 1
+      variants:
+        numpy:
+          command: venv/bin/python3 python/benchmarks/npbench/polybench/test_k3mm.py --numpy --size=M --n_runs=1
+          tags: { framework: numpy, device: cpu, model: openmp, precision: double, baseline: true }
+        docc-sequential:
+          command: venv/bin/python3 python/benchmarks/npbench/polybench/test_k3mm.py --docc --size=M --n_runs=1 --target=sequential --remote-tuning
+          tags: { framework: docc, device: cpu, model: sequential, precision: double, remote-tuning: true }
+        docc-sequential-prof:
+          command: venv/bin/python3 python/benchmarks/npbench/polybench/test_k3mm.py --docc --size=M --n_runs=1 --target=sequential --remote-tuning
+          tags: { framework: docc, device: cpu, model: sequential, precision: double, profiling: true, remote-tuning: true }
+          metrics: ["flop_fp64", "flop_fp32", "dram_volume", "l2_volume"]
+        docc-omp:
+          command: venv/bin/python3 python/benchmarks/npbench/polybench/test_k3mm.py --docc --size=M --n_runs=1 --target=openmp
+          tags: { framework: docc, device: cpu, model: openmp, precision: double }
+        docc-omp-prof:
+          command: venv/bin/python3 python/benchmarks/npbench/polybench/test_k3mm.py --docc --size=M --n_runs=1 --target=openmp
+          tags: { framework: docc, device: cpu, model: openmp, precision: double, profiling: true }
+          metrics: ["flop_fp64", "flop_fp32", "dram_volume", "l2_volume"]
+    mvt:
+      energy: true
+      measurements: 10
+      mode: "control"
+      env:
+        DOCC_REUSE_BINARIES: 1
+      variants:
+        numpy:
+          command: venv/bin/python3 python/benchmarks/npbench/polybench/test_mvt.py --numpy --size=M --n_runs=1
+          tags: { framework: numpy, device: cpu, model: openmp, precision: double, baseline: true }
+        docc-sequential:
+          command: venv/bin/python3 python/benchmarks/npbench/polybench/test_mvt.py --docc --size=M --n_runs=1 --target=sequential --remote-tuning
+          tags: { framework: docc, device: cpu, model: sequential, precision: double, remote-tuning: true }
+        docc-sequential-prof:
+          command: venv/bin/python3 python/benchmarks/npbench/polybench/test_mvt.py --docc --size=M --n_runs=1 --target=sequential --remote-tuning
+          tags: { framework: docc, device: cpu, model: sequential, precision: double, profiling: true, remote-tuning: true }
+          metrics: ["flop_fp64", "flop_fp32", "dram_volume", "l2_volume"]
+        docc-omp:
+          command: venv/bin/python3 python/benchmarks/npbench/polybench/test_mvt.py --docc --size=M --n_runs=1 --target=openmp
+          tags: { framework: docc, device: cpu, model: openmp, precision: double }
+        docc-omp-prof:
+          command: venv/bin/python3 python/benchmarks/npbench/polybench/test_mvt.py --docc --size=M --n_runs=1 --target=openmp
+          tags: { framework: docc, device: cpu, model: openmp, precision: double, profiling: true }
+          metrics: ["flop_fp64", "flop_fp32", "dram_volume", "l2_volume"]
+    symm:
+      energy: true
+      measurements: 10
+      mode: "control"
+      env:
+        DOCC_REUSE_BINARIES: 1
+      variants:
+        numpy:
+          command: venv/bin/python3 python/benchmarks/npbench/polybench/test_symm.py --numpy --size=M --n_runs=1
+          tags: { framework: numpy, device: cpu, model: openmp, precision: double, baseline: true }
+        docc-sequential:
+          command: venv/bin/python3 python/benchmarks/npbench/polybench/test_symm.py --docc --size=M --n_runs=1 --target=sequential --remote-tuning
+          tags: { framework: docc, device: cpu, model: sequential, precision: double, remote-tuning: true }
+        docc-sequential-prof:
+          command: venv/bin/python3 python/benchmarks/npbench/polybench/test_symm.py --docc --size=M --n_runs=1 --target=sequential --remote-tuning
+          tags: { framework: docc, device: cpu, model: sequential, precision: double, profiling: true, remote-tuning: true }
+          metrics: ["flop_fp64", "flop_fp32", "dram_volume", "l2_volume"]
+        docc-omp:
+          command: venv/bin/python3 python/benchmarks/npbench/polybench/test_symm.py --docc --size=M --n_runs=1 --target=openmp
+          tags: { framework: docc, device: cpu, model: openmp, precision: double }
+        docc-omp-prof:
+          command: venv/bin/python3 python/benchmarks/npbench/polybench/test_symm.py --docc --size=M --n_runs=1 --target=openmp
+          tags: { framework: docc, device: cpu, model: openmp, precision: double, profiling: true }
+          metrics: ["flop_fp64", "flop_fp32", "dram_volume", "l2_volume"]
+    syr2k:
+      energy: true
+      measurements: 10
+      mode: "control"
+      env:
+        DOCC_REUSE_BINARIES: 1
+      variants:
+        numpy:
+          command: venv/bin/python3 python/benchmarks/npbench/polybench/test_syr2k.py --numpy --size=M --n_runs=1
+          tags: { framework: numpy, device: cpu, model: openmp, precision: double, baseline: true }
+        docc-sequential:
+          command: venv/bin/python3 python/benchmarks/npbench/polybench/test_syr2k.py --docc --size=M --n_runs=1 --target=sequential --remote-tuning
+          tags: { framework: docc, device: cpu, model: sequential, precision: double, remote-tuning: true }
+        docc-sequential-prof:
+          command: venv/bin/python3 python/benchmarks/npbench/polybench/test_syr2k.py --docc --size=M --n_runs=1 --target=sequential --remote-tuning
+          tags: { framework: docc, device: cpu, model: sequential, precision: double, profiling: true, remote-tuning: true }
+          metrics: ["flop_fp64", "flop_fp32", "dram_volume", "l2_volume"]
+        docc-omp:
+          command: venv/bin/python3 python/benchmarks/npbench/polybench/test_syr2k.py --docc --size=M --n_runs=1 --target=openmp
+          tags: { framework: docc, device: cpu, model: openmp, precision: double }
+        docc-omp-prof:
+          command: venv/bin/python3 python/benchmarks/npbench/polybench/test_syr2k.py --docc --size=M --n_runs=1 --target=openmp
+          tags: { framework: docc, device: cpu, model: openmp, precision: double, profiling: true }
+          metrics: ["flop_fp64", "flop_fp32", "dram_volume", "l2_volume"]
+    syrk:
+      energy: true
+      measurements: 10
+      mode: "control"
+      env:
+        DOCC_REUSE_BINARIES: 1
+      variants:
+        numpy:
+          command: venv/bin/python3 python/benchmarks/npbench/polybench/test_syrk.py --numpy --size=M --n_runs=1
+          tags: { framework: numpy, device: cpu, model: openmp, precision: double, baseline: true }
+        docc-sequential:
+          command: venv/bin/python3 python/benchmarks/npbench/polybench/test_syrk.py --docc --size=M --n_runs=1 --target=sequential --remote-tuning
+          tags: { framework: docc, device: cpu, model: sequential, precision: double, remote-tuning: true }
+        docc-sequential-prof:
+          command: venv/bin/python3 python/benchmarks/npbench/polybench/test_syrk.py --docc --size=M --n_runs=1 --target=sequential --remote-tuning
+          tags: { framework: docc, device: cpu, model: sequential, precision: double, profiling: true, remote-tuning: true }
+          metrics: ["flop_fp64", "flop_fp32", "dram_volume", "l2_volume"]
+        docc-omp:
+          command: venv/bin/python3 python/benchmarks/npbench/polybench/test_syrk.py --docc --size=M --n_runs=1 --target=openmp
+          tags: { framework: docc, device: cpu, model: openmp, precision: double }
+        docc-omp-prof:
+          command: venv/bin/python3 python/benchmarks/npbench/polybench/test_syrk.py --docc --size=M --n_runs=1 --target=openmp
+          tags: { framework: docc, device: cpu, model: openmp, precision: double, profiling: true }
+          metrics: ["flop_fp64", "flop_fp32", "dram_volume", "l2_volume"]
+    trmm:
+      energy: true
+      measurements: 10
+      mode: "control"
+      env:
+        DOCC_REUSE_BINARIES: 1
+      variants:
+        numpy:
+          command: venv/bin/python3 python/benchmarks/npbench/polybench/test_trmm.py --numpy --size=M --n_runs=1
+          tags: { framework: numpy, device: cpu, model: openmp, precision: double, baseline: true }
+        docc-sequential:
+          command: venv/bin/python3 python/benchmarks/npbench/polybench/test_trmm.py --docc --size=M --n_runs=1 --target=sequential --remote-tuning
+          tags: { framework: docc, device: cpu, model: sequential, precision: double, remote-tuning: true }
+        docc-sequential-prof:
+          command: venv/bin/python3 python/benchmarks/npbench/polybench/test_trmm.py --docc --size=M --n_runs=1 --target=sequential --remote-tuning
+          tags: { framework: docc, device: cpu, model: sequential, precision: double, profiling: true, remote-tuning: true }
+          metrics: ["flop_fp64", "flop_fp32", "dram_volume", "l2_volume"]
+        docc-omp:
+          command: venv/bin/python3 python/benchmarks/npbench/polybench/test_trmm.py --docc --size=M --n_runs=1 --target=openmp
+          tags: { framework: docc, device: cpu, model: openmp, precision: double }
+        docc-omp-prof:
+          command: venv/bin/python3 python/benchmarks/npbench/polybench/test_trmm.py --docc --size=M --n_runs=1 --target=openmp
+          tags: { framework: docc, device: cpu, model: openmp, precision: double, profiling: true }
+          metrics: ["flop_fp64", "flop_fp32", "dram_volume", "l2_volume"]
