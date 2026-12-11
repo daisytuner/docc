@@ -16,13 +16,12 @@ jobs:
     timeout-minutes: 60
     runs-on:
       group: dahlia
-      labels: RTX5060
+      labels: Linux
     container:
       image: daisytuner/docc-run-env-llvm21-ubuntu-24.04-et:latest-amd64
       options: >-
         --security-opt seccomp=/etc/containers/seccomp-papi.json
         --security-opt unmask=/sys/devices:/sys/bus/event_source
-        --gpus=all
 
     steps:
       - uses: actions/checkout@v7
@@ -71,19 +70,6 @@ jobs:
         run: |
           cd build
           ./arg-capture-io/tests/capture_io_test
-
-      - name: Test RTL
-        run: |
-          export CPATH=/usr/local/include:$CPATH
-          export LIBRARY_PATH=/usr/local/lib:$LIBRARY_PATH
-          export LD_LIBRARY_PATH=/usr/local/lib:$LD_LIBRARY_PATH
-          export PATH=/usr/local/bin:$PATH
-
-          pip install pytest pytest-xdist --break-system-packages
-          pip install jsonschema --break-system-packages
-
-          cd rtl/tests
-          pytest -v -s rtl_tests.py
 
       - name: Coveralls
         uses: coverallsapp/github-action@v2
@@ -135,6 +121,57 @@ jobs:
           # Run production server transfer-tuning tests
           cd "$GITHUB_WORKSPACE/build"
           ./rpc/tests/sdfgrpc_daisytuner_rpc_test
+
+  # The RTL tests only need daisy_rtl + arg_capture_io, but compile CUDA apps
+  # (nvcc) and read NVML counters through PAPI, hence a GPU runner.
+  rtl-tests-linux:
+    timeout-minutes: 30
+    runs-on:
+      group: dahlia
+      labels: RTX5060
+    container:
+      image: daisytuner/docc-run-env-llvm21-ubuntu-24.04-cuda12.8:latest-amd64
+      options: >-
+        --security-opt seccomp=/etc/containers/seccomp-papi.json
+        --security-opt unmask=/sys/devices:/sys/bus/event_source
+        --gpus=all
+
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+
+      - name: Prepare workspace
+        uses: ./.github/actions/prepare-workspace
+
+      - name: Build RTL
+        run: |
+          cmake \
+            -G Ninja \
+            -B build \
+            -DCMAKE_C_COMPILER=clang-21 \
+            -DCMAKE_CXX_COMPILER=clang++-21 \
+            -DCMAKE_INSTALL_PREFIX=/usr/local \
+            -DCMAKE_BUILD_TYPE=Debug \
+            -DSDFG_BUILD_TESTS=OFF \
+            -DBUILD_TESTS:BOOL=OFF \
+            -DBUILD_BENCHMARKS:BOOL=OFF \
+            -DBUILD_BENCHMARKS_GOOGLE:BOOL=OFF
+          ninja -C build daisy_rtl arg_capture_io
+          cmake --install build --component compile-runtime
+
+      - name: Test RTL
+        run: |
+          export CPATH=/usr/local/include:$CPATH
+          export LIBRARY_PATH=/usr/local/lib:$LIBRARY_PATH
+          export LD_LIBRARY_PATH=/usr/local/lib:$LD_LIBRARY_PATH
+          export PATH=/usr/local/bin:$PATH
+
+          pip install pytest pytest-xdist --break-system-packages
+          pip install jsonschema --break-system-packages
+
+          cd rtl/tests
+          pytest -v -s rtl_tests.py
 
   inference-tests-linux:
     timeout-minutes: 60
