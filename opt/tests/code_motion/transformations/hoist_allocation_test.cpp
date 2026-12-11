@@ -4,11 +4,11 @@
 
 #include "compile_and_load.h"
 #include "sdfg/analysis/analysis.h"
+#include "sdfg/code_motion/code_motion.h"
 #include "sdfg/code_motion/passes/loop_invariant_code_motion.h"
 #include "sdfg/code_motion/plugin.h"
 #include "sdfg/data_flow/library_nodes/stdlib/free.h"
 #include "sdfg/data_flow/library_nodes/stdlib/malloc.h"
-#include "sdfg/passes/opt_pipeline.h"
 #include "sdfg/structured_control_flow/map.h"
 #include "sdfg/types/pointer.h"
 
@@ -91,8 +91,8 @@ struct Program {
 TEST(HoistAllocationTest, LicmReusesBufferAcrossIterations) {
     Program p;
     analysis::AnalysisManager analyses(p.builder.subject());
-    auto pipeline = passes::code_motion();
-    ASSERT_TRUE(pipeline.run(p.builder, analyses));
+    auto cmp = code_motion::pipeline();
+    ASSERT_TRUE(cmp.run(p.builder, analyses));
     auto& root = p.builder.subject().root();
     ASSERT_EQ(root.size(), 3u);
     EXPECT_EQ(&root.at(0), p.allocation);
