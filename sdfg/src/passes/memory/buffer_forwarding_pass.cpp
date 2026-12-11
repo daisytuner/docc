@@ -1,4 +1,4 @@
-#include "sdfg/passes/buffer_forwarding_pass.h"
+#include "sdfg/passes/memory/buffer_forwarding_pass.h"
 
 #include <functional>
 #include <optional>

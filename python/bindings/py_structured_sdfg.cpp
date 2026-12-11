@@ -16,6 +16,7 @@
 
 #include <sdfg/analysis/analysis.h>
 #include <sdfg/builder/structured_sdfg_builder.h>
+#include <sdfg/code_motion/code_motion.h>
 #include <sdfg/codegen/code_generators/cpp_code_generator.h>
 #include <sdfg/codegen/instrumentation/arg_capture_plan.h>
 #include <sdfg/codegen/instrumentation/instrumentation_plan.h>
@@ -27,15 +28,14 @@
 #include <sdfg/fp_math/passes/fp_contraction.h>
 #include <sdfg/loops/passes/loop_normal_form.h>
 #include <sdfg/parallelization/passes/auto_parallelization.h>
-#include <sdfg/passes/buffer_forwarding_pass.h>
 #include <sdfg/passes/dataflow/dead_data_elimination.h>
 #include <sdfg/passes/dataflow/tensor_to_pointer_conversion.h>
 #include <sdfg/passes/dot_expansion_pass.h>
+#include <sdfg/passes/memory/buffer_forwarding_pass.h>
 #include <sdfg/passes/offloading/cuda_library_node_rewriter_pass.h>
 #include <sdfg/passes/offloading/device_buffer_reuse_pass.h>
 #include <sdfg/passes/offloading/lanes_map_predication.h>
 #include <sdfg/passes/offloading/reduction_shared_memory_delinearization.h>
-#include <sdfg/passes/opt_pipeline.h>
 #include <sdfg/passes/pipeline.h>
 #include <sdfg/passes/rpc/rpc_scheduling_pass.h>
 #include <sdfg/passes/structured_control_flow/common_assignment_elimination.h>
@@ -343,7 +343,7 @@ void PyStructuredSDFG::simplify(const docc::target::TargetOptions& options) {
     memlet_combine.run(builder_opt, analysis_manager);
 
     // Move code out of loops where possible
-    auto code_motion = sdfg::passes::code_motion();
+    auto code_motion = sdfg::code_motion::pipeline();
     code_motion.run(builder_opt, analysis_manager);
 
     // Convert pointer-based iterators to indvar usage
