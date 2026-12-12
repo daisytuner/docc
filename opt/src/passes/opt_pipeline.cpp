@@ -1,20 +1,16 @@
 #include "sdfg/passes/pipeline.h"
 
-#include "sdfg/passes/offloading/code_motion/block_hoisting.h"
-#include "sdfg/passes/offloading/code_motion/block_sorting.h"
+#include "sdfg/code_motion/passes/common_branch_code_motion.h"
+#include "sdfg/code_motion/passes/loop_invariant_code_motion.h"
 
 namespace sdfg {
 namespace passes {
 
-/**
- * @deprecated does not scale, only use in experimental setups and limited testing.
- * To be replaced by a smarter BlockHoisting pass, that requires 1 call instead this pipeline
- **/
 Pipeline code_motion() {
     Pipeline p("CodeMotion");
 
-    p.register_pass<BlockHoistingPass>();
-    p.register_pass<BlockSortingPass>();
+    p.register_pass<code_motion::CommonBranchCodeMotion>();
+    p.register_pass<code_motion::LoopInvariantCodeMotion>();
 
     return p;
 };
