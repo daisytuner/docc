@@ -1085,3 +1085,56 @@ TEST(DataTransferMinimizationPassTest, KeepsTheCopyOutOverwritingAHostWrite) {
 
     EXPECT_EQ(staging.transfers("S", false), 1);
 }
+
+TEST(DataTransferMinimizationPassTest, KeepsTheCopyInOfAMallocReachedThroughALoopBackedge) {
+    // A = malloc(); for i: { H2D+alloc A; D2H+free A }: from the second iteration on, the copy in reads what the
+    // previous iteration copied out, so it must stay even though the malloc reaches it on loop entry.
+    sdfg::builder::StructuredSDFGBuilder builder("loop", sdfg::FunctionType_CPU);
+    sdfg::analysis::AnalysisManager analysis_manager(builder.subject());
+    auto& root = builder.subject().root();
+    types::Scalar base_desc(types::PrimitiveType::Float);
+    types::Pointer desc(base_desc);
+    builder.add_container("A", desc);
+    builder.add_container("__daisy_offload_A", desc);
+    builder.add_container("i", types::Scalar(types::PrimitiveType::Int64));
+
+    auto& block_malloc = builder.add_block(root);
+    auto& malloc_node = builder.add_library_node<stdlib::MallocNode>(block_malloc, DebugInfo(), symbolic::integer(400));
+    builder.add_computational_memlet(block_malloc, malloc_node, "_ret", builder.add_access(block_malloc, "A"), {}, desc);
+
+    auto i = symbolic::symbol("i");
+    auto& loop =
+        builder
+            .add_for(root, i, symbolic::Lt(i, symbolic::integer(3)), symbolic::zero(), symbolic::add(i, symbolic::one()));
+    auto [block_h2d, memcpy_node_h2d] = offloading::add_offloading_block<cuda::CUDADataOffloadingNode>(
+        builder,
+        loop.root(),
+        "A",
+        "__daisy_offload_A",
+        offloading::DataTransferDirection::H2D,
+        offloading::BufferLifecycle::ALLOC,
+        desc,
+        {},
+        symbolic::integer(400),
+        symbolic::integer(0)
+    );
+    offloading::add_offloading_block<cuda::CUDADataOffloadingNode>(
+        builder,
+        loop.root(),
+        "A",
+        "__daisy_offload_A",
+        offloading::DataTransferDirection::D2H,
+        offloading::BufferLifecycle::FREE,
+        desc,
+        {},
+        symbolic::integer(400),
+        symbolic::integer(0)
+    );
+
+    passes::DataTransferMinimizationPass pass;
+    pass.run(builder, analysis_manager);
+    EXPECT_EQ(
+        dynamic_cast<cuda::CUDADataOffloadingNode&>(memcpy_node_h2d).transfer_direction(),
+        offloading::DataTransferDirection::H2D
+    );
+}
