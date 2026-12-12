@@ -1,4 +1,4 @@
-#include "sdfg/scheduling/a_priori_loop_nest_normalization.h"
+#include "sdfg/scheduling/sdfg/a_priori_loop_nest_normalization.h"
 
 #include "sdfg/passes/dataflow/dead_data_elimination.h"
 #include "sdfg/passes/pipeline.h"
@@ -7,6 +7,7 @@
 
 namespace sdfg {
 namespace scheduling {
+namespace sdfg {
 
 bool APrioriLoopNestNormalization::
     schedule(builder::StructuredSDFGBuilder& builder, analysis::AnalysisManager& analysis_manager) {
@@ -23,5 +24,6 @@ bool APrioriLoopNestNormalization::
     return true;
 }
 
+} // namespace sdfg
 } // namespace scheduling
 } // namespace sdfg

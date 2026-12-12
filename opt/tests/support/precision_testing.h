@@ -13,7 +13,7 @@
 #include "sdfg/data_flow/library_nodes/math/tensor/matmul_node.h"
 #include "sdfg/plugins/plugins.h"
 #include "sdfg/plugins/targets.h"
-#include "sdfg/scheduling/passthrough_scheduler.h"
+#include "sdfg/scheduling/sdfg/passthrough_scheduler.h"
 #include "sdfg/structured_control_flow/control_flow_node.h"
 #include "sdfg/visitor/for_each.h"
 
@@ -144,7 +144,7 @@ struct PrecisionTestTargets {
                 target->precision = precision(name);
                 target->scheduling.create_sdfg_scheduler = [](const docc::target::TargetOptions&) {
                     return std::unique_ptr<
-                        passes::scheduler::SDFGScheduler>(std::make_unique<scheduling::PassthroughScheduler>());
+                        passes::scheduler::SDFGScheduler>(std::make_unique<scheduling::sdfg::PassthroughScheduler>());
                 };
                 target->scheduling.create_loop_schedulers = [](const docc::target::TargetOptions&) {
                     return std::vector<std::shared_ptr<passes::scheduler::LoopScheduler>>{};

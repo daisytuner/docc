@@ -3,7 +3,7 @@
 #include <stdexcept>
 
 #include "sdfg/scheduling/loops/loop_scheduling_pass.h"
-#include "sdfg/scheduling/passthrough_scheduler.h"
+#include "sdfg/scheduling/sdfg/passthrough_scheduler.h"
 
 namespace sdfg {
 namespace scheduling {
@@ -21,7 +21,8 @@ bool schedule(
     }
 
     std::unique_ptr<passes::scheduler::SDFGScheduler> sdfg_scheduler =
-        config.normalize ? target->scheduling.create_sdfg_scheduler(options) : std::make_unique<PassthroughScheduler>();
+        config.normalize ? target->scheduling.create_sdfg_scheduler(options)
+                         : std::make_unique<sdfg::PassthroughScheduler>();
     bool changed = sdfg_scheduler->schedule(builder, analysis_manager);
     if (config.on_normal_form) {
         config.on_normal_form(builder.subject());

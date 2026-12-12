@@ -15,8 +15,8 @@
 #include "sdfg/passes/offloading/rocm_library_node_rewriter_pass.h"
 #include "sdfg/passes/scheduler/cuda_offload_scheduler.h"
 #include "sdfg/passes/scheduler/rocm_offload_scheduler.h"
-#include "sdfg/scheduling/a_priori_loop_nest_normalization.h"
-#include "sdfg/scheduling/passthrough_scheduler.h"
+#include "sdfg/scheduling/sdfg/a_priori_loop_nest_normalization.h"
+#include "sdfg/scheduling/sdfg/passthrough_scheduler.h"
 #include "sdfg/targets/cuda/cuda_offload_dispatcher_strategy.h"
 #include "sdfg/targets/rocm/rocm_offload_dispatcher_strategy.h"
 
@@ -89,7 +89,7 @@ static DoccTarget cuda_target = {
     .scheduling =
         {.create_sdfg_scheduler =
              [](const TargetOptions& options) -> std::unique_ptr<sdfg::passes::scheduler::SDFGScheduler> {
-             return std::make_unique<sdfg::scheduling::PassthroughScheduler>();
+             return std::make_unique<sdfg::scheduling::sdfg::PassthroughScheduler>();
          },
          .create_loop_schedulers =
              [](const TargetOptions& options) -> std::vector<std::shared_ptr<sdfg::passes::scheduler::LoopScheduler>> {
@@ -174,7 +174,7 @@ static DoccTarget rocm_target = {
     .scheduling =
         {.create_sdfg_scheduler =
              [](const TargetOptions& options) -> std::unique_ptr<sdfg::passes::scheduler::SDFGScheduler> {
-             return std::make_unique<sdfg::scheduling::PassthroughScheduler>();
+             return std::make_unique<sdfg::scheduling::sdfg::PassthroughScheduler>();
          },
          .create_loop_schedulers =
              [](const TargetOptions& options) -> std::vector<std::shared_ptr<sdfg::passes::scheduler::LoopScheduler>> {
@@ -197,7 +197,7 @@ static DoccTarget sequential_target = {
     },
     .scheduling = {
         .create_sdfg_scheduler = [](const TargetOptions&) -> std::unique_ptr<sdfg::passes::scheduler::SDFGScheduler> {
-            return std::make_unique<sdfg::scheduling::APrioriLoopNestNormalization>();
+            return std::make_unique<sdfg::scheduling::sdfg::APrioriLoopNestNormalization>();
         },
         .create_loop_schedulers =
             [](const TargetOptions& options) -> std::vector<std::shared_ptr<sdfg::passes::scheduler::LoopScheduler>> {
