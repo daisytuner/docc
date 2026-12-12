@@ -166,6 +166,10 @@ struct DoccTarget {
         return api_ver >= 5 && lift_einsums;
     }
 
+    /// Whether the Python frontends parse array sizes as symbols, when the user leaves symbolic_shapes unset; false for
+    /// a target that compiles only constant sizes.
+    bool symbolic_shapes = true;
+
     /// Prepares tensor/contraction layouts before precision lowering introduces scales and slices; run by
     /// fp_math::lower_precision in every frontend. Added without an API version of its own: plugins must be built
     /// against the docc headers they are loaded into.

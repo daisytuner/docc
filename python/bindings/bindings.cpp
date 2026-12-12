@@ -1476,6 +1476,16 @@ PYBIND11_MODULE(_sdfg, m) {
         "Whether Python contraction detection is enabled by default for the target"
     );
 
+    m.def(
+        "target_default_symbolic_shapes",
+        [](const std::string& target) {
+            auto* handler = docc_context.get_target_handler(target);
+            return !handler || handler->symbolic_shapes;
+        },
+        py::arg("target"),
+        "Whether the Python frontends parse array sizes as symbols by default for the target"
+    );
+
     // Statistics
     m.def(
         "_enable_statistics",

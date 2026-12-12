@@ -19,6 +19,7 @@ from docc.sdfg import (
     resolve_contraction_precision,
     target_default_scalar_types,
     target_default_einsum,
+    target_default_symbolic_shapes,
 )
 from docc.sdfg._sdfg import (
     _enable_statistics,
@@ -141,7 +142,8 @@ class DoccOptions:
 
     # Frontend: parse array shapes as symbolic sizes (``_s{i}`` arguments) when
     # True, or bake in the concrete integer sizes from the example inputs when
-    # False.
+    # False. Unset takes the target's default (DoccTarget::symbolic_shapes),
+    # True unless the target compiles only constant sizes.
     symbolic_shapes: Optional[bool] = None
 
     # Python frontend: untyped numeric literals and inferred scalar expressions.
@@ -203,7 +205,7 @@ class DoccOptions:
         if self.device_residency is None:
             self.device_residency = self.target in ("cuda", "rocm")
         if self.symbolic_shapes is None:
-            self.symbolic_shapes = True
+            self.symbolic_shapes = target_default_symbolic_shapes(self.target)
         default_float, default_int = target_default_scalar_types(self.target)
         if self.default_float is None:
             self.default_float = default_float
