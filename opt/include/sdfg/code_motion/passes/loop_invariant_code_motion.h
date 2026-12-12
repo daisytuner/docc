@@ -4,7 +4,7 @@
 
 namespace sdfg::code_motion {
 
-/// Hoists loop-invariant blocks when their repeated execution can safely be replaced by one execution.
+/// Hoists loop-invariant blocks and eligible transient allocation lifetimes.
 class LoopInvariantCodeMotion : public passes::Pass {
 public:
     std::string name() override {
