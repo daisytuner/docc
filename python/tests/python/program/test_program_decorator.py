@@ -187,3 +187,14 @@ def test_symbolic_shapes_disabled_no_cache_alias():
     b2 = np.random.rand(16, 32)
     res2 = add(a2, b2)
     assert np.allclose(res2, a2 + b2)
+
+
+def test_symbolic_shapes_target_default(monkeypatch):
+    from docc.compiler import DoccOptions
+
+    monkeypatch.setattr(
+        "docc.compiler.docc_program.target_default_symbolic_shapes",
+        lambda target: False,
+    )
+    assert DoccOptions().symbolic_shapes is False
+    assert DoccOptions(symbolic_shapes=True).symbolic_shapes is True

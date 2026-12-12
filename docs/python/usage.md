@@ -68,7 +68,7 @@ All arrays of a call must be either NumPy or CuPy arrays. If a function cannot r
 | `target`                | `"none"`            | Target, see above                                                                                                 |
 | `category`              | `"server"`          | Hardware class: `edge`, `desktop`, `server`                                                                       |
 | `remote_tuning`         | `False`             | Query the Daisytuner optimization database for known-good optimizations (transfer tuning)                         |
-| `symbolic_shapes`       | `True`              | Compile for arbitrary array sizes. With `False`, the sizes of the first call are compiled in.                     |
+| `symbolic_shapes`       | target default, else `True` | Compile for arbitrary array sizes. With `False`, the sizes of the first call are compiled in; targets that compile only constant sizes default to `False` |
 | `default_float`         | target default, else `"float64"` | Python floating-point literals and inferred scalar expressions: `"float32"` or `"float64"`                      |
 | `default_int`           | target default, else `"int64"` | Python integer literals: `"int32"` or `"int64"`; out-of-range literals are rejected                                |
 | `approximate_math`      | `False`             | Use fast, approximate math functions: device intrinsics on GPUs (for example `__expf`), `pow` retaining its negative-base domain via `powf`; on Linux x86-64 CPUs, glibc's vector math library (`libmvec`, a few ulp), and math functions no longer set `errno` |
