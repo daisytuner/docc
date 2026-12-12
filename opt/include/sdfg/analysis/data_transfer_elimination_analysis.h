@@ -64,6 +64,11 @@ struct ExposedOffload {
     ExposedOffload(OffloadHolder* offload, std::string container, int read_count = 0)
         : offload(offload), container(std::move(container)), read_count(read_count) {
     }
+
+    /// The same transfer in flight for the same container; read_count is informational only.
+    bool same_fact(const ExposedOffload& other) const {
+        return offload == other.offload && container == other.container;
+    }
 };
 
 /**
@@ -143,6 +148,8 @@ protected:
     std::unordered_map<std::string, std::vector<const data_flow::Memlet*>> reads_;
     bool full_kill_ = false;
     DataTransferEliminationCandidateCollector& collector_;
+    // Set while finalize() reports candidates from the converged incoming set.
+    mutable bool collecting_ = false;
 
     enum class KillingType {
         // No match
@@ -163,6 +170,7 @@ protected:
 public:
     OffloadState(DataTransferEliminationCandidateCollector& collector);
     void apply_kills_and_changes(ExposedType& exposed) const override;
+    void finalize() override;
 
     void found_escape(const std::string& container);
     void found_full_barrier(ControlFlowNode& node);
