@@ -291,9 +291,16 @@ class PyTorchProgram(DoccProgram):
         if not os.path.exists(output_folder_path) and docc_reuse_sources:
             docc_reuse_sources: bool | None = None
 
-        if not os.path.exists(output_folder_path) and docc_reuse_binaries:
+        # Reuse needs what an earlier build with reuse left: the artifact and the post-schedule SDFG; without them, as
+        # after a build without reuse, compile anew.
+        reusable: bool = os.path.exists(
+            f"{output_folder_path}/{artifact_file(self.options.target, f'__docc_{self.name}')}"
+        ) and os.path.exists(
+            f"{output_folder_path}/__docc_{self.name}.py5.post_sched.json"
+        )
+        if not reusable and docc_reuse_binaries:
             docc_reuse_binaries: bool | None = None
-        elif (
+        if (
             os.path.exists(output_folder_path)
             and not docc_reuse_binaries
             and not docc_reuse_sources
