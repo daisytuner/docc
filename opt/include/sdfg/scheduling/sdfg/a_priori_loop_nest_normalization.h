@@ -4,10 +4,10 @@
 
 namespace sdfg {
 namespace scheduling {
+namespace sdfg {
 
 /**
- * @brief Brings the SDFG into docc's loop nest normal form before loop scheduling (see reordering::normalize), then
- * propagates symbols and removes the dead data and code this leaves.
+ * @brief Brings the SDFG into a normal form before loop scheduling for CPU targets.
  *
  * Normalizing loop nests a priori lets simple loop schedulers find the parallelism of complex applications.
  *
@@ -19,5 +19,6 @@ public:
     bool schedule(builder::StructuredSDFGBuilder& builder, analysis::AnalysisManager& analysis_manager) override;
 };
 
+} // namespace sdfg
 } // namespace scheduling
 } // namespace sdfg

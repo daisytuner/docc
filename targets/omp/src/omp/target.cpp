@@ -14,7 +14,7 @@
 #include "sdfg/passes/expansion/library_node_expansion_pass.h"
 #include "sdfg/passes/expansion/switch_expander.h"
 #include "sdfg/plugins/targets.h"
-#include "sdfg/scheduling/a_priori_loop_nest_normalization.h"
+#include "sdfg/scheduling/sdfg/a_priori_loop_nest_normalization.h"
 
 namespace docc::target::omp {
 
@@ -43,7 +43,7 @@ static DoccTarget openmp_target = {
     },
     .scheduling =
         {.create_sdfg_scheduler = [](const TargetOptions&) -> std::unique_ptr<sdfg::passes::scheduler::SDFGScheduler> {
-             return std::make_unique<sdfg::scheduling::APrioriLoopNestNormalization>();
+             return std::make_unique<sdfg::scheduling::sdfg::APrioriLoopNestNormalization>();
          },
          .create_loop_schedulers =
              [](const TargetOptions& options) -> std::vector<std::shared_ptr<sdfg::passes::scheduler::LoopScheduler>> {

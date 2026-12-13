@@ -6,7 +6,7 @@
 #include <sdfg/passes/targets/target_mapping_pass.h>
 #include <sdfg/plugins/plugins.h>
 #include <sdfg/plugins/target_mapping.h>
-#include <sdfg/scheduling/a_priori_loop_nest_normalization.h>
+#include <sdfg/scheduling/sdfg/a_priori_loop_nest_normalization.h>
 
 #include "docc/target/et/target.h"
 
@@ -107,7 +107,7 @@ DoccTarget et_target = {
     },
     .scheduling =
         {.create_sdfg_scheduler = [](const TargetOptions&) -> std::unique_ptr<sdfg::passes::scheduler::SDFGScheduler> {
-             return std::make_unique<sdfg::scheduling::APrioriLoopNestNormalization>();
+             return std::make_unique<sdfg::scheduling::sdfg::APrioriLoopNestNormalization>();
          },
          .create_loop_schedulers =
              [](const TargetOptions& options) -> std::vector<std::shared_ptr<sdfg::passes::scheduler::LoopScheduler>> {

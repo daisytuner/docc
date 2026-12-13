@@ -117,8 +117,8 @@ set(SOURCE_FILES
     src/passes/targets/device_residency.cpp
     src/passes/targets/target_mapping_pass.cpp
     src/scheduling/loops/loop_scheduling_pass.cpp
-    src/scheduling/a_priori_loop_nest_normalization.cpp
-    src/scheduling/passthrough_scheduler.cpp
+    src/scheduling/sdfg/a_priori_loop_nest_normalization.cpp
+    src/scheduling/sdfg/passthrough_scheduler.cpp
     src/scheduling/target_scheduling.cpp
     src/targets/cuda/blas/batched_gemm.cpp
     src/targets/cuda/blas/dot.cpp
