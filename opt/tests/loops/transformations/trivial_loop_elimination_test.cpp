@@ -313,3 +313,31 @@ TEST(TrivialLoopEliminationPassTest, NotApplicable) {
     ASSERT_EQ(maps.size(), 1);
     EXPECT_EQ(maps[0], &map);
 }
+
+TEST(TrivialLoopEliminationPassTest, EliminatesTrivialMapsAtAnyDepth) {
+    // map (i = 0; i < N) { map (j = 0; j < 1) { map (k = 0; k < 1) {...} } } -> map (i = 0; i < N) {...}
+    builder::StructuredSDFGBuilder builder("sdfg_1", FunctionType_CPU);
+    types::Scalar int_type(types::PrimitiveType::Int64);
+    builder.add_container("N", int_type, true);
+    for (auto name : {"i", "j", "k"}) {
+        builder.add_container(name, int_type);
+    }
+    auto& root = builder.subject().root();
+
+    auto& map_i =
+        add_seq_map(builder, root, "i", symbolic::Lt(symbolic::symbol("i"), symbolic::symbol("N")), symbolic::zero());
+    auto& map_j =
+        add_seq_map(builder, map_i.root(), "j", symbolic::Lt(symbolic::symbol("j"), symbolic::one()), symbolic::zero());
+    auto& map_k =
+        add_seq_map(builder, map_j.root(), "k", symbolic::Lt(symbolic::symbol("k"), symbolic::one()), symbolic::zero());
+    auto& block = builder.add_block(map_k.root());
+
+    analysis::AnalysisManager analysis_manager(builder.subject());
+    loops::TrivialLoopEliminationPass pass;
+    EXPECT_TRUE(pass.run(builder, analysis_manager));
+
+    ASSERT_EQ(root.size(), 1);
+    EXPECT_EQ(&root.at(0), &map_i);
+    ASSERT_EQ(map_i.root().size(), 1);
+    EXPECT_EQ(&map_i.root().at(0), &block);
+}
