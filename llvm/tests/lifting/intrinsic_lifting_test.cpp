@@ -504,73 +504,53 @@ entry:
     lifting::Lifting lifting(TLI, *function, sdfg::FunctionType_CPU);
     auto sdfg = lifting.run();
 
-    EXPECT_EQ(sdfg->containers().size(), 3);
+    // fmuladd permits but does not require fusion: a multiplication into a new product, feeding an addition
+    EXPECT_EQ(sdfg->containers().size(), 4);
     EXPECT_TRUE(sdfg->exists("_0"));
     EXPECT_TRUE(sdfg->exists("i"));
     EXPECT_TRUE(sdfg->exists("j"));
 
-    bool found_add = false;
+    bool found = false;
     for (auto& state : sdfg->states()) {
         if (state.dataflow().nodes().size() == 0) {
             continue;
         }
-        EXPECT_FALSE(found_add);
+        EXPECT_FALSE(found);
+        found = true;
 
         auto& data_flow = state.dataflow();
-        EXPECT_EQ(data_flow.nodes().size(), 5);
-        EXPECT_EQ(data_flow.edges().size(), 4);
+        // i, j, 1.0f, product, _0 and the two tasklets
+        EXPECT_EQ(data_flow.nodes().size(), 7);
+        EXPECT_EQ(data_flow.edges().size(), 6);
 
-        auto tasklet = *data_flow.tasklets().begin();
-        EXPECT_EQ(tasklet->code(), sdfg::data_flow::TaskletCode::fp_fma);
-        EXPECT_EQ(tasklet->inputs().size(), 3);
-        EXPECT_EQ(tasklet->inputs().at(0), "_in1");
-        EXPECT_EQ(tasklet->inputs().at(1), "_in2");
-        EXPECT_EQ(tasklet->inputs().at(2), "_in3");
-
-        sdfg::types::Scalar base_type(sdfg::types::PrimitiveType::Float);
-
-        auto iedge1 = &(*data_flow.in_edges(*tasklet).begin());
-        auto iedge2 = &(*++data_flow.in_edges(*tasklet).begin());
-        auto iedge3 = &(*++(++data_flow.in_edges(*tasklet).begin()));
-        if (iedge1->dst_conn() != "_in1") {
-            std::swap(iedge1, iedge2);
+        const sdfg::data_flow::Tasklet* multiply = nullptr;
+        const sdfg::data_flow::Tasklet* addition = nullptr;
+        for (auto* tasklet : data_flow.tasklets()) {
+            EXPECT_NE(tasklet->code(), sdfg::data_flow::TaskletCode::fp_fma);
+            if (tasklet->code() == sdfg::data_flow::TaskletCode::fp_mul) {
+                multiply = tasklet;
+            } else if (tasklet->code() == sdfg::data_flow::TaskletCode::fp_add) {
+                addition = tasklet;
+            }
         }
-        if (iedge1->dst_conn() != "_in1") {
-            std::swap(iedge1, iedge3);
-        }
-        if (iedge2->dst_conn() != "_in2") {
-            std::swap(iedge2, iedge3);
-        }
+        ASSERT_NE(multiply, nullptr);
+        ASSERT_NE(addition, nullptr);
 
-        EXPECT_EQ(iedge1->subset().size(), 0);
-        EXPECT_EQ(iedge1->base_type(), base_type);
-        EXPECT_EQ(iedge1->dst_conn(), "_in1");
-        auto& src1 = dynamic_cast<const sdfg::data_flow::AccessNode&>(iedge1->src());
-        EXPECT_EQ(src1.data(), "i");
-
-        EXPECT_EQ(iedge2->subset().size(), 0);
-        EXPECT_EQ(iedge2->base_type(), base_type);
-        EXPECT_EQ(iedge2->dst_conn(), "_in2");
-        auto& src2 = dynamic_cast<const sdfg::data_flow::AccessNode&>(iedge2->src());
-        EXPECT_EQ(src2.data(), "j");
-
-        EXPECT_EQ(iedge3->subset().size(), 0);
-        EXPECT_EQ(iedge3->base_type(), base_type);
-        EXPECT_EQ(iedge3->dst_conn(), "_in3");
-        auto& src3 = dynamic_cast<const sdfg::data_flow::AccessNode&>(iedge3->src());
-        EXPECT_EQ(src3.data(), "1.0f");
-
-        auto& oedge = *data_flow.out_edges(*tasklet).begin();
-        EXPECT_EQ(oedge.subset().size(), 0);
-        EXPECT_EQ(oedge.base_type(), base_type);
-        EXPECT_EQ(oedge.src_conn(), tasklet->outputs().at(0));
-
-        auto& dst = dynamic_cast<const sdfg::data_flow::AccessNode&>(oedge.dst());
-        EXPECT_EQ(dst.data(), "_0");
-
-        found_add = true;
+        auto source = [&](const sdfg::data_flow::Tasklet& tasklet, size_t input) {
+            auto& memlet = *data_flow.in_edges_by_connector(tasklet).at(input);
+            return dynamic_cast<const sdfg::data_flow::AccessNode&>(memlet.src()).data();
+        };
+        EXPECT_EQ(source(*multiply, 0), "i");
+        EXPECT_EQ(source(*multiply, 1), "j");
+        auto& product =
+            dynamic_cast<const sdfg::data_flow::AccessNode&>((*data_flow.out_edges(*multiply).begin()).dst());
+        EXPECT_EQ(source(*addition, 0), product.data());
+        EXPECT_EQ(source(*addition, 1), "1.0f");
+        auto& result =
+            dynamic_cast<const sdfg::data_flow::AccessNode&>((*data_flow.out_edges(*addition).begin()).dst());
+        EXPECT_EQ(result.data(), "_0");
     }
-    EXPECT_TRUE(found_add);
+    EXPECT_TRUE(found);
 }
 
 TEST(IntrinsicLiftingTest, Visitsmax) {

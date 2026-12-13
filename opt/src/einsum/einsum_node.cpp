@@ -471,18 +471,15 @@ bool EinsumNode::expand(builder::StructuredSDFGBuilder& builder, analysis::Analy
             in_types.erase(this->input(inp + 1));
             in_types.insert({this->input(inp + 1), tmp_type});
         }
-        std::string int_conn0 = conn_to_internal.at(this->input(inp));
-        std::string int_conn1 = conn_to_internal.at(this->input(inp + 1));
-        std::string int_conn2 = conn_to_internal.at(this->input(inp + 2));
-        auto& tasklet = builder.add_tasklet(
-            *new_block, data_flow::TaskletCode::fp_fma, {"_out"}, {int_conn0, int_conn1, int_conn2}, this->debug_info()
-        );
+        // The last two factors and the accumulator, fused into an FMA by fp_math::fuse_fmas where allowed.
+        auto [multiply, addition] =
+            builder.add_multiply_add(*new_block, out_type->primitive_type(), this->debug_info());
         builder.add_memlet(
             *new_block,
             *new_in_accesses.at(this->input(inp)),
             "void",
-            tasklet,
-            int_conn0,
+            multiply,
+            "_in1",
             in_indices.at(this->input(inp)),
             in_types.at(this->input(inp)),
             this->debug_info()
@@ -491,8 +488,8 @@ bool EinsumNode::expand(builder::StructuredSDFGBuilder& builder, analysis::Analy
             *new_block,
             *new_in_accesses.at(this->input(inp + 1)),
             "void",
-            tasklet,
-            int_conn1,
+            multiply,
+            "_in2",
             in_indices.at(this->input(inp + 1)),
             in_types.at(this->input(inp + 1)),
             this->debug_info()
@@ -501,14 +498,14 @@ bool EinsumNode::expand(builder::StructuredSDFGBuilder& builder, analysis::Analy
             *new_block,
             *new_in_accesses.at(this->input(inp + 2)),
             "void",
-            tasklet,
-            int_conn2,
+            addition,
+            "_in2",
             in_indices.at(this->input(inp + 2)),
             in_types.at(this->input(inp + 2)),
             this->debug_info()
         );
         builder.add_memlet(
-            *new_block, tasklet, "_out", *new_out_access, "void", this->out_indices(), *out_type, this->debug_info()
+            *new_block, addition, "_out", *new_out_access, "void", this->out_indices(), *out_type, this->debug_info()
         );
     }
 

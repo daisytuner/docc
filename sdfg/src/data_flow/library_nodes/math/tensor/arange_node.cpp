@@ -195,22 +195,20 @@ passes::LibNodeExpander::ExpandOutcome ArangeNode::
         i_access = &cast_tmp_access;
     }
 
-    // Special case: Use FMA
+    // Special case: start + i * step
     if (!start_zero && !step_one && is_float) {
         auto& start_access = standalone->add_indirect_read_access(new_block, START_IDX);
         auto& step_access = standalone->add_indirect_read_access(new_block, STEP_IDX);
         auto& result_access = standalone->add_indirect_write_access(new_block, RESULT_PTR_IDX);
-        auto& fma_tasklet = builder.add_tasklet(
-            new_block, data_flow::TaskletCode::fp_fma, "_out", {"_in1", "_in2", "_in3"}, this->debug_info_
-        );
-        builder.add_computational_memlet(new_block, *i_access, fma_tasklet, "_in1", {}, base_type, this->debug_info_);
+        auto [multiply, addition] = builder.add_multiply_add(new_block, base_type.primitive_type(), this->debug_info_);
+        builder.add_computational_memlet(new_block, *i_access, multiply, "_in1", {}, base_type, this->debug_info_);
         builder
-            .add_computational_memlet(new_block, step_access, fma_tasklet, "_in2", {}, base_type, step_edge.debug_info());
+            .add_computational_memlet(new_block, step_access, multiply, "_in2", {}, base_type, step_edge.debug_info());
         builder
-            .add_computational_memlet(new_block, start_access, fma_tasklet, "_in3", {}, base_type, step_edge.debug_info());
+            .add_computational_memlet(new_block, start_access, addition, "_in2", {}, base_type, step_edge.debug_info());
         builder.add_computational_memlet(
             new_block,
-            fma_tasklet,
+            addition,
             "_out",
             result_access,
             loop_vars,

@@ -419,6 +419,12 @@ public:
         const DebugInfo& debug_info = DebugInfo()
     );
 
+    /// Adds a multiplication feeding an addition to @p block, computing in @p type; returns the multiplication and the
+    /// addition, whose "_in2" is the addend.
+    std::pair<data_flow::Tasklet&, data_flow::Tasklet&> add_multiply_add(
+        structured_control_flow::Block& block, types::PrimitiveType type, const DebugInfo& debug_info = DebugInfo()
+    );
+
     data_flow::Memlet& add_memlet(
         structured_control_flow::Block& block,
         data_flow::DataFlowNode& src,

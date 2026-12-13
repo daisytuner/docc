@@ -1,3 +1,4 @@
+import glob
 import sys
 import os
 import pytest
@@ -198,3 +199,23 @@ def test_symbolic_shapes_target_default(monkeypatch):
     )
     assert DoccOptions().symbolic_shapes is False
     assert DoccOptions(symbolic_shapes=True).symbolic_shapes is True
+
+
+@pytest.mark.parametrize("fuse_fma", [None, False])
+def test_fuse_fma_unset_takes_target_default(fuse_fma):
+    # Unset, the compiler resolves fuse_fma to the target's default, which fuses.
+    @native(target="sequential", fuse_fma=fuse_fma)
+    def axpy(x, y):
+        return 2.0 * x + y
+
+    x, y = np.random.rand(16), np.random.rand(16)
+    assert np.allclose(axpy(x, y), 2.0 * x + y)
+    assert axpy.options.fuse_fma is fuse_fma
+    sdfg = axpy.last_sdfg
+    assert sdfg is not None
+    folder = sdfg.metadata("output_dir")
+    code = "".join(
+        open(path).read()
+        for path in glob.glob(os.path.join(folder, "**", "*.cpp"), recursive=True)
+    )
+    assert ("fma(" in code) == (fuse_fma is None)
