@@ -213,6 +213,10 @@ class TestRunner:
             cmd += self._docc_flags
             cmd += ["-docc-dot-scheduled"]
 
+        # clang's default -ffp-contract=on lets the backend fuse a multiply-add written as one expression where the
+        # target has FMA (e.g. on ARM, not on x86 without -mfma), which docc does not model: compare both without it.
+        cmd += ["-ffp-contract=off"]
+
         output_file = output_path / "a.out"
         cmd += ["-o", str(output_file.absolute())]
         print(

@@ -751,16 +751,19 @@ passes::LibNodeExpander::ExpandOutcome MatMulNaiveExpander::handle_expand(
         auto b = factor(b_node, b_idx, b_pointer, *iedge_b);
 
         if (fp) {
-            // Single fused multiply-add: Y[...] = A[...] * B[...] + Y[...].
-            auto& fma =
-                builder.add_tasklet(code_block, data_flow::fp_fma, "_out", {"_in1", "_in2", "_in3"}, block.debug_info());
-            builder.add_computational_memlet(code_block, *a.node, fma, "_in1", a.subset, *a.type, iedge_a->debug_info())
+            // Y[...] = A[...] * B[...] + Y[...], fused into an FMA where contraction is allowed.
+            auto [multiply, addition] = builder.add_multiply_add(code_block, y_prim, block.debug_info());
+            builder
+                .add_computational_memlet(code_block, *a.node, multiply, "_in1", a.subset, *a.type, iedge_a->debug_info())
                 .add_metadata(MatMulNode::OPERAND_METADATA_KEY, "A");
-            builder.add_computational_memlet(code_block, *b.node, fma, "_in2", b.subset, *b.type, iedge_b->debug_info())
+            builder
+                .add_computational_memlet(code_block, *b.node, multiply, "_in2", b.subset, *b.type, iedge_b->debug_info())
                 .add_metadata(MatMulNode::OPERAND_METADATA_KEY, "B");
-            builder.add_computational_memlet(code_block, y_in, fma, "_in3", y_idx, y_pointer, iedge_y->debug_info())
+            builder
+                .add_computational_memlet(code_block, y_in, addition, "_in2", y_idx, y_pointer, iedge_y->debug_info())
                 .add_metadata(MatMulNode::OPERAND_METADATA_KEY, "Y");
-            builder.add_computational_memlet(code_block, fma, "_out", y_out, y_idx, y_pointer, iedge_y->debug_info())
+            builder
+                .add_computational_memlet(code_block, addition, "_out", y_out, y_idx, y_pointer, iedge_y->debug_info())
                 .add_metadata(MatMulNode::OPERAND_METADATA_KEY, "Y");
         } else {
             // Integer path (no integer FMA): prod = A * B; Y = prod + Y.

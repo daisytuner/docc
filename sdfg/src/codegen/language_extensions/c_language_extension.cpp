@@ -4,6 +4,7 @@
 #include <string>
 
 #include "sdfg/codegen/utils.h"
+#include "sdfg/data_flow/library_nodes/math/cmath/cmath_node.h"
 #include "sdfg/data_flow/tasklet.h"
 #include "sdfg/exceptions.h"
 #include "sdfg/types/type.h"
@@ -216,8 +217,13 @@ std::string CLanguageExtension::tasklet(const data_flow::Tasklet& tasklet) {
             return tasklet.inputs().at(0) + " / " + tasklet.inputs().at(1);
         case data_flow::TaskletCode::fp_rem:
             return "fmod(" + tasklet.inputs().at(0) + ", " + tasklet.inputs().at(1) + ")";
-        case data_flow::TaskletCode::fp_fma:
-            return tasklet.inputs().at(0) + " * " + tasklet.inputs().at(1) + " + " + tasklet.inputs().at(2);
+        case data_flow::TaskletCode::fp_fma: {
+            auto& oedge = *tasklet.get_parent().out_edges(tasklet).begin();
+            auto name =
+                math::cmath::get_cmath_intrinsic_name(math::cmath::CMathFunction::fma, oedge.base_type().primitive_type());
+            auto& in = tasklet.inputs();
+            return name + "(" + in.at(0) + ", " + in.at(1) + ", " + in.at(2) + ")";
+        }
         case data_flow::TaskletCode::fp_oeq:
             return tasklet.inputs().at(0) + " == " + tasklet.inputs().at(1);
         case data_flow::TaskletCode::fp_one:
