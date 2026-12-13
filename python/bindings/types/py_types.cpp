@@ -111,6 +111,16 @@ void register_types(py::module& m) {
                 return st.value();
             }
         )
+        .def_property_readonly(
+            "allocation_size",
+            [](const StorageType& st) -> std::optional<std::string> {
+                if (st.allocation_size().is_null()) {
+                    return std::nullopt;
+                }
+                return st.allocation_size()->__str__();
+            },
+            "Bytes to allocate, as an expression; None if unknown"
+        )
         .def("__repr__", [](const StorageType& st) {
             return "<StorageType value='" + st.value() + "'>";
         });
@@ -119,7 +129,10 @@ void register_types(py::module& m) {
     py::class_<IType>(m, "Type")
         .def("print", &IType::print)
         .def("__repr__", &IType::print)
-        .def_property_readonly("primitive_type", &IType::primitive_type);
+        .def_property_readonly("primitive_type", &IType::primitive_type)
+        .def_property_readonly("storage_type", [](const IType& self) {
+            return self.storage_type();
+        });
 
     // Scalar
     py::class_<Scalar, IType>(m, "Scalar").def(py::init<PrimitiveType>(), py::arg("primitive_type"));
@@ -236,6 +249,15 @@ void register_types(py::module& m) {
             [](const Tensor& self) {
                 return self.total_size()->__str__();
             }
+        )
+        .def(
+            "allocation_size",
+            [](const Tensor& self) {
+                // Bytes up to the highest addressed element, as passes::TensorAllocationSizeInference records them.
+                auto element = sdfg::symbolic::size_of_type(self.element_type());
+                return sdfg::symbolic::simplify(sdfg::symbolic::mul(self.layout().memory_span(), element))->__str__();
+            },
+            "Bytes a buffer holding the tensor spans, up to its highest addressed element"
         )
         .def(
             "newaxis",
