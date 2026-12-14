@@ -34,6 +34,7 @@ set(SOURCE_FILES
     src/fp_math/transformations/fuse_fma.cpp
     src/fp_math/transformations/unfuse_fma.cpp
     src/loops/passes/collapse_pass.cpp
+    src/loops/passes/loop_branches.cpp
     src/loops/passes/loop_normal_form.cpp
     src/loops/passes/map_delinearization.cpp
     src/loops/passes/trivial_loop_elimination_pass.cpp

@@ -45,6 +45,7 @@ set(TEST_FILES
     fp_math/passes/reciprocal_math_test.cpp
     fp_math/transformations/fuse_fma_test.cpp
     fp_math/transformations/unfuse_fma_test.cpp
+    loops/passes/loop_branches_test.cpp
     loops/passes/loop_normal_form_test.cpp
     loops/passes/tiling_pass_test.cpp
     loops/transformations/collapse_to_depth_test.cpp
