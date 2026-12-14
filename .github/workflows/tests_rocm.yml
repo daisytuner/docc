@@ -71,7 +71,6 @@ jobs:
             -Dpybind11_DIR=$GITHUB_WORKSPACE/.venv/lib/python3.12/site-packages/pybind11/share/cmake/pybind11 \
             -DMLIR_BUILD_FRONTEND=ON \
             -DMLIR_DIR=/usr/lib/llvm-21/lib/cmake/mlir \
-            -DLLVM_EXTERNAL_LIT=/usr/lib/llvm-21/build/utils/lit/lit.py \
             -DSDFG_BUILD_TESTS=OFF \
             -DINSTALL_GTEST=OFF \
             -DBUILD_TESTS:BOOL=OFF \

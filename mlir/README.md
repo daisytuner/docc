@@ -25,7 +25,6 @@ cmake -G Ninja \
     -DMLIR_BUILD_FRONTEND=ON \
     -DMLIR_BUILD_TESTS=ON \
     -DMLIR_DIR=/usr/lib/llvm-21/lib/cmake/mlir \
-    -DLLVM_EXTERNAL_LIT=/usr/lib/llvm-21/build/utils/lit/lit.py \
     -DWITH_SYMENGINE_THREAD_SAFE=ON \
     -DWITH_SYMENGINE_RCP=ON \
     -DINSTALL_GTEST=OFF \
@@ -34,12 +33,6 @@ cmake -G Ninja \
     -DBUILD_BENCHMARKS_GOOGLE:BOOL=OFF \
     ..
 ninja -j$(nproc)
-```
-
-To verify, the basic dialects and translation work, run the tests:
-
-```bash
-ninja check-docc-mlir
 ```
 
 ## License
