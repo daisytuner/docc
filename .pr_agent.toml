@@ -1,0 +1,22 @@
+[config]
+model = "github_copilot/gpt-5.3-codex"
+fallback_models = []
+
+[github_action_config]
+auto_describe = true
+auto_review = true
+auto_improve = false
+handle_push_trigger = true
+push_commands = [
+    "/describe",
+    "/review",
+    "/ask 'Apply only the architecture-review skill. Write a standalone Markdown summary titled Architecture Assessment. Follow the skill output guidance, cite evidence from the diff, mark unknowns, and explain if the assessment does not apply.'",
+    "/ask 'Apply only the dependency-review skill. Write a standalone Markdown summary titled Dependency Assessment. Follow the skill output guidance, cite evidence from the diff, mark unknowns, and explain if the assessment does not apply.'",
+]
+
+[pr_description]
+enable_pr_diagram = true
+publish_labels = true
+
+[skills]
+enabled = true
