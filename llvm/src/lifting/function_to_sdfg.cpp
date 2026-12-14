@@ -14,11 +14,11 @@
 #include <sdfg/analysis/analysis.h>
 #include <sdfg/analysis/users.h>
 #include <sdfg/builder/sdfg_builder.h>
+#include <sdfg/code_motion/code_motion.h>
 #include <sdfg/helpers/helpers.h>
 #include <sdfg/loops/passes/loop_normal_form.h>
 #include <sdfg/parallelization/passes/auto_parallelization.h>
 #include <sdfg/passes/debug_info_propagation.h>
-#include <sdfg/passes/opt_pipeline.h>
 #include <sdfg/passes/pipeline.h>
 #include <sdfg/passes/schedules/expansion_pass.h>
 #include <sdfg/passes/structured_control_flow/pointer_evolution.h>
@@ -795,7 +795,7 @@ std::unique_ptr<sdfg::StructuredSDFG> FunctionToSDFG::simplify(std::unique_ptr<s
     dump_structured_sdfg(builder_opt.subject(), "9.memletcomb");
 
     // Move code out of loops where possible
-    sdfg::passes::Pipeline code_motion = sdfg::passes::code_motion();
+    sdfg::passes::Pipeline code_motion = sdfg::code_motion::pipeline();
     code_motion.run(builder_opt, analysis_manager);
 
     dump_structured_sdfg(builder_opt.subject(), "10.codemotion");

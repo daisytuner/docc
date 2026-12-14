@@ -204,12 +204,12 @@ def test_backprop(compiler="clang-21"):
     verifier = SDFGVerification(
         verification={
             "sdfgs": 25,
-            "WHILE": 6,
             "FOR": 37,
             "SEQUENTIAL": 58,
+            "WHILE": 6,
             "CUDAOffloading": 26,
-            "MAP": 35,
-            "CUDA_Offload": 14,
+            "MAP": 36,
+            "CUDA_Offload": 15,
         },
     )
     runner = TestRunner(

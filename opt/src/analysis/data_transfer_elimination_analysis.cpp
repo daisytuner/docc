@@ -245,6 +245,13 @@ void OffloadState::found_offload_node(Block& block, offloading::DataOffloadingNo
     }
 }
 
+void OffloadState::finalize() {
+    ExposedType exposed = incoming_;
+    collecting_ = true;
+    apply_kills_and_changes(exposed);
+    collecting_ = false;
+}
+
 void OffloadState::add_h2d_entry(const OffloadHolder& entry) {
     h2d_nodes_.emplace(entry.offload_node->element_id(), std::make_unique<OffloadHolder>(entry));
     // todo also need to remove generated ones killed by this. But right now, only max 1 per block anyway
@@ -264,10 +271,12 @@ void OffloadState::apply_kills_and_changes(ExposedType& exposed) const {
         auto container_reads = reads_.find(exposedOffload.container);
         if (container_reads != reads_.end() && !container_reads->second.empty()) {
             if (holder.malloc_node) { // mallocs are just killed on first use
-                DEBUG_PRINTLN(
-                    "In-flight malloc area of #" << holder.malloc_node->element_id()
-                                                 << " is read without being initialized!"
-                );
+                if (collecting_) {
+                    DEBUG_PRINTLN(
+                        "In-flight malloc area of #" << holder.malloc_node->element_id()
+                                                     << " is read without being initialized!"
+                    );
+                }
                 it = exposed.erase(it);
                 continue;
             } else { // track if a live var is read
@@ -283,9 +292,13 @@ void OffloadState::apply_kills_and_changes(ExposedType& exposed) const {
         auto [kill_type, killing_entry] = find_killing_entry_node(exposedOffload);
         if (kill_type != KillingType::None) {
             if (kill_type == KillingType::DeviceReuse) {
-                collector_.found_transfer_reuse_pair(exposedOffload, *killing_entry);
+                if (collecting_) {
+                    collector_.found_transfer_reuse_pair(exposedOffload, *killing_entry);
+                }
             } else if (kill_type == KillingType::EmptyHostMalloc) {
-                collector_.found_empty_host_malloc(exposedOffload, *killing_entry);
+                if (collecting_) {
+                    collector_.found_empty_host_malloc(exposedOffload, *killing_entry);
+                }
             } else if (kill_type == KillingType::DeviceCleanFree) {
                 // we have a on-device-alloc that survived without kills to the on-device-free
                 // -> promote this to a host-relevant D2H point, that might be reused
@@ -299,7 +312,9 @@ void OffloadState::apply_kills_and_changes(ExposedType& exposed) const {
                     continue;
                 }
             } else if (kill_type == KillingType::RedundantD2H) {
-                collector_.found_redundant_d2h_pair(exposedOffload, *killing_entry);
+                if (collecting_) {
+                    collector_.found_redundant_d2h_pair(exposedOffload, *killing_entry);
+                }
             }
             it = exposed.erase(it);
             continue;

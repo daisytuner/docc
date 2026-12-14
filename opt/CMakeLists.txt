@@ -53,8 +53,12 @@ set(SOURCE_FILES
     src/loops/transformations/trivial_loop_elimination.cpp
     src/loops/transformations/unroll_transform.cpp
     src/loops/transformations/vectorize_transform.cpp
+    src/code_motion/code_motion.cpp
     src/code_motion/movable.cpp
+    src/code_motion/passes/common_branch_code_motion.cpp
+    src/code_motion/passes/loop_invariant_code_motion.cpp
     src/code_motion/transformations/block_fission.cpp
+    src/code_motion/transformations/hoist_allocation.cpp
     src/code_motion/transformations/hoist_child.cpp
     src/code_motion/transformations/move_child.cpp
     src/parallelization/analysis/parallel_patterns.cpp
@@ -91,8 +95,6 @@ set(SOURCE_FILES
     src/passes/redundant_zero_init_elimination_pass.cpp
     src/passes/dot_expansion_pass.cpp
     src/passes/expansion/conv_im2col_expander.cpp
-    src/passes/offloading/code_motion/block_hoisting.cpp
-    src/passes/offloading/code_motion/block_sorting.cpp
     src/passes/offloading/cuda_library_node_expansion_pass.cpp
     src/passes/offloading/cuda_library_node_rewriter_pass.cpp
     src/passes/offloading/cuda_library_node_transfer_extraction_pass.cpp
@@ -109,7 +111,6 @@ set(SOURCE_FILES
     src/passes/offloading/rocm_library_node_rewriter_pass.cpp
     src/passes/offloading/rocm_library_node_transfer_extraction_pass.cpp
     src/passes/offloading/sync_condition_propagation.cpp
-    src/passes/opt_pipeline.cpp
     src/passes/redundant_load_elimination_pass.cpp
     src/passes/scalar_promotion_pass.cpp
     src/passes/scheduler/cuda_offload_scheduler.cpp

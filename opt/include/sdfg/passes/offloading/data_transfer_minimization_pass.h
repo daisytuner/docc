@@ -50,6 +50,9 @@ protected:
     bool eliminate_redundant_d2h(
         builder::StructuredSDFGBuilder& builder, analysis::OffloadHolder& h2d, analysis::OffloadHolder& d2h
     );
+    /// Removes the copy of every copy-in whose device buffer the next kernel overwrites entirely before reading any of
+    /// it, keeping the allocation: the copied data is never observed, whatever the host holds.
+    bool eliminate_dead_copy_ins(builder::StructuredSDFGBuilder& builder);
 };
 
 

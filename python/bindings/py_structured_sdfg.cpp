@@ -16,6 +16,7 @@
 
 #include <sdfg/analysis/analysis.h>
 #include <sdfg/builder/structured_sdfg_builder.h>
+#include <sdfg/code_motion/code_motion.h>
 #include <sdfg/codegen/code_generators/cpp_code_generator.h>
 #include <sdfg/codegen/instrumentation/arg_capture_plan.h>
 #include <sdfg/codegen/instrumentation/instrumentation_plan.h>
@@ -35,7 +36,6 @@
 #include <sdfg/passes/offloading/device_buffer_reuse_pass.h>
 #include <sdfg/passes/offloading/lanes_map_predication.h>
 #include <sdfg/passes/offloading/reduction_shared_memory_delinearization.h>
-#include <sdfg/passes/opt_pipeline.h>
 #include <sdfg/passes/pipeline.h>
 #include <sdfg/passes/rpc/rpc_scheduling_pass.h>
 #include <sdfg/passes/structured_control_flow/common_assignment_elimination.h>
@@ -63,8 +63,6 @@
 #include "docc/util/docc_paths.h"
 #include "sdfg/passes/dataflow/tasklet_fusion.h"
 #include "sdfg/passes/memory/tensor_allocation_size_inference.h"
-#include "sdfg/passes/offloading/code_motion/block_hoisting.h"
-#include "sdfg/passes/offloading/code_motion/block_sorting.h"
 #include "sdfg/passes/offloading/cuda_library_node_expansion_pass.h"
 #include "sdfg/passes/offloading/data_transfer_minimization_pass.h"
 #include "sdfg/passes/offloading/rocm_library_node_expansion_pass.h"
@@ -345,10 +343,8 @@ void PyStructuredSDFG::simplify(const docc::target::TargetOptions& options) {
     memlet_combine.run(builder_opt, analysis_manager);
 
     // Move code out of loops where possible
-    // sdfg::passes::BlockSortingPass block_sorting_pass;
-    // block_sorting_pass.run(builder_opt, analysis_manager);
-    sdfg::passes::BlockHoistingPass block_hoisting;
-    block_hoisting.run(builder_opt, analysis_manager);
+    auto code_motion = sdfg::code_motion::pipeline();
+    code_motion.run(builder_opt, analysis_manager);
 
     // Convert pointer-based iterators to indvar usage
     sdfg::passes::PointerEvolution pointer_evolution_pass;
@@ -366,8 +362,7 @@ void PyStructuredSDFG::simplify(const docc::target::TargetOptions& options) {
     map_conversion_pass.run(builder_opt, analysis_manager);
 
     // Move code out of maps where possible
-    // block_sorting_pass.run(builder_opt, analysis_manager);
-    block_hoisting.run(builder_opt, analysis_manager);
+    code_motion.run(builder_opt, analysis_manager);
 
     // Dead code elimination
     dde.run(builder_opt, analysis_manager);
