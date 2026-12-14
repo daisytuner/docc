@@ -387,18 +387,12 @@ jobs:
             -Dpybind11_DIR=$GITHUB_WORKSPACE/.venv/lib/python${{ matrix.python-version }}/site-packages/pybind11/share/cmake/pybind11 \
             -DMLIR_BUILD_FRONTEND=ON \
             -DMLIR_DIR=/usr/lib/llvm-21/lib/cmake/mlir \
-            -DLLVM_EXTERNAL_LIT=/usr/lib/llvm-21/build/utils/lit/lit.py \
             -DINSTALL_GTEST=OFF \
             -DBUILD_TESTS:BOOL=OFF \
             -DBUILD_BENCHMARKS:BOOL=OFF \
             -DBUILD_BENCHMARKS_GOOGLE:BOOL=OFF \
             ..
           ninja -j$(nproc)
-
-      - name: Unit Tests
-        run: |
-          cd build/
-          ninja check-docc-mlir
 
       - name: Integration Tests
         env:

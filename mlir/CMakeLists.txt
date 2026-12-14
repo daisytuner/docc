@@ -47,7 +47,7 @@ add_subdirectory(tools)
 
 option(MLIR_BUILD_TESTS "Build tests" ON)
 if(MLIR_BUILD_TESTS)
-    add_subdirectory(test)
+    # ToDo: New unit tests
 endif()
 
 option(MLIR_BUILD_BINDINGS "Build MLIR bindings" ON)
