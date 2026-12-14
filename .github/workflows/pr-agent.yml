@@ -13,6 +13,10 @@ jobs:
 
     runs-on: ubuntu-latest
 
+    concurrency:
+      group: pr-agent-${{ github.event.pull_request.number }}
+      cancel-in-progress: true
+
     permissions:
       contents: read
       issues: write
@@ -23,14 +27,6 @@ jobs:
       CONFIG__FALLBACK_MODELS: '[]'
       SKILLS__ENABLED: "true"
       SKILLS__PATHS: '[".github/skills"]'
-      GITHUB_ACTION_CONFIG__PUSH_COMMANDS: >-
-        ["/describe", "/review",
-        "/ask 'Apply only the architecture-review skill. Write a standalone Markdown summary titled
-        Architecture Assessment. Follow the skill output guidance, cite evidence from the diff,
-        mark unknowns, and explain if the assessment does not apply.'",
-        "/ask 'Apply only the dependency-review skill. Write a standalone Markdown summary titled
-        Dependency Assessment. Follow the skill output guidance, cite evidence from the diff,
-        mark unknowns, and explain if the assessment does not apply.'"]
 
     steps:
       - name: Check out PR base for review skills
@@ -84,13 +80,16 @@ jobs:
           github_action_config.auto_review: "true"
           github_action_config.auto_improve: "false"
           GITHUB_ACTION_CONFIG__HANDLE_PUSH_TRIGGER: "true"
+          GITHUB_ACTION_CONFIG__PUSH_COMMANDS: '["/describe", "/review"]'
 
-      - name: Run assessment asks on PR opening
-        if: github.event.action == 'opened'
+      - name: Update PR assessment comments
+        if: github.event.action == 'opened' || github.event.action == 'synchronize'
         shell: bash
         env:
           GITHUB__USER_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           PR_URL: ${{ github.event.pull_request.html_url }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          CONFIG__PUBLISH_OUTPUT: "false"
         run: |
           docker run --rm -i \
             --workdir /github/workspace \
@@ -99,24 +98,58 @@ jobs:
             --env GITHUB_COPILOT_TOKEN_DIR=/copilot \
             --env GITHUB__USER_TOKEN --env PR_URL --env CONFIG__MODEL \
             --env CONFIG__FALLBACK_MODELS --env SKILLS__ENABLED --env SKILLS__PATHS \
-            --env GITHUB_ACTION_CONFIG__PUSH_COMMANDS \
+            --env GITHUB_REPOSITORY --env PR_NUMBER --env CONFIG__PUBLISH_OUTPUT \
             --entrypoint python pragent/pr-agent:github_action - <<'PY'
           import json
           import os
           import subprocess
           import sys
+          from pathlib import Path
+          from tempfile import TemporaryDirectory
 
-          from pr_agent.agent.pr_agent import parse_command
+          from github import Auth, Github
+          from pr_agent.commands.pr_questions import _sanitize_slash_commands
 
-          commands = json.loads(os.environ["GITHUB_ACTION_CONFIG__PUSH_COMMANDS"])
-          asks = [args for command in commands if (args := parse_command(command)) and args[0] == "/ask"]
-          if not asks:
-              raise SystemExit("No assessment /ask commands are configured.")
-          for _, *question in asks:
-              subprocess.run(
-                  [sys.executable, "-m", "pr_agent.cli", "--pr_url", os.environ["PR_URL"], "ask", *question],
-                  check=True,
-              )
+          with Github(auth=Auth.Token(os.environ["GITHUB__USER_TOKEN"])) as github:
+              issue = github.get_repo(os.environ["GITHUB_REPOSITORY"]).get_issue(int(os.environ["PR_NUMBER"]))
+              bot_comments = [
+                  comment for comment in issue.get_comments().reversed
+                  if comment.user and comment.user.login == "github-actions[bot]"
+              ]
+
+              for kind in ("architecture", "dependency"):
+                  title = f"{kind.title()} Assessment"
+                  question = (
+                      f"Apply only the {kind}-review skill. Write a standalone Markdown summary titled "
+                      f"{title}. Follow the skill output guidance, cite evidence from the diff, "
+                      "mark unknowns, and explain if the assessment does not apply."
+                  )
+                  with TemporaryDirectory() as temp:
+                      result = Path(temp) / "answer.json"
+                      subprocess.run(
+                          [sys.executable, "-m", "pr_agent.cli", "--pr_url", os.environ["PR_URL"],
+                           "--json-output", str(result), "ask", question],
+                          check=True,
+                      )
+                      answer = json.loads(result.read_text(encoding="utf-8"))["answer"].strip()
+                  if not answer:
+                      raise SystemExit(f"PR-Agent returned an empty {title}.")
+
+                  marker = f"<!-- docc:pr-agent:{kind}-assessment -->"
+                  body = f"{marker}\n\n{_sanitize_slash_commands(answer)}"
+                  existing = next((comment for comment in bot_comments if comment.body.startswith(marker + "\n")), None)
+                  if existing is None:
+                      # Adopt the newest legacy answer to this exact question, never a human comment.
+                      legacy = f"\n{question}\n\n### **Answer:**\n"
+                      existing = next(
+                          (comment for comment in bot_comments
+                           if comment.body.startswith("### **Ask**") and legacy in comment.body),
+                          None,
+                      )
+                  if existing is None:
+                      issue.create_comment(body)
+                  elif existing.body != body:
+                      existing.edit(body)
           PY
 
       - name: Remove Copilot credentials
