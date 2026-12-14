@@ -8,6 +8,7 @@
 #include "sdfg/codegen/code_generators/cpp_code_generator.h"
 #include "sdfg/data_flow/library_nodes/call_node.h"
 #include "sdfg/data_flow/library_nodes/stdlib/free.h"
+#include "sdfg/data_flow/library_nodes/stdlib/malloc.h"
 #include "sdfg/element.h"
 #include "sdfg/function.h"
 #include "sdfg/passes/dataflow/dead_data_elimination.h"
@@ -1137,4 +1138,101 @@ TEST(DataTransferMinimizationPassTest, KeepsTheCopyInOfAMallocReachedThroughALoo
         dynamic_cast<cuda::CUDADataOffloadingNode&>(memcpy_node_h2d).transfer_direction(),
         offloading::DataTransferDirection::H2D
     );
+}
+
+namespace {
+
+/// A = malloc(); for i: { H2D+alloc A; kernel on A's 100 floats; D2H+free A }, the kernel writing 1.0 or adding it.
+cuda::CUDADataOffloadingNode& build_copy_in_before_kernel(sdfg::builder::StructuredSDFGBuilder& builder, bool reads) {
+    auto& root = builder.subject().root();
+    types::Scalar base_desc(types::PrimitiveType::Float);
+    types::Pointer desc(base_desc);
+    builder.add_container("A", desc);
+    builder.add_container("__daisy_offload_A", desc);
+    builder.add_container("i", types::Scalar(types::PrimitiveType::Int64));
+    builder.add_container("j", types::Scalar(types::PrimitiveType::Int64));
+
+    auto& block_malloc = builder.add_block(root);
+    auto& malloc_node = builder.add_library_node<stdlib::MallocNode>(block_malloc, DebugInfo(), symbolic::integer(400));
+    builder.add_computational_memlet(block_malloc, malloc_node, "_ret", builder.add_access(block_malloc, "A"), {}, desc);
+
+    auto i = symbolic::symbol("i");
+    auto& loop =
+        builder
+            .add_for(root, i, symbolic::Lt(i, symbolic::integer(3)), symbolic::zero(), symbolic::add(i, symbolic::one()));
+    auto [block_h2d, copy_in] = offloading::add_offloading_block<cuda::CUDADataOffloadingNode>(
+        builder,
+        loop.root(),
+        "A",
+        "__daisy_offload_A",
+        offloading::DataTransferDirection::H2D,
+        offloading::BufferLifecycle::ALLOC,
+        desc,
+        {},
+        symbolic::integer(400),
+        symbolic::integer(0)
+    );
+
+    auto j = symbolic::symbol("j");
+    auto& kernel = builder.add_map(
+        loop.root(),
+        j,
+        symbolic::Lt(j, symbolic::integer(100)),
+        symbolic::zero(),
+        symbolic::add(j, symbolic::one()),
+        cuda::ScheduleType_CUDA::create()
+    );
+    auto& block = builder.add_block(kernel.root());
+    auto& one = builder.add_constant(block, "1.0", base_desc);
+    auto& out = builder.add_access(block, "__daisy_offload_A");
+    if (reads) {
+        auto& in = builder.add_access(block, "__daisy_offload_A");
+        auto& add = builder.add_tasklet(block, data_flow::fp_add, "out", {"a", "b"}, {});
+        builder.add_computational_memlet(block, in, add, "a", {j}, desc);
+        builder.add_computational_memlet(block, one, add, "b", {}, base_desc);
+        builder.add_computational_memlet(block, add, "out", out, {j}, desc);
+    } else {
+        auto& assign = builder.add_tasklet(block, data_flow::assign, "out", {"a"}, {});
+        builder.add_computational_memlet(block, one, assign, "a", {}, base_desc);
+        builder.add_computational_memlet(block, assign, "out", out, {j}, desc);
+    }
+
+    offloading::add_offloading_block<cuda::CUDADataOffloadingNode>(
+        builder,
+        loop.root(),
+        "A",
+        "__daisy_offload_A",
+        offloading::DataTransferDirection::D2H,
+        offloading::BufferLifecycle::FREE,
+        desc,
+        {},
+        symbolic::integer(400),
+        symbolic::integer(0)
+    );
+    return dynamic_cast<cuda::CUDADataOffloadingNode&>(copy_in);
+}
+
+} // namespace
+
+TEST(DataTransferMinimizationPassTest, DropsTheCopyInOfABufferTheKernelOverwrites) {
+    // From the second iteration on, the copy in reads what the previous one copied out; but the kernel writes all of
+    // the buffer before reading any of it, so the copy is never observed: only the allocation stays.
+    sdfg::builder::StructuredSDFGBuilder builder("loop", sdfg::FunctionType_CPU);
+    sdfg::analysis::AnalysisManager analysis_manager(builder.subject());
+    auto& copy_in = build_copy_in_before_kernel(builder, false);
+
+    passes::DataTransferMinimizationPass pass;
+    EXPECT_TRUE(pass.run(builder, analysis_manager));
+    EXPECT_EQ(copy_in.transfer_direction(), offloading::DataTransferDirection::NONE);
+    EXPECT_TRUE(copy_in.is_alloc());
+}
+
+TEST(DataTransferMinimizationPassTest, KeepsTheCopyInOfABufferTheKernelReads) {
+    sdfg::builder::StructuredSDFGBuilder builder("loop", sdfg::FunctionType_CPU);
+    sdfg::analysis::AnalysisManager analysis_manager(builder.subject());
+    auto& copy_in = build_copy_in_before_kernel(builder, true);
+
+    passes::DataTransferMinimizationPass pass;
+    pass.run(builder, analysis_manager);
+    EXPECT_EQ(copy_in.transfer_direction(), offloading::DataTransferDirection::H2D);
 }

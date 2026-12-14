@@ -1,9 +1,13 @@
 #include "sdfg/passes/offloading/data_transfer_minimization_pass.h"
 
+#include <algorithm>
 #include <cstddef>
+#include <functional>
+#include <optional>
 #include <string>
 #include <unordered_set>
 #include <utility>
+#include <vector>
 #include "sdfg/types/utils.h"
 
 #include "sdfg/analysis/analysis.h"
@@ -22,7 +26,11 @@
 #include "sdfg/memory/pointer.h"
 #include "sdfg/structured_control_flow/block.h"
 #include "sdfg/structured_control_flow/control_flow_node.h"
+#include "sdfg/structured_control_flow/if_else.h"
+#include "sdfg/structured_control_flow/map.h"
 #include "sdfg/structured_control_flow/sequence.h"
+#include "sdfg/structured_control_flow/structured_loop.h"
+#include "sdfg/structured_control_flow/while.h"
 #include "sdfg/symbolic/symbolic.h"
 #include "sdfg/targets/cuda/cuda_data_offloading_node.h"
 #include "sdfg/targets/offloading/data_offloading_node.h"
@@ -156,6 +164,159 @@ bool reusable(
         }
     }
     return true;
+}
+
+
+/// A nest of maps, each but the innermost running only the next one: their counters, outermost first, with the
+/// exclusive bounds they count to from 0 in steps of 1, and the innermost one's body.
+struct MapNest {
+    std::vector<std::pair<symbolic::Symbol, symbolic::Expression>> counters;
+    structured_control_flow::Sequence* body = nullptr;
+};
+
+/// The map nest @p node is, if every map counts from 0 in steps of 1 to a bound no counter of the nest uses.
+std::optional<MapNest> map_nest(structured_control_flow::ControlFlowNode& node) {
+    MapNest nest;
+    auto* map = dynamic_cast<structured_control_flow::Map*>(&node);
+    while (map) {
+        auto counter = map->indvar();
+        auto bound = map->canonical_bound_upper();
+        if (bound.is_null() || !symbolic::eq(map->init(), symbolic::zero()) ||
+            !symbolic::eq(map->update(), symbolic::add(counter, symbolic::one()))) {
+            return std::nullopt;
+        }
+        nest.counters.emplace_back(counter, bound);
+        nest.body = &map->root();
+        map = nest.body->size() == 1 ? dynamic_cast<structured_control_flow::Map*>(&nest.body->at(0)) : nullptr;
+    }
+    if (nest.counters.empty()) {
+        return std::nullopt;
+    }
+    for (auto& [counter, bound] : nest.counters) {
+        for (auto& [other, other_bound] : nest.counters) {
+            if (symbolic::uses(bound, other)) {
+                return std::nullopt;
+            }
+        }
+    }
+    return nest;
+}
+
+/**
+ * Whether @p index, over the counters of @p nest, addresses each element of a buffer of @p bytes in elements of
+ * @p element_size once: the counters' extents laid out densely, one counter per stride, in any order.
+ */
+bool sweeps(
+    const symbolic::Expression& index,
+    const MapNest& nest,
+    const symbolic::Expression& element_size,
+    const symbolic::Expression& bytes
+) {
+    auto at = [&](const symbolic::Symbol* one) {
+        auto value = index;
+        for (auto& [counter, bound] : nest.counters) {
+            value = symbolic::subs(value, counter, &counter == one ? symbolic::one() : symbolic::zero());
+        }
+        return symbolic::expand(value);
+    };
+    if (!symbolic::eq(at(nullptr), symbolic::zero())) {
+        return false;
+    }
+    // The index must be linear in the counters, with coefficients no counter changes.
+    std::vector<std::pair<symbolic::Expression, symbolic::Expression>> strides;
+    symbolic::Expression linear = symbolic::zero();
+    for (auto& [counter, bound] : nest.counters) {
+        auto stride = at(&counter);
+        for (auto& [other, other_bound] : nest.counters) {
+            if (symbolic::uses(stride, other)) {
+                return false;
+            }
+        }
+        strides.emplace_back(stride, bound);
+        linear = symbolic::add(linear, symbolic::mul(stride, counter));
+    }
+    if (!symbolic::eq(symbolic::expand(linear), symbolic::expand(index))) {
+        return false;
+    }
+    // Dense: the innermost stride is 1 and each further one the product of the extents within.
+    symbolic::Expression extent = symbolic::one();
+    while (!strides.empty()) {
+        auto it = std::find_if(strides.begin(), strides.end(), [&](auto& stride) {
+            return symbolic::eq(symbolic::expand(stride.first), symbolic::expand(extent));
+        });
+        if (it == strides.end()) {
+            return false;
+        }
+        extent = symbolic::expand(symbolic::mul(extent, it->second));
+        strides.erase(it);
+    }
+    return symbolic::eq(symbolic::expand(symbolic::mul(extent, element_size)), symbolic::expand(bytes));
+}
+
+/**
+ * Whether @p kernel writes every one of the @p bytes of @p device before any read of it could observe what was there:
+ * a map nest that never reads the buffer and, in each of its iterations, writes it in a block of its body at one index
+ * that sweeps all of it.
+ */
+bool overwrites(
+    const StructuredSDFG& sdfg,
+    structured_control_flow::ControlFlowNode& kernel,
+    const std::string& device,
+    const symbolic::Expression& bytes
+) {
+    auto use = memory::uses(sdfg, kernel, device);
+    if (use.reads || use.escapes || use.overwritten || use.captured || !use.writes) {
+        return false;
+    }
+    auto nest = map_nest(kernel);
+    if (!nest) {
+        return false;
+    }
+    for (size_t i = 0; i < nest->body->size(); ++i) {
+        auto* block = dynamic_cast<structured_control_flow::Block*>(&nest->body->at(i));
+        if (!block) {
+            continue;
+        }
+        auto& dataflow = block->dataflow();
+        for (auto* access : dataflow.data_nodes()) {
+            if (access->data() != device || dataflow.in_degree(*access) != 1) {
+                continue;
+            }
+            auto& write = *dataflow.in_edges(*access).begin();
+            if (write.type() != data_flow::MemletType::Computational || write.subset().size() != 1) {
+                continue;
+            }
+            auto* pointer = dynamic_cast<const types::Pointer*>(&write.base_type());
+            if (!pointer || pointer->pointee_type().type_id() != types::TypeID::Scalar) {
+                continue;
+            }
+            auto element_size = types::get_type_size(pointer->pointee_type(), false);
+            if (!element_size.is_null() && sweeps(write.subset().at(0), *nest, element_size, bytes)) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+/// Calls @p visit with every sequence below @p node, @p node included.
+void for_each_sequence(
+    structured_control_flow::ControlFlowNode& node, const std::function<void(structured_control_flow::Sequence&)>& visit
+) {
+    if (auto* sequence = dynamic_cast<structured_control_flow::Sequence*>(&node)) {
+        visit(*sequence);
+        for (size_t i = 0; i < sequence->size(); ++i) {
+            for_each_sequence(sequence->at(i), visit);
+        }
+    } else if (auto* loop = dynamic_cast<structured_control_flow::StructuredLoop*>(&node)) {
+        for_each_sequence(loop->root(), visit);
+    } else if (auto* loop = dynamic_cast<structured_control_flow::While*>(&node)) {
+        for_each_sequence(loop->root(), visit);
+    } else if (auto* branches = dynamic_cast<structured_control_flow::IfElse*>(&node)) {
+        for (size_t i = 0; i < branches->size(); ++i) {
+            for_each_sequence(branches->at(i).first, visit);
+        }
+    }
 }
 
 } // namespace
@@ -310,6 +471,61 @@ bool DataTransferMinimizationPass::eliminate_transfer_pair(
     return true;
 }
 
+bool DataTransferMinimizationPass::eliminate_dead_copy_ins(builder::StructuredSDFGBuilder& builder) {
+    auto& sdfg = builder.subject();
+    struct DeadCopyIn {
+        structured_control_flow::Block* block;
+        offloading::DataOffloadingNode* offload;
+        data_flow::Memlet* host_memlet;
+    };
+    std::vector<DeadCopyIn> dead;
+    for_each_sequence(sdfg.root(), [&](structured_control_flow::Sequence& sequence) {
+        for (size_t i = 0; i < sequence.size(); ++i) {
+            auto* block = dynamic_cast<structured_control_flow::Block*>(&sequence.at(i));
+            if (!block) {
+                continue;
+            }
+            auto& dataflow = block->dataflow();
+            for (auto* node : dataflow.library_nodes()) {
+                auto* offload = dynamic_cast<offloading::DataOffloadingNode*>(node);
+                if (!offload || !offload->is_h2d() || !offload->is_alloc()) {
+                    continue;
+                }
+                auto* host_memlet = dataflow.in_edge_for_connector(*offload, offload->host_in_conn());
+                if (!host_memlet || dataflow.out_degree(*offload) != 1) {
+                    continue;
+                }
+                auto* device = dynamic_cast<data_flow::AccessNode*>(&(*dataflow.out_edges(*offload).begin()).dst());
+                if (!device) {
+                    continue;
+                }
+                // The first later node of the sequence that touches the device buffer must overwrite all of it.
+                for (size_t j = i + 1; j < sequence.size(); ++j) {
+                    auto use = memory::uses(sdfg, sequence.at(j), device->data());
+                    if (!use.reads && !use.writes && !use.escapes && !use.overwritten && !use.captured) {
+                        continue;
+                    }
+                    if (overwrites(sdfg, sequence.at(j), device->data(), offload->size())) {
+                        dead.push_back({block, offload, host_memlet});
+                    }
+                    break;
+                }
+            }
+        }
+    });
+
+    for (auto& [block, offload, host_memlet] : dead) {
+        DEBUG_PRINTLN("  Elim dead h2d: #" << offload->element_id());
+        auto& host = dynamic_cast<data_flow::AccessNode&>(host_memlet->src());
+        builder.remove_memlet(*block, *host_memlet);
+        if (block->dataflow().in_degree(host) == 0 && block->dataflow().out_degree(host) == 0) {
+            builder.remove_node(*block, host);
+        }
+        offload->remove_h2d();
+    }
+    return !dead.empty();
+}
+
 bool DataTransferMinimizationPass::
     run_pass(builder::StructuredSDFGBuilder& builder, analysis::AnalysisManager& analysis_manager) {
     analysis::DataTransferEliminationAnalysis transfer_analysis(builder.subject(), analysis_manager);
@@ -395,6 +611,13 @@ bool DataTransferMinimizationPass::
         if (success) {
             ++removed;
         }
+    }
+
+    if (eliminate_dead_copy_ins(builder)) {
+        ++removed;
+    }
+    if (removed > 0) {
+        analysis_manager.invalidate_all();
     }
 
     return removed > 0;
