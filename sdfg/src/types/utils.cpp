@@ -173,6 +173,14 @@ bool width_compatible(const IType& a, const IType& b) {
     return !x_size.is_null() && !y_size.is_null() && symbolic::eq(x_size, y_size);
 }
 
+std::unique_ptr<IType> with_pointee(const IType& declaration, const IType* hint) {
+    if (hint == nullptr || declaration.type_id() != TypeID::Pointer) {
+        return declaration.clone();
+    }
+    return std::make_unique<
+        Pointer>(declaration.storage_type(), declaration.alignment(), declaration.initializer(), *hint);
+}
+
 bool same_layout(const IType& a, const IType& b) {
     auto a_array = dynamic_cast<const Array*>(&a);
     auto b_array = dynamic_cast<const Array*>(&b);
