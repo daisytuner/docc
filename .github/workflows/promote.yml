@@ -110,7 +110,7 @@ jobs:
           cd dist
           sha256sum --check --ignore-missing --strict SHA256SUMS
           rm SHA256SUMS
-          for PACKAGE in docc_compiler docc_ai docc_pytorch; do
+          for PACKAGE in docc_compiler docc_pytorch; do
             if ! compgen -G "${PACKAGE}-${VERSION}-*.whl" > /dev/null; then
               echo "::error::The draft release has no ${PACKAGE} wheel of version $VERSION."
               exit 1
