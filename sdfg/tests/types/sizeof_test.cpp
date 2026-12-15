@@ -74,11 +74,19 @@ TEST(SizeOfTest, SymbolicSizeOfNestedStruct) {
     EXPECT_EQ(t, struct_type);
 }
 
-TEST(SizeOfTest, DISABLED_ContiguousElementSizeOpaque) {
+TEST(SizeOfTest, ContiguousElementSizeOpaque) {
     // The element of an opaque pointer is unknown; the pointer's own size is not its element size.
     auto s = types::get_contiguous_element_size(types::Pointer(), false);
 
     EXPECT_TRUE(s.is_null());
+}
+
+TEST(SizeOfTest, ContiguousElementSizeNestedOpaque) {
+    // The element of a pointer to opaque pointers is a pointer slot, whose size is known.
+    types::Pointer opaque;
+    auto s = types::get_contiguous_element_size(types::Pointer(static_cast<const types::IType&>(opaque)), false);
+
+    EXPECT_TRUE(symbolic::eq(s, symbolic::integer(8)));
 }
 
 TEST(MallocUsableSizeTest, MallocUsableSizeSymbol) {

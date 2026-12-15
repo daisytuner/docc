@@ -1,4 +1,5 @@
 #include "sdfg/types/utils.h"
+#include <algorithm>
 #include <cmath>
 #include <memory>
 #include <string>
@@ -146,9 +147,52 @@ const IType& peel_to_innermost_element(const IType& type, int follow_ptr) {
 }
 
 symbolic::Expression get_contiguous_element_size(const types::IType& type, bool allow_comp_time_eval) {
+    if (auto pointer = dynamic_cast<const Pointer*>(&type); pointer != nullptr && !pointer->has_pointee_type()) {
+        return {};
+    }
     // need to peel explicitly, primitive_type() would follow ALL pointers, even ***, even though this is not contiguous
     auto& innermost = peel_to_innermost_element(type, PEEL_TO_INNERMOST_ELEMENT_FOLLOW_ONLY_OUTER_PTR);
     return get_type_size(innermost, allow_comp_time_eval);
+}
+
+bool width_compatible(const IType& a, const IType& b) {
+    auto& x = peel_to_innermost_element(a, 0);
+    auto& y = peel_to_innermost_element(b, 0);
+    if (x.type_id() == TypeID::Structure || y.type_id() == TypeID::Structure) {
+        return x.type_id() == y.type_id() &&
+               static_cast<const Structure&>(x).name() == static_cast<const Structure&>(y).name();
+    }
+    if (x.type_id() == TypeID::Pointer || y.type_id() == TypeID::Pointer) {
+        return x.type_id() == y.type_id();
+    }
+    if (x.type_id() != TypeID::Scalar || y.type_id() != TypeID::Scalar) {
+        return false;
+    }
+    auto x_size = get_type_size(x, false);
+    auto y_size = get_type_size(y, false);
+    return !x_size.is_null() && !y_size.is_null() && symbolic::eq(x_size, y_size);
+}
+
+bool same_layout(const IType& a, const IType& b) {
+    auto a_array = dynamic_cast<const Array*>(&a);
+    auto b_array = dynamic_cast<const Array*>(&b);
+    if (a_array != nullptr && b_array != nullptr) {
+        return symbolic::eq(a_array->num_elements(), b_array->num_elements()) &&
+               same_layout(a_array->element_type(), b_array->element_type());
+    }
+    auto a_tensor = dynamic_cast<const Tensor*>(&a);
+    auto b_tensor = dynamic_cast<const Tensor*>(&b);
+    if (a_tensor != nullptr && b_tensor != nullptr) {
+        auto equal = [](const symbolic::MultiExpression& x, const symbolic::MultiExpression& y) {
+            return std::equal(x.begin(), x.end(), y.begin(), y.end(), [](const auto& i, const auto& j) {
+                return symbolic::eq(i, j);
+            });
+        };
+        return equal(a_tensor->shape(), b_tensor->shape()) && equal(a_tensor->strides(), b_tensor->strides()) &&
+               symbolic::eq(a_tensor->offset(), b_tensor->offset()) &&
+               same_layout(a_tensor->element_type(), b_tensor->element_type());
+    }
+    return a_array == nullptr && b_array == nullptr && a_tensor == nullptr && b_tensor == nullptr;
 }
 
 symbolic::Expression get_type_size(const types::IType& type, bool allow_comp_time_eval) {

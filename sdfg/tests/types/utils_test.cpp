@@ -5,6 +5,9 @@
 #include "sdfg/builder/sdfg_builder.h"
 #include "sdfg/types/array.h"
 #include "sdfg/types/pointer.h"
+#include "sdfg/types/scalar.h"
+#include "sdfg/types/structure.h"
+#include "sdfg/types/tensor.h"
 #include "sdfg/types/type.h"
 
 using namespace sdfg;
@@ -153,4 +156,86 @@ TEST(PeelToNextElement, NestedPointer) {
     types::Pointer pointer_type2(types::StorageType::CPU_Heap(), 8, "", pointer_type1);
     auto* peeled = types::peel_to_next_element(pointer_type2);
     EXPECT_EQ(*peeled, pointer_type1);
+}
+
+namespace {
+
+types::Scalar scalar(types::PrimitiveType type) {
+    return types::Scalar(type);
+}
+
+} // namespace
+
+TEST(WidthCompatibleTest, SameWidthScalars) {
+    using types::PrimitiveType;
+    EXPECT_TRUE(types::width_compatible(scalar(PrimitiveType::Int32), scalar(PrimitiveType::UInt32)));
+    EXPECT_TRUE(types::width_compatible(scalar(PrimitiveType::Int32), scalar(PrimitiveType::Float)));
+    EXPECT_TRUE(types::width_compatible(scalar(PrimitiveType::Half), scalar(PrimitiveType::BFloat)));
+    EXPECT_TRUE(types::width_compatible(scalar(PrimitiveType::Int64), scalar(PrimitiveType::Double)));
+}
+
+TEST(WidthCompatibleTest, DifferentWidthScalars) {
+    using types::PrimitiveType;
+    EXPECT_FALSE(types::width_compatible(scalar(PrimitiveType::Float), scalar(PrimitiveType::Double)));
+    EXPECT_FALSE(types::width_compatible(scalar(PrimitiveType::Int8), scalar(PrimitiveType::Int32)));
+    EXPECT_FALSE(types::width_compatible(scalar(PrimitiveType::Bool), scalar(PrimitiveType::Int32)));
+}
+
+TEST(WidthCompatibleTest, SymmetricAndReflexiveExceptVoid) {
+    std::vector<types::PrimitiveType> primitives;
+    for (int i = types::PrimitiveType::Void; i <= types::PrimitiveType::Float8E5M2; ++i) {
+        primitives.push_back(static_cast<types::PrimitiveType>(i));
+    }
+    for (auto a : primitives) {
+        EXPECT_EQ(types::width_compatible(scalar(a), scalar(a)), a != types::PrimitiveType::Void) << a;
+        for (auto b : primitives) {
+            EXPECT_EQ(types::width_compatible(scalar(a), scalar(b)), types::width_compatible(scalar(b), scalar(a)))
+                << a << " " << b;
+        }
+    }
+}
+
+TEST(WidthCompatibleTest, StructuresOnlyMatchThemselves) {
+    types::Structure s("S");
+    EXPECT_TRUE(types::width_compatible(s, types::Structure("S")));
+    EXPECT_FALSE(types::width_compatible(s, types::Structure("T")));
+    EXPECT_FALSE(types::width_compatible(s, scalar(types::PrimitiveType::Int64)));
+}
+
+TEST(WidthCompatibleTest, PointerSlotsOnlyMatchPointers) {
+    types::Pointer opaque;
+    types::Pointer float_pointer(scalar(types::PrimitiveType::Float));
+    EXPECT_TRUE(types::width_compatible(opaque, float_pointer));
+    EXPECT_FALSE(types::width_compatible(opaque, scalar(types::PrimitiveType::Int64)));
+}
+
+TEST(WidthCompatibleTest, VoidMatchesNothing) {
+    EXPECT_FALSE(types::width_compatible(scalar(types::PrimitiveType::Void), scalar(types::PrimitiveType::Int8)));
+}
+
+TEST(WidthCompatibleTest, ArraysCompareInnermostElements) {
+    types::Array floats(scalar(types::PrimitiveType::Float), symbolic::integer(16));
+    types::Array ints(scalar(types::PrimitiveType::Int32), symbolic::integer(4));
+    EXPECT_TRUE(types::width_compatible(floats, ints));
+    EXPECT_TRUE(types::width_compatible(floats, scalar(types::PrimitiveType::Float)));
+}
+
+TEST(SameLayoutTest, Arrays) {
+    auto f = scalar(types::PrimitiveType::Float);
+    types::Array four(f, symbolic::integer(4));
+    EXPECT_TRUE(types::same_layout(f, f));
+    EXPECT_TRUE(types::same_layout(four, types::Array(f, symbolic::integer(4))));
+    EXPECT_FALSE(types::same_layout(four, types::Array(f, symbolic::integer(8))));
+    EXPECT_FALSE(types::same_layout(four, f));
+    EXPECT_TRUE(types::same_layout(types::Array(scalar(types::PrimitiveType::Int32), symbolic::integer(4)), four));
+}
+
+TEST(SameLayoutTest, Tensors) {
+    auto f = scalar(types::PrimitiveType::Float);
+    symbolic::MultiExpression shape = {symbolic::integer(4), symbolic::integer(8)};
+    types::Tensor row_major(f, math::tensor::TensorLayout(shape));
+    types::Tensor same(f, math::tensor::TensorLayout(shape));
+    types::Tensor column_major(f, math::tensor::TensorLayout(shape, {symbolic::one(), symbolic::integer(4)}));
+    EXPECT_TRUE(types::same_layout(row_major, same));
+    EXPECT_FALSE(types::same_layout(row_major, column_major));
 }
