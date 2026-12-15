@@ -96,6 +96,8 @@ private:
     /// Union-find over memory nodes; each class may have one pointee class.
     std::vector<size_t> parent_;
     std::vector<std::optional<size_t>> pointee_;
+    /// The root of every node's class, fixed at the end of build(); no node is created or united afterwards.
+    std::vector<size_t> roots_;
     /// The node of each container's own storage (level 0).
     std::unordered_map<std::string, size_t> storage_;
     /// The evidence of each class, keyed by its root.
@@ -106,6 +108,7 @@ private:
     mutable std::map<std::tuple<const structured_control_flow::ControlFlowNode*, std::string, size_t>, TypeInfo> cache_;
 
     size_t new_node();
+    /// @brief The root of @p node's class, compressing the path; throws std::logic_error on a cycle.
     size_t find(size_t node);
     /// @brief The class of the memory that pointers stored in @p node point to, created if missing.
     size_t pointee(size_t node);
@@ -117,7 +120,7 @@ private:
     /// @brief Builds the alias classes and collects the evidence of the memlets under @p node.
     void build(structured_control_flow::ControlFlowNode& node);
 
-    /// @brief The root of @p node's class, without path compression (for const queries).
+    /// @brief The root of @p node's class as of the end of build() (for const queries).
     size_t root(size_t node) const;
 
     /// @brief Classifies a class from its evidence visible in @p scope (nullptr: everywhere).
