@@ -6,6 +6,7 @@
 #include "sdfg/data_flow/tasklet.h"
 #include "sdfg/function.h"
 #include "sdfg/structured_control_flow/map.h"
+#include "sdfg/structured_control_flow/reduce.h"
 #include "sdfg/symbolic/symbolic.h"
 
 #include "sdfg/targets/cuda/cuda.h"
@@ -94,6 +95,61 @@ TEST(CUDANestedParallelismTransformation, AddYDimension) {
     EXPECT_TRUE(symbolic::eq(cuda::ScheduleType_CUDA::block_size(map2.schedule_type()), symbolic::integer(4)));
 
     EXPECT_EQ(map3.schedule_type().value(), ScheduleType_Sequential::value());
+}
+
+TEST(CUDANestedParallelismTransformation, ReduceWithOpaqueAccumulator) {
+    // The accumulator is declared `void*`; the reduce body accesses it as float, which the atomics support.
+    builder::StructuredSDFGBuilder builder("test_sdfg", FunctionType_CPU);
+    auto& root = builder.subject().root();
+
+    types::Scalar base_desc(types::PrimitiveType::Float);
+    types::Pointer pointer_type(base_desc);
+    types::Scalar int_desc(types::PrimitiveType::Int32);
+
+    builder.add_container("i", int_desc);
+    builder.add_container("j", int_desc);
+    builder.add_container("__daisy_cuda_A", pointer_type);
+    builder.add_container("__daisy_cuda_acc", types::Pointer());
+
+    ScheduleType cuda_schedule = ScheduleType_CUDA::create();
+    ScheduleType_CUDA::dimension(cuda_schedule, CUDADimension::X);
+    ScheduleType_CUDA::block_size(cuda_schedule, symbolic::integer(32));
+    auto i = symbolic::symbol("i");
+    auto& map = builder.add_map(
+        root,
+        i,
+        symbolic::Lt(i, symbolic::integer(100)),
+        symbolic::zero(),
+        symbolic::add(i, symbolic::one()),
+        cuda_schedule
+    );
+
+    auto j = symbolic::symbol("j");
+    auto& reduce = builder.add_reduce(
+        map.root(),
+        j,
+        symbolic::Lt(j, symbolic::integer(40)),
+        symbolic::zero(),
+        symbolic::add(j, symbolic::one()),
+        {structured_control_flow::ReductionInfo{structured_control_flow::ReductionOperation::Add, "__daisy_cuda_acc"}},
+        ScheduleType_Sequential::create()
+    );
+
+    // acc[i] = acc[i] + A[i * 40 + j]
+    auto& block = builder.add_block(reduce.root());
+    auto& a_access = builder.add_access(block, "__daisy_cuda_A");
+    auto& acc_in = builder.add_access(block, "__daisy_cuda_acc");
+    auto& tasklet = builder.add_tasklet(block, data_flow::TaskletCode::fp_add, "_out", {"_in0", "_in1"});
+    auto& acc_out = builder.add_access(block, "__daisy_cuda_acc");
+    builder.add_computational_memlet(block, acc_in, tasklet, "_in0", {i}, pointer_type);
+    builder.add_computational_memlet(
+        block, a_access, tasklet, "_in1", {symbolic::add(symbolic::mul(i, symbolic::integer(40)), j)}, pointer_type
+    );
+    builder.add_computational_memlet(block, tasklet, "_out", acc_out, {i}, pointer_type);
+
+    transformations::CUDAParallelizeNestedMap transformation(reduce, 4);
+    analysis::AnalysisManager analysis_manager(builder.subject());
+    EXPECT_TRUE(transformation.can_be_applied(builder, analysis_manager));
 }
 
 TEST(CUDANestedParallelismTransformation, AddZDimension) {

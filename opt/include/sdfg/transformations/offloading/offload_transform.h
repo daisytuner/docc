@@ -19,6 +19,12 @@ protected:
 public:
     explicit OffloadTransform(structured_control_flow::StructuredLoop& loop, bool allow_dynamic_sizes = false);
 
+    /**
+     * @brief Whether the loop can be offloaded as one kernel.
+     *
+     * Among other criteria, the types of all arguments must be inferred and contiguous: a pointer argument's element
+     * (the one its transfer is sized with) and a value argument's declaration must not contain pointers.
+     */
     bool can_be_applied(builder::StructuredSDFGBuilder& builder, analysis::AnalysisManager& analysis_manager) override;
 
     void apply(builder::StructuredSDFGBuilder& builder, analysis::AnalysisManager& analysis_manager) override;

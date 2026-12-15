@@ -101,6 +101,67 @@ TEST(CUDAReduceDispatcherTest, AtomicSumKernel) {
     }
 }
 
+TEST(CUDAReduceDispatcherTest, OpaqueAccumulatorTypedByItsAccesses) {
+    // The accumulator is declared `void*`; its float element comes from the memlets in the reduce body.
+    builder::StructuredSDFGBuilder builder("test_sdfg", FunctionType_CPU);
+    auto& root = builder.subject().root();
+
+    types::Scalar base_desc(types::PrimitiveType::Float);
+    types::Pointer pointer_type(types::StorageType::NV_Generic(), 0, "", base_desc);
+    types::Pointer opaque_type(types::StorageType::NV_Generic(), 0, "");
+    types::Scalar int_desc(types::PrimitiveType::Int32);
+
+    builder.add_container("i", int_desc);
+    builder.add_container("__daisy_cuda_A", pointer_type);
+    builder.add_container("__daisy_cuda_acc", opaque_type);
+
+    auto cuda_schedule = ScheduleType_CUDA::create();
+    ScheduleType_CUDA::dimension(cuda_schedule, CUDADimension::X);
+    ScheduleType_CUDA::block_size(cuda_schedule, symbolic::integer(32));
+
+    auto& reduce = builder.add_reduce(
+        root,
+        symbolic::symbol("i"),
+        symbolic::Lt(symbolic::symbol("i"), symbolic::integer(100)),
+        symbolic::integer(0),
+        symbolic::add(symbolic::symbol("i"), symbolic::integer(1)),
+        {structured_control_flow::ReductionInfo{structured_control_flow::ReductionOperation::Add, "__daisy_cuda_acc"}},
+        cuda_schedule
+    );
+
+    auto& block = builder.add_block(reduce.root());
+    auto& a_access = builder.add_access(block, "__daisy_cuda_A");
+    auto& acc_in = builder.add_access(block, "__daisy_cuda_acc");
+    auto& tasklet = builder.add_tasklet(block, data_flow::TaskletCode::fp_add, "_out", {"_in0", "_in1"});
+    auto& acc_out = builder.add_access(block, "__daisy_cuda_acc");
+
+    builder.add_computational_memlet(block, acc_in, tasklet, "_in0", {symbolic::zero()}, pointer_type);
+    builder.add_computational_memlet(block, a_access, tasklet, "_in1", {symbolic::symbol("i")}, pointer_type);
+    builder.add_computational_memlet(block, tasklet, "_out", acc_out, {symbolic::zero()}, pointer_type);
+
+    codegen::CLanguageExtension language_extension(builder.subject());
+    auto instrumentation = codegen::InstrumentationPlan::none(builder.subject());
+    auto arg_capture = codegen::ArgCapturePlan::none(builder.subject());
+    analysis::AnalysisManager analysis_manager(builder.subject());
+
+    CUDAReduceDispatcher
+        dispatcher(language_extension, builder.subject(), analysis_manager, reduce, *instrumentation, *arg_capture);
+
+    codegen::PrettyPrinter main_stream;
+    codegen::PrettyPrinter globals_stream;
+    codegen::CodeSnippetFactory library_snippet_factory;
+
+    dispatcher.dispatch_node(main_stream, globals_stream, library_snippet_factory);
+
+    std::string kernel = library_snippet_factory.snippets().at("kernel_test_sdfg_1").stream().str();
+    EXPECT_NE(kernel.find("float __daisy_reduce___daisy_cuda_acc = 0;"), std::string::npos);
+    EXPECT_NE(kernel.find("float *__daisy_cuda_acc = &__daisy_reduce___daisy_cuda_acc;"), std::string::npos);
+    EXPECT_NE(
+        kernel.find("atomicAdd(&(reinterpret_cast<float *>(__daisy_cuda_acc))[0], __daisy_reduce___daisy_cuda_acc);"),
+        std::string::npos
+    );
+}
+
 TEST(CUDAReduceDispatcherTest, NestedReduceInlinesGridStride) {
     builder::StructuredSDFGBuilder builder("test_sdfg", FunctionType_CPU);
     auto& root = builder.subject().root();

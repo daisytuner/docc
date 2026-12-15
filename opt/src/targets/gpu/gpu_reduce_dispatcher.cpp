@@ -10,6 +10,7 @@
 #include <sdfg/analysis/analysis.h>
 #include <sdfg/analysis/arguments_analysis.h>
 #include <sdfg/analysis/loop_analysis.h>
+#include <sdfg/analysis/type_analysis.h>
 #include <sdfg/codegen/dispatchers/sequence_dispatcher.h>
 #include <sdfg/data_flow/access_node.h>
 #include <sdfg/data_flow/memlet.h>
@@ -97,27 +98,37 @@ std::string identity_literal(ReductionOperation op, types::PrimitiveType prim) {
     throw InvalidSDFGException("GPUReduceDispatcher: unsupported integer width for min/max reduction");
 }
 
-// Resolve the scalar element type of a reduction accumulator container.
-// The accumulator must be a device-resident pointer to a scalar (the offloaded
-// form of the host accumulator).
-types::PrimitiveType accumulator_primitive(const StructuredSDFG& sdfg, const std::string& container) {
-    auto& type = sdfg.type(container);
-    if (auto* ptr = dynamic_cast<const types::Pointer*>(&type)) {
-        if (!ptr->has_pointee_type()) {
-            throw InvalidSDFGException(
-                "GPUReduceDispatcher: reduction accumulator '" + container + "' has no pointee type"
-            );
-        }
-        if (auto* scalar = dynamic_cast<const types::Scalar*>(&ptr->pointee_type())) {
-            return scalar->primitive_type();
-        }
+/**
+ * @brief The scalar element type of a reduction accumulator.
+ *
+ * The accumulator must be a device-resident pointer (the offloaded form of the host accumulator) whose element, as
+ * accessed inside @p reduce, is a scalar, so an opaque pointer qualifies. CUDAParallelizeNestedMap and
+ * ROCMParallelizeNestedMap check the same.
+ *
+ * @param sdfg The function
+ * @param type_analysis The type analysis of @p sdfg
+ * @param reduce The Reduce the accumulator belongs to
+ * @param container The accumulator container
+ * @return The primitive type of the accumulator's element
+ * @throws InvalidSDFGException if the accumulator is not a pointer or its element is not a scalar
+ */
+types::PrimitiveType accumulator_primitive(
+    const StructuredSDFG& sdfg,
+    const analysis::TypeAnalysis& type_analysis,
+    const structured_control_flow::Reduce& reduce,
+    const std::string& container
+) {
+    if (sdfg.type(container).type_id() != types::TypeID::Pointer) {
         throw InvalidSDFGException(
-            "GPUReduceDispatcher: reduction accumulator '" + container + "' must point to a scalar"
+            "GPUReduceDispatcher: reduction accumulator '" + container +
+            "' must be a device-resident pointer (offload it before scheduling)"
         );
     }
+    if (auto* scalar = dynamic_cast<const types::Scalar*>(type_analysis.element_type(container, &reduce))) {
+        return scalar->primitive_type();
+    }
     throw InvalidSDFGException(
-        "GPUReduceDispatcher: reduction accumulator '" + container +
-        "' must be a device-resident pointer (offload it before scheduling)"
+        "GPUReduceDispatcher: reduction accumulator '" + container + "' must be accessed as a scalar"
     );
 }
 
@@ -383,6 +394,7 @@ void GPUReduceDispatcher::dispatch_reduce_core(
     std::unique_ptr<codegen::LanguageExtension> device_language_extension = this->create_device_language_extension();
     codegen::LanguageExtension& language_extension = *device_language_extension;
     DimSymbols dim = dim_symbols(dimension);
+    auto& type_analysis = analysis_manager_.get<analysis::TypeAnalysis>();
 
     // <cstdint> supplies the integer identity macros (INT32_MAX, ...).
     library_snippet_factory.add_global("#include <cstdint>");
@@ -402,7 +414,7 @@ void GPUReduceDispatcher::dispatch_reduce_core(
 
     // Thread-private partials, one per reduction.
     for (auto& reduction : node_.reductions()) {
-        auto prim = accumulator_primitive(sdfg_, reduction.container);
+        auto prim = accumulator_primitive(sdfg_, type_analysis, node_, reduction.container);
         std::string ctype = language_extension.primitive_type(prim);
         library_stream << ctype << " __daisy_reduce_" << reduction.container << " = "
                        << identity_literal(reduction.operation, prim) << ";" << std::endl;
@@ -417,7 +429,7 @@ void GPUReduceDispatcher::dispatch_reduce_core(
     library_stream.setIndent(library_stream.indent() + 4);
 
     for (auto& reduction : node_.reductions()) {
-        auto prim = accumulator_primitive(sdfg_, reduction.container);
+        auto prim = accumulator_primitive(sdfg_, type_analysis, node_, reduction.container);
         std::string ctype = language_extension.primitive_type(prim);
         auto index = accumulator_index(node_.root(), reduction.container, node_.indvar());
         if (symbolic::eq(index, symbolic::zero())) {
@@ -488,7 +500,8 @@ void GPUReduceDispatcher::dispatch_atomic_merge(
 ) {
     std::unique_ptr<codegen::LanguageExtension> device_language_extension = this->create_device_language_extension();
     codegen::LanguageExtension& language_extension = *device_language_extension;
-    auto prim = accumulator_primitive(sdfg_, reduction.container);
+    auto& type_analysis = analysis_manager_.get<analysis::TypeAnalysis>();
+    auto prim = accumulator_primitive(sdfg_, type_analysis, node_, reduction.container);
     std::string ctype = language_extension.primitive_type(prim);
 
     // Merge into the accumulator's real slot. Outside the shadow scope the

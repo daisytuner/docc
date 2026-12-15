@@ -316,4 +316,39 @@ TEST(CUDAOffloadTransformTest, UnknownSizeRejected) {
     EXPECT_FALSE(transform.can_be_applied(builder, analysis_manager));
 }
 
+// --- Argument element types -------------------------------------------------
+
+TEST(CUDAOffloadTransformTest, OpaqueArgumentWithSameWidthViewsAccepted) {
+    // `A` is declared `void*` and written as float and as int32: one 4-byte element, as its transfer is sized.
+    builder::StructuredSDFGBuilder builder("cuda_opaque_arg", FunctionType_CPU);
+    auto& root = builder.subject().root();
+
+    types::Scalar f32(types::PrimitiveType::Float);
+    types::Scalar i32(types::PrimitiveType::Int32);
+    builder.add_container("i", types::Scalar(types::PrimitiveType::Int64));
+    builder.add_container("A", types::Pointer(), /*is_argument=*/true);
+
+    auto i = symbolic::symbol("i");
+    auto& map = builder.add_map(
+        root,
+        i,
+        symbolic::Lt(i, symbolic::integer(1024)),
+        symbolic::zero(),
+        symbolic::add(i, symbolic::one()),
+        ScheduleType_Sequential::create()
+    );
+    for (auto* element : {&f32, &i32}) {
+        auto& block = builder.add_block(map.root());
+        auto& write = builder.add_access(block, "A");
+        auto& constant = builder.add_constant(block, "0", *element);
+        auto& tasklet = builder.add_tasklet(block, data_flow::TaskletCode::assign, "out_", {"in_"});
+        builder.add_computational_memlet(block, constant, tasklet, "in_", {}, *element);
+        builder.add_computational_memlet(block, tasklet, "out_", write, {i}, types::Pointer(*element));
+    }
+
+    analysis::AnalysisManager analysis_manager(builder.subject());
+    CUDAOffloadTransform transform(map, symbolic::integer(1024), gpu::TargetLevel::X_GRID);
+    EXPECT_TRUE(transform.can_be_applied(builder, analysis_manager));
+}
+
 } // namespace sdfg::cuda

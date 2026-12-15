@@ -24,8 +24,8 @@ namespace passes {
  *
  * The pass works in a mark-then-sweep fashion:
  *   1. MARK   - collect pure ALLOC/FREE DataOffloadingNode pairs, compute their live ranges and
- *               build an interference graph (interfere if differing element type, overlapping
- *               live ranges, or not provably ordered on a single path).
+ *               build an interference graph (interfere if differing or unresolved element type,
+ *               overlapping live ranges, or not provably ordered on a single path).
  *   2. COLOR  - greedily assign buffers to shared "colors", processing the largest allocations
  *               first; a buffer reuses an existing color only if it is compatible and does not
  *               interfere. The color's allocation is sized to the largest member.
@@ -61,7 +61,9 @@ private:
 // storage can in principle be shared with another buffer whose live range does not overlap.
 struct Candidate {
     std::string container;
-    types::PrimitiveType dtype;
+    /// The scalar element of the buffer's memory; none if it is not resolved to a scalar, in which case the buffer
+    /// is never merged.
+    std::optional<types::PrimitiveType> dtype;
     symbolic::Expression size;
 
     structured_control_flow::Block* alloc_block = nullptr;
@@ -109,7 +111,14 @@ private:
 
     void add_edge(size_t a, size_t b);
 
-    // Promote a pending allocation to a live candidate once a using kernel has been found.
+    /**
+     * @brief Promotes a pending allocation to a live candidate once a using kernel has been found.
+     *
+     * The candidate's element type comes from the accesses to its memory, not from its declaration, which may be an
+     * opaque pointer.
+     *
+     * @param container The allocated device container
+     */
     void assign(const std::string& container);
 
     // End a buffer's live range at its free.

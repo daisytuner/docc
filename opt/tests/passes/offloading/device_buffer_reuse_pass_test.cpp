@@ -142,6 +142,22 @@ void add_use(builder::StructuredSDFGBuilder& builder, structured_control_flow::S
     builder.add_computational_memlet(block, tasklet, "_out", out, {symbolic::zero()});
 }
 
+// add_use() with explicit memlet base types, for an opaque buffer accessed as @p read and @p written.
+void add_typed_use(
+    builder::StructuredSDFGBuilder& builder,
+    structured_control_flow::Sequence& seq,
+    const std::string& dev,
+    const types::IType& read,
+    const types::IType& written
+) {
+    auto& block = builder.add_block(seq);
+    auto& in = builder.add_access(block, dev);
+    auto& out = builder.add_access(block, dev);
+    auto& tasklet = builder.add_tasklet(block, data_flow::TaskletCode::assign, "_out", {"_in"});
+    builder.add_computational_memlet(block, in, tasklet, "_in", {symbolic::zero()}, read);
+    builder.add_computational_memlet(block, tasklet, "_out", out, {symbolic::zero()}, written);
+}
+
 // A block that reads `src` and writes `dst`, creating a data dependency from `src` to `dst`. Used
 // to chain two device buffers through a persistent container so that the second use provably
 // happens-after the first (the dataflow counterpart of a control-flow ordering).
@@ -337,6 +353,80 @@ TYPED_TEST(DeviceBufferReusePassTest, NoReuseDifferentDtype) {
     auto summary = summarize(builder.subject());
     EXPECT_EQ(summary.allocs.size(), 2u);
     EXPECT_EQ(summary.alloc_containers.size(), 2u);
+}
+
+// Opaque buffers: the element type comes from the accesses, so two buffers both accessed as float are coalesced.
+TYPED_TEST(DeviceBufferReusePassTest, ReuseOpaqueSameElement) {
+    builder::StructuredSDFGBuilder builder("reuse_opaque", FunctionType_CPU);
+    analysis::AnalysisManager analysis_manager(builder.subject());
+    auto& root = builder.subject().root();
+
+    types::Pointer opaque;
+    types::Pointer as_float{types::Scalar(types::PrimitiveType::Float)};
+    builder.add_container("d0", opaque);
+    builder.add_container("d1", opaque);
+
+    add_pure_alloc<TypeParam>(builder, root, "d0", opaque, 512);
+    add_typed_use(builder, root, "d0", as_float, as_float);
+    add_pure_free<TypeParam>(builder, root, "d0", opaque, 512);
+
+    add_pure_alloc<TypeParam>(builder, root, "d1", opaque, 512);
+    add_typed_use(builder, root, "d1", as_float, as_float);
+    add_pure_free<TypeParam>(builder, root, "d1", opaque, 512);
+
+    passes::DeviceBufferReusePass pass;
+    EXPECT_TRUE(pass.run(builder, analysis_manager));
+    EXPECT_EQ(summarize(builder.subject()).alloc_containers.size(), 1u);
+}
+
+// Opaque buffers accessed as different elements must NOT be coalesced, although both declarations are `void*`.
+TYPED_TEST(DeviceBufferReusePassTest, NoReuseOpaqueDifferentElement) {
+    builder::StructuredSDFGBuilder builder("no_reuse_opaque", FunctionType_CPU);
+    analysis::AnalysisManager analysis_manager(builder.subject());
+    auto& root = builder.subject().root();
+
+    types::Pointer opaque;
+    types::Pointer as_float{types::Scalar(types::PrimitiveType::Float)};
+    types::Pointer as_int64{types::Scalar(types::PrimitiveType::Int64)};
+    builder.add_container("d0", opaque);
+    builder.add_container("d1", opaque);
+
+    add_pure_alloc<TypeParam>(builder, root, "d0", opaque, 512);
+    add_typed_use(builder, root, "d0", as_float, as_float);
+    add_pure_free<TypeParam>(builder, root, "d0", opaque, 512);
+
+    add_pure_alloc<TypeParam>(builder, root, "d1", opaque, 512);
+    add_typed_use(builder, root, "d1", as_int64, as_int64);
+    add_pure_free<TypeParam>(builder, root, "d1", opaque, 512);
+
+    passes::DeviceBufferReusePass pass;
+    EXPECT_FALSE(pass.run(builder, analysis_manager));
+    EXPECT_EQ(summarize(builder.subject()).alloc_containers.size(), 2u);
+}
+
+// Buffers whose memory is accessed with elements of different widths have no element type and are never merged.
+TYPED_TEST(DeviceBufferReusePassTest, NoReuseUnresolvedElement) {
+    builder::StructuredSDFGBuilder builder("no_reuse_unresolved", FunctionType_CPU);
+    analysis::AnalysisManager analysis_manager(builder.subject());
+    auto& root = builder.subject().root();
+
+    types::Pointer opaque;
+    types::Pointer as_float{types::Scalar(types::PrimitiveType::Float)};
+    types::Pointer as_int64{types::Scalar(types::PrimitiveType::Int64)};
+    builder.add_container("d0", opaque);
+    builder.add_container("d1", opaque);
+
+    add_pure_alloc<TypeParam>(builder, root, "d0", opaque, 512);
+    add_typed_use(builder, root, "d0", as_float, as_int64);
+    add_pure_free<TypeParam>(builder, root, "d0", opaque, 512);
+
+    add_pure_alloc<TypeParam>(builder, root, "d1", opaque, 512);
+    add_typed_use(builder, root, "d1", as_float, as_int64);
+    add_pure_free<TypeParam>(builder, root, "d1", opaque, 512);
+
+    passes::DeviceBufferReusePass pass;
+    EXPECT_FALSE(pass.run(builder, analysis_manager));
+    EXPECT_EQ(summarize(builder.subject()).alloc_containers.size(), 2u);
 }
 
 // Three sequential same-typed buffers all collapse onto one allocation; the largest-allocation-
