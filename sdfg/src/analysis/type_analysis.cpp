@@ -276,26 +276,7 @@ void TypeAnalysis::run(analysis::AnalysisManager& analysis_manager) {
         }
     }
 
-    auto& scope = node_ ? *node_ : static_cast<structured_control_flow::ControlFlowNode&>(sdfg_.root());
-    auto evidence = collect_evidence(scope);
-    for (auto& container : sdfg_.containers()) {
-        auto& declaration = sdfg_.type(container);
-        TypeInfo info;
-        if (auto pointer = dynamic_cast<const types::Pointer*>(&declaration)) {
-            auto it = evidence.find(container);
-            if (it != evidence.end()) {
-                info = classify(it->second);
-            }
-            if (pointer->has_pointee_type()) {
-                info.declared_hint = &pointer->pointee_type();
-            }
-        } else if (declaration.type_id() != types::TypeID::Function) {
-            info.cls = TypeClass::Homogeneous;
-            info.canonical = &types::peel_to_innermost_element(declaration);
-            info.element_bits = storage_bits(*info.canonical);
-        }
-        info_.insert({container, info});
-    }
+    build(node_ ? *node_ : static_cast<structured_control_flow::ControlFlowNode&>(sdfg_.root()));
 }
 
 TypeAnalysis::TypeAnalysis(StructuredSDFG& sdfg) : Analysis(sdfg), node_(nullptr) {
@@ -332,9 +313,83 @@ const sdfg::types::IType* TypeAnalysis::get_outer_type(const std::string& contai
     return nullptr;
 }
 
-std::unordered_map<std::string, std::vector<TypeAnalysis::Evidence>> TypeAnalysis::
-    collect_evidence(structured_control_flow::ControlFlowNode& node) const {
-    std::unordered_map<std::string, std::vector<Evidence>> evidence;
+size_t TypeAnalysis::new_node() {
+    parent_.push_back(parent_.size());
+    pointee_.push_back(std::nullopt);
+    return parent_.size() - 1;
+}
+
+size_t TypeAnalysis::find(size_t node) {
+    while (parent_[node] != node) {
+        parent_[node] = parent_[parent_[node]];
+        node = parent_[node];
+    }
+    return node;
+}
+
+size_t TypeAnalysis::root(size_t node) const {
+    while (parent_[node] != node) {
+        node = parent_[node];
+    }
+    return node;
+}
+
+size_t TypeAnalysis::pointee(size_t node) {
+    auto r = find(node);
+    if (!pointee_[r]) {
+        auto target = new_node();
+        pointee_[r] = target;
+    }
+    return find(*pointee_[r]);
+}
+
+void TypeAnalysis::unite(size_t a, size_t b) {
+    std::vector<std::pair<size_t, size_t>> pending = {{a, b}};
+    while (!pending.empty()) {
+        auto [x, y] = pending.back();
+        pending.pop_back();
+        x = find(x);
+        y = find(y);
+        if (x == y) {
+            continue;
+        }
+        parent_[y] = x;
+        if (pointee_[x] && pointee_[y]) {
+            pending.push_back({*pointee_[x], *pointee_[y]});
+        } else if (!pointee_[x]) {
+            pointee_[x] = pointee_[y];
+        }
+    }
+}
+
+size_t TypeAnalysis::memory_of(const std::string& container) {
+    auto storage = storage_.at(container);
+    if (sdfg_.type(container).type_id() == types::TypeID::Pointer) {
+        return pointee(storage);
+    }
+    return storage;
+}
+
+void TypeAnalysis::build(structured_control_flow::ControlFlowNode& node) {
+    for (auto& container : sdfg_.containers()) {
+        storage_.insert({container, new_node()});
+    }
+
+    std::vector<std::pair<size_t, Evidence>> evidence;
+    for (auto& container : sdfg_.containers()) {
+        auto& declaration = sdfg_.type(container);
+        if (declaration.type_id() == types::TypeID::Pointer || declaration.type_id() == types::TypeID::Function) {
+            continue;
+        }
+        auto& leaf = types::peel_to_innermost_element(declaration);
+        evidence.push_back({storage_.at(container), {&declaration, &leaf, false, 0, nullptr}});
+        declared_info_.insert({container, {TypeClass::Homogeneous, &leaf, storage_bits(leaf)}});
+    }
+
+    auto is_container = [](const data_flow::DataFlowNode& node) {
+        return dynamic_cast<const data_flow::AccessNode*>(&node) != nullptr &&
+               dynamic_cast<const data_flow::ConstantNode*>(&node) == nullptr;
+    };
     visitor::for_each_block(
         node,
         [&](structured_control_flow::Block& block) {
@@ -355,20 +410,38 @@ std::unordered_map<std::string, std::vector<TypeAnalysis::Evidence>> TypeAnalysi
                         }
                         break;
                     }
+                    case data_flow::MemletType::Reference: {
+                        // dst = &src[subset]: an address computation, no evidence.
+                        if (!is_container(memlet.src())) {
+                            continue;
+                        }
+                        auto& src = static_cast<const data_flow::AccessNode&>(memlet.src()).data();
+                        auto& dst = static_cast<const data_flow::AccessNode&>(memlet.dst()).data();
+                        auto target = memlet.subset().empty() ? storage_.at(src) : memory_of(src);
+                        unite(pointee(storage_.at(dst)), target);
+                        continue;
+                    }
                     case data_flow::MemletType::Dereference_Src:
-                        container_side = &memlet.src();
+                    case data_flow::MemletType::Dereference_Dst: {
+                        // The slot side's memory holds pointers; the other side holds one of them.
+                        bool load = memlet.type() == data_flow::MemletType::Dereference_Src;
+                        container_side = load ? &memlet.src() : &memlet.dst();
+                        write = !load;
+                        auto& value_side = load ? memlet.dst() : memlet.src();
+                        if (is_container(*container_side) && is_container(value_side)) {
+                            auto& slot = static_cast<const data_flow::AccessNode*>(container_side)->data();
+                            auto& value = static_cast<const data_flow::AccessNode&>(value_side).data();
+                            unite(pointee(storage_.at(value)), pointee(memory_of(slot)));
+                        }
                         break;
-                    case data_flow::MemletType::Dereference_Dst:
-                        container_side = &memlet.dst();
-                        write = true;
-                        break;
+                    }
                     default:
                         continue;
                 }
-                auto access_node = dynamic_cast<const data_flow::AccessNode*>(container_side);
-                if (access_node == nullptr || dynamic_cast<const data_flow::ConstantNode*>(access_node) != nullptr) {
+                if (!is_container(*container_side)) {
                     continue;
                 }
+                auto& container = static_cast<const data_flow::AccessNode*>(container_side)->data();
 
                 auto& base_type = memlet.base_type();
                 const types::IType* accessed = &base_type;
@@ -382,15 +455,35 @@ std::unordered_map<std::string, std::vector<TypeAnalysis::Evidence>> TypeAnalysi
                 if (leaf.type_id() == types::TypeID::Scalar && leaf.primitive_type() == types::PrimitiveType::Void) {
                     continue;
                 }
-                evidence[access_node->data()].push_back({accessed, &leaf, write, memlet.element_id()});
+                evidence.push_back({memory_of(container), {accessed, &leaf, write, memlet.element_id(), &block}});
             }
         },
         true
     );
-    return evidence;
+
+    for (auto& [node, e] : evidence) {
+        evidence_[find(node)].push_back(e);
+    }
 }
 
-TypeInfo TypeAnalysis::classify(std::vector<Evidence>& evidence) {
+TypeInfo TypeAnalysis::classify_class(size_t root, const structured_control_flow::ControlFlowNode* scope) const {
+    std::vector<Evidence> visible;
+    auto it = evidence_.find(root);
+    if (it != evidence_.end()) {
+        for (auto& e : it->second) {
+            bool inside = scope == nullptr || e.block == nullptr;
+            for (auto* n = e.block; !inside && n != nullptr; n = n->get_parent()) {
+                inside = n == scope;
+            }
+            if (inside) {
+                visible.push_back(e);
+            }
+        }
+    }
+    return classify(std::move(visible));
+}
+
+TypeInfo TypeAnalysis::classify(std::vector<Evidence> evidence) {
     TypeInfo info;
     if (evidence.empty()) {
         return info;
@@ -468,24 +561,68 @@ TypeInfo TypeAnalysis::classify(std::vector<Evidence>& evidence) {
     return info;
 }
 
-const TypeInfo& TypeAnalysis::info(const std::string& container) const {
-    auto it = info_.find(container);
-    if (it == info_.end()) {
+const TypeInfo& TypeAnalysis::info(
+    const std::string& container, const structured_control_flow::ControlFlowNode* scope, std::optional<size_t> level
+) const {
+    auto storage = storage_.find(container);
+    if (storage == storage_.end()) {
         throw InvalidSDFGException("TypeAnalysis: unknown container " + container);
     }
-    return it->second;
+    auto& declaration = sdfg_.type(container);
+    bool is_pointer = declaration.type_id() == types::TypeID::Pointer;
+    size_t depth = level.value_or(is_pointer ? 1 : 0);
+
+    auto key = std::make_tuple(scope, container, depth);
+    auto cached = cache_.find(key);
+    if (cached != cache_.end()) {
+        return cached->second;
+    }
+
+    TypeInfo result;
+    auto declared = declared_info_.find(container);
+    if (depth == 0 && declared != declared_info_.end()) {
+        result = declared->second;
+    } else if (declaration.type_id() != types::TypeID::Function) {
+        std::optional<size_t> node = root(storage->second);
+        for (size_t i = 0; i < depth && node; ++i) {
+            node = pointee_[*node] ? std::optional<size_t>(root(*pointee_[*node])) : std::nullopt;
+        }
+        if (node) {
+            result = classify_class(*node, scope);
+            std::set<size_t> visited = {*node};
+            for (auto next = pointee_[*node]; next && result.nested_resolved; next = pointee_[*next]) {
+                auto next_root = root(*next);
+                if (!visited.insert(next_root).second) {
+                    break;
+                }
+                auto nested = classify_class(next_root, scope);
+                result.nested_resolved = nested.cls == TypeClass::Homogeneous ||
+                                         nested.cls == TypeClass::PseudoHeterogeneous;
+                next = next_root;
+            }
+        }
+    }
+    if (depth == 1 && is_pointer) {
+        auto& pointer = static_cast<const types::Pointer&>(declaration);
+        if (pointer.has_pointee_type()) {
+            result.declared_hint = &pointer.pointee_type();
+        }
+    }
+    return cache_.insert({key, result}).first->second;
 }
 
-const types::IType* TypeAnalysis::element_type(const std::string& container) const {
-    auto& container_info = info(container);
+const types::IType* TypeAnalysis::
+    element_type(const std::string& container, const structured_control_flow::ControlFlowNode* scope) const {
+    auto& container_info = info(container, scope);
     if (container_info.cls == TypeClass::Homogeneous || container_info.cls == TypeClass::PseudoHeterogeneous) {
         return container_info.canonical;
     }
     return nullptr;
 }
 
-symbolic::Expression TypeAnalysis::element_size(const std::string& container) const {
-    auto element = element_type(container);
+symbolic::Expression TypeAnalysis::
+    element_size(const std::string& container, const structured_control_flow::ControlFlowNode* scope) const {
+    auto element = element_type(container, scope);
     if (element == nullptr) {
         return SymEngine::null;
     }
