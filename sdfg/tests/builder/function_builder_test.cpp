@@ -113,11 +113,6 @@ TEST(FunctionBuilderTest, DeclarationAccessors) {
     EXPECT_EQ(sdfg->value_type("a"), types::Array(element, symbolic::integer(4)));
     EXPECT_THROW(sdfg->value_type("p"), InvalidSDFGException);
     EXPECT_THROW(sdfg->kind("missing"), InvalidSDFGException);
-
-    ASSERT_NE(sdfg->pointee_hint("p"), nullptr);
-    EXPECT_EQ(*sdfg->pointee_hint("p"), element);
-    EXPECT_EQ(sdfg->pointee_hint("q"), nullptr);
-    EXPECT_EQ(sdfg->pointee_hint("i"), nullptr);
 }
 
 TEST(FunctionBuilderTest, ExternalObjectType) {
@@ -170,8 +165,7 @@ TEST(FunctionBuilderTest, ChangeStorageType) {
 
     EXPECT_EQ(sdfg->storage_type("p"), types::StorageType::NV_Generic());
     EXPECT_EQ(sdfg->type("p").alignment(), 16);
-    ASSERT_NE(sdfg->pointee_hint("p"), nullptr);
-    EXPECT_EQ(*sdfg->pointee_hint("p"), element);
+    EXPECT_EQ(sdfg->type("p"), types::Pointer(element));
 }
 
 TEST(FunctionBuilderTest, RemoveTransient) {

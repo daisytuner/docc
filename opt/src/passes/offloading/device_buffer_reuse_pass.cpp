@@ -81,7 +81,7 @@ void BufferReuseMarker::assign(const std::string& container) {
     Candidate cand;
     cand.container = container;
     auto& type_analysis = analysis_manager_.get<analysis::TypeAnalysis>();
-    if (auto* scalar = dynamic_cast<const types::Scalar*>(type_analysis.element_type(container))) {
+    if (auto* scalar = dynamic_cast<const types::Scalar*>(type_analysis.element_type_or_hint(container))) {
         cand.dtype = scalar->primitive_type();
     }
     cand.size = rec.node->size();

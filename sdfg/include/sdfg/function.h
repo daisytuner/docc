@@ -34,6 +34,10 @@ class FunctionBuilder;
 class StructuredSDFGBuilder;
 } // namespace builder
 
+namespace analysis {
+class TypeAnalysis;
+} // namespace analysis
+
 typedef StringEnum FunctionType;
 inline FunctionType FunctionType_CPU{"CPU"};
 inline FunctionType FunctionType_NV_GLOBAL{"NV_GLOBAL"};
@@ -46,8 +50,18 @@ enum class ContainerRole { Transient, Argument, External };
 class Function {
     friend class sdfg::builder::FunctionBuilder;
     friend class sdfg::builder::StructuredSDFGBuilder;
+    friend class sdfg::analysis::TypeAnalysis;
 
     types::Pointer opaque_pointer_;
+
+    /**
+     * @brief The pointee recorded with the pointer declaration of @p name, or nullptr if there is none.
+     *
+     * Only a hint; callers ask analysis::TypeAnalysis.
+     *
+     * @throws InvalidSDFGException if @p name is not declared
+     */
+    const types::IType* pointee_hint(const std::string& name) const;
 
 protected:
     /**
@@ -147,14 +161,6 @@ public:
      */
     const types::IType& external_object_type(const std::string& name) const;
 
-    /**
-     * @brief The pointee recorded with the pointer declaration of @p name, or nullptr if there is none.
-     *
-     * Only a hint (e.g. for frontends marshalling arguments); the memory's element types come from its accesses.
-     *
-     * @throws InvalidSDFGException if @p name is not declared
-     */
-    const types::IType* pointee_hint(const std::string& name) const;
 
     auto structures() const {
         return std::views::keys(this->structures_);
