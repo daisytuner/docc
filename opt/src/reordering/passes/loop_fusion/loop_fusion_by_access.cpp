@@ -281,6 +281,14 @@ LoopFusionByAccessWorker::FusionRegs LoopFusionByAccessWorker::
         }
     }
 
+    // Fusion by access maps the elements the consumer reads to those the producer writes: a scalar, such as a single
+    // row's result, has no elements to map.
+    for (const auto& name : fusion_containers) {
+        if (first_args.at(name).arg.is_scalar) {
+            return {.conflicts = true};
+        }
+    }
+
     // Second pass: check for conflicts on non-fusion containers
     for (const auto& [name, arg] : second_args) {
         bool is_fusion = fusion_containers.contains(name);
