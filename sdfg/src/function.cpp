@@ -88,6 +88,53 @@ const types::IType& Function::type(const std::string& name) const {
     return *entry->second;
 };
 
+types::TypeID Function::kind(const std::string& name) const {
+    return this->type(name).type_id();
+};
+
+types::StorageType Function::storage_type(const std::string& name) const {
+    return this->type(name).storage_type();
+};
+
+const types::IType& Function::value_type(const std::string& name) const {
+    auto& declaration = this->type(name);
+    if (declaration.type_id() == types::TypeID::Pointer) {
+        throw InvalidSDFGException("Value type: container " + name + " is a pointer");
+    }
+    return declaration;
+};
+
+const types::Scalar& Function::scalar_type(const std::string& name) const {
+    auto* scalar = dynamic_cast<const types::Scalar*>(&this->type(name));
+    if (scalar == nullptr) {
+        throw InvalidSDFGException("Scalar type: container " + name + " is not a scalar");
+    }
+    return *scalar;
+};
+
+const types::IType& Function::external_object_type(const std::string& name) const {
+    if (!this->is_external(name)) {
+        throw InvalidSDFGException("External object type: " + name + " is not an external");
+    }
+    auto& declaration = this->type(name);
+    if (declaration.type_id() == types::TypeID::Function) {
+        return declaration;
+    }
+    auto* pointer = dynamic_cast<const types::Pointer*>(&declaration);
+    if (pointer == nullptr || !pointer->has_pointee_type()) {
+        throw InvalidSDFGException("External object type: " + name + " has no object type");
+    }
+    return pointer->pointee_type();
+};
+
+const types::IType* Function::pointee_hint(const std::string& name) const {
+    auto* pointer = dynamic_cast<const types::Pointer*>(&this->type(name));
+    if (pointer == nullptr || !pointer->has_pointee_type()) {
+        return nullptr;
+    }
+    return &pointer->pointee_type();
+};
+
 const types::StructureDefinition& Function::structure(const std::string& name) const {
     auto entry = this->structures_.find(name);
     if (entry == this->structures_.end()) {

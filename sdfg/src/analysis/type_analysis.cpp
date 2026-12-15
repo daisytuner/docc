@@ -626,11 +626,8 @@ const TypeInfo& TypeAnalysis::info(
             }
         }
     }
-    if (depth == 1 && declaration.type_id() == types::TypeID::Pointer) {
-        auto& pointer = static_cast<const types::Pointer&>(declaration);
-        if (pointer.has_pointee_type()) {
-            result.declared_hint = &pointer.pointee_type();
-        }
+    if (depth == 1) {
+        result.declared_hint = sdfg_.pointee_hint(container);
     }
     return cache_.insert({key, result}).first->second;
 }

@@ -1,5 +1,7 @@
 #include "sdfg/codegen/utils.h"
 
+#include "sdfg/function.h"
+
 namespace sdfg {
 namespace codegen {
 
@@ -105,6 +107,10 @@ void Reference::replace_symbols(const symbolic::ExpressionMapping& replacements)
     this->reference_->replace_symbols(replacements);
 }
 
+
+const types::IType& declared_type(const Function& function, const std::string& name) {
+    return function.type(name);
+}
 
 } // namespace codegen
 } // namespace sdfg
