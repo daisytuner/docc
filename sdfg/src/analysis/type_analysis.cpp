@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <numeric>
+#include <stdexcept>
 
 #include <symengine/integer.h>
 
@@ -320,7 +321,11 @@ size_t TypeAnalysis::new_node() {
 }
 
 size_t TypeAnalysis::find(size_t node) {
-    while (parent_[node] != node) {
+    // A chain visits each node at most once; more steps mean a cycle, which unite() never creates.
+    for (size_t steps = 0; parent_[node] != node; ++steps) {
+        if (steps >= parent_.size()) {
+            throw std::logic_error("TypeAnalysis: cycle in the alias classes");
+        }
         parent_[node] = parent_[parent_[node]];
         node = parent_[node];
     }
@@ -328,10 +333,7 @@ size_t TypeAnalysis::find(size_t node) {
 }
 
 size_t TypeAnalysis::root(size_t node) const {
-    while (parent_[node] != node) {
-        node = parent_[node];
-    }
-    return node;
+    return roots_.at(node);
 }
 
 size_t TypeAnalysis::pointee(size_t node) {
@@ -463,6 +465,11 @@ void TypeAnalysis::build(structured_control_flow::ControlFlowNode& node) {
 
     for (auto& [node, e] : evidence) {
         evidence_[find(node)].push_back(e);
+    }
+
+    roots_.resize(parent_.size());
+    for (size_t node = 0; node < parent_.size(); ++node) {
+        roots_[node] = find(node);
     }
 }
 
