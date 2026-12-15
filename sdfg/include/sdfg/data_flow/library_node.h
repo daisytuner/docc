@@ -230,6 +230,14 @@ public:
     virtual std::optional<SubgroupAccess> operand_access(int input_idx, unsigned subgroup_size) const {
         return std::nullopt;
     }
+
+    /**
+     * @brief Whether the node moves or manages memory without interpreting its elements (allocation, copies,
+     * memset). Its memlets are then no evidence of the element type for analysis::TypeAnalysis.
+     */
+    virtual bool is_type_agnostic() const {
+        return false;
+    }
     EdgeRemoveOption can_remove_out_edge(const data_flow::DataFlowGraph& graph, const Memlet* memlet) const override;
 
     EdgeRemoveOption can_remove_in_edge(const data_flow::DataFlowGraph& graph, const Memlet* memlet) const override;
