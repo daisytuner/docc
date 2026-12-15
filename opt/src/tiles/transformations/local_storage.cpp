@@ -8,6 +8,7 @@
 
 #include "sdfg/analysis/assumptions_analysis.h"
 #include "sdfg/analysis/loop_analysis.h"
+#include "sdfg/analysis/type_analysis.h"
 #include "sdfg/analysis/users.h"
 #include "sdfg/data_flow/library_node.h"
 #include "sdfg/data_flow/library_nodes/atomic_op_node.h"
@@ -36,6 +37,7 @@
 #include "sdfg/types/pointer.h"
 #include "sdfg/types/scalar.h"
 #include "sdfg/types/type.h"
+#include "sdfg/types/utils.h"
 #include "sdfg/visitor/for_each.h"
 
 namespace sdfg {
@@ -511,6 +513,16 @@ bool LocalStorage::
     return true;
 }
 
+bool LocalStorage::resolve_element(analysis::AnalysisManager& analysis_manager) {
+    auto* element = dynamic_cast<const types::Scalar*>(analysis_manager.get<analysis::TypeAnalysis>()
+                                                           .element_type(container_, &loop_));
+    if (element == nullptr) {
+        return false;
+    }
+    element_ = element->primitive_type();
+    return true;
+}
+
 bool LocalStorage::prepare(builder::StructuredSDFGBuilder& builder, analysis::AnalysisManager& analysis_manager) {
     auto& sdfg = builder.subject();
     tile_info_ = TileInfo{};
@@ -640,7 +652,7 @@ bool LocalStorage::prepare(builder::StructuredSDFGBuilder& builder, analysis::An
             tile_info_.offset = shared_tile.layout.offset();
             plan_ = topo;
             storage_type_ = target->storage_type(tiles::Space::Shared);
-            return true;
+            return resolve_element(analysis_manager);
         }
     }
 
@@ -675,6 +687,9 @@ bool LocalStorage::prepare(builder::StructuredSDFGBuilder& builder, analysis::An
     tile_info_.strides = std::vector<symbolic::Expression>(t.layout.strides().begin(), t.layout.strides().end());
     tile_info_.offset = t.layout.offset();
     group_memlets_.insert(group->memlets.begin(), group->memlets.end());
+    if (!resolve_element(analysis_manager)) {
+        return false;
+    }
 
     // A block-shared library operand (MMA fragments) is staged once per block rather
     // than per wave slot: fewer, wider copy rows and one block-wide copy.
@@ -819,9 +834,7 @@ void LocalStorage::apply_prepared(builder::StructuredSDFGBuilder& builder, analy
         siblings.insert(&parent->at(i));
     }
 
-    // Element type from a representative group memlet (container type may be opaque).
-    auto* representative = *group_memlets_.begin();
-    types::Scalar scalar_type(representative->base_type().primitive_type());
+    types::Scalar scalar_type(element_);
     types::Pointer pointer_type(scalar_type);
 
     local_name_ = builder.find_new_name("__daisy_local_storage_" + container_);
@@ -1428,6 +1441,10 @@ void LocalStorage::rewrite_body(
                 if (group_memlets_.count(&memlet) == 0) {
                     return;
                 }
+                // The scalar this access reads or writes: the buffer element, or a same-width view of it.
+                auto* viewed =
+                    dynamic_cast<const types::Scalar*>(&types::peel_to_innermost_element(memlet.base_type()));
+                auto element = viewed ? viewed->primitive_type() : buffer_type.primitive_type();
                 // A library-node operand is a bare base pointer addressed via the
                 // node's own layout, not a per-element subset. Repoint it at the
                 // local buffer and hand the node its view of that buffer.
@@ -1443,7 +1460,7 @@ void LocalStorage::rewrite_body(
                     if (!view || !lib->relocalize_operand(static_cast<int>(it - inputs.begin()), *view)) {
                         return;
                     }
-                    types::Pointer pointer_type(types::Scalar(buffer_type.primitive_type()));
+                    types::Pointer pointer_type(types::Scalar{element});
                     memlet.set_subset({});
                     memlet.set_base_type(pointer_type);
                     rewrote = true;
@@ -1454,7 +1471,11 @@ void LocalStorage::rewrite_body(
                     return;
                 }
                 memlet.set_subset(buffer.subset(slot_indices, tile_info_.local_index(acc->min_subset)));
-                memlet.set_base_type(buffer_type);
+                if (element == buffer_type.primitive_type()) {
+                    memlet.set_base_type(buffer_type);
+                } else {
+                    memlet.set_base_type(*make_nested_array(buffer.axes(), types::Scalar(element), storage_type_));
+                }
                 rewrote = true;
             };
             for (auto& memlet : dfg.out_edges(*access)) {
