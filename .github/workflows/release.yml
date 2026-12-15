@@ -135,63 +135,6 @@ jobs:
           name: wheels-docc-compiler-${{ matrix.os }}-${{ matrix.python }}
           path: wheelhouse/*.whl
 
-  # Stage 2: Build docc-ai (depends on docc-compiler)
-  wheels-ai:
-    name: AI (${{ matrix.os }}, ${{ matrix.python }})
-    needs: [allocate-version, wheels-compiler]
-    runs-on: ${{ matrix.os }}
-    env:
-      DOCC_RELEASE_VERSION: ${{ needs.allocate-version.outputs.release_version }}
-
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [build-amd64-big, build-arm64-big, macos-15]
-        python: ["cp311", "cp312"]
-        include:
-          - os: build-amd64-big
-            cibw_archs: x86_64
-          - os: build-arm64-big
-            cibw_archs: aarch64
-          - os: macos-15
-            cibw_archs: arm64
-
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          submodules: recursive
-
-      # Pin docc-compiler version to match release
-      # - name: Pin docc-compiler version
-      #   run: |
-      #     sed -i.bak "s/\"docc-compiler\"/\"docc-compiler==$DOCC_RELEASE_VERSION\"/" mlir/pyproject.toml && rm mlir/pyproject.toml.bak
-
-      # Download compiler wheels into the package directory so they're available in container
-      # - uses: actions/download-artifact@v4
-      #   with:
-      #     pattern: wheels-docc-compiler-${{ matrix.os }}-*
-      #     path: mlir/compiler-wheels
-      #     merge-multiple: true
-
-      - uses: pypa/cibuildwheel@v3.3.1
-        with:
-          package-dir: mlir/
-          output-dir: wheelhouse
-        env:
-          CIBW_ARCHS: ${{ matrix.cibw_archs }}
-          CIBW_BUILD: "${{ matrix.python }}-*"
-          # Linux wheels build in a manylinux container, which doesn't inherit the job environment.
-          CIBW_ENVIRONMENT_PASS_LINUX: DOCC_RELEASE_VERSION
-          # Install docc-compiler before building docc-ai
-          # CIBW_BEFORE_BUILD: "pip install --no-index --find-links {project}/compiler-wheels docc-compiler"
-          # Make compiler wheels available for dependency resolution during test
-          # CIBW_ENVIRONMENT: "PIP_FIND_LINKS={project}/compiler-wheels"
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: wheels-docc-ai-${{ matrix.os }}-${{ matrix.python }}
-          path: wheelhouse/*.whl
-
   # docc-pytorch is pure Python, so a single py3-none-any wheel covers all platforms
   wheels-pytorch:
     name: PyTorch
@@ -360,14 +303,13 @@ jobs:
   # the notes.
   draft-release:
     name: Draft GitHub release
-    needs: [allocate-version, wheels-compiler, wheels-ai, wheels-pytorch, packages-llvm, docs]
+    needs: [allocate-version, wheels-compiler, wheels-pytorch, packages-llvm, docs]
     # Every build must have succeeded: failure() misses jobs that were cancelled (e.g. an unavailable runner)
     # or skipped because of them. Only docs may be skipped, for releases from release/**.
     if: >-
       ${{ !cancelled()
       && needs.allocate-version.result == 'success'
       && needs.wheels-compiler.result == 'success'
-      && needs.wheels-ai.result == 'success'
       && needs.wheels-pytorch.result == 'success'
       && needs.packages-llvm.result == 'success'
       && (needs.docs.result == 'success' || needs.docs.result == 'skipped') }}
