@@ -8,6 +8,8 @@
 #include "sdfg/types/scalar.h"
 #include "sdfg/types/type.h"
 
+#include "helpers/type_fixtures.h"
+
 using namespace sdfg;
 
 TEST(TypeAnalysisTest, ScalarType) {
@@ -328,4 +330,117 @@ TEST(TypeAnalysisTest, MultipleTypesRead) {
 
     EXPECT_TRUE(type_analysis.get_outer_type("N") != nullptr);
     EXPECT_TRUE(*type_analysis.get_outer_type("N") == base_desc);
+}
+
+// Regression contract for the memlet-sourced type analysis. DISABLED_ tests state the intended results, which the
+// current analysis does not produce yet; they are enabled while the analysis is reworked.
+
+TEST(TypeAnalysisTest, DISABLED_GepDestinationType) {
+    test::TypeSdfg t;
+    t.ptr("p", true);
+    t.ptr("q");
+    types::Scalar f(types::PrimitiveType::Float);
+    types::Pointer row_pointer(types::Array(f, symbolic::integer(10)));
+    t.gep("q", "p", {symbolic::zero(), symbolic::one()}, row_pointer);
+
+    analysis::AnalysisManager manager(t.sdfg());
+    auto& type_analysis = manager.get<analysis::TypeAnalysis>();
+
+    // q = &p[0][1] addresses a float, not a row.
+    types::Pointer float_pointer(f);
+    test::expect_outer_type(type_analysis, "q", &float_pointer);
+}
+
+TEST(TypeAnalysisTest, DISABLED_OpaqueAliasPropagation) {
+    test::TypeSdfg t;
+    t.ptr("p", true);
+    t.ptr("q");
+    types::Scalar f(types::PrimitiveType::Float);
+    types::Pointer float_pointer(f);
+    t.alias("q", "p");
+    t.read("q", {symbolic::zero()}, float_pointer);
+
+    analysis::AnalysisManager manager(t.sdfg());
+    auto& type_analysis = manager.get<analysis::TypeAnalysis>();
+
+    // The copy's void** view is no evidence; p and q point to the same floats.
+    test::expect_outer_type(type_analysis, "p", &float_pointer);
+    test::expect_outer_type(type_analysis, "q", &float_pointer);
+}
+
+TEST(TypeAnalysisTest, DISABLED_NestedOpacity) {
+    test::TypeSdfg t;
+    t.ptr("p", true);
+    t.ptr("q");
+    types::Pointer opaque;
+    types::Pointer pointer_to_opaque(static_cast<const types::IType&>(opaque));
+    types::Scalar f(types::PrimitiveType::Float);
+    types::Pointer float_pointer(f);
+    t.load_ptr("q", "p", pointer_to_opaque);
+    t.read("q", {symbolic::zero()}, float_pointer);
+
+    analysis::AnalysisManager manager(t.sdfg());
+    auto& type_analysis = manager.get<analysis::TypeAnalysis>();
+
+    // The pointers loaded from p are read as floats, so the second level of p resolves.
+    types::Pointer pointer_to_float_pointer(static_cast<const types::IType&>(float_pointer));
+    test::expect_outer_type(type_analysis, "p", &pointer_to_float_pointer);
+}
+
+TEST(TypeAnalysisTest, DISABLED_DeclaredCastConflict) {
+    test::TypeSdfg t;
+    types::Scalar f(types::PrimitiveType::Float);
+    t.builder().add_container("p", types::Pointer(f), true);
+    types::Pointer int_pointer{types::Scalar(types::PrimitiveType::Int32)};
+    t.read("p", {symbolic::zero()}, int_pointer);
+
+    analysis::AnalysisManager manager(t.sdfg());
+    auto& type_analysis = manager.get<analysis::TypeAnalysis>();
+
+    // Accesses decide; the declared float pointee is only a hint.
+    test::expect_outer_type(type_analysis, "p", &int_pointer);
+}
+
+TEST(TypeAnalysisTest, DISABLED_SignednessIsPseudo) {
+    test::TypeSdfg t;
+    t.ptr("p", true);
+    types::Pointer int_pointer{types::Scalar(types::PrimitiveType::Int32)};
+    types::Pointer uint_pointer{types::Scalar(types::PrimitiveType::UInt32)};
+    t.write("p", {symbolic::zero()}, int_pointer);
+    t.read("p", {symbolic::one()}, uint_pointer);
+
+    analysis::AnalysisManager manager(t.sdfg());
+    auto& type_analysis = manager.get<analysis::TypeAnalysis>();
+
+    // Same width, different signedness: still one element type, the written one.
+    test::expect_outer_type(type_analysis, "p", &int_pointer);
+}
+
+TEST(TypeAnalysisTest, DISABLED_ByteGepIsAddressOnly) {
+    test::TypeSdfg t;
+    t.ptr("p", true);
+    t.ptr("q");
+    types::Pointer byte_pointer{types::Scalar(types::PrimitiveType::Int8)};
+    types::Pointer float_pointer{types::Scalar(types::PrimitiveType::Float)};
+    t.gep("q", "p", {symbolic::integer(4)}, byte_pointer);
+    t.read("p", {symbolic::zero()}, float_pointer);
+
+    analysis::AnalysisManager manager(t.sdfg());
+    auto& type_analysis = manager.get<analysis::TypeAnalysis>();
+
+    // A byte offset computation does not access memory.
+    test::expect_outer_type(type_analysis, "p", &float_pointer);
+}
+
+TEST(TypeAnalysisTest, MemsetIsBulk) {
+    test::TypeSdfg t;
+    t.ptr("p", true);
+    types::Pointer float_pointer{types::Scalar(types::PrimitiveType::Float)};
+    t.memset("p", symbolic::integer(40));
+    t.read("p", {symbolic::zero()}, float_pointer);
+
+    analysis::AnalysisManager manager(t.sdfg());
+    auto& type_analysis = manager.get<analysis::TypeAnalysis>();
+
+    test::expect_outer_type(type_analysis, "p", &float_pointer);
 }

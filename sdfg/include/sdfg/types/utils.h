@@ -94,7 +94,8 @@ const IType& peel_to_innermost_element(const IType& type, int follow_ptr = PEEL_
  * @param type The type to query
  * @param allow_comp_time_eval Whether to emit compiler-time sizeof expressions if static size is unknown (default:
  * true)
- * @return The element size as a symbolic expression (in bytes)
+ * @return The element size as a symbolic expression (in bytes); null if @p type is an opaque pointer, whose
+ * element is unknown (its own 8 bytes are not its element size)
  */
 symbolic::Expression get_contiguous_element_size(const types::IType& type, bool allow_comp_time_eval = true);
 
@@ -110,6 +111,33 @@ symbolic::Expression get_contiguous_element_size(const types::IType& type, bool 
  * @return The type size as a symbolic expression (in bytes), or empty RCP if unknown
  */
 symbolic::Expression get_type_size(const types::IType& type, bool allow_comp_time_eval = true);
+
+/**
+ * @brief Whether two element types have the same storage width, so one memory location may be read as either
+ *
+ * Arrays, tensors and references are compared by their innermost elements, without following pointers. Scalars
+ * are compatible if their static sizes (get_type_size) are equal, e.g. Int32 with UInt32 or Float. A pointer is
+ * only compatible with a pointer (a pointer slot is never merged with an integer), and a structure only with a
+ * structure of the same name. Void and types without a static size are compatible with nothing.
+ *
+ * @param a The first element type
+ * @param b The second element type
+ * @return True if @p a and @p b are width-compatible; the relation is symmetric
+ */
+bool width_compatible(const IType& a, const IType& b);
+
+/**
+ * @brief Whether two types have the same array/tensor shape, regardless of their innermost element types
+ *
+ * Arrays match if their element counts are equal and their elements have the same layout; tensors match if their
+ * shapes, strides and offsets are equal. Any two non-array, non-tensor types match, so `Array(Int32, 4)` and
+ * `Array(Float, 4)` have the same layout, while `Array(Float, 4)` and `Float` do not.
+ *
+ * @param a The first type
+ * @param b The second type
+ * @return True if @p a and @p b have the same layout
+ */
+bool same_layout(const IType& a, const IType& b);
 
 /**
  * @brief Returns the next element type inside an array/pointer/reference
