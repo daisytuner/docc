@@ -101,9 +101,8 @@ std::string identity_literal(ReductionOperation op, types::PrimitiveType prim) {
 /**
  * @brief The scalar element type of a reduction accumulator.
  *
- * The accumulator must be a device-resident pointer (the offloaded form of the host accumulator) whose element, as
- * accessed inside @p reduce, is a scalar, so an opaque pointer qualifies. CUDAParallelizeNestedMap and
- * ROCMParallelizeNestedMap check the same.
+ * The accumulator must be a device-resident pointer (the offloaded form of the host accumulator) whose element is a
+ * scalar. CUDAParallelizeNestedMap and ROCMParallelizeNestedMap check the same.
  *
  * @param sdfg The function
  * @param type_analysis The type analysis of @p sdfg
@@ -124,7 +123,7 @@ types::PrimitiveType accumulator_primitive(
             "' must be a device-resident pointer (offload it before scheduling)"
         );
     }
-    if (auto* scalar = dynamic_cast<const types::Scalar*>(type_analysis.element_type(container, &reduce))) {
+    if (auto* scalar = dynamic_cast<const types::Scalar*>(type_analysis.element_type_or_hint(container, &reduce))) {
         return scalar->primitive_type();
     }
     throw InvalidSDFGException(
