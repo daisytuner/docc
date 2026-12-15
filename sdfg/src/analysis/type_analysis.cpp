@@ -643,14 +643,19 @@ const types::IType* TypeAnalysis::
 
 const types::IType* TypeAnalysis::
     element_type_or_hint(const std::string& container, const structured_control_flow::ControlFlowNode* scope) const {
-    if (auto element = element_type(container, scope)) {
-        return element;
+    if (auto hint = sdfg_.pointee_hint(container)) {
+        return &types::peel_to_innermost_element(*hint, 0);
     }
-    auto& container_info = info(container, scope);
-    if (container_info.cls == TypeClass::Unknown && container_info.declared_hint != nullptr) {
-        return &types::peel_to_innermost_element(*container_info.declared_hint, 0);
+    return element_type(container, scope);
+}
+
+const types::IType& TypeAnalysis::declaration(const std::string& container) const {
+    auto entry = declarations_.find(container);
+    if (entry == declarations_.end()) {
+        auto restored = types::with_pointee(sdfg_.type(container), sdfg_.pointee_hint(container));
+        entry = declarations_.emplace(container, std::move(restored)).first;
     }
-    return nullptr;
+    return *entry->second;
 }
 
 symbolic::Expression TypeAnalysis::
