@@ -48,7 +48,8 @@ bool CUDAParallelizeNestedMap::
             if (sdfg.type(reduction.container).type_id() != types::TypeID::Pointer) {
                 return false;
             }
-            auto* scalar = dynamic_cast<const types::Scalar*>(type_analysis.element_type(reduction.container, reduce));
+            auto* scalar =
+                dynamic_cast<const types::Scalar*>(type_analysis.element_type_or_hint(reduction.container, reduce));
             if (scalar == nullptr) {
                 return false;
             }
