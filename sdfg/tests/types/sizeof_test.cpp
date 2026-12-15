@@ -74,6 +74,13 @@ TEST(SizeOfTest, SymbolicSizeOfNestedStruct) {
     EXPECT_EQ(t, struct_type);
 }
 
+TEST(SizeOfTest, DISABLED_ContiguousElementSizeOpaque) {
+    // The element of an opaque pointer is unknown; the pointer's own size is not its element size.
+    auto s = types::get_contiguous_element_size(types::Pointer(), false);
+
+    EXPECT_TRUE(s.is_null());
+}
+
 TEST(MallocUsableSizeTest, MallocUsableSizeSymbol) {
     auto symbol = symbolic::symbol("my_array");
     auto expr = symbolic::malloc_usable_size(symbol);
