@@ -2,6 +2,8 @@
 
 #include <gtest/gtest.h>
 
+#include "sdfg/exceptions.h"
+
 #include "sdfg/builder/sdfg_builder.h"
 #include "sdfg/types/utils.h"
 
@@ -261,4 +263,12 @@ TEST(CPPLanguageExtensionTest, Expression_External) {
     auto sym = symbolic::symbol("EXT1");
     auto result = generator.expression(sym);
     EXPECT_EQ(result, "(reinterpret_cast<uintptr_t>(&EXT1))");
+}
+
+TEST(CPPLanguageExtensionTest, SubsetOfOpaquePointerRejected) {
+    builder::SDFGBuilder builder("sdfg", FunctionType_CPU);
+    auto& sdfg = builder.subject();
+    codegen::CPPLanguageExtension generator(sdfg);
+
+    EXPECT_THROW(generator.subset(types::Pointer(), {symbolic::zero()}), InvalidSDFGException);
 }

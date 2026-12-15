@@ -158,6 +158,8 @@ private:
     /// Computes the tiles of @p scope if they are not up to date.
     void ensure(const structured_control_flow::ControlFlowNode& scope) const;
 
+    /// Records the layout of every computational access in @p block; accesses through opaque pointers have no
+    /// element layout and are skipped.
     void process_block(structured_control_flow::Block& block, analysis::AnalysisManager& analysis_manager);
 
     void record_access(const data_flow::Memlet& memlet, Access access);

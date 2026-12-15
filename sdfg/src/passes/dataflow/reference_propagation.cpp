@@ -48,6 +48,9 @@ bool ReferencePropagation::
         return false;
     }
     auto& ref_pointer_type = static_cast<const types::Pointer&>(ref_type);
+    if (!ref_pointer_type.has_pointee_type()) {
+        return false;
+    }
     if (ref_pointer_type.pointee_type().type_id() != types::TypeID::Array &&
         ref_pointer_type.pointee_type().type_id() != types::TypeID::Structure) {
         return false;
@@ -59,6 +62,9 @@ bool ReferencePropagation::
         return false;
     }
     auto& tar_pointer_type = static_cast<const types::Pointer&>(tar_type);
+    if (!tar_pointer_type.has_pointee_type()) {
+        return false;
+    }
     if (tar_pointer_type.pointee_type().type_id() != types::TypeID::Scalar) {
         return false;
     }
