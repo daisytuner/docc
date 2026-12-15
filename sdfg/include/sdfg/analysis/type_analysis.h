@@ -167,8 +167,8 @@ public:
      * @brief element_type(), or for Unknown memory the innermost element of the declared pointee hint.
      *
      * Only for consumers that sized memory from declared pointees before memlet-based classification and must keep
-     * those results (ArgumentsAnalysis, argument capture), and for checks that must agree with ArgumentsAnalysis'
-     * sizes (offload transforms); new code uses element_type().
+     * those results (ArgumentsAnalysis, argument capture, materialized reduction accumulators), and for checks that
+     * must agree with ArgumentsAnalysis' sizes (offload transforms); new code uses element_type().
      */
     const types::IType* element_type_or_hint(
         const std::string& container, const structured_control_flow::ControlFlowNode* scope = nullptr
