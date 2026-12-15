@@ -241,7 +241,7 @@ TEST(ScalarReplacementTest, KeepsAPointerALibraryNodeTakes) {
     auto& block = program.builder.add_block(program.root());
     auto& memset =
         program.builder.add_library_node<stdlib::MemsetNode>(block, DebugInfo(), symbolic::zero(), symbolic::integer(4));
-    program.builder.add_computational_memlet(block, memset, "_ptr", program.builder.add_access(block, "t"), {}, POINTER);
+    program.builder.add_computational_memlet(block, program.builder.add_access(block, "t"), memset, "_ptr", {}, POINTER);
 
     EXPECT_FALSE(program.run());
     EXPECT_EQ(program.sdfg().type("t"), POINTER);
