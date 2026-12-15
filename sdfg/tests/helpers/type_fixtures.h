@@ -2,10 +2,13 @@
 
 #include <gtest/gtest.h>
 
+#include <optional>
 #include <string>
 
 #include "sdfg/analysis/type_analysis.h"
 #include "sdfg/builder/structured_sdfg_builder.h"
+#include "sdfg/data_flow/library_nodes/stdlib/free.h"
+#include "sdfg/data_flow/library_nodes/stdlib/malloc.h"
 #include "sdfg/data_flow/library_nodes/stdlib/memset.h"
 #include "sdfg/symbolic/symbolic.h"
 #include "sdfg/types/pointer.h"
@@ -108,7 +111,64 @@ public:
         auto& ptr = builder_.add_access(block, c);
         return builder_.add_computational_memlet(block, ptr, node, "_ptr", {}, types::Pointer());
     }
+
+    /// @brief `c = malloc(bytes)` with an opaque pointer result, as lifted from a `malloc` call.
+    data_flow::Memlet& malloc(const std::string& c, const symbolic::Expression& bytes) {
+        auto& block = builder_.add_block(sdfg().root());
+        auto& node = builder_.add_library_node<stdlib::MallocNode>(block, DebugInfo(), bytes);
+        auto& ptr = builder_.add_access(block, c);
+        return builder_.add_computational_memlet(block, node, "_ret", ptr, {}, types::Pointer());
+    }
+
+    /// @brief `free(c)` with an opaque pointer argument, as lifted from a `free` call.
+    data_flow::Memlet& free(const std::string& c) {
+        auto& block = builder_.add_block(sdfg().root());
+        auto& node = builder_.add_library_node<stdlib::FreeNode>(block, DebugInfo());
+        auto& ptr = builder_.add_access(block, c);
+        return builder_.add_computational_memlet(block, ptr, node, "_ptr", {}, types::Pointer());
+    }
 };
+
+/// @brief Readable name of a TypeClass for failure messages.
+inline std::string to_string(analysis::TypeClass cls) {
+    switch (cls) {
+        case analysis::TypeClass::Homogeneous:
+            return "Homogeneous";
+        case analysis::TypeClass::PseudoHeterogeneous:
+            return "PseudoHeterogeneous";
+        case analysis::TypeClass::Heterogeneous:
+            return "Heterogeneous";
+        case analysis::TypeClass::Unknown:
+            return "Unknown";
+    }
+    return "?";
+}
+
+/// @brief Readable form of an optional type for failure messages.
+inline std::string to_string(const types::IType* type) {
+    return type ? type->print() : std::string("nullptr");
+}
+
+/**
+ * @brief Checks `TypeAnalysis::info(container)` against the expected class, canonical element (nullptr: none) and
+ * element width. Prints the full TypeInfo on mismatch.
+ */
+inline void expect_info(
+    const analysis::TypeAnalysis& type_analysis,
+    const std::string& container,
+    analysis::TypeClass cls,
+    const types::IType* canonical,
+    std::optional<size_t> bits
+) {
+    auto& info = type_analysis.info(container);
+    bool canonical_equal = (info.canonical == nullptr || canonical == nullptr) ? info.canonical == canonical
+                                                                               : *info.canonical == *canonical;
+    EXPECT_TRUE(info.cls == cls && canonical_equal && info.element_bits == bits)
+        << "info of '" << container << "': expected {" << to_string(cls) << ", " << to_string(canonical) << ", "
+        << (bits ? std::to_string(*bits) : "nullopt") << "}, got {" << to_string(info.cls) << ", "
+        << to_string(info.canonical) << ", " << (info.element_bits ? std::to_string(*info.element_bits) : "nullopt")
+        << "}, hint " << to_string(info.declared_hint);
+}
 
 /**
  * @brief Checks `TypeAnalysis::get_outer_type(container)` against @p expected (nullptr: no unique type).
