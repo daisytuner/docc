@@ -163,6 +163,16 @@ public:
     const types::IType*
     element_type(const std::string& container, const structured_control_flow::ControlFlowNode* scope = nullptr) const;
 
+    /**
+     * @brief element_type(), or for Unknown memory the innermost element of the declared pointee hint.
+     *
+     * Only for consumers that sized memory from declared pointees before memlet-based classification and must keep
+     * those results (ArgumentsAnalysis, argument capture); new code uses element_type().
+     */
+    const types::IType* element_type_or_hint(
+        const std::string& container, const structured_control_flow::ControlFlowNode* scope = nullptr
+    ) const;
+
     /// @brief The size in bytes of element_type(); null if there is none.
     symbolic::Expression
     element_size(const std::string& container, const structured_control_flow::ControlFlowNode* scope = nullptr) const;

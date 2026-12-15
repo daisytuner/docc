@@ -2,6 +2,8 @@
 
 #include <gtest/gtest.h>
 
+#include <vector>
+
 #include "sdfg/builder/structured_sdfg_builder.h"
 #include "sdfg/codegen/utils.h"
 #include "sdfg/data_flow/tasklet.h"
@@ -727,4 +729,64 @@ TEST(ArgumentsAnalysisTest, Map_Affine_TilePrecedesAllocationSize) {
     EXPECT_TRUE(analysis.argument_size_known(analysis_manager, loop, false));
     auto& sizes = analysis.argument_sizes(analysis_manager, loop, false);
     EXPECT_TRUE(symbolic::eq(sizes.at("W"), symbolic::integer(40)));
+}
+
+namespace {
+
+/// A map over i in [0, N) that reads the opaque argument A[i] once through each of @p element_types (one block
+/// per read, each into its own transient scalar). Returns the map.
+structured_control_flow::Map&
+build_map_reading_as(builder::StructuredSDFGBuilder& builder, const std::vector<types::PrimitiveType>& element_types) {
+    types::Scalar index_type(types::PrimitiveType::Int32);
+    builder.add_container("A", types::Pointer(), true);
+    builder.add_container("i", index_type);
+    builder.add_container("N", index_type, true);
+    auto i = symbolic::symbol("i");
+    auto& map = builder.add_map(
+        builder.subject().root(),
+        i,
+        symbolic::Lt(i, symbolic::symbol("N")),
+        symbolic::zero(),
+        symbolic::add(i, symbolic::one()),
+        structured_control_flow::ScheduleType_Sequential::create()
+    );
+    for (auto element_type : element_types) {
+        types::Scalar element(element_type);
+        auto temp = builder.find_new_name("t");
+        builder.add_container(temp, element);
+        auto& block = builder.add_block(map.root());
+        auto& tasklet = builder.add_tasklet(block, data_flow::TaskletCode::assign, "_out", {"_in"});
+        builder
+            .add_computational_memlet(block, builder.add_access(block, "A"), tasklet, "_in", {i}, types::Pointer(element));
+        builder.add_computational_memlet(block, tasklet, "_out", builder.add_access(block, temp), {}, element);
+    }
+    return map;
+}
+
+} // namespace
+
+TEST(ArgumentsAnalysisTest, PseudoArgSize) {
+    builder::StructuredSDFGBuilder builder("sdfg_test", FunctionType_CPU);
+    auto& map = build_map_reading_as(builder, {types::PrimitiveType::Int32, types::PrimitiveType::Float});
+
+    // Same-width views of A: its element size is known (formerly a null type dereference).
+    analysis::AnalysisManager analysis_manager(builder.subject());
+    auto& analysis = analysis_manager.get<analysis::ArgumentsAnalysis>();
+    EXPECT_TRUE(analysis.inferred_types(analysis_manager, map));
+    ASSERT_TRUE(analysis.argument_size_known(analysis_manager, map, false));
+    auto& element_sizes = analysis.argument_element_sizes(analysis_manager, map, false);
+    EXPECT_TRUE(symbolic::eq(element_sizes.at("A"), symbolic::integer(4)));
+    auto& sizes = analysis.argument_sizes(analysis_manager, map, false);
+    EXPECT_TRUE(symbolic::eq(sizes.at("A"), symbolic::mul(symbolic::symbol("N"), symbolic::integer(4))));
+}
+
+TEST(ArgumentsAnalysisTest, HeterogeneousArgSizeUnknown) {
+    builder::StructuredSDFGBuilder builder("sdfg_test", FunctionType_CPU);
+    auto& map = build_map_reading_as(builder, {types::PrimitiveType::Float, types::PrimitiveType::Double});
+
+    // Floats and doubles through A: no element size, reported instead of crashing.
+    analysis::AnalysisManager analysis_manager(builder.subject());
+    auto& analysis = analysis_manager.get<analysis::ArgumentsAnalysis>();
+    EXPECT_FALSE(analysis.inferred_types(analysis_manager, map));
+    EXPECT_FALSE(analysis.argument_size_known(analysis_manager, map, false));
 }

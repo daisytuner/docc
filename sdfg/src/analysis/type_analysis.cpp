@@ -12,6 +12,7 @@
 #include "sdfg/exceptions.h"
 #include "sdfg/structured_control_flow/control_flow_node.h"
 #include "sdfg/types/pointer.h"
+#include "sdfg/types/structure.h"
 #include "sdfg/types/utils.h"
 #include "sdfg/visitor/for_each.h"
 
@@ -19,6 +20,16 @@ namespace sdfg {
 namespace analysis {
 
 namespace {
+
+/// Whether a container of type @p declaration refers to memory elsewhere: a pointer, or a structure modeling one
+/// (e.g. std::shared_ptr).
+bool refers_to_memory(const types::IType& declaration) {
+    if (declaration.type_id() == types::TypeID::Pointer) {
+        return true;
+    }
+    auto structure = dynamic_cast<const types::Structure*>(&declaration);
+    return structure != nullptr && structure->is_pointer_like();
+}
 
 /// The static storage width of @p type in bits, if it has one.
 std::optional<size_t> storage_bits(const types::IType& type) {
@@ -366,7 +377,7 @@ void TypeAnalysis::unite(size_t a, size_t b) {
 
 size_t TypeAnalysis::memory_of(const std::string& container) {
     auto storage = storage_.at(container);
-    if (sdfg_.type(container).type_id() == types::TypeID::Pointer) {
+    if (refers_to_memory(sdfg_.type(container))) {
         return pointee(storage);
     }
     return storage;
@@ -380,7 +391,7 @@ void TypeAnalysis::build(structured_control_flow::ControlFlowNode& node) {
     std::vector<std::pair<size_t, Evidence>> evidence;
     for (auto& container : sdfg_.containers()) {
         auto& declaration = sdfg_.type(container);
-        if (declaration.type_id() == types::TypeID::Pointer || declaration.type_id() == types::TypeID::Function) {
+        if (refers_to_memory(declaration) || declaration.type_id() == types::TypeID::Function) {
             continue;
         }
         auto& leaf = types::peel_to_innermost_element(declaration);
@@ -444,6 +455,12 @@ void TypeAnalysis::build(structured_control_flow::ControlFlowNode& node) {
                     continue;
                 }
                 auto& container = static_cast<const data_flow::AccessNode*>(container_side)->data();
+                // A pointer-like structure used as a whole (not as a pointer) tells nothing about its pointee.
+                auto& declaration = sdfg_.type(container);
+                if (memlet.base_type().type_id() == types::TypeID::Structure &&
+                    declaration.type_id() == types::TypeID::Structure && refers_to_memory(declaration)) {
+                    continue;
+                }
 
                 auto& base_type = memlet.base_type();
                 const types::IType* accessed = &base_type;
@@ -576,7 +593,7 @@ const TypeInfo& TypeAnalysis::info(
         throw InvalidSDFGException("TypeAnalysis: unknown container " + container);
     }
     auto& declaration = sdfg_.type(container);
-    bool is_pointer = declaration.type_id() == types::TypeID::Pointer;
+    bool is_pointer = refers_to_memory(declaration);
     size_t depth = level.value_or(is_pointer ? 1 : 0);
 
     auto key = std::make_tuple(scope, container, depth);
@@ -609,7 +626,7 @@ const TypeInfo& TypeAnalysis::info(
             }
         }
     }
-    if (depth == 1 && is_pointer) {
+    if (depth == 1 && declaration.type_id() == types::TypeID::Pointer) {
         auto& pointer = static_cast<const types::Pointer&>(declaration);
         if (pointer.has_pointee_type()) {
             result.declared_hint = &pointer.pointee_type();
@@ -623,6 +640,18 @@ const types::IType* TypeAnalysis::
     auto& container_info = info(container, scope);
     if (container_info.cls == TypeClass::Homogeneous || container_info.cls == TypeClass::PseudoHeterogeneous) {
         return container_info.canonical;
+    }
+    return nullptr;
+}
+
+const types::IType* TypeAnalysis::
+    element_type_or_hint(const std::string& container, const structured_control_flow::ControlFlowNode* scope) const {
+    if (auto element = element_type(container, scope)) {
+        return element;
+    }
+    auto& container_info = info(container, scope);
+    if (container_info.cls == TypeClass::Unknown && container_info.declared_hint != nullptr) {
+        return &types::peel_to_innermost_element(*container_info.declared_hint, 0);
     }
     return nullptr;
 }
