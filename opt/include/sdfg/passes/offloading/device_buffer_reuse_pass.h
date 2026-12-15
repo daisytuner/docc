@@ -114,9 +114,6 @@ private:
     /**
      * @brief Promotes a pending allocation to a live candidate once a using kernel has been found.
      *
-     * The candidate's element type comes from the accesses to its memory, not from its declaration, which may be an
-     * opaque pointer.
-     *
      * @param container The allocated device container
      */
     void assign(const std::string& container);
