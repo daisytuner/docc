@@ -11,6 +11,9 @@
 #include "sdfg/types/type.h"
 
 namespace sdfg {
+
+class Function;
+
 namespace codegen {
 
 class PrettyPrinter {
@@ -122,6 +125,15 @@ public:
     replace_symbols(const symbolic::Expression old_expression, const symbolic::Expression new_expression) override;
     virtual void replace_symbols(const symbolic::ExpressionMapping& replacements) override;
 };
+
+/**
+ * @brief The declaration of @p name in @p function, for emitting or serializing declarations.
+ *
+ * Pointer declarations are opaque: what a pointer points to comes from the memlets that access it.
+ *
+ * @throws InvalidSDFGException if @p name is not declared
+ */
+const types::IType& declared_type(const Function& function, const std::string& name);
 
 } // namespace codegen
 } // namespace sdfg
