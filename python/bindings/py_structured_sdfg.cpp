@@ -32,6 +32,7 @@
 #include <sdfg/passes/dataflow/tensor_to_pointer_conversion.h>
 #include <sdfg/passes/dot_expansion_pass.h>
 #include <sdfg/passes/memory/buffer_forwarding_pass.h>
+#include <sdfg/passes/memory/scalar_replacement.h>
 #include <sdfg/passes/offloading/cuda_library_node_rewriter_pass.h>
 #include <sdfg/passes/offloading/device_buffer_reuse_pass.h>
 #include <sdfg/passes/offloading/lanes_map_predication.h>
@@ -341,6 +342,10 @@ void PyStructuredSDFG::simplify(const docc::target::TargetOptions& options) {
 
     // Combine address calculations in memlets
     memlet_combine.run(builder_opt, analysis_manager);
+
+    // Replace small heap allocations with scalars, now that views of them are folded into their memlets
+    sdfg::passes::ScalarReplacement scalar_replacement_pass;
+    scalar_replacement_pass.run(builder_opt, analysis_manager);
 
     // Move code out of loops where possible
     auto code_motion = sdfg::code_motion::pipeline();
