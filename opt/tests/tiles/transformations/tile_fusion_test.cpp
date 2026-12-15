@@ -12,6 +12,7 @@
 #include "sdfg/passes/structured_control_flow/dead_cfg_elimination.h"
 #include "sdfg/passes/structured_control_flow/sequence_fusion.h"
 #include "sdfg/structured_control_flow/for.h"
+#include "sdfg/structured_control_flow/if_else.h"
 #include "sdfg/structured_control_flow/map.h"
 #include "sdfg/tiles/layout.h"
 #include "sdfg/tiles/library_nodes/tile_copy_node.h"
@@ -19,6 +20,7 @@
 #include "sdfg/tiles/tile_target_registry.h"
 #include "sdfg/tiles/tiled_copy.h"
 #include "sdfg/types/array.h"
+#include "sdfg/types/pointer.h"
 #include "sdfg/types/scalar.h"
 
 namespace tile_fusion_test {
@@ -32,7 +34,8 @@ using namespace sdfg;
  *     map i = 0..N-2: B[1+i] = 0.333*(A[i] + A[1+i] + A[2+i])
  *     map j = 0..N-2: A[1+j] = 0.333*(B[j] + B[1+j] + B[2+j])
  *
- * Returns the builder (not moved), along with references to the two maps.
+ * Returns the builder (not moved), along with references to the two maps. With `opaque`, A and B are declared as
+ * opaque pointers and accessed as `double*`.
  */
 struct Jacobi1DFixture {
     std::unique_ptr<builder::StructuredSDFGBuilder> builder;
@@ -40,7 +43,7 @@ struct Jacobi1DFixture {
     structured_control_flow::Map* map_k2 = nullptr;
     structured_control_flow::StructuredLoop* loop_t = nullptr;
 
-    void build() {
+    void build(bool opaque = false) {
         builder = std::make_unique<builder::StructuredSDFGBuilder>("jacobi_1d", FunctionType_CPU);
 
         types::Scalar sym_desc(types::PrimitiveType::Int64);
@@ -56,9 +59,11 @@ struct Jacobi1DFixture {
         builder->add_container("tmp3", elem_desc);
         builder->add_container("tmp4", elem_desc);
 
-        types::Array desc_1d(elem_desc, symbolic::symbol("N"));
-        builder->add_container("A", desc_1d, true);
-        builder->add_container("B", desc_1d, true);
+        types::Array array_1d(elem_desc, symbolic::symbol("N"));
+        types::Pointer pointer_1d(elem_desc);
+        const types::IType& desc_1d = opaque ? static_cast<const types::IType&>(pointer_1d) : array_1d;
+        builder->add_container("A", opaque ? static_cast<const types::IType&>(types::Pointer()) : array_1d, true);
+        builder->add_container("B", opaque ? static_cast<const types::IType&>(types::Pointer()) : array_1d, true);
 
         auto& root = builder->subject().root();
 
@@ -809,6 +814,74 @@ TEST(TileFusionTest, Jacobi1D_DoubleBufferContainers) {
     };
     check_writes(fused_consumer->root());
     EXPECT_TRUE(found_a_write) << "K2 should still write to A";
+}
+
+/**
+ * The double buffers of opaque pointer containers take their element from K1's reads.
+ */
+TEST(TileFusionTest, Jacobi1D_OpaquePointerDoubleBuffers) {
+    Jacobi1DFixture fixture;
+    fixture.build(true);
+    auto structured_sdfg = fixture.builder->move();
+    builder::StructuredSDFGBuilder builder_opt(structured_sdfg);
+    analysis::AnalysisManager analysis_manager(builder_opt.subject());
+
+    auto* time_loop = dyn_cast<structured_control_flow::For*>(&builder_opt.subject().root().at(0));
+    for (size_t k = 0; k < 2; k++) {
+        auto* map = dyn_cast<structured_control_flow::Map*>(&time_loop->root().at(k));
+        loops::transformations::LoopTiling tiling(*map, 32);
+        ASSERT_TRUE(tiling.can_be_applied(builder_opt, analysis_manager));
+        tiling.apply(builder_opt, analysis_manager);
+    }
+    passes::SequenceFusion sequence_fusion;
+    passes::DeadCFGElimination dead_cfg;
+    bool applies;
+    do {
+        applies = dead_cfg.run(builder_opt, analysis_manager);
+        applies |= sequence_fusion.run(builder_opt, analysis_manager);
+    } while (applies);
+
+    transformations::TileFusion tile_fusion(
+        *dyn_cast<structured_control_flow::Map*>(&time_loop->root().at(0)),
+        *dyn_cast<structured_control_flow::Map*>(&time_loop->root().at(1))
+    );
+    ASSERT_TRUE(tile_fusion.can_be_applied(builder_opt, analysis_manager));
+    tile_fusion.apply(builder_opt, analysis_manager);
+
+    auto& sdfg = builder_opt.subject();
+    auto* buffer = dynamic_cast<const types::Array*>(&sdfg.type("__tf_buf_cur_A"));
+    ASSERT_NE(buffer, nullptr);
+    EXPECT_EQ(buffer->element_type().primitive_type(), types::PrimitiveType::Double);
+
+    // Every access of A, including the copies into the buffers, is typed.
+    size_t accesses = 0;
+    std::function<void(structured_control_flow::ControlFlowNode&)> check;
+    check = [&](structured_control_flow::ControlFlowNode& node) {
+        if (auto* block = dyn_cast<structured_control_flow::Block*>(&node)) {
+            for (auto& memlet : block->dataflow().edges()) {
+                auto* access = dynamic_cast<const data_flow::AccessNode*>(&memlet.src());
+                if (access == nullptr) {
+                    access = dynamic_cast<const data_flow::AccessNode*>(&memlet.dst());
+                }
+                if (access != nullptr && access->data() == "A") {
+                    accesses++;
+                    EXPECT_NO_THROW(memlet.result_type(sdfg));
+                }
+            }
+        } else if (auto* seq = dyn_cast<structured_control_flow::Sequence*>(&node)) {
+            for (size_t i = 0; i < seq->size(); i++) {
+                check(seq->at(i));
+            }
+        } else if (auto* if_else = dyn_cast<structured_control_flow::IfElse*>(&node)) {
+            for (size_t i = 0; i < if_else->size(); i++) {
+                check(if_else->at(i).first);
+            }
+        } else if (auto* loop = dyn_cast<structured_control_flow::StructuredLoop*>(&node)) {
+            check(loop->root());
+        }
+    };
+    check(sdfg.root());
+    EXPECT_GT(accesses, 0u);
 }
 
 /**

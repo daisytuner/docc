@@ -735,6 +735,17 @@ bool TileFusion::can_be_applied(builder::StructuredSDFGBuilder& builder, analysi
                 return false;
             }
 
+            // The double buffer holds one element type, so every read must access the same scalar.
+            std::optional<types::PrimitiveType> element;
+            for (auto& info : read_memlets) {
+                auto accessed = info.memlet->result_type(builder.subject());
+                auto* scalar = dynamic_cast<const types::Scalar*>(accessed.get());
+                if (scalar == nullptr || (element && *element != scalar->primitive_type())) {
+                    return false;
+                }
+                element = scalar->primitive_type();
+            }
+
             auto inner_indvar = first_inner_map->indvar();
 
             int min_offset = std::numeric_limits<int>::max();
@@ -815,6 +826,7 @@ bool TileFusion::can_be_applied(builder::StructuredSDFGBuilder& builder, analysi
             cyc_info.max_offset = max_offset;
             cyc_info.tiled_dim = tiled_dim;
             cyc_info.tiled_dim_buf_size = tiled_dim_buf_size;
+            cyc_info.element = *element;
             cyc_info.layout = math::tensor::TensorLayout(layout_dimensions, layout_strides, layout_offset);
             // buffer_size is now used as a symbolic expression in apply, but store int for 1D compat
             if (SymEngine::is_a<SymEngine::Integer>(*total_buf_size)) {
@@ -992,18 +1004,16 @@ void TileFusion::apply(builder::StructuredSDFGBuilder& builder, analysis::Analys
     // ==========================================================================
 
     for (const auto& cyc : cyclic_containers_) {
-        auto& container_type = sdfg.type(cyc.container);
-        // Get scalar element type from container (Pointer or Array)
-        const types::IType* scalar_type_ptr = nullptr;
-        if (auto* ptr_type = dynamic_cast<const types::Pointer*>(&container_type)) {
-            scalar_type_ptr = &ptr_type->pointee_type();
-        } else if (auto* arr_type = dynamic_cast<const types::Array*>(&container_type)) {
-            scalar_type_ptr = &arr_type->element_type();
-        } else {
+        auto& declared_type = sdfg.type(cyc.container);
+        bool is_pointer = dynamic_cast<const types::Pointer*>(&declared_type) != nullptr;
+        if (!is_pointer && dynamic_cast<const types::Array*>(&declared_type) == nullptr) {
             throw std::runtime_error("TileFusion: cyclic container '" + cyc.container + "' has unsupported type");
         }
-        auto& scalar_type = *scalar_type_ptr;
-        bool is_pointer = dynamic_cast<const types::Pointer*>(&container_type) != nullptr;
+        types::Scalar scalar_type(cyc.element);
+        // Copies read the container as K1 does: a pointer through a flat index, an array by its declaration.
+        types::Pointer element_pointer(scalar_type);
+        const types::IType& container_type = is_pointer ? static_cast<const types::IType&>(element_pointer)
+                                                        : declared_type;
 
         auto radius_expr = symbolic::integer(radius_);
         auto min_offset_expr = symbolic::integer(cyc.min_offset);
