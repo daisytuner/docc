@@ -281,6 +281,14 @@ LoopFusionByAccessWorker::FusionRegs LoopFusionByAccessWorker::
         }
     }
 
+    // Fusion by access maps the elements the consumer reads to those the producer writes: a scalar, such as a single
+    // row's result, has no elements to map.
+    for (const auto& name : fusion_containers) {
+        if (first_args.at(name).arg.is_scalar) {
+            return {.conflicts = true};
+        }
+    }
+
     // Second pass: check for conflicts on non-fusion containers
     for (const auto& [name, arg] : second_args) {
         bool is_fusion = fusion_containers.contains(name);
@@ -589,8 +597,7 @@ std::unique_ptr<LoopFusionByAccessWorker::Plan> LoopFusionByAccessWorker::
 
         assert(arg.saw_access_locally()); // otherwise it should have never made it into this list to begin with
 
-        auto common_subset = &arg.local_access.common_subset;
-        if (arg.local_access.subsets_conflict || !common_subset) {
+        if (arg.local_access.subsets_conflict || !arg.local_access.common_subset) {
             DEBUG_PRINTLN(
                 "Aborting fusion, conflicting write subsets on " + container + " in #" +
                 std::to_string(state.producer_fusion_candidate_->loop->element_id())
