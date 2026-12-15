@@ -92,6 +92,14 @@ private:
 
     std::unordered_map<std::string, std::set<const sdfg::types::IType*>> type_map_;
     structured_control_flow::ControlFlowNode* node_;
+    std::unordered_map<std::string, TypeInfo> info_;
+
+    /// @brief Collects the classifying evidence of every container from the memlets under @p node.
+    std::unordered_map<std::string, std::vector<Evidence>>
+    collect_evidence(structured_control_flow::ControlFlowNode& node) const;
+
+    /// @brief Classifies memory from its evidence (see TypeClass) and picks the canonical element.
+    static TypeInfo classify(std::vector<Evidence>& evidence);
 
     /// Union-find over memory nodes; each class may have one pointee class.
     std::vector<size_t> parent_;
