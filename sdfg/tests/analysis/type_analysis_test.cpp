@@ -338,61 +338,6 @@ TEST(TypeAnalysisTest, MultipleTypesRead) {
     EXPECT_TRUE(*type_analysis.get_outer_type("N") == base_desc);
 }
 
-// Regression contract for the memlet-sourced type analysis. DISABLED_ tests state the intended results, which the
-// current analysis does not produce yet; they are enabled while the analysis is reworked.
-
-TEST(TypeAnalysisTest, DISABLED_GepDestinationType) {
-    test::TypeSdfg t;
-    t.ptr("p", true);
-    t.ptr("q");
-    types::Scalar f(types::PrimitiveType::Float);
-    types::Pointer row_pointer(types::Array(f, symbolic::integer(10)));
-    t.gep("q", "p", {symbolic::zero(), symbolic::one()}, row_pointer);
-
-    analysis::AnalysisManager manager(t.sdfg());
-    auto& type_analysis = manager.get<analysis::TypeAnalysis>();
-
-    // q = &p[0][1] addresses a float, not a row.
-    types::Pointer float_pointer(f);
-    test::expect_outer_type(type_analysis, "q", &float_pointer);
-}
-
-TEST(TypeAnalysisTest, DISABLED_OpaqueAliasPropagation) {
-    test::TypeSdfg t;
-    t.ptr("p", true);
-    t.ptr("q");
-    types::Scalar f(types::PrimitiveType::Float);
-    types::Pointer float_pointer(f);
-    t.alias("q", "p");
-    t.read("q", {symbolic::zero()}, float_pointer);
-
-    analysis::AnalysisManager manager(t.sdfg());
-    auto& type_analysis = manager.get<analysis::TypeAnalysis>();
-
-    // The copy's void** view is no evidence; p and q point to the same floats.
-    test::expect_outer_type(type_analysis, "p", &float_pointer);
-    test::expect_outer_type(type_analysis, "q", &float_pointer);
-}
-
-TEST(TypeAnalysisTest, DISABLED_NestedOpacity) {
-    test::TypeSdfg t;
-    t.ptr("p", true);
-    t.ptr("q");
-    types::Pointer opaque;
-    types::Pointer pointer_to_opaque(static_cast<const types::IType&>(opaque));
-    types::Scalar f(types::PrimitiveType::Float);
-    types::Pointer float_pointer(f);
-    t.load_ptr("q", "p", pointer_to_opaque);
-    t.read("q", {symbolic::zero()}, float_pointer);
-
-    analysis::AnalysisManager manager(t.sdfg());
-    auto& type_analysis = manager.get<analysis::TypeAnalysis>();
-
-    // The pointers loaded from p are read as floats, so the second level of p resolves.
-    types::Pointer pointer_to_float_pointer(static_cast<const types::IType&>(float_pointer));
-    test::expect_outer_type(type_analysis, "p", &pointer_to_float_pointer);
-}
-
 namespace {
 
 using analysis::TypeClass;
@@ -789,4 +734,272 @@ TEST(TypeAnalysisApiTest, UnknownContainerThrows) {
     test::TypeSdfg t;
     std::unique_ptr<analysis::AnalysisManager> manager;
     EXPECT_THROW(analyze(t, manager).info("missing"), InvalidSDFGException);
+}
+
+namespace {
+
+types::Pointer pointer_to_pointer(const types::IType& pointee) {
+    return types::Pointer(static_cast<const types::IType&>(types::Pointer(pointee)));
+}
+
+types::Pointer pointer_to_opaque() {
+    types::Pointer opaque;
+    return types::Pointer(static_cast<const types::IType&>(opaque));
+}
+
+} // namespace
+
+TEST(TypeAnalysisPropagationTest, OpaqueAliasPropagation) {
+    test::TypeSdfg t;
+    t.ptr("p", true);
+    t.ptr("q");
+    auto f = scalar(types::PrimitiveType::Float);
+    t.alias("q", "p");
+    t.read("q", {symbolic::zero()}, pointer_to(f));
+
+    // The copy's void** view is no evidence; p and q point to the same floats.
+    std::unique_ptr<analysis::AnalysisManager> manager;
+    auto& type_analysis = analyze(t, manager);
+    test::expect_info(type_analysis, "p", TypeClass::Homogeneous, &f, 32);
+    test::expect_info(type_analysis, "q", TypeClass::Homogeneous, &f, 32);
+}
+
+TEST(TypeAnalysisPropagationTest, AliasBothDirections) {
+    test::TypeSdfg t;
+    t.ptr("p", true);
+    t.ptr("q");
+    auto f = scalar(types::PrimitiveType::Float);
+    t.alias("q", "p");
+    t.read("p", {symbolic::zero()}, pointer_to(f));
+
+    std::unique_ptr<analysis::AnalysisManager> manager;
+    test::expect_info(analyze(t, manager), "q", TypeClass::Homogeneous, &f, 32);
+}
+
+TEST(TypeAnalysisPropagationTest, AliasChain) {
+    test::TypeSdfg t;
+    t.ptr("p", true);
+    t.ptr("q");
+    t.ptr("r");
+    auto f = scalar(types::PrimitiveType::Float);
+    t.alias("q", "p");
+    t.alias("r", "q");
+    t.read("r", {symbolic::zero()}, pointer_to(f));
+
+    std::unique_ptr<analysis::AnalysisManager> manager;
+    auto& type_analysis = analyze(t, manager);
+    for (auto container : {"p", "q", "r"}) {
+        test::expect_info(type_analysis, container, TypeClass::Homogeneous, &f, 32);
+    }
+}
+
+TEST(TypeAnalysisPropagationTest, GepDestinationType) {
+    test::TypeSdfg t;
+    t.ptr("p", true);
+    t.ptr("q");
+    auto f = scalar(types::PrimitiveType::Float);
+    types::Pointer row_pointer(types::Array(f, symbolic::integer(10)));
+    t.gep("q", "p", {symbolic::zero(), symbolic::one()}, row_pointer);
+    t.read("p", {symbolic::zero(), symbolic::one()}, row_pointer);
+    t.read("q", {symbolic::zero()}, pointer_to(f));
+
+    // q = &p[0][1] points into p's memory: one class, seen as rows through p and as floats through q. The GEP's
+    // row type is not attributed to q (the legacy analysis did).
+    std::unique_ptr<analysis::AnalysisManager> manager;
+    auto& type_analysis = analyze(t, manager);
+    test::expect_info(type_analysis, "q", TypeClass::PseudoHeterogeneous, &f, 32);
+    test::expect_info(type_analysis, "p", TypeClass::PseudoHeterogeneous, &f, 32);
+}
+
+TEST(TypeAnalysisPropagationTest, GepIntoArrayValue) {
+    test::TypeSdfg t;
+    auto f = scalar(types::PrimitiveType::Float);
+    types::Array array(f, symbolic::integer(10));
+    t.builder().add_container("a", array);
+    t.ptr("q");
+    t.gep("q", "a", {symbolic::integer(2)}, array);
+
+    // q points into a's own storage, whose declaration is evidence.
+    std::unique_ptr<analysis::AnalysisManager> manager;
+    test::expect_info(analyze(t, manager), "q", TypeClass::Homogeneous, &f, 32);
+}
+
+TEST(TypeAnalysisPropagationTest, AddressOfPointerVariable) {
+    test::TypeSdfg t;
+    t.ptr("p", true);
+    t.ptr("q");
+    auto f = scalar(types::PrimitiveType::Float);
+    types::Pointer opaque;
+    t.gep("q", "p", {}, opaque);
+    t.read("p", {symbolic::zero()}, pointer_to(f));
+
+    // q = &p: q's memory is the variable p (level 1), and p's floats are q's level 2.
+    std::unique_ptr<analysis::AnalysisManager> manager;
+    auto& type_analysis = analyze(t, manager);
+    test::expect_info(type_analysis, "q", TypeClass::Unknown, nullptr, std::nullopt);
+    auto& level2 = type_analysis.info("q", nullptr, 2);
+    EXPECT_EQ(level2.cls, TypeClass::Homogeneous);
+    ASSERT_NE(level2.canonical, nullptr);
+    EXPECT_EQ(*level2.canonical, f);
+}
+
+TEST(TypeAnalysisPropagationTest, NestedOpacity) {
+    test::TypeSdfg t;
+    t.ptr("p", true);
+    t.ptr("q");
+    auto f = scalar(types::PrimitiveType::Float);
+    t.load_ptr("q", "p", pointer_to_opaque());
+    t.read("q", {symbolic::zero()}, pointer_to(f));
+
+    // The pointers loaded from p are read as floats, so the second level of p resolves.
+    std::unique_ptr<analysis::AnalysisManager> manager;
+    auto& type_analysis = analyze(t, manager);
+    auto& level2 = type_analysis.info("p", nullptr, 2);
+    EXPECT_EQ(level2.cls, TypeClass::Homogeneous);
+    ASSERT_NE(level2.canonical, nullptr);
+    EXPECT_EQ(*level2.canonical, f);
+    EXPECT_TRUE(type_analysis.info("p").nested_resolved);
+}
+
+TEST(TypeAnalysisPropagationTest, NestedStore) {
+    test::TypeSdfg t;
+    t.ptr("p", true);
+    t.ptr("q");
+    auto f = scalar(types::PrimitiveType::Float);
+    t.store_ptr("p", "q", pointer_to_opaque());
+    t.read("q", {symbolic::zero()}, pointer_to(f));
+
+    std::unique_ptr<analysis::AnalysisManager> manager;
+    auto& level2 = analyze(t, manager).info("p", nullptr, 2);
+    EXPECT_EQ(level2.cls, TypeClass::Homogeneous);
+    ASSERT_NE(level2.canonical, nullptr);
+    EXPECT_EQ(*level2.canonical, f);
+}
+
+TEST(TypeAnalysisPropagationTest, NestedUnresolved) {
+    test::TypeSdfg t;
+    t.ptr("p", true);
+    t.ptr("q");
+    t.load_ptr("q", "p", pointer_to_opaque());
+
+    std::unique_ptr<analysis::AnalysisManager> manager;
+    auto& type_analysis = analyze(t, manager);
+    EXPECT_EQ(type_analysis.info("p", nullptr, 2).cls, TypeClass::Unknown);
+    EXPECT_FALSE(type_analysis.info("p").nested_resolved);
+}
+
+TEST(TypeAnalysisPropagationTest, NestedPointerSlotClass) {
+    test::TypeSdfg t;
+    t.ptr("p", true);
+    t.ptr("q");
+    t.load_ptr("q", "p", pointer_to_opaque());
+    t.read("p", {symbolic::zero()}, pointer_to(scalar(types::PrimitiveType::Int64)));
+
+    // A pointer slot and an integer of the same width are never merged.
+    std::unique_ptr<analysis::AnalysisManager> manager;
+    EXPECT_EQ(analyze(t, manager).info("p").cls, TypeClass::Heterogeneous);
+}
+
+TEST(TypeAnalysisPropagationTest, ReassignmentMerges) {
+    test::TypeSdfg t;
+    t.ptr("p1", true);
+    t.ptr("p2", true);
+    t.ptr("q");
+    t.in_if(
+        [&] {
+            t.alias("q", "p1");
+        },
+        [&] {
+            t.alias("q", "p2");
+        }
+    );
+    t.read("p1", {symbolic::zero()}, pointer_to(scalar(types::PrimitiveType::Float)));
+    t.read("p2", {symbolic::zero()}, pointer_to(scalar(types::PrimitiveType::Double)));
+
+    // Flow-insensitive: q may point to either, so all three share one class.
+    std::unique_ptr<analysis::AnalysisManager> manager;
+    auto& type_analysis = analyze(t, manager);
+    for (auto container : {"p1", "p2", "q"}) {
+        test::expect_info(type_analysis, container, TypeClass::Heterogeneous, nullptr, 32);
+    }
+}
+
+TEST(TypeAnalysisPropagationTest, DisjointStayDisjoint) {
+    test::TypeSdfg t;
+    t.ptr("p", true);
+    t.ptr("r", true);
+    auto f = scalar(types::PrimitiveType::Float);
+    auto d = scalar(types::PrimitiveType::Double);
+    t.read("p", {symbolic::zero()}, pointer_to(f));
+    t.read("r", {symbolic::zero()}, pointer_to(d));
+
+    std::unique_ptr<analysis::AnalysisManager> manager;
+    auto& type_analysis = analyze(t, manager);
+    test::expect_info(type_analysis, "p", TypeClass::Homogeneous, &f, 32);
+    test::expect_info(type_analysis, "r", TypeClass::Homogeneous, &d, 64);
+}
+
+TEST(TypeAnalysisScopeTest, ScopedSeesOnlyInside) {
+    test::TypeSdfg t;
+    t.ptr("p", true);
+    auto f = scalar(types::PrimitiveType::Float);
+    auto& loop_a = t.in_loop([&] {
+        t.read("p", {symbolic::zero()}, pointer_to(f));
+    });
+    t.in_loop([&] {
+        t.read("p", {symbolic::zero()}, pointer_to(scalar(types::PrimitiveType::Int32)));
+    });
+
+    std::unique_ptr<analysis::AnalysisManager> manager;
+    auto& type_analysis = analyze(t, manager);
+    EXPECT_EQ(type_analysis.info("p").cls, TypeClass::PseudoHeterogeneous);
+    EXPECT_EQ(type_analysis.info("p", &loop_a).cls, TypeClass::Homogeneous);
+    ASSERT_NE(type_analysis.info("p", &loop_a).canonical, nullptr);
+    EXPECT_EQ(*type_analysis.info("p", &loop_a).canonical, f);
+}
+
+TEST(TypeAnalysisScopeTest, ScopedUsesGlobalAliases) {
+    test::TypeSdfg t;
+    t.ptr("p", true);
+    t.ptr("q");
+    auto f = scalar(types::PrimitiveType::Float);
+    t.alias("q", "p");
+    auto& loop = t.in_loop([&] {
+        t.read("q", {symbolic::zero()}, pointer_to(f));
+    });
+
+    std::unique_ptr<analysis::AnalysisManager> manager;
+    auto& info = analyze(t, manager).info("p", &loop);
+    EXPECT_EQ(info.cls, TypeClass::Homogeneous);
+    ASSERT_NE(info.canonical, nullptr);
+    EXPECT_EQ(*info.canonical, f);
+}
+
+TEST(TypeAnalysisScopeTest, ScopedNoEvidence) {
+    test::TypeSdfg t;
+    t.ptr("p", true);
+    t.read("p", {symbolic::zero()}, pointer_to(scalar(types::PrimitiveType::Float)));
+    auto& loop = t.in_loop([] {
+    });
+
+    // No fallback to the evidence outside the scope.
+    std::unique_ptr<analysis::AnalysisManager> manager;
+    EXPECT_EQ(analyze(t, manager).info("p", &loop).cls, TypeClass::Unknown);
+}
+
+TEST(TypeAnalysisScopeTest, ScopeCacheInvalidation) {
+    test::TypeSdfg t;
+    t.ptr("p", true);
+    auto f = scalar(types::PrimitiveType::Float);
+    auto& loop = t.in_loop([&] {
+        t.read("p", {symbolic::zero()}, pointer_to(f));
+    });
+    analysis::AnalysisManager manager(t.sdfg());
+    EXPECT_EQ(manager.get<analysis::TypeAnalysis>().info("p", &loop).cls, TypeClass::Homogeneous);
+
+    t.inside(loop.root(), [&] {
+        t.read("p", {symbolic::zero()}, pointer_to(scalar(types::PrimitiveType::Double)));
+    });
+    manager.invalidate_all();
+    EXPECT_EQ(manager.get<analysis::TypeAnalysis>().info("p", &loop).cls, TypeClass::Heterogeneous);
 }
