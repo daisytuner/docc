@@ -251,8 +251,7 @@ passes::LibNodeExpander::ExpandOutcome ConvIm2ColExpander::handle_expand_im2col(
     auto ref_W_container = builder.find_new_name("_ref_W");
     auto& ref_W_block = builder.add_block(loop_g.root(), {}, block.debug_info());
     auto& W_access = standalone->add_scalar_input_access(ref_W_block, math::tensor::ConvNode::W_INPUT_IDX);
-    types::Scalar ref_W_base_type(builder.subject().type(W_access.data()).primitive_type());
-    types::Pointer ref_W_type(ref_W_base_type);
+    types::Pointer ref_W_type(base_type);
     builder.add_container(ref_W_container, ref_W_type);
     auto ref_W_subset = symbolic::mul(symbolic::mul(out_channels, g), in_channels);
     for (size_t i = 0; i < dims; i++) {
@@ -267,8 +266,7 @@ passes::LibNodeExpander::ExpandOutcome ConvIm2ColExpander::handle_expand_im2col(
     auto& ref_Y_block = builder.add_block(loop_g.root(), {}, block.debug_info());
     auto& Y_access = standalone->add_scalar_input_access(ref_Y_block, math::tensor::ConvNode::Y_INPUT_IDX);
     auto ref_Y_container = builder.find_new_name("_ref_Y");
-    types::Scalar ref_Y_base_type(builder.subject().type(Y_access.data()).primitive_type());
-    types::Pointer ref_Y_type(ref_Y_base_type);
+    types::Pointer ref_Y_type(base_type);
     builder.add_container(ref_Y_container, ref_Y_type);
     auto ref_Y_subset = symbolic::add(symbolic::mul(output_channels, n), symbolic::mul(out_channels, g));
     for (size_t i = 0; i < dims; i++) {

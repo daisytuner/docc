@@ -20,7 +20,8 @@ class FusionConsumerUpdateVisitor;
  * @brief The element type @p dataflow writes to @p container, for the scalar a fusion streams it through.
  *
  * Taken from the writing memlet, since the container's type does not know it for opaque pointers (as lifted from
- * LLVM IR). Falls back to the container's primitive type if @p dataflow does not write it.
+ * LLVM IR). If @p dataflow does not write it, from a reading memlet, and without any memlet from the declaration of a
+ * value container; Void for a pointer without memlets.
  */
 types::PrimitiveType
 written_element_type(const Function& function, const data_flow::DataFlowGraph& dataflow, const std::string& container);
