@@ -8,6 +8,12 @@
 #include "sdfg/types/scalar.h"
 #include "sdfg/types/type.h"
 
+#include "sdfg/data_flow/library_nodes/math/blas/gemm_node.h"
+#include "sdfg/exceptions.h"
+#include "sdfg/types/array.h"
+#include "sdfg/types/structure.h"
+#include "sdfg/types/tensor.h"
+
 #include "helpers/type_fixtures.h"
 
 using namespace sdfg;
@@ -387,60 +393,400 @@ TEST(TypeAnalysisTest, DISABLED_NestedOpacity) {
     test::expect_outer_type(type_analysis, "p", &pointer_to_float_pointer);
 }
 
-TEST(TypeAnalysisTest, DISABLED_DeclaredCastConflict) {
-    test::TypeSdfg t;
-    types::Scalar f(types::PrimitiveType::Float);
-    t.builder().add_container("p", types::Pointer(f), true);
-    types::Pointer int_pointer{types::Scalar(types::PrimitiveType::Int32)};
-    t.read("p", {symbolic::zero()}, int_pointer);
+namespace {
 
-    analysis::AnalysisManager manager(t.sdfg());
-    auto& type_analysis = manager.get<analysis::TypeAnalysis>();
+using analysis::TypeClass;
 
-    // Accesses decide; the declared float pointee is only a hint.
-    test::expect_outer_type(type_analysis, "p", &int_pointer);
+types::Scalar scalar(types::PrimitiveType type) {
+    return types::Scalar(type);
 }
 
-TEST(TypeAnalysisTest, DISABLED_SignednessIsPseudo) {
+types::Pointer pointer_to(const types::IType& pointee) {
+    return types::Pointer(pointee);
+}
+
+/// The TypeAnalysis of @p t's SDFG, computed by @p manager.
+const analysis::TypeAnalysis& analyze(test::TypeSdfg& t, std::unique_ptr<analysis::AnalysisManager>& manager) {
+    manager = std::make_unique<analysis::AnalysisManager>(t.sdfg());
+    return manager->get<analysis::TypeAnalysis>();
+}
+
+} // namespace
+
+TEST(TypeAnalysisClassTest, UnknownNoEvidence) {
     test::TypeSdfg t;
     t.ptr("p", true);
-    types::Pointer int_pointer{types::Scalar(types::PrimitiveType::Int32)};
-    types::Pointer uint_pointer{types::Scalar(types::PrimitiveType::UInt32)};
-    t.write("p", {symbolic::zero()}, int_pointer);
-    t.read("p", {symbolic::one()}, uint_pointer);
 
-    analysis::AnalysisManager manager(t.sdfg());
-    auto& type_analysis = manager.get<analysis::TypeAnalysis>();
-
-    // Same width, different signedness: still one element type, the written one.
-    test::expect_outer_type(type_analysis, "p", &int_pointer);
+    std::unique_ptr<analysis::AnalysisManager> manager;
+    test::expect_info(analyze(t, manager), "p", TypeClass::Unknown, nullptr, std::nullopt);
 }
 
-TEST(TypeAnalysisTest, DISABLED_ByteGepIsAddressOnly) {
+TEST(TypeAnalysisClassTest, UnknownOnlyAddress) {
     test::TypeSdfg t;
     t.ptr("p", true);
     t.ptr("q");
-    types::Pointer byte_pointer{types::Scalar(types::PrimitiveType::Int8)};
-    types::Pointer float_pointer{types::Scalar(types::PrimitiveType::Float)};
-    t.gep("q", "p", {symbolic::integer(4)}, byte_pointer);
-    t.read("p", {symbolic::zero()}, float_pointer);
+    t.gep("q", "p", {symbolic::integer(4)}, pointer_to(scalar(types::PrimitiveType::Int8)));
 
-    analysis::AnalysisManager manager(t.sdfg());
-    auto& type_analysis = manager.get<analysis::TypeAnalysis>();
-
-    // A byte offset computation does not access memory.
-    test::expect_outer_type(type_analysis, "p", &float_pointer);
+    std::unique_ptr<analysis::AnalysisManager> manager;
+    test::expect_info(analyze(t, manager), "p", TypeClass::Unknown, nullptr, std::nullopt);
 }
 
-TEST(TypeAnalysisTest, MemsetIsBulk) {
+TEST(TypeAnalysisClassTest, HomogeneousRead) {
     test::TypeSdfg t;
     t.ptr("p", true);
-    types::Pointer float_pointer{types::Scalar(types::PrimitiveType::Float)};
+    auto f = scalar(types::PrimitiveType::Float);
+    t.read("p", {symbolic::zero()}, pointer_to(f));
+
+    std::unique_ptr<analysis::AnalysisManager> manager;
+    test::expect_info(analyze(t, manager), "p", TypeClass::Homogeneous, &f, 32);
+}
+
+TEST(TypeAnalysisClassTest, HomogeneousReadWrite) {
+    test::TypeSdfg t;
+    t.ptr("p", true);
+    auto f = scalar(types::PrimitiveType::Float);
+    t.read("p", {symbolic::zero()}, pointer_to(f));
+    t.write("p", {symbolic::one()}, pointer_to(f));
+
+    std::unique_ptr<analysis::AnalysisManager> manager;
+    test::expect_info(analyze(t, manager), "p", TypeClass::Homogeneous, &f, 32);
+}
+
+TEST(TypeAnalysisClassTest, PseudoSignedness) {
+    test::TypeSdfg t;
+    t.ptr("p", true);
+    auto i32 = scalar(types::PrimitiveType::Int32);
+    t.write("p", {symbolic::zero()}, pointer_to(i32));
+    t.read("p", {symbolic::one()}, pointer_to(scalar(types::PrimitiveType::UInt32)));
+
+    // Same width, different signedness: one element type, the written one.
+    std::unique_ptr<analysis::AnalysisManager> manager;
+    test::expect_info(analyze(t, manager), "p", TypeClass::PseudoHeterogeneous, &i32, 32);
+}
+
+TEST(TypeAnalysisClassTest, PseudoIntFloat) {
+    test::TypeSdfg t;
+    t.ptr("p", true);
+    auto i32 = scalar(types::PrimitiveType::Int32);
+    t.read("p", {symbolic::zero()}, pointer_to(i32));
+    t.read("p", {symbolic::zero()}, pointer_to(scalar(types::PrimitiveType::Float)));
+
+    // No writes and a tie: the leaf accessed first.
+    std::unique_ptr<analysis::AnalysisManager> manager;
+    test::expect_info(analyze(t, manager), "p", TypeClass::PseudoHeterogeneous, &i32, 32);
+}
+
+TEST(TypeAnalysisClassTest, HeterogeneousWidth) {
+    test::TypeSdfg t;
+    t.ptr("p", true);
+    t.read("p", {symbolic::zero()}, pointer_to(scalar(types::PrimitiveType::Float)));
+    t.read("p", {symbolic::zero()}, pointer_to(scalar(types::PrimitiveType::Double)));
+
+    // The common granularity of 32 and 64 bits.
+    std::unique_ptr<analysis::AnalysisManager> manager;
+    test::expect_info(analyze(t, manager), "p", TypeClass::Heterogeneous, nullptr, 32);
+}
+
+TEST(TypeAnalysisClassTest, HeterogeneousStructMix) {
+    test::TypeSdfg t;
+    t.builder().add_structure("S", false).add_member(scalar(types::PrimitiveType::Int64));
+    t.ptr("p", true);
+    t.read("p", {symbolic::zero()}, pointer_to(types::Structure("S")));
+    t.read("p", {symbolic::zero()}, pointer_to(scalar(types::PrimitiveType::Int64)));
+
+    std::unique_ptr<analysis::AnalysisManager> manager;
+    test::expect_info(analyze(t, manager), "p", TypeClass::Heterogeneous, nullptr, std::nullopt);
+}
+
+TEST(TypeAnalysisClassTest, StructHomogeneous) {
+    test::TypeSdfg t;
+    t.builder().add_structure("S", false).add_member(scalar(types::PrimitiveType::Int64));
+    t.ptr("p", true);
+    types::Structure s("S");
+    t.read("p", {symbolic::zero()}, pointer_to(s));
+    t.write("p", {symbolic::one()}, pointer_to(s));
+
+    // Structures have no static size here, so no width is reported.
+    std::unique_ptr<analysis::AnalysisManager> manager;
+    test::expect_info(analyze(t, manager), "p", TypeClass::Homogeneous, &s, std::nullopt);
+}
+
+TEST(TypeAnalysisClassTest, LayoutMismatchIsPseudo) {
+    test::TypeSdfg t;
+    t.ptr("p", true);
+    auto f = scalar(types::PrimitiveType::Float);
+    t.read("p", {symbolic::zero(), symbolic::one()}, pointer_to(types::Array(f, symbolic::integer(10))));
+    t.read("p", {symbolic::zero()}, pointer_to(f));
+
+    std::unique_ptr<analysis::AnalysisManager> manager;
+    test::expect_info(analyze(t, manager), "p", TypeClass::PseudoHeterogeneous, &f, 32);
+}
+
+TEST(TypeAnalysisClassTest, DeclaredCastConflict) {
+    test::TypeSdfg t;
+    auto f = scalar(types::PrimitiveType::Float);
+    t.builder().add_container("p", pointer_to(f), true);
+    auto i32 = scalar(types::PrimitiveType::Int32);
+    t.read("p", {symbolic::zero()}, pointer_to(i32));
+
+    // Accesses decide; the declared float pointee is only a hint.
+    std::unique_ptr<analysis::AnalysisManager> manager;
+    auto& type_analysis = analyze(t, manager);
+    test::expect_info(type_analysis, "p", TypeClass::Homogeneous, &i32, 32);
+    ASSERT_NE(type_analysis.info("p").declared_hint, nullptr);
+    EXPECT_EQ(*type_analysis.info("p").declared_hint, f);
+}
+
+TEST(TypeAnalysisClassTest, DeclaredOnlyHint) {
+    test::TypeSdfg t;
+    auto f = scalar(types::PrimitiveType::Float);
+    t.builder().add_container("p", pointer_to(f), true);
+
+    std::unique_ptr<analysis::AnalysisManager> manager;
+    auto& type_analysis = analyze(t, manager);
+    test::expect_info(type_analysis, "p", TypeClass::Unknown, nullptr, std::nullopt);
+    ASSERT_NE(type_analysis.info("p").declared_hint, nullptr);
+    EXPECT_EQ(*type_analysis.info("p").declared_hint, f);
+}
+
+TEST(TypeAnalysisClassTest, HintNeverClassifies) {
+    test::TypeSdfg t;
+    t.builder().add_container("p", pointer_to(scalar(types::PrimitiveType::Float)), true);
+    auto d = scalar(types::PrimitiveType::Double);
+    t.read("p", {symbolic::zero()}, pointer_to(d));
+
+    std::unique_ptr<analysis::AnalysisManager> manager;
+    test::expect_info(analyze(t, manager), "p", TypeClass::Homogeneous, &d, 64);
+}
+
+TEST(TypeAnalysisClassTest, ByteGepIsAddressOnly) {
+    test::TypeSdfg t;
+    t.ptr("p", true);
+    t.ptr("q");
+    auto f = scalar(types::PrimitiveType::Float);
+    t.gep("q", "p", {symbolic::integer(4)}, pointer_to(scalar(types::PrimitiveType::Int8)));
+    t.read("p", {symbolic::zero()}, pointer_to(f));
+
+    // A byte offset computation does not access memory.
+    std::unique_ptr<analysis::AnalysisManager> manager;
+    test::expect_info(analyze(t, manager), "p", TypeClass::Homogeneous, &f, 32);
+}
+
+TEST(TypeAnalysisClassTest, MemsetIsBulk) {
+    test::TypeSdfg t;
+    t.ptr("p", true);
+    auto f = scalar(types::PrimitiveType::Float);
     t.memset("p", symbolic::integer(40));
-    t.read("p", {symbolic::zero()}, float_pointer);
+    t.read("p", {symbolic::zero()}, pointer_to(f));
 
+    std::unique_ptr<analysis::AnalysisManager> manager;
+    auto& type_analysis = analyze(t, manager);
+    test::expect_info(type_analysis, "p", TypeClass::Homogeneous, &f, 32);
+    test::expect_outer_type(type_analysis, "p", &static_cast<const types::IType&>(pointer_to(f)));
+}
+
+TEST(TypeAnalysisClassTest, AllocThenAccess) {
+    test::TypeSdfg t;
+    t.ptr("p");
+    auto f = scalar(types::PrimitiveType::Float);
+    t.malloc("p", symbolic::integer(40));
+    t.read("p", {symbolic::zero()}, pointer_to(f));
+    t.free("p");
+
+    std::unique_ptr<analysis::AnalysisManager> manager;
+    test::expect_info(analyze(t, manager), "p", TypeClass::Homogeneous, &f, 32);
+}
+
+TEST(TypeAnalysisClassTest, BulkOnly) {
+    test::TypeSdfg t;
+    t.ptr("p", true);
+    t.memset("p", symbolic::integer(40));
+
+    std::unique_ptr<analysis::AnalysisManager> manager;
+    test::expect_info(analyze(t, manager), "p", TypeClass::Unknown, nullptr, std::nullopt);
+}
+
+TEST(TypeAnalysisClassTest, LibraryNodeAccess) {
+    test::TypeSdfg t;
+    t.ptr("A", true);
+    auto f = scalar(types::PrimitiveType::Float);
+    auto& block = t.builder().add_block(t.sdfg().root());
+    auto& gemm = t.builder().add_library_node<math::blas::GEMMNode>(
+        block,
+        DebugInfo(),
+        data_flow::ImplementationType_NONE,
+        math::blas::BLAS_Precision::s,
+        math::blas::BLAS_Layout::RowMajor,
+        math::blas::BLAS_Transpose::No,
+        math::blas::BLAS_Transpose::No,
+        symbolic::integer(4),
+        symbolic::integer(4),
+        symbolic::integer(4),
+        symbolic::integer(4),
+        symbolic::integer(4),
+        symbolic::integer(4)
+    );
+    t.builder().add_computational_memlet(block, t.builder().add_access(block, "A"), gemm, "__A", {}, pointer_to(f));
+
+    // A library node receives the pointer and reads the memory behind it.
+    std::unique_ptr<analysis::AnalysisManager> manager;
+    test::expect_info(analyze(t, manager), "A", TypeClass::Homogeneous, &f, 32);
+}
+
+TEST(TypeAnalysisClassTest, TaskletPointerValueIsNoEvidence) {
+    test::TypeSdfg t;
+    t.ptr("p", true);
+    t.ptr("q");
+    auto& block = t.builder().add_block(t.sdfg().root());
+    auto& tasklet = t.builder().add_tasklet(block, data_flow::TaskletCode::assign, "_out", {"_in"});
+    types::Pointer typed = pointer_to(scalar(types::PrimitiveType::Float));
+    t.builder().add_computational_memlet(block, t.builder().add_access(block, "p"), tasklet, "_in", {}, typed);
+    t.builder().add_computational_memlet(block, tasklet, "_out", t.builder().add_access(block, "q"), {}, typed);
+
+    // A tasklet copying the pointer value does not access the memory it points to.
+    std::unique_ptr<analysis::AnalysisManager> manager;
+    auto& type_analysis = analyze(t, manager);
+    test::expect_info(type_analysis, "p", TypeClass::Unknown, nullptr, std::nullopt);
+    test::expect_info(type_analysis, "q", TypeClass::Unknown, nullptr, std::nullopt);
+}
+
+TEST(TypeAnalysisClassTest, DereferenceClassifiesSlot) {
+    test::TypeSdfg t;
+    t.ptr("p", true);
+    t.ptr("q");
+    auto float_pointer = pointer_to(scalar(types::PrimitiveType::Float));
+    t.load_ptr("q", "p", types::Pointer(static_cast<const types::IType&>(float_pointer)));
+
+    // p's memory holds float pointers; q receives one of them but is not accessed.
+    std::unique_ptr<analysis::AnalysisManager> manager;
+    auto& type_analysis = analyze(t, manager);
+    test::expect_info(type_analysis, "p", TypeClass::Homogeneous, &float_pointer, 64);
+    test::expect_info(type_analysis, "q", TypeClass::Unknown, nullptr, std::nullopt);
+}
+
+TEST(TypeAnalysisClassTest, TensorAccess) {
+    test::TypeSdfg t;
+    t.ptr("p", true);
+    auto f = scalar(types::PrimitiveType::Float);
+    types::Tensor tensor(f, math::tensor::TensorLayout({symbolic::integer(4), symbolic::integer(8)}));
+    t.read("p", {symbolic::zero(), symbolic::one()}, tensor);
+
+    std::unique_ptr<analysis::AnalysisManager> manager;
+    test::expect_info(analyze(t, manager), "p", TypeClass::Homogeneous, &f, 32);
+}
+
+TEST(TypeAnalysisClassTest, ValueContainerArray) {
+    test::TypeSdfg t;
+    auto f = scalar(types::PrimitiveType::Float);
+    t.builder().add_container("a", types::Array(f, symbolic::integer(10)));
+
+    std::unique_ptr<analysis::AnalysisManager> manager;
+    test::expect_info(analyze(t, manager), "a", TypeClass::Homogeneous, &f, 32);
+}
+
+TEST(TypeAnalysisClassTest, ValueContainerScalar) {
+    test::TypeSdfg t;
+    auto i32 = scalar(types::PrimitiveType::Int32);
+    t.builder().add_container("s", i32);
+
+    std::unique_ptr<analysis::AnalysisManager> manager;
+    test::expect_info(analyze(t, manager), "s", TypeClass::Homogeneous, &i32, 32);
+}
+
+TEST(TypeAnalysisCanonicalTest, DeterministicTieBreak) {
+    auto i32 = scalar(types::PrimitiveType::Int32);
+    auto f = scalar(types::PrimitiveType::Float);
+    for (int run = 0; run < 10; ++run) {
+        test::TypeSdfg int_first;
+        int_first.ptr("p", true);
+        int_first.read("p", {symbolic::zero()}, pointer_to(i32));
+        int_first.read("p", {symbolic::zero()}, pointer_to(f));
+        std::unique_ptr<analysis::AnalysisManager> manager;
+        test::expect_info(analyze(int_first, manager), "p", TypeClass::PseudoHeterogeneous, &i32, 32);
+
+        test::TypeSdfg float_first;
+        float_first.ptr("p", true);
+        float_first.read("p", {symbolic::zero()}, pointer_to(f));
+        float_first.read("p", {symbolic::zero()}, pointer_to(i32));
+        test::expect_info(analyze(float_first, manager), "p", TypeClass::PseudoHeterogeneous, &f, 32);
+    }
+}
+
+TEST(TypeAnalysisCanonicalTest, WritesUniformWin) {
+    test::TypeSdfg t;
+    t.ptr("p", true);
+    auto i32 = scalar(types::PrimitiveType::Int32);
+    auto f = scalar(types::PrimitiveType::Float);
+    for (int i = 0; i < 3; ++i) {
+        t.read("p", {symbolic::zero()}, pointer_to(f));
+    }
+    t.write("p", {symbolic::zero()}, pointer_to(i32));
+
+    std::unique_ptr<analysis::AnalysisManager> manager;
+    test::expect_info(analyze(t, manager), "p", TypeClass::PseudoHeterogeneous, &i32, 32);
+}
+
+TEST(TypeAnalysisCanonicalTest, FrequencyWins) {
+    test::TypeSdfg t;
+    t.ptr("p", true);
+    auto f = scalar(types::PrimitiveType::Float);
+    t.read("p", {symbolic::zero()}, pointer_to(scalar(types::PrimitiveType::Int32)));
+    for (int i = 0; i < 3; ++i) {
+        t.read("p", {symbolic::zero()}, pointer_to(f));
+    }
+
+    std::unique_ptr<analysis::AnalysisManager> manager;
+    test::expect_info(analyze(t, manager), "p", TypeClass::PseudoHeterogeneous, &f, 32);
+}
+
+TEST(TypeAnalysisApiTest, ElementTypeNullUnlessResolved) {
+    test::TypeSdfg t;
+    t.ptr("unknown", true);
+    t.ptr("heterogeneous", true);
+    t.ptr("pseudo", true);
+    auto i32 = scalar(types::PrimitiveType::Int32);
+    t.read("heterogeneous", {symbolic::zero()}, pointer_to(scalar(types::PrimitiveType::Float)));
+    t.read("heterogeneous", {symbolic::zero()}, pointer_to(scalar(types::PrimitiveType::Double)));
+    t.write("pseudo", {symbolic::zero()}, pointer_to(i32));
+    t.read("pseudo", {symbolic::zero()}, pointer_to(scalar(types::PrimitiveType::Float)));
+
+    std::unique_ptr<analysis::AnalysisManager> manager;
+    auto& type_analysis = analyze(t, manager);
+    EXPECT_EQ(type_analysis.element_type("unknown"), nullptr);
+    EXPECT_EQ(type_analysis.element_type("heterogeneous"), nullptr);
+    ASSERT_NE(type_analysis.element_type("pseudo"), nullptr);
+    EXPECT_EQ(*type_analysis.element_type("pseudo"), i32);
+}
+
+TEST(TypeAnalysisApiTest, ElementSize) {
+    test::TypeSdfg t;
+    t.ptr("p", true);
+    t.ptr("heterogeneous", true);
+    t.read("p", {symbolic::zero()}, pointer_to(scalar(types::PrimitiveType::Float)));
+    t.read("heterogeneous", {symbolic::zero()}, pointer_to(scalar(types::PrimitiveType::Float)));
+    t.read("heterogeneous", {symbolic::zero()}, pointer_to(scalar(types::PrimitiveType::Double)));
+
+    std::unique_ptr<analysis::AnalysisManager> manager;
+    auto& type_analysis = analyze(t, manager);
+    EXPECT_TRUE(symbolic::eq(type_analysis.element_size("p"), symbolic::integer(4)));
+    EXPECT_TRUE(type_analysis.element_size("heterogeneous").is_null());
+}
+
+TEST(TypeAnalysisApiTest, Invalidation) {
+    test::TypeSdfg t;
+    t.ptr("p", true);
+    auto f = scalar(types::PrimitiveType::Float);
+    t.read("p", {symbolic::zero()}, pointer_to(f));
     analysis::AnalysisManager manager(t.sdfg());
-    auto& type_analysis = manager.get<analysis::TypeAnalysis>();
+    test::expect_info(manager.get<analysis::TypeAnalysis>(), "p", TypeClass::Homogeneous, &f, 32);
 
-    test::expect_outer_type(type_analysis, "p", &float_pointer);
+    t.read("p", {symbolic::zero()}, pointer_to(scalar(types::PrimitiveType::Int32)));
+    manager.invalidate_all();
+    test::expect_info(manager.get<analysis::TypeAnalysis>(), "p", TypeClass::PseudoHeterogeneous, &f, 32);
+}
+
+TEST(TypeAnalysisApiTest, UnknownContainerThrows) {
+    test::TypeSdfg t;
+    std::unique_ptr<analysis::AnalysisManager> manager;
+    EXPECT_THROW(analyze(t, manager).info("missing"), InvalidSDFGException);
 }

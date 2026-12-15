@@ -41,6 +41,11 @@ public:
     std::unique_ptr<DataFlowNode>
     clone(size_t element_id, const graph::Vertex vertex, data_flow::DataFlowGraph& parent) const override;
 
+    /// @brief Manages memory without interpreting its elements.
+    bool is_type_agnostic() const override {
+        return true;
+    }
+
     data_flow::PointerAccessType pointer_access_type(int input_idx) const override;
 
     std::string toStr() const override;
