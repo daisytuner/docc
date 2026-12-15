@@ -121,7 +121,7 @@ TEST(ReductionBufferAnalysisTest, SchedulePreviewIsLocalToTargetNest) {
 }
 
 // With reduction.float_accumulation set, Half/BFloat partials are widened to Float; without it
-// (the default), every partial keeps the container's type.
+// (the default), every partial keeps the container's type, also once the partials are materialized.
 TEST(ReductionBufferAnalysisTest, HalfPrecisionAccumulatorsWidenToFloatWhenEnabled) {
     const std::vector<std::tuple<types::PrimitiveType, types::PrimitiveType, int64_t>> cases = {
         {types::PrimitiveType::BFloat, types::PrimitiveType::Float, 4},
@@ -163,6 +163,14 @@ TEST(ReductionBufferAnalysisTest, HalfPrecisionAccumulatorsWidenToFloatWhenEnabl
             EXPECT_EQ(info.storage_primitive, storage);
             EXPECT_EQ(info.primitive, accumulation);
             EXPECT_EQ(info.element_bytes, float_accumulation ? widened_bytes : (types::bit_width(storage) + 7) / 8);
+
+            // Materialized partials have the accumulation type; the container keeps its own.
+            passes::ReductionSharedMemoryDelinearization packing;
+            ASSERT_TRUE(packing.run_pass(builder, manager));
+            const auto packed = manager.get<tiles::ReductionBufferAnalysis>().require(reduction, "acc");
+            EXPECT_TRUE(packed.materialized);
+            EXPECT_EQ(packed.storage_primitive, storage);
+            EXPECT_EQ(packed.primitive, accumulation);
         }
     }
 }

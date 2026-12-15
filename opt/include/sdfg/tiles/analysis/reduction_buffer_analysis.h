@@ -53,8 +53,8 @@ struct ReductionBufferInfo {
     /// Accumulation type of the partials; Half/BFloat accumulators are widened to Float
     /// when ReductionBufferAnalysis::FLOAT_ACCUMULATION is set.
     std::optional<types::PrimitiveType> primitive;
-    /// Element type of the reduced container itself: the scalar it is accessed as inside the reduction, or, once
-    /// materialized, the element of its private or shared partials.
+    /// Element type of the reduced container itself: the scalar it is accessed as inside the reduction, else its
+    /// element or declared pointee, else the element of its materialized partials.
     std::optional<types::PrimitiveType> storage_primitive;
     /// Scalar element width in bytes, rounded up from the primitive bit width.
     std::optional<int64_t> element_bytes;

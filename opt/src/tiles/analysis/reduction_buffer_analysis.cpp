@@ -624,7 +624,11 @@ ReductionBufferInfo ReductionBufferAnalysis::
             throw InvalidSDFGException("footprint origin depends on the reduction variable");
         }
         auto& type_analysis = analysis_manager_->get<analysis::TypeAnalysis>();
+        // Once materialized, the body accesses the (possibly widened) partials instead of the container.
         const types::IType* type = type_analysis.element_type(container, &reduction);
+        if (!type) {
+            type = type_analysis.element_type_or_hint(container);
+        }
         if (!type && materialized) {
             const auto& properties = reduction.schedule_type().properties();
             for (const auto& prefix : {"reduction_private.", "reduction_shared."}) {
