@@ -793,9 +793,15 @@ std::unique_ptr<sdfg::StructuredSDFG> FunctionToSDFG::simplify(std::unique_ptr<s
     // Combine address calculations in memlets
     memlet_combine.run(builder_opt, analysis_manager);
 
-    // Replace small heap allocations with scalars, now that views of them are folded into their memlets
+    // Replace small heap allocations with scalars, now that views of them are folded into their memlets, and fold the
+    // copies of the new scalars, such as a selector loaded through one, into the symbols they are
     sdfg::passes::ScalarReplacement scalar_replacement_pass;
-    scalar_replacement_pass.run(builder_opt, analysis_manager);
+    if (scalar_replacement_pass.run(builder_opt, analysis_manager)) {
+        symbol_promotion_pass.run(builder_opt, analysis_manager);
+        symbol_propagation_pass.run(builder_opt, analysis_manager);
+        dde.run(builder_opt, analysis_manager);
+        dce.run(builder_opt, analysis_manager);
+    }
 
     dump_structured_sdfg(builder_opt.subject(), "9.memletcomb");
 

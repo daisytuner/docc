@@ -343,9 +343,15 @@ void PyStructuredSDFG::simplify(const docc::target::TargetOptions& options) {
     // Combine address calculations in memlets
     memlet_combine.run(builder_opt, analysis_manager);
 
-    // Replace small heap allocations with scalars, now that views of them are folded into their memlets
+    // Replace small heap allocations with scalars, now that views of them are folded into their memlets, and fold the
+    // copies of the new scalars, such as a selector loaded through one, into the symbols they are
     sdfg::passes::ScalarReplacement scalar_replacement_pass;
-    scalar_replacement_pass.run(builder_opt, analysis_manager);
+    if (scalar_replacement_pass.run(builder_opt, analysis_manager)) {
+        symbol_promotion_pass.run(builder_opt, analysis_manager);
+        symbol_propagation_pass.run(builder_opt, analysis_manager);
+        dde.run(builder_opt, analysis_manager);
+        dce.run(builder_opt, analysis_manager);
+    }
 
     // Move code out of loops where possible
     auto code_motion = sdfg::code_motion::pipeline();
