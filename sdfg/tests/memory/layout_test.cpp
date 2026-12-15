@@ -3948,3 +3948,28 @@ TEST(MemoryLayoutAnalysisTest, TileIncludesAccessesBesideInnerLoops) {
     EXPECT_TRUE(SymEngine::is_a<SymEngine::Integer>(*range.second));
     EXPECT_GE(SymEngine::rcp_static_cast<const SymEngine::Integer>(range.second)->as_int(), 7 * 8 + 6);
 }
+
+TEST(MemoryLayoutAnalysisTest, OpaquePointerAccessSkipped) {
+    builder::StructuredSDFGBuilder builder("sdfg_test", FunctionType_CPU);
+    auto& sdfg = builder.subject();
+    types::Scalar index_type(types::PrimitiveType::Int64);
+    builder.add_container("i", index_type);
+    builder.add_container("A", types::Pointer(), true);
+    builder.add_container("x", types::Scalar(types::PrimitiveType::Float));
+
+    auto i = symbolic::symbol("i");
+    auto& loop = builder.add_for(
+        sdfg.root(), i, symbolic::Lt(i, symbolic::integer(8)), symbolic::zero(), symbolic::add(i, symbolic::one())
+    );
+    auto& block = builder.add_block(loop.root());
+    auto& tasklet = builder.add_tasklet(block, data_flow::TaskletCode::assign, "_out", {"_in"});
+    builder.add_computational_memlet(block, builder.add_access(block, "A"), tasklet, "_in", {i}, types::Pointer());
+    builder.add_computational_memlet(block, tasklet, "_out", builder.add_access(block, "x"), {});
+
+    // An access through an opaque pointer has no element layout; the analysis skips it.
+    analysis::AnalysisManager analysis_manager(sdfg);
+    auto& layout_analysis = analysis_manager.get<memory::LayoutAnalysis>();
+    const memory::Access* tile = nullptr;
+    EXPECT_NO_THROW(tile = layout_analysis.tile(loop, "A"));
+    EXPECT_EQ(tile, nullptr);
+}

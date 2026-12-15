@@ -243,6 +243,13 @@ public:
      */
     types::PrimitiveType scalar_primitive() const;
 
+    /**
+     * @brief Validates the node; additionally, every operand memlet with a pointer, array or tensor base type must
+     * access elements of the width of scalar_primitive(), since the node computes in that precision. Scalar operands
+     * (alpha, beta) and opaque pointers are not checked.
+     */
+    void validate(const Function& function) const override;
+
     /// The value of the scalar input @p conn if a constant feeds it.
     std::optional<double> constant_input(const std::string& conn) const;
 };

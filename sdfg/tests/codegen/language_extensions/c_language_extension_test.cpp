@@ -2,6 +2,8 @@
 
 #include <gtest/gtest.h>
 
+#include "sdfg/exceptions.h"
+
 #include "sdfg/builder/sdfg_builder.h"
 
 #include "sdfg/types/structure.h"
@@ -280,4 +282,12 @@ TEST(CLanguageExtensionTest, StreamingCopy_Unsupported) {
     codegen::CLanguageExtension generator(builder.subject());
 
     EXPECT_TRUE(generator.streaming_copy("dst", "src", 16).empty());
+}
+
+TEST(CLanguageExtensionTest, SubsetOfOpaquePointerRejected) {
+    builder::SDFGBuilder builder("sdfg", FunctionType_CPU);
+    auto& sdfg = builder.subject();
+    codegen::CLanguageExtension generator(sdfg);
+
+    EXPECT_THROW(generator.subset(types::Pointer(), {symbolic::zero()}), InvalidSDFGException);
 }

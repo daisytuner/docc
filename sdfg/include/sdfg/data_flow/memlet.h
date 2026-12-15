@@ -194,6 +194,9 @@ public:
      * - For computational memlets: connects code and access nodes correctly
      * - For computational memlets: connector names are valid
      * - For computational memlets to tasklets: result type is scalar
+     * - For computational memlets on array, structure or tensor containers: the accessed leaf element is
+     *   width-compatible with the declared one (types::width_compatible); views of other shapes are allowed, and
+     *   scalar containers are exempt because a scalar memlet of another type is a value conversion
      * - For reference memlets: destination is an access node with pointer type
      */
     void validate(const Function& function) const override;
