@@ -29,6 +29,13 @@ public:
 
     virtual std::string name() const override;
 
+    /**
+     * @brief Whether the loop is a sequential Map or Reduce directly nested in a CUDA map with a free grid dimension
+     * that fits the hardware limits, and parallelizing it introduces no data race.
+     *
+     * For a Reduce, every accumulator must be a pointer container whose element, as accessed inside the Reduce, is a
+     * 32/64-bit numeric scalar; the declared pointee is not consulted.
+     */
     virtual bool
     can_be_applied(builder::StructuredSDFGBuilder& builder, analysis::AnalysisManager& analysis_manager) override;
 

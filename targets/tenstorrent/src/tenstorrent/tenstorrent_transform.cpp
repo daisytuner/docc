@@ -110,10 +110,12 @@ std::unique_ptr<TransformPlan> TenstorrentTransform::
     }
 
     auto& arguments = arguments_analysis.arguments(analysis_manager, this->loop_);
+    auto& type_analysis = analysis_manager.get<analysis::TypeAnalysis>();
 
-    // Criterion: arg Data Types must be continuous
+    // Criterion: arg Data Types must be continuous. A pointer argument's element is the one ArgumentsAnalysis sized
+    // its transfer with; a value argument is its declaration.
     for (auto& [argument, meta] : arguments) {
-        auto base_type = analysis::TypeAnalysis(sdfg, &loop_, analysis_manager).get_outer_type(argument);
+        auto base_type = meta.is_ptr ? type_analysis.element_type_or_hint(argument, &loop_) : &sdfg.type(argument);
         if (base_type == nullptr) {
             if (report_) {
                 report_->transform_impossible(this, "cannot infer type");
@@ -230,8 +232,6 @@ std::unique_ptr<TransformPlan> TenstorrentTransform::
         }
     }
 
-    auto& type_analysis = analysis_manager.get<analysis::TypeAnalysis>();
-
     auto plan_ptr = std::make_unique<TransformPlan>();
     auto& plan = *plan_ptr.get();
 
@@ -241,7 +241,7 @@ std::unique_ptr<TransformPlan> TenstorrentTransform::
     for (auto& [arg, meta] : arguments) {
         if (meta.is_ptr) {
             auto size = argument_sizes.at(arg);
-            auto type = type_analysis.get_outer_type(arg);
+            auto type = type_analysis.element_type_or_hint(arg, &loop_);
             if (!type) {
                 if (report_) {
                     report_->transform_impossible(this, "use of arg " + arg + " has unknown type");
@@ -266,7 +266,7 @@ std::unique_ptr<TransformPlan> TenstorrentTransform::
             auto page_size = symbolic::mul(tile_entries, types::get_contiguous_element_size(*type));
             plan.transferred_arguments_.emplace_back(arg, *type, size, page_size, meta);
         } else {
-            auto type = type_analysis.get_outer_type(arg);
+            auto type = &sdfg.type(arg);
             if (type->type_id() != types::TypeID::Scalar) {
                 if (report_) {
                     report_->transform_impossible(this, "use of arg " + arg + " is not a scalar");

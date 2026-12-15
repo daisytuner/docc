@@ -26,7 +26,8 @@ public:
         bool allow_dynamic_sizes = false
     )
         : OffloadTransform(loop, allow_dynamic_sizes),
-          TenstorrentOffloadingExpansion(builder, analysisManager, loop, force_synchronous, nullptr) {}
+          TenstorrentOffloadingExpansion(builder, analysisManager, loop, force_synchronous, nullptr) {
+    }
 
     std::string name() const override;
 
@@ -36,6 +37,14 @@ public:
 
     bool try_apply(builder::StructuredSDFGBuilder& builder, analysis::AnalysisManager& analysis_manager) override;
 
+    /**
+     * @brief Checks whether the loop can be offloaded to Tenstorrent and, if so, plans the transfers.
+     *
+     * Pointer arguments are typed by their element within the loop, which must be a 32-bit int or float; value
+     * arguments by their declaration, which must be a scalar.
+     *
+     * @return The plan, or nullptr if the loop cannot be offloaded
+     */
     std::unique_ptr<TransformPlan>
     try_create_transform_plan(builder::StructuredSDFGBuilder& builder, analysis::AnalysisManager& analysis_manager);
 
@@ -109,9 +118,13 @@ protected:
         throw std::runtime_error("Global memory always requires page size on Tenstorrent");
     }
 
-    ScheduleType transformed_schedule_type() override { return ScheduleType_Tenstorrent_Kernel::create(); }
+    ScheduleType transformed_schedule_type() override {
+        return ScheduleType_Tenstorrent_Kernel::create();
+    }
 
-    std::string copy_prefix() override { return TenstorrentOffloadingExpansion::copy_prefix(); }
+    std::string copy_prefix() override {
+        return TenstorrentOffloadingExpansion::copy_prefix();
+    }
 
     void setup_device(builder::StructuredSDFGBuilder& builder, Block& global_alloc_block) override;
     void teardown_device(builder::StructuredSDFGBuilder& builder, Block& global_alloc_block) override;
