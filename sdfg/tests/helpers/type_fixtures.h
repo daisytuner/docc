@@ -162,7 +162,7 @@ public:
 
     /// @brief `c = malloc(bytes)` with an opaque pointer result, as lifted from a `malloc` call.
     data_flow::Memlet& malloc(const std::string& c, const symbolic::Expression& bytes) {
-        auto& block = builder_.add_block(sdfg().root());
+        auto& block = this->block();
         auto& node = builder_.add_library_node<stdlib::MallocNode>(block, DebugInfo(), bytes);
         auto& ptr = builder_.add_access(block, c);
         return builder_.add_computational_memlet(block, node, "_ret", ptr, {}, types::Pointer());
@@ -170,7 +170,7 @@ public:
 
     /// @brief `free(c)` with an opaque pointer argument, as lifted from a `free` call.
     data_flow::Memlet& free(const std::string& c) {
-        auto& block = builder_.add_block(sdfg().root());
+        auto& block = this->block();
         auto& node = builder_.add_library_node<stdlib::FreeNode>(block, DebugInfo());
         auto& ptr = builder_.add_access(block, c);
         return builder_.add_computational_memlet(block, ptr, node, "_ptr", {}, types::Pointer());

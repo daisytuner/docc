@@ -92,14 +92,39 @@ private:
 
     std::unordered_map<std::string, std::set<const sdfg::types::IType*>> type_map_;
     structured_control_flow::ControlFlowNode* node_;
-    std::unordered_map<std::string, TypeInfo> info_;
 
-    /// @brief Collects the classifying evidence of every container from the memlets under @p node.
-    std::unordered_map<std::string, std::vector<Evidence>>
-    collect_evidence(structured_control_flow::ControlFlowNode& node) const;
+    /// Union-find over memory nodes; each class may have one pointee class.
+    std::vector<size_t> parent_;
+    std::vector<std::optional<size_t>> pointee_;
+    /// The node of each container's own storage (level 0).
+    std::unordered_map<std::string, size_t> storage_;
+    /// The evidence of each class, keyed by its root.
+    std::unordered_map<size_t, std::vector<Evidence>> evidence_;
+    /// The info of each value container's own storage, from its declaration.
+    std::unordered_map<std::string, TypeInfo> declared_info_;
+    /// Results of info(), keyed by scope, container and level.
+    mutable std::map<std::tuple<const structured_control_flow::ControlFlowNode*, std::string, size_t>, TypeInfo> cache_;
+
+    size_t new_node();
+    size_t find(size_t node);
+    /// @brief The class of the memory that pointers stored in @p node point to, created if missing.
+    size_t pointee(size_t node);
+    /// @brief Merges two classes and, recursively, their pointee classes.
+    void unite(size_t a, size_t b);
+    /// @brief The node of the memory @p container points to (pointer) or provides (value container).
+    size_t memory_of(const std::string& container);
+
+    /// @brief Builds the alias classes and collects the evidence of the memlets under @p node.
+    void build(structured_control_flow::ControlFlowNode& node);
+
+    /// @brief The root of @p node's class, without path compression (for const queries).
+    size_t root(size_t node) const;
+
+    /// @brief Classifies a class from its evidence visible in @p scope (nullptr: everywhere).
+    TypeInfo classify_class(size_t root, const structured_control_flow::ControlFlowNode* scope) const;
 
     /// @brief Classifies memory from its evidence (see TypeClass) and picks the canonical element.
-    static TypeInfo classify(std::vector<Evidence>& evidence);
+    static TypeInfo classify(std::vector<Evidence> evidence);
 
     /// Union-find over memory nodes; each class may have one pointee class.
     std::vector<size_t> parent_;
