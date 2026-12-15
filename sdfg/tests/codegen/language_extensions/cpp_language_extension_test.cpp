@@ -284,3 +284,11 @@ TEST(CPPLanguageExtensionTest, Tasklet_FMA) {
         EXPECT_EQ(generator.tasklet(fma), std::string(name) + "(_in1, _in2, _in3)");
     }
 }
+
+TEST(CPPLanguageExtensionTest, SubsetOfOpaquePointerRejected) {
+    builder::SDFGBuilder builder("sdfg", FunctionType_CPU);
+    auto& sdfg = builder.subject();
+    codegen::CPPLanguageExtension generator(sdfg);
+
+    EXPECT_THROW(generator.subset(types::Pointer(), {symbolic::zero()}), InvalidSDFGException);
+}
