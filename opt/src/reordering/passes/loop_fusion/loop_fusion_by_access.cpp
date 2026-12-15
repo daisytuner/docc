@@ -589,8 +589,7 @@ std::unique_ptr<LoopFusionByAccessWorker::Plan> LoopFusionByAccessWorker::
 
         assert(arg.saw_access_locally()); // otherwise it should have never made it into this list to begin with
 
-        auto common_subset = &arg.local_access.common_subset;
-        if (arg.local_access.subsets_conflict || !common_subset) {
+        if (arg.local_access.subsets_conflict || !arg.local_access.common_subset) {
             DEBUG_PRINTLN(
                 "Aborting fusion, conflicting write subsets on " + container + " in #" +
                 std::to_string(state.producer_fusion_candidate_->loop->element_id())

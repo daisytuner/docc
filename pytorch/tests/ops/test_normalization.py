@@ -447,3 +447,17 @@ def test_rmsnorm_eps(target: str) -> None:
 
     x = torch.linspace(-2.0, 2.0, 96).reshape(2, 3, 16)
     check(RMSNormEpsNet().eval(), x, target=target)
+
+
+def test_rmsnorm_single_row(target: str) -> None:
+    # A single row's mean is a one-element buffer, which simplify replaces with a scalar before fusing the maps.
+    class RMSNormSingleRowNet(nn.Module):
+        def __init__(self) -> None:
+            super().__init__()
+            self.rmsnorm: nn.RMSNorm = nn.RMSNorm(16, eps=1e-06)
+
+        def forward(self, input: torch.Tensor) -> torch.Tensor:
+            return self.rmsnorm(input)
+
+    x = torch.linspace(-2.0, 2.0, 16).reshape(1, 1, 16)
+    check(RMSNormSingleRowNet().eval(), x, target=target)
