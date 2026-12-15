@@ -10,13 +10,25 @@
 namespace sdfg {
 namespace analysis {
 
+namespace {
+
+/// The size of one element of @p container's memory within @p node; null if unknown.
+symbolic::Expression element_size(
+    const TypeAnalysis& type_analysis, const std::string& container, structured_control_flow::ControlFlowNode& node
+) {
+    auto element = type_analysis.element_type_or_hint(container, &node);
+    return element ? types::get_type_size(*element, true) : SymEngine::null;
+}
+
+} // namespace
+
 void ArgumentsAnalysis::find_arguments_and_locals(
     analysis::AnalysisManager& analysis_manager, structured_control_flow::ControlFlowNode& node
 ) {
     auto& users = analysis_manager.get<analysis::Users>();
     analysis::UsersView scope_users(users, node);
 
-    auto& type_analysis = this->type_analysis(analysis_manager, node);
+    auto& type_analysis = analysis_manager.get<TypeAnalysis>();
 
     std::unordered_map<std::string, DataRwFlags> all_containers;
     // Each container's uses in the scope, counted here rather than by a scan of the scope per container.
@@ -54,22 +66,20 @@ void ArgumentsAnalysis::find_arguments_and_locals(
         bool is_scalar = false;
         bool is_ptr = false;
 
-        auto type = type_analysis.get_outer_type(container);
-        if (type == nullptr) {
+        // Unwrap Reference types to check the underlying type
+        const types::IType* effective_type = &sdfg_.type(container);
+        if (effective_type->type_id() == types::TypeID::Reference) {
+            auto* reference = dynamic_cast<const codegen::Reference*>(effective_type);
+            assert(reference != nullptr);
+            effective_type = &reference->reference_type();
+        }
+        is_scalar = effective_type->type_id() == types::TypeID::Scalar;
+        is_ptr = effective_type->type_id() == types::TypeID::Pointer ||
+                 effective_type->type_id() == types::TypeID::Array ||
+                 (effective_type->type_id() == types::TypeID::Structure && effective_type->is_pointer_like());
+        // A pointer's element must be known from the accesses in this region (or, without any, its declaration).
+        if (is_ptr && type_analysis.element_type_or_hint(container, &node) == nullptr) {
             inferred_types = false;
-            is_ptr = true;
-            is_scalar = false;
-        } else {
-            // Unwrap Reference types to check the underlying type
-            const types::IType* effective_type = type;
-            if (type->type_id() == types::TypeID::Reference) {
-                auto* reference = dynamic_cast<const codegen::Reference*>(type);
-                assert(reference != nullptr);
-                effective_type = &reference->reference_type();
-            }
-            is_scalar = effective_type->type_id() == types::TypeID::Scalar;
-            is_ptr = effective_type->type_id() == types::TypeID::Pointer ||
-                     effective_type->type_id() == types::TypeID::Array;
         }
 
         if (sdfg_.is_argument(container) || sdfg_.is_external(container)) {
@@ -107,7 +117,7 @@ void ArgumentsAnalysis::collect_arg_sizes(
     auto arguments = this->arguments(analysis_manager, node);
     auto locals = this->locals(analysis_manager, node);
 
-    auto& type_analysis = this->type_analysis(analysis_manager, node);
+    auto& type_analysis = analysis_manager.get<TypeAnalysis>();
 
     for (auto& [argument, meta] : arguments) {
         if (!meta.is_scalar) {
@@ -134,11 +144,12 @@ void ArgumentsAnalysis::collect_arg_sizes(
 
             // If malloc size is known, use it directly — skip range analysis
             if (!malloc_size.is_null()) {
-                auto base_type = type_analysis.get_outer_type(argument);
-                auto elem_size = types::get_contiguous_element_size(*base_type, true);
-                argument_sizes_.at(&node).insert({argument, malloc_size});
-                argument_element_sizes_.at(&node).insert({argument, elem_size});
-                continue;
+                auto elem_size = element_size(type_analysis, argument, node);
+                if (!elem_size.is_null()) {
+                    argument_sizes_.at(&node).insert({argument, malloc_size});
+                    argument_element_sizes_.at(&node).insert({argument, elem_size});
+                    continue;
+                }
             }
 
             auto tile = memory_layout_analysis.tile(node, argument);
@@ -154,11 +165,7 @@ void ArgumentsAnalysis::collect_arg_sizes(
                     allocation_size = sdfg_.type(argument).storage_type().allocation_size();
                 }
                 if (!allocation_size.is_null()) {
-                    auto base_type = type_analysis.get_outer_type(argument);
-                    symbolic::Expression elem_size = SymEngine::null;
-                    if (base_type != nullptr) {
-                        elem_size = types::get_contiguous_element_size(*base_type, true);
-                    }
+                    auto elem_size = element_size(type_analysis, argument, node);
                     if (!elem_size.is_null()) {
                         argument_sizes_.at(&node).insert({argument, allocation_size});
                         argument_element_sizes_.at(&node).insert({argument, elem_size});
@@ -189,8 +196,7 @@ void ArgumentsAnalysis::collect_arg_sizes(
             symbolic::Expression size = range.second;
             size = symbolic::add(size, symbolic::one()); // Inclusive range, so add 1
 
-            auto base_type = type_analysis.get_outer_type(argument);
-            auto elem_size = types::get_contiguous_element_size(*base_type, true);
+            auto elem_size = element_size(type_analysis, argument, node);
             if (elem_size.is_null()) {
                 if (do_not_throw) {
                     known_sizes_.insert({&node, false});
@@ -204,16 +210,7 @@ void ArgumentsAnalysis::collect_arg_sizes(
             argument_sizes_.at(&node).insert({argument, size});
             argument_element_sizes_.at(&node).insert({argument, elem_size});
         } else {
-            auto type = type_analysis.get_outer_type(argument);
-            if (type == nullptr) {
-                if (do_not_throw) {
-                    known_sizes_.insert({&node, false});
-                    return;
-                } else {
-                    throw std::runtime_error("Could not infer type for argument: " + argument);
-                }
-            }
-            auto size = types::get_contiguous_element_size(*type);
+            auto size = types::get_contiguous_element_size(sdfg_.type(argument));
             argument_sizes_.at(&node).insert({argument, size});
             argument_element_sizes_.at(&node).insert({argument, size});
         }

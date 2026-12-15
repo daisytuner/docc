@@ -638,6 +638,20 @@ TEST(TypeAnalysisClassTest, ValueContainerScalar) {
     test::expect_info(analyze(t, manager), "s", TypeClass::Homogeneous, &i32, 32);
 }
 
+TEST(TypeAnalysisClassTest, PointerLikeStructureIsAPointer) {
+    test::TypeSdfg t;
+    types::Structure shared_ptr("std::shared_ptr<float>");
+    t.builder().add_structure(shared_ptr.name(), false).add_member(types::Pointer());
+    t.builder().add_container("sp", shared_ptr, true);
+    auto f = scalar(types::PrimitiveType::Float);
+    t.read("sp", {symbolic::zero()}, pointer_to(f));
+    t.read("sp", {}, shared_ptr);
+
+    // Used as a pointer to floats; the use of the structure as a whole tells nothing about the pointee.
+    std::unique_ptr<analysis::AnalysisManager> manager;
+    test::expect_info(analyze(t, manager), "sp", TypeClass::Homogeneous, &f, 32);
+}
+
 TEST(TypeAnalysisCanonicalTest, DeterministicTieBreak) {
     auto i32 = scalar(types::PrimitiveType::Int32);
     auto f = scalar(types::PrimitiveType::Float);

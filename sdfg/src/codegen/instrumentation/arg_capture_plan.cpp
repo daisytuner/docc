@@ -13,6 +13,7 @@
 #include "sdfg/helpers/helpers.h"
 #include "sdfg/structured_control_flow/structured_loop.h"
 #include "sdfg/symbolic/symbolic.h"
+#include "sdfg/types/pointer.h"
 #include "sdfg/types/utils.h"
 
 namespace sdfg {
@@ -140,16 +141,14 @@ bool ArgCapturePlan::add_capture_plan(
     bool is_external,
     std::unordered_map<std::string, CaptureVarPlan>& plan
 ) {
-    analysis::TypeAnalysis type_analysis(sdfg, &node, analysis_manager);
-    auto type = type_analysis.get_outer_type(var_name);
-    if (type == nullptr) {
+    auto& type_analysis = analysis_manager.get<analysis::TypeAnalysis>();
+    auto element = type_analysis.element_type_or_hint(var_name, &node);
+    if (element == nullptr) {
         DEBUG_PRINTLN("Could not determine type for variable " + var_name + ", cannot add to capture plan.");
         return false;
     }
 
-    auto& innermost_type = types::peel_to_innermost_element(*type);
-
-    types::PrimitiveType inner_type = innermost_type.primitive_type();
+    types::PrimitiveType inner_type = element->primitive_type();
 
     if (inner_type == types::Void) {
         return false;
@@ -199,11 +198,18 @@ std::unordered_map<std::string, CaptureVarPlan> ArgCapturePlan::create_capture_p
     }
 
     auto& arguments = arguments_analysis.arguments(analysis_manager, node);
-    analysis::TypeAnalysis type_analysis(sdfg, &node, analysis_manager);
+    auto& type_analysis = analysis_manager.get<analysis::TypeAnalysis>();
 
     for (auto argument : arguments) {
-        auto arg_type = type_analysis.get_outer_type(argument.first);
-        if (!types::is_contiguous_type(*arg_type, sdfg)) {
+        // A pointer is captured as contiguous memory of its element; a value container as its declaration.
+        bool contiguous;
+        if (argument.second.is_ptr && sdfg.type(argument.first).type_id() != types::TypeID::Array) {
+            auto element = type_analysis.element_type_or_hint(argument.first, &node);
+            contiguous = element != nullptr && types::is_contiguous_type(types::Pointer(*element), sdfg);
+        } else {
+            contiguous = types::is_contiguous_type(sdfg.type(argument.first), sdfg);
+        }
+        if (!contiguous) {
             DEBUG_PRINTLN(
                 "Could not create capture plan for node " << node.element_id() << " because argument " << argument.first
                                                           << " is not contiguous."
