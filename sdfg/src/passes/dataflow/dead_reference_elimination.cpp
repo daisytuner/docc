@@ -26,8 +26,7 @@ bool DeadReferenceElimination::
         if (!sdfg.is_transient(name)) {
             continue;
         }
-        auto& type = sdfg.type(name);
-        if (!dynamic_cast<const types::Pointer*>(&type)) {
+        if (sdfg.kind(name) != types::TypeID::Pointer) {
             continue;
         }
 

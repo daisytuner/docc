@@ -179,7 +179,7 @@ void ReachingDefinitions::visit_block_impl(
         }
 
         if (auto access_node = dynamic_cast<data_flow::AccessNode*>(node)) {
-            auto& access_node_type = sdfg_.type(access_node->data());
+            auto access_node_kind = sdfg_.kind(access_node->data());
             if (!symbolic::is_pointer(symbolic::symbol(access_node->data()))) {
                 if (dataflow.in_degree(*node) > 0) {
                     analysis::Use use = analysis::Use::WRITE;
@@ -214,8 +214,7 @@ void ReachingDefinitions::visit_block_impl(
                 if (dataflow.out_degree(*access_node) > 0) {
                     analysis::Use use = analysis::Use::READ;
                     for (auto& oedge : dataflow.out_edges(*access_node)) {
-                        if (access_node_type.type_id() == types::TypeID::Pointer &&
-                            oedge.is_src_pointed_to_address_leak(access_node_type)) {
+                        if (access_node_kind == types::TypeID::Pointer && oedge.is_src_pointed_to_address_leak(true)) {
                             if (auto* libConsumer = dynamic_cast<data_flow::LibraryNode*>(&oedge.dst())) {
                                 auto access = libConsumer->pointer_access_type(oedge);
                                 if (!access || !access->no_capture()) {
@@ -1117,7 +1116,7 @@ std::unordered_set<User*> ReachingDefinitions::defined_by(User& read) {
 bool ReachingDefinitions::is_scalar(const std::string& container) {
     auto it = this->scalar_containers_.find(container);
     if (it == this->scalar_containers_.end()) {
-        bool scalar = dynamic_cast<const types::Scalar*>(&this->sdfg_.type(container)) != nullptr;
+        bool scalar = this->sdfg_.kind(container) == types::TypeID::Scalar;
         it = this->scalar_containers_.emplace(container, scalar).first;
     }
     return it->second;

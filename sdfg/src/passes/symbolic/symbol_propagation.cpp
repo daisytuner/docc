@@ -83,9 +83,11 @@ bool SymbolPropagation::run_pass(builder::StructuredSDFGBuilder& builder, analys
         }
 
         // Criterion: Only integers
-        auto& type = builder.subject().type(name);
-        auto scalar = dynamic_cast<const types::Scalar*>(&type);
-        if (!scalar || !types::is_integer(scalar->primitive_type())) {
+        if (builder.subject().kind(name) != types::TypeID::Scalar) {
+            continue;
+        }
+        auto& type = builder.subject().scalar_type(name);
+        if (!types::is_integer(type.primitive_type())) {
             continue;
         }
 
@@ -351,7 +353,7 @@ bool SymbolPropagation::run_pass(builder::StructuredSDFGBuilder& builder, analys
                     if (SymEngine::is_a<SymEngine::Symbol>(*rhs_modified)) {
                         auto new_symbol = SymEngine::rcp_static_cast<const SymEngine::Symbol>(rhs_modified);
                         if (symbolic::is_nullptr(new_symbol) ||
-                            sdfg.type(new_symbol->get_name()).type_id() == types::TypeID::Pointer) {
+                            sdfg.kind(new_symbol->get_name()) == types::TypeID::Pointer) {
                             continue;
                         }
                         access_node->data(new_symbol->get_name());

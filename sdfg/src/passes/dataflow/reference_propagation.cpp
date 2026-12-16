@@ -118,8 +118,7 @@ bool ReferencePropagation::run_pass(builder::StructuredSDFGBuilder& builder, ana
         if (!sdfg.is_transient(container)) {
             continue;
         }
-        auto& type = sdfg.type(container);
-        if (type.type_id() != types::TypeID::Pointer) {
+        if (sdfg.kind(container) != types::TypeID::Pointer) {
             continue;
         }
 

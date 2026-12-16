@@ -1,4 +1,5 @@
 #include "sdfg/codegen/code_generators/cpp_code_generator.h"
+#include "sdfg/analysis/type_analysis.h"
 
 #include "sdfg/codegen/dispatchers/node_dispatcher_registry.h"
 
@@ -9,7 +10,9 @@ std::string CPPCodeGenerator::function_definition() {
     /********** Arglist **********/
     std::vector<std::string> args;
     for (auto& container : this->sdfg_.arguments()) {
-        args.push_back(language_extension_.declaration(container, this->sdfg_.type(container)));
+        args.push_back(language_extension_.declaration(
+            container, this->analysis_manager_.get<analysis::TypeAnalysis>().declaration(container)
+        ));
     }
 
     std::stringstream arglist;
@@ -140,18 +143,19 @@ void CPPCodeGenerator::dispatch_globals() {
     // Declare globals
     for (auto& container : sdfg_.externals()) {
         // Function declarations
-        if (dynamic_cast<const types::Function*>(&sdfg_.type(container))) {
+        if (sdfg_.kind(container) == types::TypeID::Function) {
             this->globals_stream_ << "extern \"C\" ";
-            this->globals_stream_
-                << language_extension_.declaration(this->externals_prefix_ + container, sdfg_.type(container)) << ";"
-                << std::endl;
+            this->globals_stream_ << language_extension_.declaration(
+                                         this->externals_prefix_ + container,
+                                         analysis_manager_.get<analysis::TypeAnalysis>().declaration(container)
+                                     )
+                                  << ";" << std::endl;
             continue;
         }
 
-        // Other types must be pointers
-        auto& type = dynamic_cast<const types::Pointer&>(sdfg_.type(container));
-        assert(type.has_pointee_type() && "Externals must have a pointee type");
-        auto& base_type = type.pointee_type();
+        // Other externals are pointers to the global variable they link to
+        auto& base_type = sdfg_.external_object_type(container);
+        auto initializer = analysis_manager_.get<analysis::TypeAnalysis>().declaration(container).initializer();
 
         if (sdfg_.linkage_type(container) == LinkageType_External) {
             this->globals_stream_ << "extern "
@@ -160,8 +164,8 @@ void CPPCodeGenerator::dispatch_globals() {
         } else {
             this->globals_stream_ << "static "
                                   << language_extension_.declaration(this->externals_prefix_ + container, base_type);
-            if (!type.initializer().empty()) {
-                this->globals_stream_ << " = " << type.initializer();
+            if (!initializer.empty()) {
+                this->globals_stream_ << " = " << initializer;
             }
             this->globals_stream_ << ";" << std::endl;
         }
@@ -175,14 +179,15 @@ void CPPCodeGenerator::dispatch_schedule() {
         if (sdfg_.is_external(container)) {
             continue;
         }
-        auto& type = sdfg_.type(container);
-        if (type.storage_type().is_gpu_static()) {
+        if (sdfg_.storage_type(container).is_gpu_static()) {
             continue;
         }
 
         // Declare transient
         if (sdfg_.is_transient(container)) {
-            std::string val = this->language_extension_.declaration(container, sdfg_.type(container), false, true);
+            std::string val = this->language_extension_.declaration(
+                container, analysis_manager_.get<analysis::TypeAnalysis>().declaration(container), false, true
+            );
             if (!val.empty()) {
                 this->main_stream_ << val;
                 this->main_stream_ << ";" << std::endl;
