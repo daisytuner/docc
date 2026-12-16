@@ -461,7 +461,6 @@ void TypeAnalysis::build(structured_control_flow::ControlFlowNode& node) {
                     declaration.type_id() == types::TypeID::Structure && refers_to_memory(declaration)) {
                     continue;
                 }
-                auto& container = static_cast<const data_flow::AccessNode*>(container_side)->data();
 
                 auto& base_type = memlet.base_type();
                 const types::IType* accessed = &base_type;
