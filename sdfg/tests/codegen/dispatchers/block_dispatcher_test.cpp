@@ -104,7 +104,8 @@ TEST(DataFlowDispatcherTest, DispatchTasklet) {
 
     codegen::CLanguageExtension language_extension(*final_sdfg);
     auto instrumentation = codegen::InstrumentationPlan::none(*final_sdfg);
-    codegen::DataFlowDispatcher dispatcher(language_extension, *final_sdfg, block.dataflow(), *instrumentation);
+    codegen::DataFlowDispatcher
+        dispatcher(language_extension, *final_sdfg, analysis_manager, block.dataflow(), *instrumentation);
 
     codegen::PrettyPrinter main_stream;
     codegen::PrettyPrinter globals_printer;
@@ -140,7 +141,8 @@ TEST(DataFlowDispatcherTest, DispatchRef_Empty) {
 
     codegen::CLanguageExtension language_extension(*final_sdfg);
     auto instrumentation = codegen::InstrumentationPlan::none(*final_sdfg);
-    codegen::DataFlowDispatcher dispatcher(language_extension, *final_sdfg, block.dataflow(), *instrumentation);
+    codegen::DataFlowDispatcher
+        dispatcher(language_extension, *final_sdfg, analysis_manager, block.dataflow(), *instrumentation);
 
     codegen::PrettyPrinter main_stream;
     codegen::PrettyPrinter globals_printer;
@@ -172,7 +174,8 @@ TEST(DataFlowDispatcherTest, DispatchRef_Subset) {
 
     codegen::CLanguageExtension language_extension(*final_sdfg);
     auto instrumentation = codegen::InstrumentationPlan::none(*final_sdfg);
-    codegen::DataFlowDispatcher dispatcher(language_extension, *final_sdfg, block.dataflow(), *instrumentation);
+    codegen::DataFlowDispatcher
+        dispatcher(language_extension, *final_sdfg, analysis_manager, block.dataflow(), *instrumentation);
 
     codegen::PrettyPrinter main_stream;
     codegen::PrettyPrinter globals_printer;
@@ -203,7 +206,8 @@ TEST(DataFlowDispatcherTest, DispatchRef_Nullptr) {
 
     codegen::CLanguageExtension language_extension(*final_sdfg);
     auto instrumentation = codegen::InstrumentationPlan::none(*final_sdfg);
-    codegen::DataFlowDispatcher dispatcher(language_extension, *final_sdfg, block.dataflow(), *instrumentation);
+    codegen::DataFlowDispatcher
+        dispatcher(language_extension, *final_sdfg, analysis_manager, block.dataflow(), *instrumentation);
 
     codegen::PrettyPrinter main_stream;
     codegen::PrettyPrinter globals_printer;
@@ -234,7 +238,8 @@ TEST(DataFlowDispatcherTest, DispatchRef_Address) {
 
     codegen::CLanguageExtension language_extension(*final_sdfg);
     auto instrumentation = codegen::InstrumentationPlan::none(*final_sdfg);
-    codegen::DataFlowDispatcher dispatcher(language_extension, *final_sdfg, block.dataflow(), *instrumentation);
+    codegen::DataFlowDispatcher
+        dispatcher(language_extension, *final_sdfg, analysis_manager, block.dataflow(), *instrumentation);
 
     codegen::PrettyPrinter main_stream;
     codegen::PrettyPrinter globals_printer;
@@ -267,7 +272,8 @@ TEST(DataFlowDispatcherTest, DispatchDeref_Load) {
 
     codegen::CLanguageExtension language_extension(*final_sdfg);
     auto instrumentation = codegen::InstrumentationPlan::none(*final_sdfg);
-    codegen::DataFlowDispatcher dispatcher(language_extension, *final_sdfg, block.dataflow(), *instrumentation);
+    codegen::DataFlowDispatcher
+        dispatcher(language_extension, *final_sdfg, analysis_manager, block.dataflow(), *instrumentation);
 
     codegen::PrettyPrinter main_stream;
     codegen::PrettyPrinter globals_printer;
@@ -300,7 +306,8 @@ TEST(DataFlowDispatcherTest, DispatchDeref_Store) {
 
     codegen::CLanguageExtension language_extension(*final_sdfg);
     auto instrumentation = codegen::InstrumentationPlan::none(*final_sdfg);
-    codegen::DataFlowDispatcher dispatcher(language_extension, *final_sdfg, block.dataflow(), *instrumentation);
+    codegen::DataFlowDispatcher
+        dispatcher(language_extension, *final_sdfg, analysis_manager, block.dataflow(), *instrumentation);
 
     codegen::PrettyPrinter main_stream;
     codegen::PrettyPrinter globals_printer;
@@ -332,7 +339,8 @@ TEST(DataFlowDispatcherTest, DispatchDeref_Store_Nullptr) {
 
     codegen::CLanguageExtension language_extension(*final_sdfg);
     auto instrumentation = codegen::InstrumentationPlan::none(*final_sdfg);
-    codegen::DataFlowDispatcher dispatcher(language_extension, *final_sdfg, block.dataflow(), *instrumentation);
+    codegen::DataFlowDispatcher
+        dispatcher(language_extension, *final_sdfg, analysis_manager, block.dataflow(), *instrumentation);
 
     codegen::PrettyPrinter main_stream;
     codegen::PrettyPrinter globals_printer;
@@ -413,7 +421,8 @@ TEST(DataFlowDispatcherTest, DispatchTasklet_Identifiers) {
 
     HookedLanguageExtension language_extension(*final_sdfg);
     auto instrumentation = codegen::InstrumentationPlan::none(*final_sdfg);
-    codegen::DataFlowDispatcher dispatcher(language_extension, *final_sdfg, block.dataflow(), *instrumentation);
+    codegen::DataFlowDispatcher
+        dispatcher(language_extension, *final_sdfg, analysis_manager, block.dataflow(), *instrumentation);
 
     codegen::PrettyPrinter main_stream;
     codegen::PrettyPrinter globals_printer;
@@ -442,7 +451,8 @@ TEST(DataFlowDispatcherTest, DispatchRef_ElementAddress) {
 
     HookedLanguageExtension language_extension(*final_sdfg);
     auto instrumentation = codegen::InstrumentationPlan::none(*final_sdfg);
-    codegen::DataFlowDispatcher dispatcher(language_extension, *final_sdfg, block.dataflow(), *instrumentation);
+    codegen::DataFlowDispatcher
+        dispatcher(language_extension, *final_sdfg, analysis_manager, block.dataflow(), *instrumentation);
 
     codegen::PrettyPrinter main_stream;
     codegen::PrettyPrinter globals_printer;

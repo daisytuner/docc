@@ -71,7 +71,8 @@ TEST(FloatWidening, Pointer) {
     builder.add_container("x", types::Pointer(types::Scalar(PrimitiveType::Half)));
 
     EXPECT_TRUE(widen(builder));
-    auto& pointer = static_cast<const types::Pointer&>(builder.subject().type("x"));
+    auto declaration = builder.declared_type("x");
+    auto& pointer = static_cast<const types::Pointer&>(*declaration);
     EXPECT_EQ(pointer.pointee_type().primitive_type(), PrimitiveType::Float);
 }
 
@@ -121,7 +122,7 @@ TEST(FloatWidening, Unlisted) {
 
     EXPECT_FALSE(widen(builder));
     EXPECT_EQ(builder.subject().type("f").primitive_type(), PrimitiveType::Double);
-    EXPECT_EQ(builder.subject().type("i").primitive_type(), PrimitiveType::Int8);
+    EXPECT_EQ(builder.declared_type("i")->primitive_type(), PrimitiveType::Int8);
     EXPECT_EQ(builder.subject().type("e").primitive_type(), PrimitiveType::Float8E4M3);
 }
 

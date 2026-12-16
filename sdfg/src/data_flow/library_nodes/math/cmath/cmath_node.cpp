@@ -435,10 +435,11 @@ data_flow::LibraryNode& CMathNodeSerializer::deserialize(
 CMathNodeDispatcher::CMathNodeDispatcher(
     codegen::LanguageExtension& language_extension,
     const Function& function,
+    analysis::AnalysisManager& analysis_manager,
     const data_flow::DataFlowGraph& data_flow_graph,
     const CMathNode& node
 )
-    : codegen::LibraryNodeDispatcher(language_extension, function, data_flow_graph, node) {
+    : codegen::LibraryNodeDispatcher(language_extension, function, analysis_manager, data_flow_graph, node) {
 }
 
 void CMathNodeDispatcher::dispatch_code(

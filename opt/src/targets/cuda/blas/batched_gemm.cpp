@@ -11,10 +11,11 @@ namespace sdfg::cuda::blas {
 BatchedGEMMNodeDispatcher_CUBLASWithTransfers::BatchedGEMMNodeDispatcher_CUBLASWithTransfers(
     codegen::LanguageExtension& language_extension,
     const Function& function,
+    analysis::AnalysisManager& analysis_manager,
     const data_flow::DataFlowGraph& data_flow_graph,
     const math::blas::BatchedGEMMNode& node
 )
-    : codegen::LibraryNodeDispatcher(language_extension, function, data_flow_graph, node) {
+    : codegen::LibraryNodeDispatcher(language_extension, function, analysis_manager, data_flow_graph, node) {
 }
 
 void BatchedGEMMNodeDispatcher_CUBLASWithTransfers::dispatch_code_with_edges(
@@ -117,10 +118,11 @@ codegen::InstrumentationInfo BatchedGEMMNodeDispatcher_CUBLASWithTransfers::inst
 BatchedGEMMNodeDispatcher_CUBLASWithoutTransfers::BatchedGEMMNodeDispatcher_CUBLASWithoutTransfers(
     codegen::LanguageExtension& language_extension,
     const Function& function,
+    analysis::AnalysisManager& analysis_manager,
     const data_flow::DataFlowGraph& data_flow_graph,
     const math::blas::BatchedGEMMNode& node
 )
-    : codegen::LibraryNodeDispatcher(language_extension, function, data_flow_graph, node) {
+    : codegen::LibraryNodeDispatcher(language_extension, function, analysis_manager, data_flow_graph, node) {
 }
 
 void BatchedGEMMNodeDispatcher_CUBLASWithoutTransfers::dispatch_code_with_edges(
