@@ -18,14 +18,15 @@ namespace {
 const types::Scalar FLOAT(types::PrimitiveType::Float);
 const types::Pointer POINTER(FLOAT);
 
-/// Builds `t = malloc; t[0] = x[0]; y[0] = t[0]; free(t)` step by step, so that each test varies one step.
+/// Builds `t = malloc; t[0] = x[0]; y[0] = t[0]; free(t)` step by step, so that each test varies one step. All
+/// memlets on t are typed float pointers, whatever @p t_declaration is.
 struct Program {
     builder::StructuredSDFGBuilder builder{"sdfg", FunctionType_CPU};
 
-    Program() {
+    explicit Program(const types::IType& t_declaration = POINTER) {
         builder.add_container("x", POINTER, true);
         builder.add_container("y", POINTER, true);
-        builder.add_container("t", POINTER);
+        builder.add_container("t", t_declaration);
     }
 
     StructuredSDFG& sdfg() {
@@ -138,6 +139,15 @@ TEST(ScalarReplacementTest, ReplacesAPointerAccessedAtElementZero) {
     EXPECT_TRUE(program.run());
     EXPECT_TRUE(program.replaced());
     EXPECT_EQ(program.root().size(), 2);
+}
+
+// t declared as an opaque pointer: its element comes from its float accesses.
+TEST(ScalarReplacementTest, ReplacesAnOpaquePointer) {
+    Program program{types::Pointer()};
+    program.base();
+
+    EXPECT_TRUE(program.run());
+    EXPECT_TRUE(program.replaced());
 }
 
 // Its memory from the stack instead.
