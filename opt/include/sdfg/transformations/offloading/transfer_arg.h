@@ -8,8 +8,10 @@
 
 namespace docc::offloading {
 
+/// @brief An argument a region transfers to a device.
 struct TransferArg {
     std::string name;
+    /// The element the transfer is sized with; for a value argument, its type.
     const sdfg::types::IType& type;
     sdfg::symbolic::Expression data_size;
     sdfg::analysis::RegionArgument meta;

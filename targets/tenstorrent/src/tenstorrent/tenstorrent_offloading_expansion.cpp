@@ -7,9 +7,11 @@
 #include "docc/target/tenstorrent/tenstorrent_offloading_node.h"
 #include "docc/target/tenstorrent/tenstorrent_transfer_arg.h"
 #include "sdfg/analysis/arguments_analysis.h"
+#include "sdfg/analysis/type_analysis.h"
 #include "sdfg/structured_control_flow/control_flow_node.h"
 #include "sdfg/symbolic/symbolic.h"
 #include "sdfg/targets/offloading/data_offloading_node.h"
+#include "sdfg/types/utils.h"
 
 #include "sdfg/optimization_report/pass_report_consumer.h"
 #include "symengine/symengine_rcp.h"
@@ -43,7 +45,7 @@ void TenstorrentOffloadingExpansion::expand_blas(sdfg::math::blas::BLASNode& nod
             auto* srcNode = dynamic_cast<data_flow::AccessNode*>(&iedge.src());
             transferred_args.emplace_back(
                 srcNode->data(),
-                iedge.base_type(),
+                types::peel_to_innermost_element(iedge.base_type()),
                 symbolic::mul(dotNode->n(), symbolic::integer(prim_bytes)),
                 symbolic::integer(TENSTORRENT_TILE_ELEMS * prim_bytes),
                 analysis::RegionArgument(true, true, false, false, true)
@@ -259,6 +261,11 @@ void TenstorrentOffloadingExpansion::copy_from_device(
 }
 
 void TenstorrentOffloadingExpansion::create_offloaded_memory_handling(std::vector<TransferArg>& transfer_args) {
+    auto& type_analysis = analysis_mgr_.get<analysis::TypeAnalysis>();
+    auto host_type = [&](const TransferArg& arg) {
+        return types::with_pointee(type_analysis.declaration(arg.name), &arg.type);
+    };
+
     // Create containers for on-device data
     for (auto& arg : transfer_args) {
         if (builder_.subject().exists(copy_prefix() + arg.name)) {
@@ -284,8 +291,8 @@ void TenstorrentOffloadingExpansion::create_offloaded_memory_handling(std::vecto
                 scope_,
                 arg.name,
                 argument_device,
-                builder_.subject().type(arg.name),
-                builder_.subject().type(argument_device),
+                *host_type(arg),
+                builder_.subject().value_type(argument_device),
                 arg.data_size,
                 new_block,
                 arg.page_size
@@ -297,7 +304,7 @@ void TenstorrentOffloadingExpansion::create_offloaded_memory_handling(std::vecto
                 new_block,
                 arg.name,
                 argument_device,
-                builder_.subject().type(argument_device),
+                builder_.subject().value_type(argument_device),
                 arg.data_size,
                 arg.page_size
             );
@@ -326,8 +333,8 @@ void TenstorrentOffloadingExpansion::create_offloaded_memory_handling(std::vecto
                 new_block,
                 arg.name,
                 argument_device,
-                builder_.subject().type(arg.name),
-                builder_.subject().type(argument_device),
+                *host_type(arg),
+                builder_.subject().value_type(argument_device),
                 arg.data_size,
                 arg.page_size
             );
@@ -337,7 +344,7 @@ void TenstorrentOffloadingExpansion::create_offloaded_memory_handling(std::vecto
                 scope_,
                 new_block,
                 argument_device,
-                builder_.subject().type(argument_device),
+                builder_.subject().value_type(argument_device),
                 arg.data_size,
                 arg.page_size
             );

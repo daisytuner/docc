@@ -115,7 +115,8 @@ std::unique_ptr<TransformPlan> TenstorrentTransform::
     // Criterion: arg Data Types must be continuous. A pointer argument's element is the one ArgumentsAnalysis sized
     // its transfer with; a value argument is its declaration.
     for (auto& [argument, meta] : arguments) {
-        auto base_type = meta.is_ptr ? type_analysis.element_type_or_hint(argument, &loop_) : &sdfg.type(argument);
+        auto base_type = meta.is_ptr ? type_analysis.element_type_or_hint(argument, &loop_)
+                                     : &sdfg.value_type(argument);
         if (base_type == nullptr) {
             if (report_) {
                 report_->transform_impossible(this, "cannot infer type");
@@ -266,13 +267,13 @@ std::unique_ptr<TransformPlan> TenstorrentTransform::
             auto page_size = symbolic::mul(tile_entries, types::get_contiguous_element_size(*type));
             plan.transferred_arguments_.emplace_back(arg, *type, size, page_size, meta);
         } else {
-            auto type = &sdfg.type(arg);
-            if (type->type_id() != types::TypeID::Scalar) {
+            if (sdfg.kind(arg) != types::TypeID::Scalar) {
                 if (report_) {
                     report_->transform_impossible(this, "use of arg " + arg + " is not a scalar");
                 }
                 return {};
             }
+            auto type = &sdfg.scalar_type(arg);
             if (types::bit_width(type->primitive_type()) > 32) {
                 if (report_) {
                     report_->transform_impossible(this, "use of arg " + arg + " does not map to uint32_t");
@@ -344,9 +345,7 @@ void TenstorrentTransform::apply_plan(
     auto& outer_map = dyn_cast<structured_control_flow::Map&>(parent_scope.at(outer_loop_idx));
 
     const auto& indvar_name = outer_map.indvar()->get_name();
-    auto indvar_type = builder.subject().type(indvar_name).clone();
-    indvar_type->storage_type(local_device_storage_type());
-    builder.change_type(indvar_name, *indvar_type);
+    builder.change_storage_type(indvar_name, local_device_storage_type());
     if (report_) {
         report_->transform_applied(this);
     }
