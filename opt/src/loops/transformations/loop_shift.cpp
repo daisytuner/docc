@@ -75,8 +75,7 @@ void LoopShift::apply(builder::StructuredSDFGBuilder& builder, analysis::Analysi
     }
 
     // Add the container with the same type as the induction variable
-    auto& indvar_type = builder.subject().type(indvar->get_name());
-    builder.add_container(shifted_container_name_, indvar_type);
+    builder.copy_container(builder.subject(), indvar->get_name(), ContainerRole::Transient, shifted_container_name_);
 
     auto shifted_var = symbolic::symbol(shifted_container_name_);
     auto shifted_value = symbolic::add(indvar, offset_);

@@ -46,11 +46,10 @@ written_element_type(const Function& function, const data_flow::DataFlowGraph& d
             return out_edge.result_type(function)->primitive_type();
         }
     }
-    auto& declaration = function.type(container);
-    if (declaration.type_id() == types::TypeID::Pointer) {
+    if (function.kind(container) == types::TypeID::Pointer) {
         return types::PrimitiveType::Void;
     }
-    return declaration.primitive_type();
+    return function.value_type(container).primitive_type();
 }
 
 MapFusion::MapFusion(
@@ -724,8 +723,12 @@ void MapFusion::apply(builder::StructuredSDFGBuilder& builder, analysis::Analysi
                             // shifted index into a new temporary variable with an assignment. Then, replace the index
                             // variable with the new temporary variable
                             auto new_index_name = builder.find_new_name();
-                            builder
-                                .add_container(new_index_name, builder.subject().type(second_loop_.indvar()->get_name()));
+                            builder.copy_container(
+                                builder.subject(),
+                                second_loop_.indvar()->get_name(),
+                                ContainerRole::Transient,
+                                new_index_name
+                            );
 
                             if (!init_assignment_block) {
                                 init_assignment_block = &builder.add_assignments_at(host_seq, 0, {});
@@ -734,14 +737,14 @@ void MapFusion::apply(builder::StructuredSDFGBuilder& builder, analysis::Analysi
                             access_node->data(new_index_name);
                         }
                     } else if (first_dataflow.in_degree(node) > 0 && first_dataflow.out_degree(node) > 0 &&
-                               dynamic_cast<const types::Scalar*>(&sdfg.type(access_node->data())) != nullptr) {
+                               sdfg.kind(access_node->data()) == types::TypeID::Scalar) {
                         // SSA Dataflow required to check for non-local use of the access node's container.
                         // Intermediate access node (e.g. from a prior BlockFusion): clone
                         // its container so each inlined copy gets its own private scalar
                         auto it = intermediate_renames.find(access_node->data());
                         if (it == intermediate_renames.end()) {
                             std::string fresh = builder.find_new_name(access_node->data());
-                            builder.add_container(fresh, sdfg.type(access_node->data()));
+                            builder.copy_container(sdfg, access_node->data(), ContainerRole::Transient, fresh);
                             intermediate_renames[access_node->data()] = fresh;
                         }
                         access_node->data(intermediate_renames[access_node->data()]);
@@ -916,14 +919,14 @@ void MapFusion::apply(builder::StructuredSDFGBuilder& builder, analysis::Analysi
                                 access_node->data(temp_name);
                             }
                         } else if (consumer_dataflow.in_degree(node) > 0 && consumer_dataflow.out_degree(node) > 0 &&
-                                   dynamic_cast<const types::Scalar*>(&sdfg.type(access_node->data())) != nullptr) {
+                                   sdfg.kind(access_node->data()) == types::TypeID::Scalar) {
                             // SSA Dataflow required to check for non-local use of the access node's container.
                             // Intermediate access node (e.g. from a prior BlockFusion): clone
                             // its container so each inlined copy gets its own private scalar
                             auto it = intermediate_renames.find(access_node->data());
                             if (it == intermediate_renames.end()) {
                                 std::string fresh = builder.find_new_name(access_node->data());
-                                builder.add_container(fresh, sdfg.type(access_node->data()));
+                                builder.copy_container(sdfg, access_node->data(), ContainerRole::Transient, fresh);
                                 intermediate_renames[access_node->data()] = fresh;
                             }
                             access_node->data(intermediate_renames[access_node->data()]);
@@ -955,8 +958,11 @@ void MapFusion::apply(builder::StructuredSDFGBuilder& builder, analysis::Analysi
                                     init_assignment_block = &builder.add_assignments_at(*producer_body_, 0, {});
                                 }
                                 auto new_index_name = builder.find_new_name();
-                                builder.add_container(
-                                    new_index_name, builder.subject().type(first_map_.indvar()->get_name())
+                                builder.copy_container(
+                                    builder.subject(),
+                                    first_map_.indvar()->get_name(),
+                                    ContainerRole::Transient,
+                                    new_index_name
                                 );
                                 init_assignment_block->assignments()
                                     .insert({symbolic::symbol(new_index_name), new_expr});
@@ -1169,7 +1175,7 @@ bool FusionConsumerUpdateVisitor::visit(sdfg::structured_control_flow::Block& bl
             // existing semantics for the single-read-per-container case.
             size_t cand_idx = *distinct_cands.begin();
             const auto& temp_name = candidate_temps_[cand_idx];
-            auto& temp_type = builder_.subject().type(temp_name);
+            auto& temp_type = builder_.subject().value_type(temp_name);
 
             access->data(temp_name);
 
@@ -1222,7 +1228,7 @@ bool FusionConsumerUpdateVisitor::visit(sdfg::structured_control_flow::Block& bl
                     auto& fresh = builder_.add_access(block, candidate_temps_[p.cand_idx]);
                     it = per_cand_node.emplace(p.cand_idx, &fresh).first;
                 }
-                auto& temp_type = builder_.subject().type(candidate_temps_[p.cand_idx]);
+                auto& temp_type = builder_.subject().value_type(candidate_temps_[p.cand_idx]);
                 builder_.remove_memlet(block, *p.memlet_to_remove);
                 builder_.add_memlet(block, *it->second, p.src_conn, *p.dst, p.dst_conn, {}, temp_type, p.debug_info);
             }

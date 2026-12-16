@@ -91,8 +91,7 @@ void LoopRotate::apply(builder::StructuredSDFGBuilder& builder, analysis::Analys
     }
 
     // Add the container with the same type as the induction variable
-    auto& indvar_type = builder.subject().type(indvar->get_name());
-    builder.add_container(rotated_container_name_, indvar_type);
+    builder.copy_container(builder.subject(), indvar->get_name(), ContainerRole::Transient, rotated_container_name_);
 
     auto rotated_var = symbolic::symbol(rotated_container_name_);
 

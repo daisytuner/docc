@@ -72,7 +72,7 @@ std::set<std::string> staging_containers(const Function& sdfg, const tiles::Tile
         return staged;
     }
     for (auto& name : sdfg.containers()) {
-        if (target->supports_async_staging(sdfg.type(name).storage_type())) {
+        if (target->supports_async_staging(sdfg.storage_type(name))) {
             staged.insert(name);
         }
     }
@@ -693,7 +693,7 @@ static void apply_register_staged_double(
     std::map<std::string, Buffer> buffers;
     for (auto& s : staged) {
         if (!buffers.count(s.buffer)) {
-            const auto& type = sdfg.type(s.buffer);
+            const auto& type = sdfg.value_type(s.buffer);
             buffers.emplace(s.buffer, Buffer{prepend_stage_dim(type, 2), buffer_element_count(type)});
         }
     }
@@ -915,8 +915,8 @@ void SoftwarePipelining::apply(builder::StructuredSDFGBuilder& builder, analysis
         pipelined = {*buffers.begin()};
     }
     for (const auto& name : pipelined) {
-        auto staged = prepend_stage_dim(sdfg.type(name), stages_);
-        address_stage(loop_.root(), name, *staged, buffer_element_count(sdfg.type(name)), stage_idx);
+        auto staged = prepend_stage_dim(sdfg.value_type(name), stages_);
+        address_stage(loop_.root(), name, *staged, buffer_element_count(sdfg.value_type(name)), stage_idx);
         builder.change_type(name, *staged);
     }
 

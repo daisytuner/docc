@@ -1,4 +1,5 @@
 #include "sdfg/targets/gpu/gpu_offload_map_dispatcher.h"
+#include "sdfg/analysis/type_analysis.h"
 
 #include <iostream>
 #include <limits>
@@ -56,7 +57,9 @@ void GPUOffloadMapDispatcher::dispatch_kernel_body(
             if (local.starts_with("__daisy_gpu")) {
                 continue;
             }
-            std::string val = kernel_language_extension.declaration(local, sdfg_.type(local), false, true);
+            std::string val =
+                kernel_language_extension
+                    .declaration(local, analysis_manager_.get<analysis::TypeAnalysis>().declaration(local), false, true);
             if (!val.empty()) {
                 kernel_source_stream << val;
                 kernel_source_stream << ";" << std::endl;
@@ -69,7 +72,7 @@ void GPUOffloadMapDispatcher::dispatch_kernel_body(
     std::string size = kernel_language_extension.expression(node_.num_iterations());
 
     // The indvar keeps its declared (container) width.
-    const auto& indvar_dtype = sdfg_.type(indvar->get_name());
+    const auto& indvar_dtype = sdfg_.scalar_type(indvar->get_name());
     const std::string type_index = kernel_language_extension.primitive_type(indvar_dtype.primitive_type());
 
     std::string coverage_dim = kernel_language_extension.expression(get_target_level_dim(target_level));

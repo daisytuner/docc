@@ -625,7 +625,7 @@ void StreamK::build_fragment_merge(
     std::vector<std::string> partials;
     for (int64_t f = 0; f < num_fragments; ++f) {
         partials.push_back(builder.find_new_name("__streamk_partial"));
-        builder.add_container(partials.back(), sdfg.type(reductions[f].container));
+        builder.copy_container(sdfg, reductions[f].container, ContainerRole::Transient, partials.back());
     }
     auto& peers = builder.add_for(
         winner, peer, sym::Lt(peer, sym::integer(splits)), sym::zero(), sym::add(peer, sym::one()), debug_info

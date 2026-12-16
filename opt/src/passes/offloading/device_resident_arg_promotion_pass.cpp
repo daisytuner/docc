@@ -306,7 +306,7 @@ bool DeviceResidentArgPromotionPass::
     // Collect pointer arguments.
     std::unordered_set<std::string> ptr_args;
     for (const auto& name : sdfg.arguments()) {
-        if (dynamic_cast<const types::Pointer*>(&sdfg.type(name)) != nullptr) {
+        if (sdfg.kind(name) == types::TypeID::Pointer) {
             ptr_args.insert(name);
         }
     }

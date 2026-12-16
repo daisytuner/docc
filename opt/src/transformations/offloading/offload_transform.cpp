@@ -59,7 +59,7 @@ bool OffloadTransform::can_be_applied(builder::StructuredSDFGBuilder& builder, a
     // its transfer with; a value argument is its declaration.
     for (auto& [argument, meta] : arguments) {
         auto base_type = meta.is_ptr ? type_analysis.element_type_or_hint(argument, &this->loop_)
-                                     : &sdfg.type(argument);
+                                     : &sdfg.value_type(argument);
         if (base_type == nullptr) {
             if (report_) {
                 report_->transform_impossible(this, "cannot infer type");

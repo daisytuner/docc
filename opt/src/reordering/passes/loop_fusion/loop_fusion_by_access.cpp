@@ -834,7 +834,9 @@ ComplexFusionResult LoopFusionByAccessWorker::apply_producer_into_consumer(Plan&
                         // shifted index into a new temporary variable with an assignment. Then, replace the index
                         // variable with the new temporary variable
                         auto new_index_name = builder.find_new_name();
-                        builder.add_container(new_index_name, builder.subject().type(plan.second.indvar()->get_name()));
+                        builder.copy_container(
+                            builder.subject(), plan.second.indvar()->get_name(), ContainerRole::Transient, new_index_name
+                        );
 
                         if (!init_assignment_block) {
                             init_assignment_block = &builder.add_assignments_at(host_seq, 0, {});
@@ -843,14 +845,14 @@ ComplexFusionResult LoopFusionByAccessWorker::apply_producer_into_consumer(Plan&
                         access_node->data(new_index_name);
                     }
                 } else if (first_dataflow.in_degree(node) > 0 && first_dataflow.out_degree(node) > 0 &&
-                           dynamic_cast<const types::Scalar*>(&sdfg.type(access_node->data())) != nullptr) {
+                           sdfg.kind(access_node->data()) == types::TypeID::Scalar) {
                     // SSA Dataflow required to check for non-local use of the access node's container.
                     // Intermediate access node (e.g. from a prior BlockFusion): clone
                     // its container so each inlined copy gets its own private scalar
                     auto it = intermediate_renames.find(access_node->data());
                     if (it == intermediate_renames.end()) {
                         std::string fresh = builder.find_new_name(access_node->data());
-                        builder.add_container(fresh, sdfg.type(access_node->data()));
+                        builder.copy_container(sdfg, access_node->data(), ContainerRole::Transient, fresh);
                         intermediate_renames[access_node->data()] = fresh;
                     }
                     access_node->data(intermediate_renames[access_node->data()]);
@@ -1054,14 +1056,14 @@ ComplexFusionResult LoopFusionByAccessWorker::apply_consumer_into_producer(Plan&
                             access_node->data(temp_name);
                         }
                     } else if (consumer_dataflow.in_degree(node) > 0 && consumer_dataflow.out_degree(node) > 0 &&
-                               dynamic_cast<const types::Scalar*>(&sdfg.type(access_node->data())) != nullptr) {
+                               sdfg.kind(access_node->data()) == types::TypeID::Scalar) {
                         // SSA Dataflow required to check for non-local use of the access node's container.
                         // Intermediate access node (e.g. from a prior BlockFusion): clone
                         // its container so each inlined copy gets its own private scalar
                         auto it = intermediate_renames.find(access_node->data());
                         if (it == intermediate_renames.end()) {
                             std::string fresh = builder.find_new_name(access_node->data());
-                            builder.add_container(fresh, sdfg.type(access_node->data()));
+                            builder.copy_container(sdfg, access_node->data(), ContainerRole::Transient, fresh);
                             intermediate_renames[access_node->data()] = fresh;
                         }
                         access_node->data(intermediate_renames[access_node->data()]);
@@ -1093,8 +1095,12 @@ ComplexFusionResult LoopFusionByAccessWorker::apply_consumer_into_producer(Plan&
                                 init_assignment_block = &builder.add_assignments_at(*plan.producer_body_, 0, {});
                             }
                             auto new_index_name = builder.find_new_name();
-                            builder
-                                .add_container(new_index_name, builder.subject().type(plan.first.indvar()->get_name()));
+                            builder.copy_container(
+                                builder.subject(),
+                                plan.first.indvar()->get_name(),
+                                ContainerRole::Transient,
+                                new_index_name
+                            );
                             init_assignment_block->assignments().insert({symbolic::symbol(new_index_name), new_expr});
                             access_node->data(new_index_name);
                         }

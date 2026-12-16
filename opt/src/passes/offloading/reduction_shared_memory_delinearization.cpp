@@ -43,7 +43,8 @@ std::string choose_buffer_name(
     }
     auto& sdfg = builder.subject();
     if (sdfg.exists(name)) {
-        auto* array = dynamic_cast<const types::Array*>(&sdfg.type(name));
+        auto* array = sdfg.kind(name) == types::TypeID::Array ? static_cast<const types::Array*>(&sdfg.value_type(name))
+                                                              : nullptr;
         auto bytes = shared ? *info.shared_bytes : *info.private_bytes;
         if (!array || !symbolic::eq(array->num_elements(), symbolic::integer(bytes / *info.element_bytes)) ||
             array->element_type() != types::Scalar(*info.primitive) ||
@@ -219,7 +220,7 @@ bool ReductionSharedMemoryDelinearization::
             if (shared) {
                 offset = symbolic::mul(linear_thread_index, symbolic::integer(layout->extent));
             }
-            RewriteAccesses rewrite(entry.container, name, sdfg.type(name), *layout, offset);
+            RewriteAccesses rewrite(entry.container, name, sdfg.value_type(name), *layout, offset);
             reduction->root().accept(rewrite);
             if (*info.shared_bytes && !*info.private_bytes) {
                 shared_layouts.emplace(
