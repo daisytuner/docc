@@ -122,7 +122,7 @@ passes::LibNodeExpander::ExpandOutcome UpsampleBilinear2DNode::
         if (SymEngine::is_a<SymEngine::Symbol>(*expr)) {
             std::string src_name = expr->__str__();
             auto& src_acc = builder.add_access(blk, src_name, dbg);
-            builder.add_computational_memlet(blk, src_acc, tk, "_in", {}, builder.subject().type(src_name), dbg);
+            builder.add_computational_memlet(blk, src_acc, tk, "_in", {}, builder.subject().value_type(src_name), dbg);
         } else if (SymEngine::is_a<SymEngine::Integer>(*expr)) {
             auto& c_cst = builder.add_constant(blk, expr->__str__(), double_type, dbg);
             builder.add_computational_memlet(blk, c_cst, tk, "_in", {}, double_type, dbg);

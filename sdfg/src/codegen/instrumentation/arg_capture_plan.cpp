@@ -203,11 +203,11 @@ std::unordered_map<std::string, CaptureVarPlan> ArgCapturePlan::create_capture_p
     for (auto argument : arguments) {
         // A pointer is captured as contiguous memory of its element; a value container as its declaration.
         bool contiguous;
-        if (argument.second.is_ptr && sdfg.type(argument.first).type_id() != types::TypeID::Array) {
+        if (argument.second.is_ptr && sdfg.kind(argument.first) != types::TypeID::Array) {
             auto element = type_analysis.element_type_or_hint(argument.first, &node);
             contiguous = element != nullptr && types::is_contiguous_type(types::Pointer(*element), sdfg);
         } else {
-            contiguous = types::is_contiguous_type(sdfg.type(argument.first), sdfg);
+            contiguous = types::is_contiguous_type(sdfg.value_type(argument.first), sdfg);
         }
         if (!contiguous) {
             DEBUG_PRINTLN(
@@ -230,7 +230,7 @@ std::unordered_map<std::string, CaptureVarPlan> ArgCapturePlan::create_capture_p
     int arg_idx = 0;
     std::unordered_map<std::string, CaptureVarPlan> plan;
     for (auto& arg_name : args) {
-        if (sdfg.type(arg_name).type_id() == types::TypeID::Function) {
+        if (sdfg.kind(arg_name) == types::TypeID::Function) {
             continue;
         }
         bool external = false;

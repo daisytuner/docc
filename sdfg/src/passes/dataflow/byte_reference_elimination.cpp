@@ -27,7 +27,7 @@ bool ByteReferenceElimination::
         if (!sdfg.is_transient(name)) {
             continue;
         }
-        if (sdfg.type(name).type_id() != types::TypeID::Pointer) {
+        if (sdfg.kind(name) != types::TypeID::Pointer) {
             continue;
         }
         auto moves = users_analysis.moves(name);

@@ -39,8 +39,7 @@ bool CallNode::is_void(const Function& sdfg) const {
 }
 
 bool CallNode::is_indirect_call(const Function& sdfg) const {
-    auto& type = sdfg.type(this->callee_name_);
-    return dynamic_cast<const types::Pointer*>(&type) != nullptr;
+    return sdfg.kind(this->callee_name_) == types::TypeID::Pointer;
 }
 
 void CallNode::validate(const Function& function) const {
@@ -49,12 +48,13 @@ void CallNode::validate(const Function& function) const {
     if (!function.exists(this->callee_name_)) {
         throw InvalidSDFGException("CallNode: Function '" + this->callee_name_ + "' does not exist.");
     }
-    auto& type = function.type(this->callee_name_);
-    if (!dynamic_cast<const types::Function*>(&type) && !dynamic_cast<const types::Pointer*>(&type)) {
+    auto kind = function.kind(this->callee_name_);
+    if (kind != types::TypeID::Function && kind != types::TypeID::Pointer) {
         throw InvalidSDFGException("CallNode: '" + this->callee_name_ + "' is not a function or pointer.");
     }
 
-    if (auto func_type = dynamic_cast<const types::Function*>(&type)) {
+    if (kind == types::TypeID::Function) {
+        auto* func_type = static_cast<const types::Function*>(&function.value_type(this->callee_name_));
         if (!function.is_external(this->callee_name_)) {
             throw InvalidSDFGException("CallNode: Function '" + this->callee_name_ + "' must be declared.");
         }

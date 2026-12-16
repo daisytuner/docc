@@ -156,11 +156,14 @@ ContainerSet process_block(
         if (blacklist.count(name) != 0 || write_count[name] != 1) {
             continue; // only a single, unambiguous definition qualifies
         }
-        auto& type = builder.subject().type(name);
+        if (builder.subject().kind(name) != types::TypeID::Scalar) {
+            continue;
+        }
+        auto& type = builder.subject().scalar_type(name);
         if (!is_fp_scalar(type)) {
             continue;
         }
-        defs.emplace_back(name, ConstVal{constant->data(), static_cast<const types::Scalar&>(type).primitive_type()});
+        defs.emplace_back(name, ConstVal{constant->data(), type.primitive_type()});
     }
 
     // Any write invalidates a previously known constant; the recorded definitions re-establish it.

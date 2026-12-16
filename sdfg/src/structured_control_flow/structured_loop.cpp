@@ -36,19 +36,19 @@ void StructuredLoop::validate(const Function& function) const {
             std::to_string(this->element_id())
         );
     }
-    auto& indvar_type = function.type(indvar->get_name());
-    if (indvar_type.type_id() == types::TypeID::Scalar) {
-        if (types::is_unsigned(indvar_type.primitive_type())) {
+    auto indvar_kind = function.kind(indvar->get_name());
+    if (indvar_kind == types::TypeID::Scalar) {
+        auto indvar_primitive = function.scalar_type(indvar->get_name()).primitive_type();
+        if (types::is_unsigned(indvar_primitive)) {
             throw InvalidSDFGException(
                 "StructuredLoop: Expressions must be signed: '" + indvar->get_name() + "' is " +
-                types::primitive_type_to_string(indvar_type.primitive_type()) + " on #" +
-                std::to_string(this->element_id())
+                types::primitive_type_to_string(indvar_primitive) + " on #" + std::to_string(this->element_id())
             );
         }
-    } else if (indvar_type.type_id() != types::TypeID::Pointer && indvar_type.type_id() != types::TypeID::Reference) {
+    } else if (indvar_kind != types::TypeID::Pointer && indvar_kind != types::TypeID::Reference) {
         throw InvalidSDFGException(
             "StructuredLoop: Expressions must be signed Scalars or Ptr: '" + indvar->get_name() + "' is " +
-            indvar_type.print() + " on #" + std::to_string(this->element_id())
+            function.value_type(indvar->get_name()).print() + " on #" + std::to_string(this->element_id())
         );
     }
 

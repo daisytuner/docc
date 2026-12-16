@@ -66,17 +66,19 @@ void ArgumentsAnalysis::find_arguments_and_locals(
         bool is_scalar = false;
         bool is_ptr = false;
 
-        // Unwrap Reference types to check the underlying type
-        const types::IType* effective_type = &sdfg_.type(container);
-        if (effective_type->type_id() == types::TypeID::Reference) {
+        // Unwrap Reference types to check the underlying type; a pointer has no value type
+        const types::IType* effective_type = sdfg_.kind(container) == types::TypeID::Pointer
+                                                 ? nullptr
+                                                 : &sdfg_.value_type(container);
+        if (effective_type != nullptr && effective_type->type_id() == types::TypeID::Reference) {
             auto* reference = dynamic_cast<const codegen::Reference*>(effective_type);
             assert(reference != nullptr);
             effective_type = &reference->reference_type();
         }
-        is_scalar = effective_type->type_id() == types::TypeID::Scalar;
-        is_ptr = effective_type->type_id() == types::TypeID::Pointer ||
-                 effective_type->type_id() == types::TypeID::Array ||
-                 (effective_type->type_id() == types::TypeID::Structure && effective_type->is_pointer_like());
+        auto effective_kind = effective_type == nullptr ? types::TypeID::Pointer : effective_type->type_id();
+        is_scalar = effective_kind == types::TypeID::Scalar;
+        is_ptr = effective_kind == types::TypeID::Pointer || effective_kind == types::TypeID::Array ||
+                 (effective_kind == types::TypeID::Structure && effective_type->is_pointer_like());
         // A pointer's element must be known from the accesses in this region (or, without any, its declaration).
         if (is_ptr && type_analysis.element_type_or_hint(container, &node) == nullptr) {
             inferred_types = false;
@@ -162,7 +164,7 @@ void ArgumentsAnalysis::collect_arg_sizes(
             if (range.first.is_null() || range.second.is_null()) {
                 symbolic::Expression allocation_size = SymEngine::null;
                 if (sdfg_.exists(argument)) {
-                    allocation_size = sdfg_.type(argument).storage_type().allocation_size();
+                    allocation_size = sdfg_.storage_type(argument).allocation_size();
                 }
                 if (!allocation_size.is_null()) {
                     auto elem_size = element_size(type_analysis, argument, node);
@@ -210,7 +212,7 @@ void ArgumentsAnalysis::collect_arg_sizes(
             argument_sizes_.at(&node).insert({argument, size});
             argument_element_sizes_.at(&node).insert({argument, elem_size});
         } else {
-            auto size = types::get_contiguous_element_size(sdfg_.type(argument));
+            auto size = types::get_contiguous_element_size(sdfg_.value_type(argument));
             argument_sizes_.at(&node).insert({argument, size});
             argument_element_sizes_.at(&node).insert({argument, size});
         }

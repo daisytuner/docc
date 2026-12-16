@@ -67,7 +67,7 @@ public:
     }
 
     void use_as_return_src(const std::string& container, const Return& ret) override {
-        if (sdfg_.type(container).type_id() == types::TypeID::Pointer) {
+        if (sdfg_.kind(container) == types::TypeID::Pointer) {
             if constexpr (ForceDetailed || EscapeDetailsPolicy<Policy>) {
                 policy_.on_ptr_returned(container, ret);
             } else {
@@ -84,8 +84,7 @@ public:
         int loc_index,
         symbolic::Expression expr
     ) override {
-        auto& type = sdfg_.type(container);
-        if (type.type_id() == types::TypeID::Pointer) {
+        if (sdfg_.kind(container) == types::TypeID::Pointer) {
             policy_.on_escape(container, node, user);
         }
     }
@@ -96,8 +95,9 @@ public:
         const data_flow::Memlet& edge,
         const Block& block
     ) override {
-        auto& type = sdfg_.type(container);
-        if (edge.is_src_pointed_to_address_leak(type) || edge.is_src_address_leak()) {
+        bool pointer_like = sdfg_.kind(container) == types::TypeID::Pointer ||
+                            sdfg_.value_type(container).is_pointer_like();
+        if (edge.is_src_pointed_to_address_leak(pointer_like) || edge.is_src_address_leak()) {
             // pulls a reference to the owned memory area or can alias the entire pointer
 
             if constexpr (ForceDetailed || EscapeDetailsPolicy<Policy>) {
@@ -165,8 +165,7 @@ public:
         const Block& block
     ) override {
         if (edge.is_dst_write()) { // writes to the ptr
-            auto& type = sdfg_.type(container);
-            if (type.type_id() == types::TypeID::Pointer) {
+            if (sdfg_.kind(container) == types::TypeID::Pointer) {
                 policy_.on_overwrite(container, &block, &edge);
             }
         }
@@ -176,7 +175,7 @@ public:
         const symbolic::Symbol& container, const ControlFlowNode* node, const Element* user, SymbolWriteLocation loc
     ) override {
         auto name = container->get_name();
-        if (sdfg_.type(name).type_id() == types::TypeID::Pointer) {
+        if (sdfg_.kind(name) == types::TypeID::Pointer) {
             policy_.on_overwrite(name, node, user);
         }
     }
