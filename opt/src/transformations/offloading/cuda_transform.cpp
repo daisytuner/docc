@@ -54,6 +54,7 @@ void CUDATransform::allocate_device_arg(
     Block& alloc_block,
     std::string host_arg_name,
     std::string device_arg_name,
+    const types::IType& device_type,
     symbolic::Expression arg_size,
     symbolic::Expression page_size
 ) {
@@ -69,7 +70,6 @@ void CUDATransform::allocate_device_arg(
         }
     }
 
-    auto& out_type = builder.subject().type(device_arg_name);
 
     offloading::add_offloading_node<CUDADataOffloadingNode>(
         builder,
@@ -78,8 +78,8 @@ void CUDATransform::allocate_device_arg(
         device_arg_name,
         offloading::DataTransferDirection::NONE,
         offloading::BufferLifecycle::ALLOC,
-        out_type,
-        out_type,
+        device_type,
+        device_type,
         this->loop_.debug_info(),
         arg_size,
         symbolic::zero()
@@ -90,10 +90,10 @@ void CUDATransform::deallocate_device_arg(
     builder::StructuredSDFGBuilder& builder,
     Block& dealloc_block,
     std::string device_arg_name,
+    const types::IType& device_type,
     symbolic::Expression arg_size,
     symbolic::Expression page_size
 ) {
-    auto& free_type = builder.subject().type(device_arg_name);
     offloading::add_offloading_node<CUDADataOffloadingNode>(
         builder,
         dealloc_block,
@@ -101,8 +101,8 @@ void CUDATransform::deallocate_device_arg(
         device_arg_name,
         offloading::DataTransferDirection::NONE,
         offloading::BufferLifecycle::FREE,
-        free_type,
-        free_type,
+        device_type,
+        device_type,
         this->loop_.debug_info(),
         arg_size,
         symbolic::zero()
@@ -113,6 +113,8 @@ void CUDATransform::copy_to_device(
     builder::StructuredSDFGBuilder& builder,
     const std::string host_arg_name,
     std::string device_arg_name,
+    const types::IType& host_type,
+    const types::IType& device_type,
     symbolic::Expression size,
     symbolic::Expression page_size,
     Block& copy_block
@@ -124,8 +126,8 @@ void CUDATransform::copy_to_device(
         device_arg_name,
         offloading::DataTransferDirection::H2D,
         offloading::BufferLifecycle::NO_CHANGE,
-        builder.subject().type(host_arg_name),
-        builder.subject().type(device_arg_name),
+        host_type,
+        device_type,
         this->loop_.debug_info(),
         size,
         symbolic::integer(0)
@@ -136,6 +138,8 @@ void CUDATransform::copy_to_device_with_allocation(
     builder::StructuredSDFGBuilder& builder,
     const std::string host_arg_name,
     std::string device_arg_name,
+    const types::IType& host_type,
+    const types::IType& device_type,
     symbolic::Expression size,
     symbolic::Expression page_size,
     Block& copy_block
@@ -147,8 +151,8 @@ void CUDATransform::copy_to_device_with_allocation(
         device_arg_name,
         offloading::DataTransferDirection::H2D,
         offloading::BufferLifecycle::ALLOC,
-        builder.subject().type(host_arg_name),
-        builder.subject().type(device_arg_name),
+        host_type,
+        device_type,
         this->loop_.debug_info(),
         size,
         symbolic::integer(0)
@@ -160,6 +164,8 @@ void CUDATransform::copy_from_device(
     Block& copy_out_block,
     const std::string host_arg_name,
     std::string device_arg_name,
+    const types::IType& host_type,
+    const types::IType& device_type,
     symbolic::Expression size,
     symbolic::Expression page_size
 ) {
@@ -170,8 +176,8 @@ void CUDATransform::copy_from_device(
         device_arg_name,
         offloading::DataTransferDirection::D2H,
         offloading::BufferLifecycle::NO_CHANGE,
-        builder.subject().type(host_arg_name),
-        builder.subject().type(device_arg_name),
+        host_type,
+        device_type,
         this->loop_.debug_info(),
         size,
         symbolic::integer(0)
@@ -183,6 +189,8 @@ void CUDATransform::copy_from_device_with_free(
     Block& copy_out_block,
     const std::string host_arg_name,
     std::string device_arg_name,
+    const types::IType& host_type,
+    const types::IType& device_type,
     symbolic::Expression size,
     symbolic::Expression page_size
 ) {
@@ -193,8 +201,8 @@ void CUDATransform::copy_from_device_with_free(
         device_arg_name,
         offloading::DataTransferDirection::D2H,
         offloading::BufferLifecycle::FREE,
-        builder.subject().type(host_arg_name),
-        builder.subject().type(device_arg_name),
+        host_type,
+        device_type,
         this->loop_.debug_info(),
         size,
         symbolic::integer(0)

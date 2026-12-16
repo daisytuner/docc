@@ -109,6 +109,53 @@ TEST(DataTransferMinimizationPassTest, MultiMapTest) {
     EXPECT_EQ(block_h2d.dataflow().nodes().size(), 0);
 };
 
+TEST(DataTransferMinimizationPassTest, AliasOfOpaqueDeviceBuffersTakesTheTransferElement) {
+    // S and T are declared `void*` but transfer floats: the alias `T = &S[0]` is typed `float*`.
+    sdfg::builder::StructuredSDFGBuilder builder("alias", sdfg::FunctionType_CPU);
+    sdfg::analysis::AnalysisManager analysis_manager(builder.subject());
+
+    auto& root = builder.subject().root();
+
+    types::Scalar base_desc(types::PrimitiveType::Float);
+    types::Pointer desc(base_desc);
+    builder.add_container("A", desc, true);
+    builder.add_container("__daisy_offload_S", types::Pointer());
+    builder.add_container("__daisy_offload_T", types::Pointer());
+
+    offloading::add_offloading_block<cuda::CUDADataOffloadingNode>(
+        builder,
+        root,
+        "A",
+        "__daisy_offload_S",
+        offloading::DataTransferDirection::D2H,
+        offloading::BufferLifecycle::NO_CHANGE,
+        desc,
+        {},
+        symbolic::integer(400),
+        symbolic::integer(0)
+    );
+    auto [block_h2d, memcpy_h2d] = offloading::add_offloading_block<cuda::CUDADataOffloadingNode>(
+        builder,
+        root,
+        "A",
+        "__daisy_offload_T",
+        offloading::DataTransferDirection::H2D,
+        offloading::BufferLifecycle::ALLOC,
+        desc,
+        {},
+        symbolic::integer(400),
+        symbolic::integer(0)
+    );
+
+    passes::DataTransferMinimizationPass pass;
+    ASSERT_TRUE(pass.run(builder, analysis_manager));
+
+    ASSERT_EQ(block_h2d.dataflow().edges().size(), 1);
+    auto& alias = *block_h2d.dataflow().edges().begin();
+    EXPECT_EQ(alias.type(), data_flow::MemletType::Reference);
+    EXPECT_EQ(alias.base_type(), desc);
+};
+
 TEST(DataTransferMinimizationPassTest, MultiMapWithLatterUseTest) {
     sdfg::builder::StructuredSDFGBuilder builder("dot", sdfg::FunctionType_CPU);
     sdfg::analysis::AnalysisManager analysis_manager(builder.subject());

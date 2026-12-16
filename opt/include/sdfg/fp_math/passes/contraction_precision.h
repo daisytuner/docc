@@ -81,10 +81,14 @@ std::string resolve_contraction_precision(const docc::target::DoccTarget* target
  * Two properties hold after lower_precision, whatever the program:
  * - unless @p precision is native, no contraction multiplies floats: every MatMul and GEMM left multiplies integers
  *   (the Int8 products of the emulations), and no Ozaki node is left unexpanded;
- * - no container, memlet, constant or library node holds FP8 or a type of TargetPrecision::widened_float_types.
+ * - no container (by analysis::TypeAnalysis::declaration), memlet, constant or library node holds FP8 or a type of
+ *   TargetPrecision::widened_float_types.
  */
 std::vector<std::string> check_precision(
-    StructuredSDFG& sdfg, const docc::target::TargetPrecision& target, const ContractionPrecision& precision
+    StructuredSDFG& sdfg,
+    analysis::AnalysisManager& analysis_manager,
+    const docc::target::TargetPrecision& target,
+    const ContractionPrecision& precision
 );
 
 /**

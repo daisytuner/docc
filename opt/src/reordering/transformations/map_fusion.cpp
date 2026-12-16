@@ -823,8 +823,8 @@ void MapFusion::apply(builder::StructuredSDFGBuilder& builder, analysis::Analysi
         for (size_t cand_idx = 0; cand_idx < fusion_candidates_.size(); ++cand_idx) {
             auto& candidate = fusion_candidates_[cand_idx];
 
-            // The producer's write of the container. Its memlet knows the written element type, which the container's
-            // type does not for opaque pointers (as lifted from LLVM IR).
+            // The producer's write of the container (planning guarantees one). Its memlet knows the written element
+            // type.
             data_flow::AccessNode* write_access = nullptr;
             for (auto& node : producer_dataflow.nodes()) {
                 auto* access = dynamic_cast<data_flow::AccessNode*>(&node);
@@ -834,15 +834,18 @@ void MapFusion::apply(builder::StructuredSDFGBuilder& builder, analysis::Analysi
                     break;
                 }
             }
+            if (write_access == nullptr) {
+                throw sdfg::transformations::InvalidTransformationException(
+                    "MapFusion: the producer block does not write " + candidate.container
+                );
+            }
             data_flow::Subset original_write_subset;
-            std::unique_ptr<types::IType> original_write_base_type = sdfg.type(candidate.container).clone();
-            types::PrimitiveType element_type = original_write_base_type->primitive_type();
-            if (write_access != nullptr) {
-                for (auto& in_edge : producer_dataflow.in_edges(*write_access)) {
-                    original_write_subset = in_edge.subset();
-                    original_write_base_type = in_edge.base_type().clone();
-                    element_type = in_edge.result_type(sdfg)->primitive_type();
-                }
+            std::unique_ptr<types::IType> original_write_base_type;
+            types::PrimitiveType element_type = types::PrimitiveType::Void;
+            for (auto& in_edge : producer_dataflow.in_edges(*write_access)) {
+                original_write_subset = in_edge.subset();
+                original_write_base_type = in_edge.base_type().clone();
+                element_type = in_edge.result_type(sdfg)->primitive_type();
             }
 
             std::string temp_name = builder.find_new_name("_fused_tmp");
@@ -851,13 +854,11 @@ void MapFusion::apply(builder::StructuredSDFGBuilder& builder, analysis::Analysi
             candidate_temps.push_back(temp_name);
 
             // Step 1: Modify the original producer block to write to _fused_tmp
-            if (write_access != nullptr) {
-                for (auto& in_edge : producer_dataflow.in_edges(*write_access)) {
-                    in_edge.set_subset({});
-                    in_edge.set_base_type(tmp_type);
-                }
-                write_access->data(temp_name);
+            for (auto& in_edge : producer_dataflow.in_edges(*write_access)) {
+                in_edge.set_subset({});
+                in_edge.set_base_type(tmp_type);
             }
+            write_access->data(temp_name);
 
             // Step 2: Add a writeback block: container[original_subset] = _fused_tmp
             auto& wb_block = builder.add_block_after(*producer_body_, *producer_block_);
