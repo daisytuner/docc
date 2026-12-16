@@ -102,7 +102,7 @@ void register_types(py::module& m) {
         .def_static(
             "AMD_Generic",
             []() {
-                return StorageType("AMD_Generic");
+                return StorageType::AMD_Generic();
             }
         )
         .def_property_readonly(

@@ -73,7 +73,7 @@ void ROCMMapDispatcher::dispatch_node(
     std::vector<std::string> arguments_device;
     for (auto& argument : arguments) {
         auto& arg_type = sdfg_.type(argument);
-        if (arg_type.storage_type().value() == "AMD_Generic") {
+        if (arg_type.storage_type().is_amd_generic()) {
             arguments_device.push_back(argument);
         } else if (arg_type.type_id() == types::TypeID::Scalar) {
             arguments_device.push_back(argument);
@@ -103,8 +103,8 @@ void ROCMMapDispatcher::dispatch_node(
         const auto& arg_type = sdfg_.type(container);
         // Distinct device buffers never alias: mark pointer params __restrict__ so clang's
         // load-store vectorizer can widen contiguous copies (it bails on possible aliasing).
-        const std::string decl_name = arg_type.storage_type().value() == "AMD_Generic" ? "__restrict__ " + container
-                                                                                       : container;
+        const std::string decl_name = arg_type.storage_type().is_amd_generic() ? "__restrict__ " + container
+                                                                               : container;
         arguments_declaration.push_back(this->language_extension_.declaration(decl_name, arg_type));
     }
 
@@ -166,7 +166,7 @@ void ROCMMapDispatcher::dispatch_node(
         // vectorizer widen contiguous copies to 128-bit; decltype keeps it agnostic
         // to element type / constness.
         for (auto& container : arguments) {
-            if (sdfg_.type(container).storage_type().value() == "AMD_Generic") {
+            if (sdfg_.type(container).storage_type().is_amd_generic()) {
                 library_stream << container << " = reinterpret_cast<decltype(" << container
                                << ")>(__builtin_assume_aligned(" << container << ", 16));" << std::endl;
             }

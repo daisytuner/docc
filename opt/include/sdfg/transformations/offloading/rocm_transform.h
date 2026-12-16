@@ -35,11 +35,11 @@ public:
 
 protected:
     types::StorageType local_device_storage_type() override {
-        return types::StorageType("AMD_Generic");
+        return types::StorageType::AMD_Generic();
     }
 
     types::StorageType global_device_storage_type(symbolic::Expression arg_size) override {
-        return types::StorageType("AMD_Generic", arg_size);
+        return types::StorageType::AMD_Generic(arg_size);
     }
 
     ScheduleType transformed_schedule_type() override {
