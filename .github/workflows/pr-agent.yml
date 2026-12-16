@@ -1,0 +1,158 @@
+name: PR Agent
+
+on:
+  pull_request:
+    types: [opened, reopened, ready_for_review, synchronize]
+
+jobs:
+  pr_agent_job:
+    if: >
+      github.event.sender.type != 'Bot' &&
+      github.event.pull_request.draft == false &&
+      github.event.pull_request.head.repo.full_name == github.repository
+
+    runs-on: ubuntu-latest
+
+    concurrency:
+      group: pr-agent-${{ github.event.pull_request.number }}
+      cancel-in-progress: true
+
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: write
+
+    env:
+      CONFIG__MODEL: github_copilot/gpt-5.3-codex
+      CONFIG__FALLBACK_MODELS: '[]'
+      SKILLS__ENABLED: "true"
+      SKILLS__PATHS: '[".github/skills"]'
+
+    steps:
+      - name: Check out PR base for review skills
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          persist-credentials: false
+
+      - name: Verify PR-Agent skill context
+        shell: bash
+        run: |
+          # Use the runtime image behind the PR-Agent Docker action below.
+          docker run --rm -i --network none \
+            --workdir /github/workspace \
+            --volume "$GITHUB_WORKSPACE/.github/skills:/github/workspace/.github/skills:ro" \
+            --env CONFIG__MODEL --env SKILLS__ENABLED --env SKILLS__PATHS \
+            --entrypoint python pragent/pr-agent:github_action - <<'PY'
+          import re
+
+          from pr_agent.algo.skills_loader import get_skills_context
+
+          expected = {"architecture-review", "code-review", "dependency-review"}
+          context = get_skills_context()
+          loaded = set(re.findall(r"^### Skill: ([a-z0-9-]+)$", context, re.MULTILINE))
+          missing = expected - loaded
+          if missing:
+              raise SystemExit("Missing from PR-Agent skill context: " + ", ".join(sorted(missing)))
+          print("PR-Agent skill context contains: " + ", ".join(sorted(loaded)))
+          PY
+
+      - name: Prepare Copilot credentials
+        shell: bash
+        env:
+          COPILOT_ACCESS_TOKEN: ${{ secrets.COPILOT_ACCESS_TOKEN }}
+        run: |
+          if [[ -z "$COPILOT_ACCESS_TOKEN" ]]; then
+            echo "::error::Set the COPILOT_ACCESS_TOKEN Actions secret before running PR-Agent."
+            exit 1
+          fi
+          umask 077
+          mkdir -- "$RUNNER_TEMP/pr-agent-copilot"
+          printf '%s' "$COPILOT_ACCESS_TOKEN" > "$RUNNER_TEMP/pr-agent-copilot/access-token"
+
+      - name: PR Agent
+        uses: The-PR-Agent/pr-agent@v0.51.0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_COPILOT_TOKEN_DIR: /github/runner_temp/pr-agent-copilot
+
+          github_action_config.auto_describe: "true"
+          github_action_config.auto_review: "true"
+          github_action_config.auto_improve: "false"
+          GITHUB_ACTION_CONFIG__HANDLE_PUSH_TRIGGER: "true"
+          GITHUB_ACTION_CONFIG__PUSH_COMMANDS: '["/describe", "/review"]'
+
+      - name: Update PR assessment comments
+        if: github.event.action == 'opened' || github.event.action == 'synchronize'
+        shell: bash
+        env:
+          GITHUB__USER_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_URL: ${{ github.event.pull_request.html_url }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          CONFIG__PUBLISH_OUTPUT: "false"
+        run: |
+          docker run --rm -i \
+            --workdir /github/workspace \
+            --volume "$GITHUB_WORKSPACE/.github/skills:/github/workspace/.github/skills:ro" \
+            --volume "$RUNNER_TEMP/pr-agent-copilot:/copilot:ro" \
+            --env GITHUB_COPILOT_TOKEN_DIR=/copilot \
+            --env GITHUB__USER_TOKEN --env PR_URL --env CONFIG__MODEL \
+            --env CONFIG__FALLBACK_MODELS --env SKILLS__ENABLED --env SKILLS__PATHS \
+            --env GITHUB_REPOSITORY --env PR_NUMBER --env CONFIG__PUBLISH_OUTPUT \
+            --entrypoint python pragent/pr-agent:github_action - <<'PY'
+          import json
+          import os
+          import subprocess
+          import sys
+          from pathlib import Path
+          from tempfile import TemporaryDirectory
+
+          from github import Auth, Github
+          from pr_agent.commands.pr_questions import _sanitize_slash_commands
+
+          with Github(auth=Auth.Token(os.environ["GITHUB__USER_TOKEN"])) as github:
+              issue = github.get_repo(os.environ["GITHUB_REPOSITORY"]).get_issue(int(os.environ["PR_NUMBER"]))
+              bot_comments = [
+                  comment for comment in issue.get_comments().reversed
+                  if comment.user and comment.user.login == "github-actions[bot]"
+              ]
+
+              for kind in ("architecture", "dependency"):
+                  title = f"{kind.title()} Assessment"
+                  question = (
+                      f"Apply only the {kind}-review skill. Write a standalone Markdown summary titled "
+                      f"{title}. Follow the skill output guidance, cite evidence from the diff, "
+                      "mark unknowns, and explain if the assessment does not apply."
+                  )
+                  with TemporaryDirectory() as temp:
+                      result = Path(temp) / "answer.json"
+                      subprocess.run(
+                          [sys.executable, "-m", "pr_agent.cli", "--pr_url", os.environ["PR_URL"],
+                           "--json-output", str(result), "ask", question],
+                          check=True,
+                      )
+                      answer = json.loads(result.read_text(encoding="utf-8"))["answer"].strip()
+                  if not answer:
+                      raise SystemExit(f"PR-Agent returned an empty {title}.")
+
+                  marker = f"<!-- docc:pr-agent:{kind}-assessment -->"
+                  body = f"{marker}\n\n{_sanitize_slash_commands(answer)}"
+                  existing = next((comment for comment in bot_comments if comment.body.startswith(marker + "\n")), None)
+                  if existing is None:
+                      # Adopt the newest legacy answer to this exact question, never a human comment.
+                      legacy = f"\n{question}\n\n### **Answer:**\n"
+                      existing = next(
+                          (comment for comment in bot_comments
+                           if comment.body.startswith("### **Ask**") and legacy in comment.body),
+                          None,
+                      )
+                  if existing is None:
+                      issue.create_comment(body)
+                  elif existing.body != body:
+                      existing.edit(body)
+          PY
+
+      - name: Remove Copilot credentials
+        if: ${{ always() }}
+        shell: bash
+        run: rm -f -- "$RUNNER_TEMP/pr-agent-copilot/access-token"
