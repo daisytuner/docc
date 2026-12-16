@@ -12,6 +12,18 @@
 namespace sdfg {
 namespace data_flow {
 
+namespace {
+
+/// The declaration of @p container for error messages; a pointer has no value type.
+std::string declaration_string(const Function& function, const std::string& container) {
+    if (function.kind(container) == types::TypeID::Pointer) {
+        return "Pointer";
+    }
+    return function.value_type(container).print();
+}
+
+} // namespace
+
 Memlet::Memlet(
     size_t element_id,
     const DebugInfo& debug_info,
@@ -89,24 +101,24 @@ void Memlet::validate(const Function& function) const {
                             );
                         }
                     } else {
-                        auto& buffer_type = function.type(data_node->data());
-                        if (buffer_type.type_id() != types::TypeID::Scalar) {
+                        if (function.kind(data_node->data()) != types::TypeID::Scalar) {
                             throw InvalidSDFGException(
                                 "Memlet: Scalar tensors must reference scalar buffers. Base type: " +
-                                this->base_type_->print() + " Buffer type: " + buffer_type.print()
+                                this->base_type_->print() +
+                                " Buffer type: " + declaration_string(function, data_node->data())
                             );
                         }
                     }
                 } else {
-                    auto& buffer_type = function.type(data_node->data());
+                    auto buffer_kind = function.kind(data_node->data());
                     // A non-scalar tensor addresses a contiguous buffer via a base
                     // pointer; a Pointer container or an addressable Array (e.g. a
                     // __shared__ tile that decays to a pointer) both qualify.
-                    if (buffer_type.type_id() != types::TypeID::Pointer &&
-                        buffer_type.type_id() != types::TypeID::Array) {
+                    if (buffer_kind != types::TypeID::Pointer && buffer_kind != types::TypeID::Array) {
                         throw InvalidSDFGException(
                             "Memlet: Non-scalar tensors must reference pointer or array buffers. Base type: " +
-                            this->base_type_->print() + " Buffer type: " + buffer_type.print()
+                            this->base_type_->print() +
+                            " Buffer type: " + declaration_string(function, data_node->data())
                         );
                     }
                     if (this->subset_.size() > tensor_type.shape().size()) {
@@ -129,12 +141,12 @@ void Memlet::validate(const Function& function) const {
             // element must have the width of the declared one. Views of other shapes (e.g. vectors) are allowed.
             // Scalar containers are exempt: a scalar memlet of another type is a value conversion.
             if (!dynamic_cast<const ConstantNode*>(data_node) && function.exists(data_node->data())) {
-                auto& declaration = function.type(data_node->data());
-                auto structure = dynamic_cast<const types::Structure*>(&declaration);
-                bool checked = declaration.type_id() == types::TypeID::Array ||
-                               declaration.type_id() == types::TypeID::Tensor ||
-                               (structure && !structure->is_pointer_like());
+                auto kind = function.kind(data_node->data());
+                bool checked = kind == types::TypeID::Array || kind == types::TypeID::Tensor ||
+                               (kind == types::TypeID::Structure &&
+                                !function.value_type(data_node->data()).is_pointer_like());
                 if (checked) {
+                    auto& declaration = function.value_type(data_node->data());
                     auto& accessed = types::peel_to_innermost_element(*this->base_type_);
                     auto& declared = types::peel_to_innermost_element(declaration);
                     if (!types::width_compatible(accessed, declared)) {
@@ -160,8 +172,7 @@ void Memlet::validate(const Function& function) const {
             }
 
             // Criterion: Destination must be a pointer
-            auto& dst_type = function.type(dst_data);
-            if (dst_type.type_id() != types::TypeID::Pointer) {
+            if (function.kind(dst_data) != types::TypeID::Pointer) {
                 throw InvalidSDFGException("Memlet: Reference memlets must have a pointer destination");
             }
 
@@ -218,8 +229,7 @@ void Memlet::validate(const Function& function) const {
                 }
             } else {
                 auto src_data = src_node->data();
-                auto& src_type = function.type(src_data);
-                if (src_type.type_id() != types::TypeID::Pointer) {
+                if (function.kind(src_data) != types::TypeID::Pointer) {
                     throw InvalidSDFGException("Memlet: Dereference memlets must have a pointer source");
                 }
             }
@@ -258,13 +268,13 @@ void Memlet::validate(const Function& function) const {
             }
 
             // Criterion: src type cannot be a function
-            const sdfg::types::IType* src_type;
+            types::TypeID src_kind;
             if (auto const_node = dynamic_cast<const data_flow::ConstantNode*>(src_node)) {
-                src_type = &const_node->type();
+                src_kind = const_node->type().type_id();
             } else {
-                src_type = &function.type(src_node->data());
+                src_kind = function.kind(src_node->data());
             }
-            if (src_type->type_id() == types::TypeID::Function) {
+            if (src_kind == types::TypeID::Function) {
                 throw InvalidSDFGException("Memlet: Dereference memlets cannot have source of type Function");
             }
 
@@ -273,8 +283,7 @@ void Memlet::validate(const Function& function) const {
                 throw InvalidSDFGException("Memlet: Dereference memlets must have a non-constant destination");
             }
             auto dst_data = dst_node->data();
-            auto& dst_type = function.type(dst_data);
-            if (dst_type.type_id() != types::TypeID::Pointer) {
+            if (function.kind(dst_data) != types::TypeID::Pointer) {
                 throw InvalidSDFGException("Memlet: Dereference memlets must have a pointer destination");
             }
 
@@ -382,10 +391,10 @@ bool Memlet::is_src_address_leak() const {
     return false;
 }
 
-bool Memlet::is_src_pointed_to_address_leak(const types::IType& src_type) const {
+bool Memlet::is_src_pointed_to_address_leak(bool src_pointer_like) const {
     if (src_conn_ == "void" || src_conn_ == "deref") {
         auto t = type();
-        if (src_type.is_pointer_like()) { // even if we use it as integer
+        if (src_pointer_like) { // even if we use it as integer
             if (t == Computational && base_type_ && base_type_->type_id() == types::TypeID::Scalar) { // reinterpret as
                                                                                                       // not pointer,
                                                                                                       // but the

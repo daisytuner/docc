@@ -118,7 +118,7 @@ private:
 
         auto& sdfg = builder_.subject();
         std::string new_name = builder_.find_new_name(name + "_");
-        builder_.add_container(new_name, sdfg.type(name));
+        builder_.copy_container(sdfg, name, ContainerRole::Transient, new_name);
 
         loop.replace(loop.indvar(), symbolic::symbol(new_name));
         used_indvars_.insert(new_name);

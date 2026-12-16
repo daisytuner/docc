@@ -1,4 +1,5 @@
 #include "sdfg/codegen/dispatchers/while_dispatcher.h"
+#include "sdfg/analysis/type_analysis.h"
 
 namespace sdfg {
 namespace codegen {
@@ -99,7 +100,8 @@ void ReturnDispatcher::dispatch_node(
         if (sdfg_.is_external(container)) {
             continue;
         }
-        language_extension_.deallocation(main_stream, container, sdfg_.type(container));
+        language_extension_
+            .deallocation(main_stream, container, analysis_manager_.get<analysis::TypeAnalysis>().declaration(container));
     }
 
     instrumentation_plan_.leaving_instrumentation_function(main_stream, language_extension_);

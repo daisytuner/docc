@@ -272,7 +272,7 @@ bool MemoryOwnershipAnalysis::visit(sdfg::structured_control_flow::Block& node) 
 
                 if (in_access) {
                     auto& container = in_access->data();
-                    if (sdfg_.type(container).type_id() == types::TypeID::Pointer) {
+                    if (sdfg_.kind(container) == types::TypeID::Pointer) {
                         auto area_it = originally_owned_data_.find(container);
                         if (area_it != originally_owned_data_.end()) { // we scan in execution order. Malloc needs to
                                                                        // have been found before
@@ -491,7 +491,7 @@ bool DeadDataElimination::run_pass(builder::StructuredSDFGBuilder& builder, anal
                 continue;
             }
 
-            if (sdfg.type(name).type_id() == types::TypeID::Pointer) {
+            if (sdfg.kind(name) == types::TypeID::Pointer) {
                 continue;
                 // use analysis does not return actual reads and writes for pointers. So if [name] is a pointer,
                 // num reads/writes, does not actually mean no reads exist and any removal is problematic

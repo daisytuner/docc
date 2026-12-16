@@ -212,11 +212,10 @@ bool collect_candidate_cheap(
     Candidate& out
 ) {
     // Type filter: integer scalars only.
-    auto& type = builder.subject().type(name);
-    if (!dynamic_cast<const types::Scalar*>(&type)) {
+    if (builder.subject().kind(name) != types::TypeID::Scalar) {
         return false;
     }
-    if (!types::is_integer(type.primitive_type())) {
+    if (!types::is_integer(builder.subject().scalar_type(name).primitive_type())) {
         return false;
     }
 
@@ -401,11 +400,10 @@ bool SymbolEvolution::eliminate_symbols(
     // Build the candidate name set first (one cheap scan).
     std::unordered_set<std::string> moving;
     for (auto* w : body_users.writes()) {
-        auto& type = builder.subject().type(w->container());
-        if (!dynamic_cast<const types::Scalar*>(&type)) {
+        if (builder.subject().kind(w->container()) != types::TypeID::Scalar) {
             continue;
         }
-        if (!types::is_integer(type.primitive_type())) {
+        if (!types::is_integer(builder.subject().scalar_type(w->container()).primitive_type())) {
             continue;
         }
         moving.insert(w->container());
