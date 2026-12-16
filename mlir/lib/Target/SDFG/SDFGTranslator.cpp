@@ -220,12 +220,25 @@ std::string SDFGTranslator::get_or_create_container(Value val, bool argument) {
     std::string container = *this->value_map_.begin(val);
     auto type = convertType(val.getType());
     if (builder_.subject().exists(container)) {
-        assert(builder_.subject().type(container) == *type);
+        assert(declared_type(container) == *type);
         assert(!argument || builder_.subject().is_argument(container));
     } else {
-        builder_.add_container(container, *type, argument);
+        add_container(container, *type, argument);
     }
     return container;
+}
+
+void SDFGTranslator::add_container(const std::string& container, const ::sdfg::types::IType& type, bool argument) {
+    builder_.add_container(container, type, argument);
+    declared_types_[container] = type.clone();
+}
+
+const ::sdfg::types::IType& SDFGTranslator::declared_type(const std::string& container) const {
+    auto entry = declared_types_.find(container);
+    if (entry == declared_types_.end()) {
+        throw std::runtime_error("Container was not declared by the translator: " + container);
+    }
+    return *entry->second;
 }
 
 llvm::ScopedHashTable<Value, std::string>& SDFGTranslator::value_map() { return this->value_map_; }
@@ -344,7 +357,7 @@ void SDFGTranslator::add_reference(
     auto& src_access = this->builder_.add_access(block, src_container, deb_info);
     auto& dst_access = this->builder_.add_access(block, dst_container, deb_info);
     this->builder_.add_reference_memlet(
-        block, src_access, dst_access, {::sdfg::symbolic::zero()}, this->builder_.subject().type(dst_container), deb_info
+        block, src_access, dst_access, {::sdfg::symbolic::zero()}, this->declared_type(dst_container), deb_info
     );
 
     if (this->alias_map_.contains(src_container)) {
@@ -360,7 +373,7 @@ void SDFGTranslator::
         throw std::runtime_error("Called handle_malloc with container that does not exist: " + container);
     }
 
-    auto& container_type = this->builder_.subject().type(container);
+    auto& container_type = this->declared_type(container);
     auto& block = this->builder_.add_block(this->insertion_point(), {}, deb_info);
     auto& access = this->builder_.add_access(block, container, deb_info);
     auto& libnode = this->builder_.add_library_node<::sdfg::stdlib::MallocNode>(block, deb_info, size);
@@ -388,7 +401,7 @@ void SDFGTranslator::handle_frees(std::string return_container, const ::sdfg::De
             continue; // Spare this container because its returned
         }
 
-        auto& container_type = this->builder_.subject().type(container);
+        auto& container_type = this->declared_type(container);
         auto& block = this->builder_.add_block(this->insertion_point(), {}, deb_info);
         auto& ptr_in = this->builder_.add_access(block, container, deb_info);
         auto& libnode = this->builder_.add_library_node<::sdfg::stdlib::FreeNode>(block, deb_info);
@@ -446,7 +459,7 @@ std::string SDFGTranslator::
         mul(::sdfg::symbolic::integer(static_cast<int64_t>(num_elems)), ::sdfg::symbolic::size_of_type(scalar_type));
 
     std::string copy_container = builder_.find_new_name(output_container + "_copy");
-    builder_.add_container(copy_container, ::sdfg::types::Pointer(scalar_type));
+    add_container(copy_container, ::sdfg::types::Pointer(scalar_type));
 
     this->handle_malloc(copy_container, byte_count, deb_info);
 
@@ -474,8 +487,8 @@ std::string SDFGTranslator::
             auto& out_access = this->builder_.add_access(block, copy_container, deb_info);
             this->builder_.add_computational_memlet(block, out_access, fill_node, "Y", {}, *sdfg_tensor, deb_info);
         } else {
-            auto& src_type = builder_.subject().type(output_container);
-            // auto& dst_type = builder_.subject().type(copy_container);
+            auto& src_type = declared_type(output_container);
+            // auto& dst_type = declared_type(copy_container);
             ::sdfg::stdlib::add_memcpy_block(
                 builder_,
                 this->insertion_point(),
@@ -569,7 +582,7 @@ std::string SDFGTranslator::store_in_c_order(
     TensorInfo c_order_tensor_info(tensor_info.shape(), TensorInfo::compute_strides(tensor_info.shape()), 0);
     auto c_order_type = c_order_tensor_info.get_sdfg_tensor(element_type);
     auto input_type = tensor_info.get_sdfg_tensor(element_type);
-    builder_.add_container(new_container, ::sdfg::types::Pointer(element_type));
+    add_container(new_container, ::sdfg::types::Pointer(element_type));
 
     // Malloc the new container
     handle_malloc(
@@ -585,8 +598,7 @@ std::string SDFGTranslator::store_in_c_order(
     for (size_t i = 0; i < tensor_info.shape().size(); i++) {
         std::string indvar_str = builder_.find_new_name("_i");
         auto dim = ::sdfg::symbolic::integer(tensor_info.shape()[i]);
-        builder_
-            .add_container(indvar_str, ::sdfg::types::Scalar(::sdfg::types::get_primitive_type_to_hold_upper_bound(dim)));
+        add_container(indvar_str, ::sdfg::types::Scalar(::sdfg::types::get_primitive_type_to_hold_upper_bound(dim)));
 
         auto indvar = ::sdfg::symbolic::symbol(indvar_str);
         auto init = ::sdfg::symbolic::zero();
@@ -638,8 +650,7 @@ void SDFGTranslator::copy_to_output(
     for (size_t i = 0; i < tensor_info.shape().size(); i++) {
         std::string indvar_str = builder_.find_new_name("_i");
         auto dim = ::sdfg::symbolic::integer(tensor_info.shape()[i]);
-        builder_
-            .add_container(indvar_str, ::sdfg::types::Scalar(::sdfg::types::get_primitive_type_to_hold_upper_bound(dim)));
+        add_container(indvar_str, ::sdfg::types::Scalar(::sdfg::types::get_primitive_type_to_hold_upper_bound(dim)));
 
         auto indvar = ::sdfg::symbolic::symbol(indvar_str);
         auto init = ::sdfg::symbolic::zero();
@@ -676,13 +687,13 @@ void SDFGTranslator::copy_scalar_to_output(
     auto& tasklet = builder_.add_tasklet(block, ::sdfg::data_flow::TaskletCode::assign, "_out", {"_in"}, deb_info);
 
     // Get the type from the container
-    auto& src_type = builder_.subject().type(src_container);
+    auto& src_type = declared_type(src_container);
 
     // Create memlets for scalar copy (empty indices)
     builder_.add_computational_memlet(block, src_access, tasklet, "_in", {}, src_type, deb_info);
 
     // For output pointer, we store at index 0
-    auto& dst_type = builder_.subject().type(output_container);
+    auto& dst_type = declared_type(output_container);
     if (dst_type.type_id() == ::sdfg::types::TypeID::Pointer) {
         const auto& ptr_type = dynamic_cast<const ::sdfg::types::Pointer&>(dst_type);
         if (ptr_type.has_pointee_type()) {

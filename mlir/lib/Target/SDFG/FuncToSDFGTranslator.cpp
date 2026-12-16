@@ -38,7 +38,7 @@ LogicalResult translateFuncFuncOp(SDFGTranslator& translator, func::FuncOp* func
         }
         // Output arguments are always Pointer types (caller allocates memory)
         ::sdfg::types::Scalar element_type(result_type->primitive_type());
-        translator.builder().add_container(output_name, ::sdfg::types::Pointer(element_type), true);
+        translator.add_container(output_name, ::sdfg::types::Pointer(element_type), true);
         output_arg_names.push_back(output_name);
     }
     translator.set_output_args(output_arg_names);
