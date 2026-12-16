@@ -52,7 +52,7 @@ def test_literal_defaults_and_arithmetic(options, float_type, int_type, expected
         float_type,
     ]
     for i, dtype in enumerate(expected_types):
-        return_type = sdfg.type(f"_docc_ret_{i}")
+        return_type = sdfg.declaration(f"_docc_ret_{i}")
         assert isinstance(return_type, Pointer)
         assert return_type.pointee_type.primitive_type == dtype
 
@@ -99,7 +99,7 @@ def test_explicit_types_and_weak_promotion_are_preserved():
         (3, PrimitiveType.Int64),
         (6, PrimitiveType.Double),
     ]:
-        return_type = sdfg.type(f"_docc_ret_{i}")
+        return_type = sdfg.declaration(f"_docc_ret_{i}")
         assert isinstance(return_type, Pointer)
         assert return_type.pointee_type.primitive_type == dtype
 
@@ -128,10 +128,10 @@ def test_index_types_do_not_follow_literal_defaults(symbolic_shapes):
             a[i] = a[i] + 1
 
     sdfg = kernel.to_sdfg(np.zeros(4, dtype=np.float32))
-    assert sdfg.type("n").primitive_type == PrimitiveType.Int64
-    assert sdfg.type("i").primitive_type == PrimitiveType.Int64
+    assert sdfg.declaration("n").primitive_type == PrimitiveType.Int64
+    assert sdfg.declaration("i").primitive_type == PrimitiveType.Int64
     if symbolic_shapes:
-        assert sdfg.type("_s0").primitive_type == PrimitiveType.Int64
+        assert sdfg.declaration("_s0").primitive_type == PrimitiveType.Int64
 
 
 def test_scalar_defaults_separate_memory_and_disk_caches():

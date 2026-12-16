@@ -1,3 +1,4 @@
+import ctypes
 import glob
 import sys
 import os
@@ -18,9 +19,9 @@ def test_simple_scalars():
     sdfg = scalar_func.last_sdfg
 
     assert isinstance(sdfg, docc.sdfg.StructuredSDFG)
-    assert sdfg.type("a").primitive_type == docc.sdfg.PrimitiveType.Double
-    assert sdfg.type("b").primitive_type == docc.sdfg.PrimitiveType.Int64
-    assert sdfg.type("c").primitive_type == docc.sdfg.PrimitiveType.Bool
+    assert sdfg.declaration("a").primitive_type == docc.sdfg.PrimitiveType.Double
+    assert sdfg.declaration("b").primitive_type == docc.sdfg.PrimitiveType.Int64
+    assert sdfg.declaration("c").primitive_type == docc.sdfg.PrimitiveType.Bool
 
 
 def test_numpy_scalars():
@@ -33,9 +34,9 @@ def test_numpy_scalars():
     sdfg = numpy_scalar_func.last_sdfg
 
     assert isinstance(sdfg, docc.sdfg.StructuredSDFG)
-    assert sdfg.type("a").primitive_type == docc.sdfg.PrimitiveType.Float
-    assert sdfg.type("b").primitive_type == docc.sdfg.PrimitiveType.Int32
-    assert sdfg.type("c").primitive_type == docc.sdfg.PrimitiveType.Double
+    assert sdfg.declaration("a").primitive_type == docc.sdfg.PrimitiveType.Float
+    assert sdfg.declaration("b").primitive_type == docc.sdfg.PrimitiveType.Int32
+    assert sdfg.declaration("c").primitive_type == docc.sdfg.PrimitiveType.Double
 
 
 def test_arrays_runtime():
@@ -50,9 +51,23 @@ def test_arrays_runtime():
     sdfg = array_func.last_sdfg
 
     assert isinstance(sdfg, docc.sdfg.StructuredSDFG)
-    a_type = sdfg.type("A")
+    a_type = sdfg.declaration("A")
     assert isinstance(a_type, docc.sdfg.Pointer)
     assert a_type.pointee_type.primitive_type == docc.sdfg.PrimitiveType.Float
+
+
+def test_array_arguments_pass_their_element_type():
+    @native
+    def array_func(A, B):
+        pass
+
+    compiled = array_func.compile(
+        np.zeros(10, dtype=np.float32), np.zeros(20, dtype=np.int32)
+    )
+    arg_types = dict(zip(compiled.arg_names, compiled.arg_types))
+
+    assert arg_types["A"] == ctypes.POINTER(ctypes.c_float)
+    assert arg_types["B"] == ctypes.POINTER(ctypes.c_int32)
 
 
 def test_arrays_multidim():
@@ -66,7 +81,7 @@ def test_arrays_multidim():
     sdfg = multidim_func.last_sdfg
 
     assert isinstance(sdfg, docc.sdfg.StructuredSDFG)
-    a_type = sdfg.type("A")
+    a_type = sdfg.declaration("A")
     assert isinstance(a_type, docc.sdfg.Pointer)
     assert a_type.pointee_type.primitive_type == docc.sdfg.PrimitiveType.Double
 

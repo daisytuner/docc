@@ -367,7 +367,10 @@ PYBIND11_MODULE(_sdfg, m) {
             "Get the root sequence of the SDFG"
         )
         .def_property_readonly("return_type", &PyStructuredSDFG::return_type, py::return_value_policy::reference)
-        .def("type", &PyStructuredSDFG::type, py::arg("name"), py::return_value_policy::reference)
+        .def("declaration", &PyStructuredSDFG::declaration, py::arg("name"))
+        .def("kind", &PyStructuredSDFG::kind, py::arg("name"))
+        .def("storage_type", &PyStructuredSDFG::storage_type, py::arg("name"))
+        .def("value_type", &PyStructuredSDFG::value_type, py::arg("name"), py::return_value_policy::reference_internal)
         .def("exists", &PyStructuredSDFG::exists, py::arg("name"))
         .def("is_argument", &PyStructuredSDFG::is_argument, py::arg("name"))
         .def("is_transient", &PyStructuredSDFG::is_transient, py::arg("name"))

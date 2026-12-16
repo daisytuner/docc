@@ -22,7 +22,7 @@ def _float_ptypes(sdfg):
     for name in sdfg.containers:
         if sdfg.is_argument(name):
             continue
-        pt = getattr(sdfg.type(name), "primitive_type", None)
+        pt = getattr(sdfg.declaration(name), "primitive_type", None)
         if pt in FLOAT_PRIMITIVE_TYPES:
             result.add(pt)
     return result
@@ -344,7 +344,7 @@ class TestCentralTypeSystem:
             name
             for name in sdfg.containers
             if not sdfg.is_argument(name)
-            and getattr(sdfg.type(name), "primitive_type", None) == PT.Bool
+            and getattr(sdfg.declaration(name), "primitive_type", None) == PT.Bool
         ]
         assert bool_containers
 
