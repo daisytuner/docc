@@ -70,8 +70,8 @@ TEST(MatMulTest, MatMul_2D_SimpleMatrix) {
 
     // Test expansion
     analysis::AnalysisManager analysis_manager(sdfg);
-    auto outcome =
-        passes::expansion::expand_single_node(builder, block, matmul_node, math::tensor::MatMulBlasExpander());
+    auto outcome = passes::expansion::
+        expand_single_node(builder, analysis_manager, block, matmul_node, math::tensor::MatMulBlasExpander());
     EXPECT_TRUE(outcome.expanded);
     EXPECT_TRUE(outcome.block_removed);
 
@@ -165,8 +165,8 @@ TEST(MatMulTest, MatMul_3D_Batched) {
 
     // Test expansion
     analysis::AnalysisManager analysis_manager(sdfg);
-    auto outcome =
-        passes::expansion::expand_single_node(builder, block, matmul_node, math::tensor::MatMulBlasExpander());
+    auto outcome = passes::expansion::
+        expand_single_node(builder, analysis_manager, block, matmul_node, math::tensor::MatMulBlasExpander());
 
     dump_sdfg(sdfg, "1.expanded");
     EXPECT_TRUE(outcome.expanded);
@@ -244,8 +244,8 @@ TEST(MatMulTest, MatMul_WithSymbolicDimensions) {
 
     // Test expansion
     analysis::AnalysisManager analysis_manager(sdfg);
-    auto outcome =
-        passes::expansion::expand_single_node(builder, block, matmul_node, math::tensor::MatMulBlasExpander());
+    auto outcome = passes::expansion::
+        expand_single_node(builder, analysis_manager, block, matmul_node, math::tensor::MatMulBlasExpander());
     EXPECT_TRUE(outcome.expanded);
     EXPECT_TRUE(outcome.block_removed);
 
@@ -307,8 +307,8 @@ TEST(MatMulTest, MatMul_IntegerType_ReturnsFailure) {
 
     // Test expansion - should fail for integer types
     analysis::AnalysisManager analysis_manager(sdfg);
-    auto outcome =
-        passes::expansion::expand_single_node(builder, block, matmul_node, math::tensor::MatMulBlasExpander());
+    auto outcome = passes::expansion::
+        expand_single_node(builder, analysis_manager, block, matmul_node, math::tensor::MatMulBlasExpander());
     EXPECT_FALSE(outcome.expanded);
     EXPECT_FALSE(outcome.block_removed);
 }
@@ -364,8 +364,8 @@ TEST(MatMulTest, MatMul_NoCopyForDefaultStrides) {
 
     // Test expansion
     analysis::AnalysisManager analysis_manager(sdfg);
-    auto outcome =
-        passes::expansion::expand_single_node(builder, block, matmul_node, math::tensor::MatMulBlasExpander());
+    auto outcome = passes::expansion::
+        expand_single_node(builder, analysis_manager, block, matmul_node, math::tensor::MatMulBlasExpander());
     EXPECT_TRUE(outcome.expanded);
     EXPECT_TRUE(outcome.block_removed);
 
@@ -547,10 +547,13 @@ TEST(MatMulTest, MatMul_Int8ToInt32_ExplicitTypes) {
 
     // BLAS has no mixed-type GEMM; the naive expansion accumulates in Int32.
     auto& block = block_of(matmul);
-    auto blas = passes::expansion::expand_single_node(builder, block, matmul, math::tensor::MatMulBlasExpander());
+    analysis::AnalysisManager analysis_manager(builder.subject());
+    auto blas = passes::expansion::
+        expand_single_node(builder, analysis_manager, block, matmul, math::tensor::MatMulBlasExpander());
     EXPECT_FALSE(blas.expanded);
 
-    auto naive = passes::expansion::expand_single_node(builder, block, matmul, math::tensor::MatMulNaiveExpander());
+    auto naive = passes::expansion::
+        expand_single_node(builder, analysis_manager, block, matmul, math::tensor::MatMulNaiveExpander());
     EXPECT_TRUE(naive.expanded);
     EXPECT_NO_THROW(sdfg.validate());
     EXPECT_TRUE(has_tasklet(sdfg.root(), data_flow::TaskletCode::int_mul));
@@ -603,8 +606,9 @@ TEST(MatMulTest, MatMul_WiderAccumulator_NotExpandedInPlace) {
     EXPECT_EQ(matmul.accumulator_type(), types::PrimitiveType::Float);
     EXPECT_FALSE(matmul.uniform_quantization(matmul.get_parent()).has_value());
 
-    auto naive =
-        passes::expansion::expand_single_node(builder, block_of(matmul), matmul, math::tensor::MatMulNaiveExpander());
+    analysis::AnalysisManager analysis_manager(builder.subject());
+    auto naive = passes::expansion::
+        expand_single_node(builder, analysis_manager, block_of(matmul), matmul, math::tensor::MatMulNaiveExpander());
     EXPECT_FALSE(naive.expanded);
 }
 
@@ -671,7 +675,9 @@ TEST(MatMulTest, MatMul_Naive_PointerMemletsUseLayouts) {
     builder.add_computational_memlet(block, builder.add_access(block, "y"), matmul, "Y", {}, pointer);
     EXPECT_NO_THROW(sdfg.validate());
 
-    auto outcome = passes::expansion::expand_single_node(builder, block, matmul, math::tensor::MatMulNaiveExpander());
+    analysis::AnalysisManager analysis_manager(builder.subject());
+    auto outcome = passes::expansion::
+        expand_single_node(builder, analysis_manager, block, matmul, math::tensor::MatMulNaiveExpander());
     ASSERT_TRUE(outcome.expanded);
     EXPECT_NO_THROW(sdfg.validate());
 
@@ -719,7 +725,9 @@ TEST(MatMulTest, MatMul_Naive_OuterLoopsExcludedFromFusion) {
     builder.add_computational_memlet(block, builder.add_access(block, "y"), matmul, "Y", {}, desc_ptr);
     EXPECT_NO_THROW(sdfg.validate());
 
-    auto outcome = passes::expansion::expand_single_node(builder, block, matmul, math::tensor::MatMulNaiveExpander());
+    analysis::AnalysisManager analysis_manager(builder.subject());
+    auto outcome = passes::expansion::
+        expand_single_node(builder, analysis_manager, block, matmul, math::tensor::MatMulNaiveExpander());
     ASSERT_TRUE(outcome.expanded);
     EXPECT_NO_THROW(sdfg.validate());
 

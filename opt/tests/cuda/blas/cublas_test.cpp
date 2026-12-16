@@ -48,7 +48,8 @@ TEST(CuBlasTest, DotNodeWithDataTransfers) {
 
     EXPECT_EQ(block.dataflow().nodes().size(), 4);
 
-    auto outcome = passes::expansion::expand_single_math_node(builder, block, dot_node);
+    analysis::AnalysisManager analysis_manager(builder.subject());
+    auto outcome = passes::expansion::expand_single_math_node(builder, analysis_manager, block, dot_node);
     EXPECT_TRUE(outcome.expanded);
     EXPECT_TRUE(outcome.block_removed);
 }
@@ -91,7 +92,8 @@ TEST(CuBlasTest, DotNodeWithoutDataTransfers) {
 
     EXPECT_EQ(block.dataflow().nodes().size(), 4);
 
-    auto outcome = passes::expansion::expand_single_math_node(builder, block, dot_node);
+    analysis::AnalysisManager analysis_manager(builder.subject());
+    auto outcome = passes::expansion::expand_single_math_node(builder, analysis_manager, block, dot_node);
     EXPECT_TRUE(outcome.expanded);
     EXPECT_TRUE(outcome.block_removed);
 }
@@ -150,7 +152,8 @@ TEST(CuBlasTest, GemmNodeWithDataTransfers) {
     EXPECT_EQ(block.dataflow().nodes().size(), 6);
 
     builder.subject().validate();
-    auto outcome = passes::expansion::expand_single_math_node(builder, block, gemm_node);
+    analysis::AnalysisManager analysis_manager(builder.subject());
+    auto outcome = passes::expansion::expand_single_math_node(builder, analysis_manager, block, gemm_node);
     EXPECT_TRUE(outcome.expanded);
     EXPECT_TRUE(outcome.block_removed);
     builder.subject().validate();
@@ -248,7 +251,8 @@ TEST(CuBlasTest, GemmNodeWithoutDataTransfers) {
     EXPECT_EQ(block.dataflow().nodes().size(), 6);
 
     builder.subject().validate();
-    auto outcome = passes::expansion::expand_single_math_node(builder, block, gemm_node);
+    analysis::AnalysisManager analysis_manager(builder.subject());
+    auto outcome = passes::expansion::expand_single_math_node(builder, analysis_manager, block, gemm_node);
     EXPECT_TRUE(outcome.expanded);
     EXPECT_TRUE(outcome.block_removed);
     builder.subject().validate();
@@ -351,7 +355,8 @@ TEST(CuBlasTest, BatchedGemmNodeWithDataTransfers) {
     EXPECT_EQ(block.dataflow().nodes().size(), 6);
 
     builder.subject().validate();
-    auto outcome = passes::expansion::expand_single_math_node(builder, block, batched_gemm_node);
+    analysis::AnalysisManager analysis_manager(builder.subject());
+    auto outcome = passes::expansion::expand_single_math_node(builder, analysis_manager, block, batched_gemm_node);
     EXPECT_TRUE(outcome.expanded);
     EXPECT_TRUE(outcome.block_removed);
     builder.subject().validate();
@@ -470,7 +475,8 @@ TEST(CuBlasTest, BatchedGemmNodeWithoutDataTransfers) {
     EXPECT_EQ(block.dataflow().nodes().size(), 6);
 
     builder.subject().validate();
-    auto outcome = passes::expansion::expand_single_math_node(builder, block, batched_gemm_node);
+    analysis::AnalysisManager analysis_manager(builder.subject());
+    auto outcome = passes::expansion::expand_single_math_node(builder, analysis_manager, block, batched_gemm_node);
     EXPECT_TRUE(outcome.expanded);
     EXPECT_TRUE(outcome.block_removed);
     builder.subject().validate();

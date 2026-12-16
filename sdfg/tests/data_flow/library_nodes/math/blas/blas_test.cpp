@@ -45,7 +45,8 @@ TEST(BlasTest, DotNode) {
 
     EXPECT_EQ(block.dataflow().nodes().size(), 4);
 
-    auto outcome = passes::expansion::expand_single_math_node(builder, block, dot_node);
+    analysis::AnalysisManager analysis_manager(builder.subject());
+    auto outcome = passes::expansion::expand_single_math_node(builder, analysis_manager, block, dot_node);
     EXPECT_TRUE(outcome.expanded);
     EXPECT_TRUE(outcome.block_removed);
 }
@@ -107,7 +108,8 @@ TEST(BlasTest, GemmNode) {
     dump_sdfg(sdfg, "0.init");
 
     builder.subject().validate();
-    auto outcome = passes::expansion::expand_single_math_node(builder, block, gemm_node);
+    analysis::AnalysisManager analysis_manager(builder.subject());
+    auto outcome = passes::expansion::expand_single_math_node(builder, analysis_manager, block, gemm_node);
     EXPECT_TRUE(outcome.expanded);
     EXPECT_TRUE(outcome.block_removed);
 
@@ -239,7 +241,8 @@ TEST(BlasTest, GemmNode_AlphaOneBetaZero) {
     builder.add_computational_memlet(block, beta_node, gemm_node, "__beta", {}, desc);
 
     builder.subject().validate();
-    auto outcome = passes::expansion::expand_single_math_node(builder, block, gemm_node);
+    analysis::AnalysisManager analysis_manager(builder.subject());
+    auto outcome = passes::expansion::expand_single_math_node(builder, analysis_manager, block, gemm_node);
     EXPECT_TRUE(outcome.expanded);
     EXPECT_TRUE(outcome.block_removed);
     builder.subject().validate();
@@ -347,7 +350,8 @@ TEST(BlasTest, GemmNode_TN) {
     builder.add_computational_memlet(block, beta_node, gemm_node, "__beta", {}, desc);
 
     builder.subject().validate();
-    auto outcome = passes::expansion::expand_single_math_node(builder, block, gemm_node);
+    analysis::AnalysisManager analysis_manager(builder.subject());
+    auto outcome = passes::expansion::expand_single_math_node(builder, analysis_manager, block, gemm_node);
     EXPECT_TRUE(outcome.expanded);
     EXPECT_TRUE(outcome.block_removed);
     builder.subject().validate();
@@ -406,7 +410,8 @@ TEST(BlasTest, GemmNode_NT) {
     builder.add_computational_memlet(block, beta_node, gemm_node, "__beta", {}, desc);
 
     builder.subject().validate();
-    auto outcome = passes::expansion::expand_single_math_node(builder, block, gemm_node);
+    analysis::AnalysisManager analysis_manager(builder.subject());
+    auto outcome = passes::expansion::expand_single_math_node(builder, analysis_manager, block, gemm_node);
     EXPECT_TRUE(outcome.expanded);
     EXPECT_TRUE(outcome.block_removed);
     builder.subject().validate();
@@ -465,7 +470,8 @@ TEST(BlasTest, GemmNode_TT) {
     builder.add_computational_memlet(block, beta_node, gemm_node, "__beta", {}, desc);
 
     builder.subject().validate();
-    auto outcome = passes::expansion::expand_single_math_node(builder, block, gemm_node);
+    analysis::AnalysisManager analysis_manager(builder.subject());
+    auto outcome = passes::expansion::expand_single_math_node(builder, analysis_manager, block, gemm_node);
     EXPECT_TRUE(outcome.expanded);
     EXPECT_TRUE(outcome.block_removed);
     builder.subject().validate();
@@ -534,7 +540,8 @@ TEST(BlasTest, BatchedGemmNode) {
     EXPECT_EQ(block.dataflow().nodes().size(), 6);
 
     builder.subject().validate();
-    auto outcome = passes::expansion::expand_single_math_node(builder, block, gemm_node);
+    analysis::AnalysisManager analysis_manager(builder.subject());
+    auto outcome = passes::expansion::expand_single_math_node(builder, analysis_manager, block, gemm_node);
     EXPECT_TRUE(outcome.expanded);
     EXPECT_TRUE(outcome.block_removed);
     builder.subject().validate();
@@ -630,7 +637,8 @@ TEST(BlasTest, BatchedGemmNode_AlphaOneBetaZero) {
     builder.add_computational_memlet(block, beta_node, gemm_node, "__beta", {}, desc);
 
     builder.subject().validate();
-    auto outcome = passes::expansion::expand_single_math_node(builder, block, gemm_node);
+    analysis::AnalysisManager analysis_manager(builder.subject());
+    auto outcome = passes::expansion::expand_single_math_node(builder, analysis_manager, block, gemm_node);
     EXPECT_TRUE(outcome.expanded);
     EXPECT_TRUE(outcome.block_removed);
     builder.subject().validate();
@@ -744,7 +752,8 @@ TEST_P(GemmNodeIndvarTypeTest, ExpandedIndvarTypesMatchDimensionMagnitude) {
     builder.add_computational_memlet(block, beta_node, gemm_node, "__beta", {}, desc);
 
     builder.subject().validate();
-    auto outcome = passes::expansion::expand_single_math_node(builder, block, gemm_node);
+    analysis::AnalysisManager analysis_manager(builder.subject());
+    auto outcome = passes::expansion::expand_single_math_node(builder, analysis_manager, block, gemm_node);
     ASSERT_TRUE(outcome.expanded);
     dump_sdfg(builder.subject(), "1.expanded");
     ASSERT_TRUE(outcome.block_removed);

@@ -104,7 +104,7 @@ private:
 
         if (expander) {
             expansion::LibNodeExpansionContext
-                ctx(this->builder_, parent, child_idx, block, node, analysis_manager_.options());
+                ctx(this->builder_, analysis_manager_, parent, child_idx, block, node, analysis_manager_.options());
 
             auto outcome = expander->handle_expand(ctx, block, node);
 
@@ -306,12 +306,25 @@ LibraryNodeExpansionPass(T) -> LibraryNodeExpansionPass<T>;
 
 namespace expansion {
 
+/**
+ * @brief Expands @p node in @p block with @p expanders, if one of them applies.
+ * @param analysis_manager The analysis manager of @p builder's SDFG, handed to the expander
+ */
 expansion::NodeOutcome expand_single_node(
-    builder::StructuredSDFGBuilder& builder, Block& block, data_flow::LibraryNode& node, const LibNodeExpander& expanders
+    builder::StructuredSDFGBuilder& builder,
+    analysis::AnalysisManager& analysis_manager,
+    Block& block,
+    data_flow::LibraryNode& node,
+    const LibNodeExpander& expanders
 );
 
-expansion::NodeOutcome
-expand_single_math_node(builder::StructuredSDFGBuilder& builder, Block& block, data_flow::LibraryNode& node);
+/// @brief expand_single_node with the MathNodeExpander.
+expansion::NodeOutcome expand_single_math_node(
+    builder::StructuredSDFGBuilder& builder,
+    analysis::AnalysisManager& analysis_manager,
+    Block& block,
+    data_flow::LibraryNode& node
+);
 
 } // namespace expansion
 

@@ -134,7 +134,8 @@ TEST(ExpansionPassTest, Does_Not_Break_Non_Standalone) {
 
     dump_sdfg(builder.subject(), "0.init");
 
-    auto outcome = passes::expansion::expand_single_math_node(builder, block, sum_node);
+    analysis::AnalysisManager analysis_manager(builder.subject());
+    auto outcome = passes::expansion::expand_single_math_node(builder, analysis_manager, block, sum_node);
     EXPECT_FALSE(outcome.expanded);
     EXPECT_FALSE(outcome.block_removed);
 

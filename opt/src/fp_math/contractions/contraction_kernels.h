@@ -178,8 +178,10 @@ void build_row_slices(
 data_flow::LibraryNode& contraction_from_json(builder::StructuredSDFGBuilder& builder, const nlohmann::json& j);
 
 /// Runs @p build as the expansion of the contraction @p node, replacing it with the sequence it builds.
+/// @param analysis_manager The analysis manager of @p builder's SDFG, handed to the expansion
 void expand_contraction(
     builder::StructuredSDFGBuilder& builder,
+    analysis::AnalysisManager& analysis_manager,
     data_flow::LibraryNode& node,
     const std::function<void(KernelBuilder&, ContractionOperands&)>& build
 );
