@@ -234,6 +234,21 @@ public:
         return StorageType("NV_Generic");
     }
 
+    /// @brief Creates an NVIDIA generic memory storage type with an allocation size
+    static StorageType NV_Generic(const symbolic::Expression& allocation_size) {
+        return StorageType("NV_Generic", allocation_size);
+    }
+
+    /// @brief Creates an AMD generic memory storage type
+    static StorageType AMD_Generic() {
+        return StorageType("AMD_Generic");
+    }
+
+    /// @brief Creates an AMD generic memory storage type with an allocation size
+    static StorageType AMD_Generic(const symbolic::Expression& allocation_size) {
+        return StorageType("AMD_Generic", allocation_size);
+    }
+
     /// @brief Creates an NVIDIA global memory storage type
     static StorageType NV_Global() {
         return StorageType("NV_Global");

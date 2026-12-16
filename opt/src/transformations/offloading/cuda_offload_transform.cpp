@@ -34,11 +34,11 @@ CUDAOffloadTransform CUDAOffloadTransform::from_json(builder::StructuredSDFGBuil
 }
 
 types::StorageType CUDAOffloadTransform::local_device_storage_type() {
-    return types::StorageType("NV_Generic");
+    return types::StorageType::NV_Generic();
 }
 
 types::StorageType CUDAOffloadTransform::global_device_storage_type(symbolic::Expression arg_size) {
-    return types::StorageType("NV_Generic", arg_size);
+    return types::StorageType::NV_Generic(arg_size);
 }
 
 ScheduleType CUDAOffloadTransform::transformed_schedule_type() {
