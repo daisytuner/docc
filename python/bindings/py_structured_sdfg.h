@@ -61,7 +61,17 @@ public:
 
     const sdfg::types::IType& return_type() const;
 
-    const sdfg::types::IType& type(const std::string& name) const;
+    /// @brief The declaration of @p name as analysis::TypeAnalysis::declaration restores it (a copy).
+    std::unique_ptr<sdfg::types::IType> declaration(const std::string& name) const;
+
+    /// @brief The kind of @p name's declaration.
+    sdfg::types::TypeID kind(const std::string& name) const;
+
+    /// @brief The storage type of @p name's declaration.
+    sdfg::types::StorageType storage_type(const std::string& name) const;
+
+    /// @brief The declaration of the value container @p name; throws for pointers.
+    const sdfg::types::IType& value_type(const std::string& name) const;
 
     bool exists(const std::string& name) const;
 
@@ -71,6 +81,7 @@ public:
 
     std::vector<std::string> arguments() const;
 
+    /// @brief Every container with its declaration (see declaration()).
     pybind11::dict containers() const;
 
     void validate();

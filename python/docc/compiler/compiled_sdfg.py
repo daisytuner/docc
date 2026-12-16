@@ -513,8 +513,9 @@ class CompiledSDFG:
         self.arg_names = sdfg.arguments
         self.arg_types = []
         self.arg_sdfg_types = []  # Keep track of original sdfg types
+        declarations = sdfg.containers
         for arg_name in sdfg.arguments:
-            arg_type = sdfg.type(arg_name)
+            arg_type = declarations[arg_name]
             self.arg_sdfg_types.append(arg_type)
             ct_type = self._get_ctypes_type(arg_type)
             self.arg_types.append(ct_type)

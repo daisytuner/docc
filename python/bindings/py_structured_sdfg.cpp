@@ -15,6 +15,7 @@
 #include <nlohmann/json.hpp>
 
 #include <sdfg/analysis/analysis.h>
+#include <sdfg/analysis/type_analysis.h>
 #include <sdfg/builder/structured_sdfg_builder.h>
 #include <sdfg/code_motion/code_motion.h>
 #include <sdfg/codegen/code_generators/cpp_code_generator.h>
@@ -139,8 +140,21 @@ const sdfg::types::IType& PyStructuredSDFG::return_type() const {
     return sdfg_->return_type();
 }
 
-const sdfg::types::IType& PyStructuredSDFG::type(const std::string& name) const {
-    return sdfg_->type(name);
+std::unique_ptr<sdfg::types::IType> PyStructuredSDFG::declaration(const std::string& name) const {
+    sdfg::analysis::AnalysisManager analysis_manager(*sdfg_, options_);
+    return analysis_manager.get<sdfg::analysis::TypeAnalysis>().declaration(name).clone();
+}
+
+sdfg::types::TypeID PyStructuredSDFG::kind(const std::string& name) const {
+    return sdfg_->kind(name);
+}
+
+sdfg::types::StorageType PyStructuredSDFG::storage_type(const std::string& name) const {
+    return sdfg_->storage_type(name);
+}
+
+const sdfg::types::IType& PyStructuredSDFG::value_type(const std::string& name) const {
+    return sdfg_->value_type(name);
 }
 bool PyStructuredSDFG::exists(const std::string& name) const {
     return sdfg_->exists(name);
@@ -159,9 +173,11 @@ std::vector<std::string> PyStructuredSDFG::arguments() const {
 }
 
 pybind11::dict PyStructuredSDFG::containers() const {
+    sdfg::analysis::AnalysisManager analysis_manager(*sdfg_, options_);
+    auto& type_analysis = analysis_manager.get<sdfg::analysis::TypeAnalysis>();
     pybind11::dict result;
     for (const auto& name : sdfg_->containers()) {
-        result[name.c_str()] = pybind11::cast(sdfg_->type(name), pybind11::return_value_policy::reference);
+        result[name.c_str()] = pybind11::cast(type_analysis.declaration(name).clone());
     }
     return result;
 }

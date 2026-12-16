@@ -9,6 +9,7 @@
 #include <symengine/real_double.h>
 
 #include "py_structured_sdfg.h"
+#include "sdfg/analysis/type_analysis.h"
 #include "sdfg/data_flow/access_node.h"
 #include "sdfg/data_flow/library_nodes/atomic_op_node.h"
 #include "sdfg/data_flow/library_nodes/barrier_local_node.h"
@@ -78,6 +79,19 @@ PyStructuredSDFGBuilder::
 PyStructuredSDFGBuilder::PyStructuredSDFGBuilder(PyStructuredSDFG& sdfg)
     : docc_context_(sdfg.docc_context_), builder_(sdfg.sdfg()) {
     scope_stack.push_back({&builder_.subject().root(), nullptr, -1});
+    sdfg::analysis::AnalysisManager analysis_manager(builder_.subject());
+    auto& type_analysis = analysis_manager.get<sdfg::analysis::TypeAnalysis>();
+    for (auto& container : builder_.subject().containers()) {
+        declared_types_[container] = type_analysis.declaration(container).clone();
+    }
+}
+
+const sdfg::types::IType& PyStructuredSDFGBuilder::declared_type(const std::string& name) const {
+    auto entry = declared_types_.find(name);
+    if (entry == declared_types_.end()) {
+        throw std::runtime_error("Container was not declared through the builder: " + name);
+    }
+    return *entry->second;
 }
 
 sdfg::plugins::Context& PyStructuredSDFGBuilder::docc_context() const {
@@ -146,6 +160,7 @@ const std::unordered_map<std::string, std::string>& PyStructuredSDFGBuilder::met
 
 void PyStructuredSDFGBuilder::add_container(const std::string& name, const sdfg::types::IType& type, bool is_argument) {
     builder_.add_container(name, type, is_argument);
+    declared_types_[name] = type.clone();
 }
 
 void PyStructuredSDFGBuilder::
@@ -513,7 +528,7 @@ void PyStructuredSDFGBuilder::
     if (!builder_.subject().exists(target_name)) {
         throw std::runtime_error("Target container not found: " + target_name);
     }
-    auto& target_container_type = builder_.subject().type(target_name);
+    auto& target_container_type = declared_type(target_name);
     auto& dst = builder_.add_access(block, target_name, debug_info);
 
     // Determine element type for opcode selection
@@ -558,7 +573,7 @@ void PyStructuredSDFGBuilder::
 
             if (builder_.subject().exists(src_name)) {
                 auto& src = builder_.add_access(block, src_name, debug_info);
-                auto& src_type = builder_.subject().type(src_name);
+                auto& src_type = declared_type(src_name);
 
                 const sdfg::types::IType* src_memlet_type = &src_type;
                 sdfg::types::Scalar ptr_scalar(sdfg::types::PrimitiveType::UInt64);
@@ -768,9 +783,9 @@ void PyStructuredSDFGBuilder::add_memlet(
         if (auto* constant = dynamic_cast<sdfg::data_flow::ConstantNode*>(&src)) {
             type = &constant->type();
         } else if (auto* access = dynamic_cast<sdfg::data_flow::AccessNode*>(&src)) {
-            type = &builder_.subject().type(access->data());
+            type = &declared_type(access->data());
         } else if (auto* access = dynamic_cast<sdfg::data_flow::AccessNode*>(&dst)) {
-            type = &builder_.subject().type(access->data());
+            type = &declared_type(access->data());
         }
     }
     if (!type) {
@@ -828,7 +843,7 @@ void PyStructuredSDFGBuilder::add_reference_memlet(
         if (auto* constant = dynamic_cast<sdfg::data_flow::ConstantNode*>(&src)) {
             type = &constant->type();
         } else {
-            type = &builder_.subject().type(src.data());
+            type = &declared_type(src.data());
         }
     }
     if (!type) {
@@ -856,7 +871,7 @@ void PyStructuredSDFGBuilder::add_dereference_memlet(
         if (auto* constant = dynamic_cast<sdfg::data_flow::ConstantNode*>(&node)) {
             type = &constant->type();
         } else {
-            type = &builder_.subject().type(node.data());
+            type = &declared_type(node.data());
         }
     }
     if (!type) {
@@ -886,9 +901,8 @@ void PyStructuredSDFGBuilder::
     auto& block = builder_.add_block(current_sequence(), {}, debug_info);
     auto& container_access = builder_.add_access(block, container, debug_info);
     auto& libnode = add_malloc(block, size, debug_info);
-    builder_.add_computational_memlet(
-        block, libnode, "_ret", container_access, {}, builder_.subject().type(container), debug_info
-    );
+    builder_
+        .add_computational_memlet(block, libnode, "_ret", container_access, {}, declared_type(container), debug_info);
 }
 
 sdfg::data_flow::LibraryNode& PyStructuredSDFGBuilder::
@@ -914,12 +928,8 @@ void PyStructuredSDFGBuilder::add_memcpy_block(
     auto& src_access = builder_.add_access(block, src_container, debug_info);
     auto& dst_access = builder_.add_access(block, dst_container, debug_info);
     auto& libnode = add_memcpy(block, count, debug_info);
-    builder_.add_computational_memlet(
-        block, src_access, libnode, "_src", {}, builder_.subject().type(src_container), debug_info
-    );
-    builder_.add_computational_memlet(
-        block, dst_access, libnode, "_dst", {}, builder_.subject().type(dst_container), debug_info
-    );
+    builder_.add_computational_memlet(block, src_access, libnode, "_src", {}, declared_type(src_container), debug_info);
+    builder_.add_computational_memlet(block, dst_access, libnode, "_dst", {}, declared_type(dst_container), debug_info);
 }
 
 sdfg::data_flow::LibraryNode& PyStructuredSDFGBuilder::add_free(Block& block, const sdfg::DebugInfo& debug_info) {
@@ -930,9 +940,8 @@ void PyStructuredSDFGBuilder::add_free_block(const std::string& container, const
     auto& block = builder_.add_block(current_sequence(), {}, debug_info);
     auto& container_access = builder_.add_access(block, container, debug_info);
     auto& libnode = add_free(block, debug_info);
-    builder_.add_computational_memlet(
-        block, container_access, libnode, "_ptr", {}, builder_.subject().type(container), debug_info
-    );
+    builder_
+        .add_computational_memlet(block, container_access, libnode, "_ptr", {}, declared_type(container), debug_info);
 }
 
 void PyStructuredSDFGBuilder::add_barrier_local_block(const sdfg::DebugInfo& debug_info) {
@@ -1065,9 +1074,9 @@ void PyStructuredSDFGBuilder::add_gemm(
     auto ta = trans_a ? sdfg::math::blas::BLAS_Transpose::Trans : sdfg::math::blas::BLAS_Transpose::No;
     auto tb = trans_b ? sdfg::math::blas::BLAS_Transpose::Trans : sdfg::math::blas::BLAS_Transpose::No;
 
-    auto& type_a = dynamic_cast<const sdfg::types::Pointer&>(builder_.subject().type(A));
-    auto& type_b = dynamic_cast<const sdfg::types::Pointer&>(builder_.subject().type(B));
-    auto& type_c = dynamic_cast<const sdfg::types::Pointer&>(builder_.subject().type(C));
+    auto& type_a = dynamic_cast<const sdfg::types::Pointer&>(declared_type(A));
+    auto& type_b = dynamic_cast<const sdfg::types::Pointer&>(declared_type(B));
+    auto& type_c = dynamic_cast<const sdfg::types::Pointer&>(declared_type(C));
 
     const sdfg::math::blas::BLAS_Precision precision =
         sdfg::math::blas::primitive_type_to_BLAS_Precision(type_c.primitive_type());
@@ -1102,7 +1111,7 @@ void PyStructuredSDFGBuilder::add_gemm(
             }
         } else {
             std::string view_name = builder_.find_new_name(name + "_view_");
-            builder_.add_container(view_name, ptr_type, false);
+            add_container(view_name, ptr_type, false);
             auto& view = builder_.add_access(view_block, view_name, debug_info);
 
             sdfg::data_flow::Subset s;
@@ -1169,9 +1178,9 @@ void PyStructuredSDFGBuilder::add_dot(
     auto sym_incx = parse_and_expand(incx);
     auto sym_incy = parse_and_expand(incy);
 
-    auto& type_x = dynamic_cast<const sdfg::types::Pointer&>(builder_.subject().type(X));
-    auto& type_y = dynamic_cast<const sdfg::types::Pointer&>(builder_.subject().type(Y));
-    auto& type_result = dynamic_cast<const sdfg::types::Scalar&>(builder_.subject().type(result));
+    auto& type_x = dynamic_cast<const sdfg::types::Pointer&>(declared_type(X));
+    auto& type_y = dynamic_cast<const sdfg::types::Pointer&>(declared_type(Y));
+    auto& type_result = dynamic_cast<const sdfg::types::Scalar&>(declared_type(result));
 
     const sdfg::math::blas::BLAS_Precision precision =
         sdfg::math::blas::primitive_type_to_BLAS_Precision(type_result.primitive_type());
@@ -1189,7 +1198,7 @@ void PyStructuredSDFGBuilder::add_dot(
             builder_.add_computational_memlet(block, origin, dot_node, port, {}, ptr_type, debug_info);
         } else {
             std::string view_name = builder_.find_new_name(name + "_view_");
-            builder_.add_container(view_name, ptr_type, false);
+            add_container(view_name, ptr_type, false);
             auto& view = builder_.add_access(ref_block, view_name, debug_info);
 
             sdfg::data_flow::Subset s;
