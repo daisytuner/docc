@@ -73,8 +73,7 @@ bool WhileToForConversion::can_be_applied(
         if (symbolic::is_pointer(sym)) {
             return false;
         }
-        auto& type = sdfg.type(sym->get_name());
-        if (!dynamic_cast<const types::Scalar*>(&type)) {
+        if (sdfg.kind(sym->get_name()) != types::TypeID::Scalar) {
             return false;
         }
 
@@ -186,7 +185,7 @@ void WhileToForConversion::apply(
 
     // Add temporary symbol for uses after increment
     auto pseudo_indvar = symbolic::symbol(builder.find_new_name(indvar->get_name()));
-    builder.add_container(pseudo_indvar->get_name(), sdfg.type(indvar->get_name()));
+    builder.copy_container(sdfg, indvar->get_name(), ContainerRole::Transient, pseudo_indvar->get_name());
 
     // All usages after increment of indvar must be replaced with pseudo_indvar
     auto users_after = body_users.all_uses_after(*write_to_indvar);

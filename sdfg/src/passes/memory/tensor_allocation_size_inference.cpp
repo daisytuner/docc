@@ -46,7 +46,7 @@ public:
             if (rejected.contains(container)) {
                 continue;
             }
-            if (sdfg_.type(container).type_id() != types::TypeID::Pointer) {
+            if (sdfg_.kind(container) != types::TypeID::Pointer) {
                 continue;
             }
 
