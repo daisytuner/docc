@@ -518,8 +518,9 @@ TEST(CUDAD2HTransferTest, DispatcherTest) {
     codegen::PrettyPrinter globals_printer;
     codegen::CodeSnippetFactory snippet_factory;
 
+    sdfg::analysis::AnalysisManager analysis_manager(builder.subject());
     CUDADataOffloadingNodeDispatcher
-        dispatcher_instance(language_extension, builder.subject(), block.dataflow(), d2h_node);
+        dispatcher_instance(language_extension, builder.subject(), analysis_manager, block.dataflow(), d2h_node);
     dispatcher_instance.dispatch(pretty_printer, globals_printer, snippet_factory);
 
     // Check if the generated code contains the expected function call
@@ -564,8 +565,9 @@ TEST(CUDAH2DTransferTest, DispatcherTest) {
     codegen::PrettyPrinter globals_printer;
     codegen::CodeSnippetFactory snippet_factory;
 
+    sdfg::analysis::AnalysisManager analysis_manager(builder.subject());
     CUDADataOffloadingNodeDispatcher
-        dispatcher_instance(language_extension, builder.subject(), block.dataflow(), h2d_transfer);
+        dispatcher_instance(language_extension, builder.subject(), analysis_manager, block.dataflow(), h2d_transfer);
     dispatcher_instance.dispatch(pretty_printer, globals_printer, snippet_factory);
 
     // Check if the generated code contains the expected function call
@@ -609,8 +611,9 @@ TEST(CUDAMallocTest, DispatcherTest) {
     codegen::PrettyPrinter globals_printer;
     codegen::CodeSnippetFactory snippet_factory;
 
+    sdfg::analysis::AnalysisManager analysis_manager(builder.subject());
     CUDADataOffloadingNodeDispatcher
-        dispatcher_instance(language_extension, builder.subject(), block.dataflow(), malloc_node);
+        dispatcher_instance(language_extension, builder.subject(), analysis_manager, block.dataflow(), malloc_node);
     dispatcher_instance.dispatch(pretty_printer, globals_printer, snippet_factory);
 
     // Check if the generated code contains the expected function call
@@ -653,8 +656,9 @@ TEST(CUDAFreeTest, DispatcherTest) {
     codegen::PrettyPrinter globals_printer;
     codegen::CodeSnippetFactory snippet_factory;
 
+    sdfg::analysis::AnalysisManager analysis_manager(builder.subject());
     CUDADataOffloadingNodeDispatcher
-        dispatcher_instance(language_extension, builder.subject(), block.dataflow(), free_node);
+        dispatcher_instance(language_extension, builder.subject(), analysis_manager, block.dataflow(), free_node);
     dispatcher_instance.dispatch(pretty_printer, globals_printer, snippet_factory);
 
     // Check if the generated code contains the expected function call
@@ -855,7 +859,8 @@ TEST(CuBlasTest, GemmNodeWithoutDataTransfers_DoublePrecisionNoThrow) {
     ASSERT_NE(dispatcher_fn, nullptr);
 
     codegen::CLanguageExtension language_extension(sdfg);
-    auto dispatcher = dispatcher_fn(language_extension, sdfg, block.dataflow(), gemm_node);
+    sdfg::analysis::AnalysisManager analysis_manager(sdfg);
+    auto dispatcher = dispatcher_fn(language_extension, sdfg, analysis_manager, block.dataflow(), gemm_node);
 
     codegen::PrettyPrinter stream;
     codegen::PrettyPrinter globals_stream;
@@ -929,7 +934,8 @@ TEST(CuBlasTest, GemmNodeWithoutDataTransfers_HalfPrecisionEmitsHgemm) {
     ASSERT_NE(dispatcher_fn, nullptr);
 
     codegen::CLanguageExtension language_extension(sdfg);
-    auto dispatcher = dispatcher_fn(language_extension, sdfg, block.dataflow(), gemm_node);
+    sdfg::analysis::AnalysisManager analysis_manager(sdfg);
+    auto dispatcher = dispatcher_fn(language_extension, sdfg, analysis_manager, block.dataflow(), gemm_node);
 
     codegen::PrettyPrinter stream;
     codegen::PrettyPrinter globals_stream;
@@ -1011,7 +1017,8 @@ TEST(CuBlasTest, GemmNodeWithDataTransfers_HalfPrecisionUsesHalfBuffers) {
     ASSERT_NE(dispatcher_fn, nullptr);
 
     codegen::CLanguageExtension language_extension(sdfg);
-    auto dispatcher = dispatcher_fn(language_extension, sdfg, block.dataflow(), gemm_node);
+    sdfg::analysis::AnalysisManager analysis_manager(sdfg);
+    auto dispatcher = dispatcher_fn(language_extension, sdfg, analysis_manager, block.dataflow(), gemm_node);
 
     codegen::PrettyPrinter stream;
     codegen::PrettyPrinter globals_stream;

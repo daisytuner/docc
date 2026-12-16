@@ -124,19 +124,22 @@ const types::IType& Function::external_object_type(const std::string& name) cons
     if (declaration.type_id() == types::TypeID::Function) {
         return declaration;
     }
-    auto* pointer = dynamic_cast<const types::Pointer*>(&declaration);
-    if (pointer == nullptr || !pointer->has_pointee_type()) {
+    auto entry = this->external_object_types_.find(name);
+    if (entry == this->external_object_types_.end()) {
         throw InvalidSDFGException("External object type: " + name + " has no object type");
     }
-    return pointer->pointee_type();
+    return *entry->second;
 };
 
 const types::IType* Function::pointee_hint(const std::string& name) const {
-    auto* pointer = dynamic_cast<const types::Pointer*>(&this->raw_type(name));
-    if (pointer == nullptr || !pointer->has_pointee_type()) {
+    if (symbolic::is_nullptr(name)) {
         return nullptr;
     }
-    return &pointer->pointee_type();
+    if (!this->exists(name)) {
+        throw InvalidSDFGException("Pointee hint: Container " + name + " not found");
+    }
+    auto entry = this->pointee_hints_.find(name);
+    return entry == this->pointee_hints_.end() ? nullptr : entry->second.get();
 };
 
 const types::StructureDefinition& Function::structure(const std::string& name) const {

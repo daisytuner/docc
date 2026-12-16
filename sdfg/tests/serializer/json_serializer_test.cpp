@@ -2422,3 +2422,22 @@ TEST(JsonSerializerTest, DeseríalizeLegacyTransitions) {
     EXPECT_EQ(assignBlock2->element_id(), 77);
     EXPECT_EQ(assignBlock2->size(), 0);
 }
+
+TEST(JSONSerializerTest, PointerHintsRoundTripAsTypedPointers) {
+    // The format is unchanged: a hint is written as a typed pointer and read back into a hint.
+    sdfg::builder::StructuredSDFGBuilder builder("test_sdfg", FunctionType_CPU);
+    sdfg::types::Pointer pointer{sdfg::types::Scalar(sdfg::types::PrimitiveType::Float)};
+    builder.add_container("p", pointer, true);
+    auto sdfg = builder.move();
+
+    sdfg::serializer::JSONSerializer serializer;
+    auto j = serializer.serialize(*sdfg);
+    nlohmann::json expected;
+    serializer.type_to_json(expected, pointer);
+    EXPECT_EQ(j["containers"]["p"], expected);
+
+    auto sdfg_new = serializer.deserialize(j);
+    sdfg::builder::StructuredSDFGBuilder builder_new(sdfg_new);
+    EXPECT_EQ(*builder_new.declared_type("p"), pointer);
+    EXPECT_EQ(builder_new.subject().type("p"), sdfg::types::Pointer());
+}
