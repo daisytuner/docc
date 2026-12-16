@@ -525,6 +525,9 @@ TEST(TypeAnalysisClassTest, MemsetIsBulk) {
     t.read("p", {symbolic::zero()}, pointer_to(f));
 
     std::unique_ptr<analysis::AnalysisManager> manager;
+    test::expect_info(analyze(t, manager), "p", TypeClass::Bulk, nullptr, std::nullopt);
+}
+
 namespace {
 
 using analysis::TypeClass;
