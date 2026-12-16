@@ -48,17 +48,17 @@ sdfg::control_flow::State& IntrinsicLifting::visit_tasklet(
 
     // Define Output
     std::string output = utils::get_name(instruction);
+    auto lifted_type = utils::get_type(
+        this->builder_,
+        this->anonymous_types_mapping_,
+        this->DL_,
+        instruction->getType(),
+        utils::get_storage_type(this->target_type_, 0)
+    );
     if (!this->builder_.subject().exists(output)) {
-        auto output_type = utils::get_type(
-            this->builder_,
-            this->anonymous_types_mapping_,
-            this->DL_,
-            instruction->getType(),
-            utils::get_storage_type(this->target_type_, 0)
-        );
-        this->builder_.add_container(output, *output_type);
+        this->builder_.add_container(output, *lifted_type);
     }
-    auto& output_type = this->builder_.subject().type(output);
+    auto& output_type = *lifted_type;
     assert(
         (output_type.type_id() == sdfg::types::TypeID::Scalar ||
          output_type.type_id() == sdfg::types::TypeID::Structure) &&
@@ -203,17 +203,17 @@ sdfg::control_flow::State& IntrinsicLifting::visit_math(
 
     // Define Output
     std::string output = utils::get_name(instruction);
+    auto lifted_type = utils::get_type(
+        this->builder_,
+        this->anonymous_types_mapping_,
+        this->DL_,
+        instruction->getType(),
+        utils::get_storage_type(this->target_type_, 0)
+    );
     if (!this->builder_.subject().exists(output)) {
-        auto output_type = utils::get_type(
-            this->builder_,
-            this->anonymous_types_mapping_,
-            this->DL_,
-            instruction->getType(),
-            utils::get_storage_type(this->target_type_, 0)
-        );
-        this->builder_.add_container(output, *output_type);
+        this->builder_.add_container(output, *lifted_type);
     }
-    auto& output_type = this->builder_.subject().type(output);
+    auto& output_type = *lifted_type;
     assert(
         (output_type.type_id() == sdfg::types::TypeID::Scalar ||
          output_type.type_id() == sdfg::types::TypeID::Structure) &&
@@ -269,7 +269,7 @@ sdfg::control_flow::State& IntrinsicLifting::visit_math(
                 if (auto const_node = dynamic_cast<sdfg::data_flow::ConstantNode*>(in_node)) {
                     in_type = &const_node->type();
                 } else {
-                    in_type = &this->builder_.subject().type(in_node->data());
+                    in_type = &this->builder_.subject().value_type(in_node->data());
                 }
 
                 if (instruction->getIntrinsicID() == llvm::Intrinsic::powi) {
@@ -341,7 +341,7 @@ sdfg::control_flow::State& IntrinsicLifting::visit_math(
                     if (auto const_node = dynamic_cast<sdfg::data_flow::ConstantNode*>(in_node)) {
                         in_type = &const_node->type();
                     } else {
-                        in_type = &this->builder_.subject().type(in_node->data());
+                        in_type = &this->builder_.subject().value_type(in_node->data());
                     }
 
                     if (instruction->getIntrinsicID() == llvm::Intrinsic::powi) {
@@ -391,14 +391,26 @@ sdfg::control_flow::State& IntrinsicLifting::visit_memcpy(
     assert(!utils::is_literal(arg_dst) && "IntrinsicLifting: Expect non-literal argument for memcpy");
     std::string dst_name = utils::find_const_name_to_sdfg_name(this->constants_mapping_, arg_dst);
     auto& dst_node = this->builder_.add_access(current_state, dst_name, dbg_info);
-    auto& dst_type = this->builder_.subject().type(dst_name);
+    auto dst_type = utils::get_type(
+        this->builder_,
+        this->anonymous_types_mapping_,
+        this->DL_,
+        arg_dst->getType(),
+        utils::get_storage_type(this->target_type_, 0)
+    );
 
     // Define src
     llvm::Value* arg_src = instruction->getArgOperand(1);
     assert(!utils::is_literal(arg_src) && "IntrinsicLifting: Expect non-literal argument for memcpy");
     std::string src_name = utils::find_const_name_to_sdfg_name(this->constants_mapping_, arg_src);
     auto& src_node = this->builder_.add_access(current_state, src_name, dbg_info);
-    auto& src_type = this->builder_.subject().type(src_name);
+    auto src_type = utils::get_type(
+        this->builder_,
+        this->anonymous_types_mapping_,
+        this->DL_,
+        arg_src->getType(),
+        utils::get_storage_type(this->target_type_, 0)
+    );
 
     // Define count
     llvm::Value* arg_count = instruction->getArgOperand(2);
@@ -412,8 +424,8 @@ sdfg::control_flow::State& IntrinsicLifting::visit_memcpy(
 
     // Define library node
     auto& lib_node = this->builder_.add_library_node<sdfg::stdlib::MemcpyNode>(current_state, dbg_info, count_sym);
-    this->builder_.add_computational_memlet(current_state, src_node, lib_node, "_src", {}, src_type, dbg_info);
-    this->builder_.add_computational_memlet(current_state, dst_node, lib_node, "_dst", {}, dst_type, dbg_info);
+    this->builder_.add_computational_memlet(current_state, src_node, lib_node, "_src", {}, *src_type, dbg_info);
+    this->builder_.add_computational_memlet(current_state, dst_node, lib_node, "_dst", {}, *dst_type, dbg_info);
 
     return current_state;
 }
@@ -438,14 +450,26 @@ sdfg::control_flow::State& IntrinsicLifting::visit_memmove(
     assert(!utils::is_literal(arg_dst) && "IntrinsicLifting: Expect non-literal argument for memmove");
     std::string dst_name = utils::find_const_name_to_sdfg_name(this->constants_mapping_, arg_dst);
     auto& dst_node = this->builder_.add_access(current_state, dst_name, dbg_info);
-    auto& dst_type = this->builder_.subject().type(dst_name);
+    auto dst_type = utils::get_type(
+        this->builder_,
+        this->anonymous_types_mapping_,
+        this->DL_,
+        arg_dst->getType(),
+        utils::get_storage_type(this->target_type_, 0)
+    );
 
     // Define src
     llvm::Value* arg_src = instruction->getArgOperand(1);
     assert(!utils::is_literal(arg_src) && "IntrinsicLifting: Expect non-literal argument for memmove");
     std::string src_name = utils::find_const_name_to_sdfg_name(this->constants_mapping_, arg_src);
     auto& src_node = this->builder_.add_access(current_state, src_name, dbg_info);
-    auto& src_type = this->builder_.subject().type(src_name);
+    auto src_type = utils::get_type(
+        this->builder_,
+        this->anonymous_types_mapping_,
+        this->DL_,
+        arg_src->getType(),
+        utils::get_storage_type(this->target_type_, 0)
+    );
 
     // Define count
     llvm::Value* arg_count = instruction->getArgOperand(2);
@@ -459,8 +483,8 @@ sdfg::control_flow::State& IntrinsicLifting::visit_memmove(
 
     // Define library node
     auto& lib_node = this->builder_.add_library_node<sdfg::stdlib::MemmoveNode>(current_state, dbg_info, count_sym);
-    this->builder_.add_computational_memlet(current_state, src_node, lib_node, "_src", {}, src_type, dbg_info);
-    this->builder_.add_computational_memlet(current_state, dst_node, lib_node, "_dst", {}, dst_type, dbg_info);
+    this->builder_.add_computational_memlet(current_state, src_node, lib_node, "_src", {}, *src_type, dbg_info);
+    this->builder_.add_computational_memlet(current_state, dst_node, lib_node, "_dst", {}, *dst_type, dbg_info);
 
     return current_state;
 }
@@ -485,7 +509,13 @@ sdfg::control_flow::State& IntrinsicLifting::visit_memset(
     assert(!utils::is_literal(arg_ptr) && "IntrinsicLifting: Expect non-literal argument for memset");
     std::string ptr_name = utils::find_const_name_to_sdfg_name(this->constants_mapping_, arg_ptr);
     auto& ptr_node = this->builder_.add_access(current_state, ptr_name, dbg_info);
-    auto& ptr_type = this->builder_.subject().type(ptr_name);
+    auto ptr_type = utils::get_type(
+        this->builder_,
+        this->anonymous_types_mapping_,
+        this->DL_,
+        arg_ptr->getType(),
+        utils::get_storage_type(this->target_type_, 0)
+    );
 
     // Define value
     llvm::Value* arg_value = instruction->getArgOperand(1);
@@ -510,7 +540,7 @@ sdfg::control_flow::State& IntrinsicLifting::visit_memset(
     // Define library node
     auto& lib_node =
         this->builder_.add_library_node<sdfg::stdlib::MemsetNode>(current_state, dbg_info, value_sym, num_sym);
-    this->builder_.add_computational_memlet(current_state, ptr_node, lib_node, "_ptr", {}, ptr_type, dbg_info);
+    this->builder_.add_computational_memlet(current_state, ptr_node, lib_node, "_ptr", {}, *ptr_type, dbg_info);
 
     return current_state;
 }

@@ -9,6 +9,7 @@
 #include <llvm/Transforms/IPO/GlobalDCE.h>
 #include <sdfg/analysis/analysis.h>
 #include <sdfg/analysis/loop_analysis.h>
+#include <sdfg/analysis/type_analysis.h>
 #include <sdfg/codegen/code_generator.h>
 #include <sdfg/codegen/code_generators/c_code_generator.h>
 #include <sdfg/codegen/code_generators/cpp_code_generator.h>
@@ -338,7 +339,7 @@ bool CodeGenerationPass::generate_code(
         // OffloadingTypeCollector did not find a GPU schedule type.
         if (!sdfg::gpu::is_gpu_schedule(special_schedule_type)) {
             for (auto& container : builder.subject().containers()) {
-                const auto& storage = builder.subject().type(container).storage_type();
+                const auto& storage = builder.subject().storage_type(container);
                 if (storage.is_nv_generic()) {
                     special_schedule_type = sdfg::cuda::ScheduleType_CUDA::create();
                     break;
@@ -386,7 +387,8 @@ bool CodeGenerationPass::generate_code(
     std::shared_ptr<sdfg::codegen::CodeSnippetFactory> snippet_factory =
         std::make_shared<sdfg::codegen::CodeSnippetFactory>(&lib_config);
 
-    auto sdfgs = this->split_sdfg(sdfg, attributes);
+    sdfg::analysis::AnalysisManager split_analysis_manager(sdfg);
+    auto sdfgs = this->split_sdfg(sdfg, split_analysis_manager, attributes);
     size_t sdfg_index = 0;
     for (auto& part_sdfg : sdfgs) {
         part_sdfg->add_metadata("source_file", source_path);
@@ -831,8 +833,12 @@ std::unique_ptr<llvm::Module> CodeGenerationPass::compile_to_ir_in_memory(
     return submod;
 }
 
-std::list<std::unique_ptr<sdfg::StructuredSDFG>> CodeGenerationPass::
-    split_sdfg(sdfg::StructuredSDFG& sdfg, const analysis::Attributes& attributes) {
+std::list<std::unique_ptr<sdfg::StructuredSDFG>> CodeGenerationPass::split_sdfg(
+    sdfg::StructuredSDFG& sdfg,
+    sdfg::analysis::AnalysisManager& analysis_manager,
+    const analysis::Attributes& attributes
+) {
+    auto& type_analysis = analysis_manager.get<sdfg::analysis::TypeAnalysis>();
     // No splitting when all buffers are empty or a copy target is TT
     bool all_empty = true;
     bool unsupported = false;
@@ -886,9 +892,8 @@ std::list<std::unique_ptr<sdfg::StructuredSDFG>> CodeGenerationPass::
             continue;
         }
         if (kernel_builder.subject().is_transient(attrs.copy_buffer)) {
-            auto buffer_type = kernel_builder.subject().type(attrs.copy_buffer).clone();
             kernel_builder.remove_container(attrs.copy_buffer);
-            kernel_builder.add_container(attrs.copy_buffer, *buffer_type, true, false);
+            kernel_builder.copy_container(sdfg, attrs.copy_buffer, sdfg::ContainerRole::Argument);
         }
     }
 
@@ -1008,15 +1013,15 @@ std::list<std::unique_ptr<sdfg::StructuredSDFG>> CodeGenerationPass::
             sdfg::builder::StructuredSDFGBuilder builder(
                 sdfg.name() + "_alloc_" + std::to_string(attr_index),
                 sdfg.type(),
-                sdfg.type(attributes.arguments.at(attr_index).copy_buffer)
+                type_analysis.declaration(attributes.arguments.at(attr_index).copy_buffer)
             );
             for (auto [key, value] : sdfg.metadata()) {
                 builder.subject().add_metadata(key, value);
             }
             for (auto& arg : sdfg.arguments()) {
-                builder.add_container(arg, sdfg.type(arg), true, false);
+                builder.copy_container(sdfg, arg, sdfg::ContainerRole::Argument);
             }
-            builder.add_container(copy_buffer, sdfg.type(copy_buffer), false, false);
+            builder.copy_container(sdfg, copy_buffer, sdfg::ContainerRole::Transient);
             auto& root = builder.subject().root();
 
             // Copy the access nodes into a new block in the allocation SDFG
@@ -1084,7 +1089,7 @@ std::list<std::unique_ptr<sdfg::StructuredSDFG>> CodeGenerationPass::
                            dynamic_cast<sdfg::offloading::ExternalDataOffloadingNode*>(libnode)) {
                 const std::string callee = external_offloading_node->callee_name() + "_alloc_" +
                                            std::to_string(external_offloading_node->transfer_index());
-                builder.add_container(callee, sdfg.type(callee), false, true);
+                builder.copy_container(sdfg, callee, sdfg::ContainerRole::External);
                 std::vector<std::string>
                     inputs(external_offloading_node->inputs().begin(), external_offloading_node->inputs().end() - 1);
                 if (!external_offloading_node->has_transfer() && external_offloading_node->is_alloc()) {
@@ -1154,15 +1159,15 @@ std::list<std::unique_ptr<sdfg::StructuredSDFG>> CodeGenerationPass::
             sdfg::builder::StructuredSDFGBuilder builder(
                 sdfg.name() + "_in_" + std::to_string(attr_index),
                 sdfg.type(),
-                sdfg.type(attributes.arguments.at(attr_index).copy_buffer)
+                type_analysis.declaration(attributes.arguments.at(attr_index).copy_buffer)
             );
             for (auto [key, value] : sdfg.metadata()) {
                 builder.subject().add_metadata(key, value);
             }
             for (auto& arg : sdfg.arguments()) {
-                builder.add_container(arg, sdfg.type(arg), true, false);
+                builder.copy_container(sdfg, arg, sdfg::ContainerRole::Argument);
             }
-            builder.add_container(copy_buffer, sdfg.type(copy_buffer), true, false);
+            builder.copy_container(sdfg, copy_buffer, sdfg::ContainerRole::Argument);
             auto& root = builder.subject().root();
 
             // Copy the access nodes into a new block in the copy-in SDFG
@@ -1225,7 +1230,7 @@ std::list<std::unique_ptr<sdfg::StructuredSDFG>> CodeGenerationPass::
                            dynamic_cast<sdfg::offloading::ExternalDataOffloadingNode*>(libnode)) {
                 const std::string callee = external_offloading_node->callee_name() + "_in_" +
                                            std::to_string(external_offloading_node->transfer_index());
-                builder.add_container(callee, sdfg.type(callee), false, true);
+                builder.copy_container(sdfg, callee, sdfg::ContainerRole::External);
                 new_libnode = &builder.add_library_node<sdfg::offloading::ExternalDataOffloadingNode>(
                     new_block,
                     external_offloading_node->debug_info(),
@@ -1410,9 +1415,9 @@ std::list<std::unique_ptr<sdfg::StructuredSDFG>> CodeGenerationPass::
                 builder.subject().add_metadata(key, value);
             }
             for (auto& arg : sdfg.arguments()) {
-                builder.add_container(arg, sdfg.type(arg), true, false);
+                builder.copy_container(sdfg, arg, sdfg::ContainerRole::Argument);
             }
-            builder.add_container(copy_buffer, sdfg.type(copy_buffer), true, false);
+            builder.copy_container(sdfg, copy_buffer, sdfg::ContainerRole::Argument);
             auto& root = builder.subject().root();
 
             // Copy the access nodes into a new block in the copy-out SDFG
@@ -1475,7 +1480,7 @@ std::list<std::unique_ptr<sdfg::StructuredSDFG>> CodeGenerationPass::
                            dynamic_cast<sdfg::offloading::ExternalDataOffloadingNode*>(libnode)) {
                 const std::string callee = external_offloading_node->callee_name() + "_out_" +
                                            std::to_string(external_offloading_node->transfer_index());
-                builder.add_container(callee, sdfg.type(callee), false, true);
+                builder.copy_container(sdfg, callee, sdfg::ContainerRole::External);
                 new_libnode = &builder.add_library_node<sdfg::offloading::ExternalDataOffloadingNode>(
                     new_block,
                     external_offloading_node->debug_info(),
@@ -1526,15 +1531,15 @@ std::list<std::unique_ptr<sdfg::StructuredSDFG>> CodeGenerationPass::
             sdfg::builder::StructuredSDFGBuilder builder(
                 sdfg.name() + "_free_" + std::to_string(attr_index),
                 sdfg.type(),
-                sdfg.type(attributes.arguments.at(attr_index).copy_buffer)
+                type_analysis.declaration(attributes.arguments.at(attr_index).copy_buffer)
             );
             for (auto [key, value] : sdfg.metadata()) {
                 builder.subject().add_metadata(key, value);
             }
             for (auto& arg : sdfg.arguments()) {
-                builder.add_container(arg, sdfg.type(arg), true, false);
+                builder.copy_container(sdfg, arg, sdfg::ContainerRole::Argument);
             }
-            builder.add_container(copy_buffer, sdfg.type(copy_buffer), true, false);
+            builder.copy_container(sdfg, copy_buffer, sdfg::ContainerRole::Argument);
             auto& root = builder.subject().root();
 
             // Copy the access nodes into a new block in the free SDFG
@@ -1582,7 +1587,7 @@ std::list<std::unique_ptr<sdfg::StructuredSDFG>> CodeGenerationPass::
                            dynamic_cast<sdfg::offloading::ExternalDataOffloadingNode*>(libnode)) {
                 const std::string callee = external_offloading_node->callee_name() + "_free_" +
                                            std::to_string(external_offloading_node->transfer_index());
-                builder.add_container(callee, sdfg.type(callee), false, true);
+                builder.copy_container(sdfg, callee, sdfg::ContainerRole::External);
                 new_libnode = &builder.add_library_node<sdfg::offloading::ExternalDataOffloadingNode>(
                     new_block,
                     external_offloading_node->debug_info(),
@@ -1660,34 +1665,34 @@ std::list<std::unique_ptr<sdfg::StructuredSDFG>> CodeGenerationPass::
         wrapper_builder.subject().add_metadata(key, value);
     }
     for (auto& arg : sdfg.arguments()) {
-        wrapper_builder.add_container(arg, sdfg.type(arg), true, false);
+        wrapper_builder.copy_container(sdfg, arg, sdfg::ContainerRole::Argument);
     }
     auto& wrapper_root = wrapper_builder.subject().root();
 
     // Add buffer containers and function containers
     sdfg::types::Function kernel_type(void_type, false);
     for (auto& arg : sdfg.arguments()) {
-        kernel_type.add_param(sdfg.type(arg));
+        kernel_type.add_param(type_analysis.declaration(arg));
     }
     for (size_t i = 0; i < attributes.arguments.size(); i++) {
         auto& attrs = attributes.arguments.at(i);
         if (attrs.copy_buffer.empty()) {
             continue;
         }
-        auto& buffer_type = sdfg.type(attrs.copy_buffer);
-        wrapper_builder.add_container(attrs.copy_buffer, buffer_type, false, false);
+        auto& buffer_type = type_analysis.declaration(attrs.copy_buffer);
+        wrapper_builder.copy_container(sdfg, attrs.copy_buffer, sdfg::ContainerRole::Transient);
         kernel_type.add_param(buffer_type);
         if (attrs.alloc) {
             sdfg::types::Function alloc_type(buffer_type, false);
             for (auto& arg : sdfg.arguments()) {
-                alloc_type.add_param(sdfg.type(arg));
+                alloc_type.add_param(type_analysis.declaration(arg));
             }
             wrapper_builder.add_container(sdfg.name() + "_alloc_" + std::to_string(i), alloc_type, false, true);
         }
         if (attrs.copy_in) {
             sdfg::types::Function copy_in_type(buffer_type, false);
             for (auto& arg : sdfg.arguments()) {
-                copy_in_type.add_param(sdfg.type(arg));
+                copy_in_type.add_param(type_analysis.declaration(arg));
             }
             copy_in_type.add_param(buffer_type);
             wrapper_builder.add_container(sdfg.name() + "_in_" + std::to_string(i), copy_in_type, false, true);
@@ -1695,7 +1700,7 @@ std::list<std::unique_ptr<sdfg::StructuredSDFG>> CodeGenerationPass::
         if (attrs.copy_out) {
             sdfg::types::Function copy_out_type(void_type, false);
             for (auto& arg : sdfg.arguments()) {
-                copy_out_type.add_param(sdfg.type(arg));
+                copy_out_type.add_param(type_analysis.declaration(arg));
             }
             copy_out_type.add_param(buffer_type);
             wrapper_builder.add_container(sdfg.name() + "_out_" + std::to_string(i), copy_out_type, false, true);
@@ -1703,7 +1708,7 @@ std::list<std::unique_ptr<sdfg::StructuredSDFG>> CodeGenerationPass::
         if (attrs.free) {
             sdfg::types::Function free_type(buffer_type, false);
             for (auto& arg : sdfg.arguments()) {
-                free_type.add_param(sdfg.type(arg));
+                free_type.add_param(type_analysis.declaration(arg));
             }
             free_type.add_param(buffer_type);
             wrapper_builder.add_container(sdfg.name() + "_free_" + std::to_string(i), free_type, false, true);
@@ -1731,8 +1736,11 @@ std::list<std::unique_ptr<sdfg::StructuredSDFG>> CodeGenerationPass::
             auto& arg = sdfg.arguments().at(i);
             auto& in_node = wrapper_builder.add_access(kernel_block, arg);
             auto& out_node = wrapper_builder.add_access(kernel_block, arg);
-            wrapper_builder.add_computational_memlet(kernel_block, in_node, libnode, conns.at(i), {}, sdfg.type(arg));
-            wrapper_builder.add_computational_memlet(kernel_block, libnode, conns.at(i), out_node, {}, sdfg.type(arg));
+            wrapper_builder
+                .add_computational_memlet(kernel_block, in_node, libnode, conns.at(i), {}, type_analysis.declaration(arg));
+            wrapper_builder.add_computational_memlet(
+                kernel_block, libnode, conns.at(i), out_node, {}, type_analysis.declaration(arg)
+            );
         }
         size_t i = sdfg.arguments().size();
         for (auto& attrs : attributes.arguments) {
@@ -1741,10 +1749,12 @@ std::list<std::unique_ptr<sdfg::StructuredSDFG>> CodeGenerationPass::
             }
             auto& in_node = wrapper_builder.add_access(kernel_block, attrs.copy_buffer);
             auto& out_node = wrapper_builder.add_access(kernel_block, attrs.copy_buffer);
-            wrapper_builder
-                .add_computational_memlet(kernel_block, in_node, libnode, conns.at(i), {}, sdfg.type(attrs.copy_buffer));
-            wrapper_builder
-                .add_computational_memlet(kernel_block, libnode, conns.at(i), out_node, {}, sdfg.type(attrs.copy_buffer));
+            wrapper_builder.add_computational_memlet(
+                kernel_block, in_node, libnode, conns.at(i), {}, type_analysis.declaration(attrs.copy_buffer)
+            );
+            wrapper_builder.add_computational_memlet(
+                kernel_block, libnode, conns.at(i), out_node, {}, type_analysis.declaration(attrs.copy_buffer)
+            );
             i++;
         }
     }
@@ -1780,16 +1790,20 @@ std::list<std::unique_ptr<sdfg::StructuredSDFG>> CodeGenerationPass::
             for (size_t j = 0; j < sdfg.arguments().size(); j++) {
                 auto& arg = sdfg.arguments().at(j);
                 auto& access_node = wrapper_builder.add_access(block, arg);
-                wrapper_builder.add_computational_memlet(block, access_node, libnode, inputs.at(j), {}, sdfg.type(arg));
+                wrapper_builder.add_computational_memlet(
+                    block, access_node, libnode, inputs.at(j), {}, type_analysis.declaration(arg)
+                );
             }
             if (attrs.copy_in) {
                 auto& access_node = wrapper_builder.add_access(block, attrs.copy_buffer);
-                wrapper_builder
-                    .add_computational_memlet(block, access_node, libnode, "_ret", {}, sdfg.type(attrs.copy_buffer));
+                wrapper_builder.add_computational_memlet(
+                    block, access_node, libnode, "_ret", {}, type_analysis.declaration(attrs.copy_buffer)
+                );
             }
             auto& access_node = wrapper_builder.add_access(block, attrs.copy_buffer);
-            wrapper_builder
-                .add_computational_memlet(block, libnode, "_ret", access_node, {}, sdfg.type(attrs.copy_buffer));
+            wrapper_builder.add_computational_memlet(
+                block, libnode, "_ret", access_node, {}, type_analysis.declaration(attrs.copy_buffer)
+            );
         }
         if (attrs.copy_out || attrs.free) {
             auto& block = wrapper_builder.add_block_after(wrapper_root, kernel_block, sdfg::DebugInfo());
@@ -1816,21 +1830,31 @@ std::list<std::unique_ptr<sdfg::StructuredSDFG>> CodeGenerationPass::
             for (size_t j = 0; j < sdfg.arguments().size(); j++) {
                 auto& arg = sdfg.arguments().at(j);
                 auto& access_node = wrapper_builder.add_access(block, arg);
-                wrapper_builder.add_computational_memlet(block, access_node, libnode, inputs.at(j), {}, sdfg.type(arg));
+                wrapper_builder.add_computational_memlet(
+                    block, access_node, libnode, inputs.at(j), {}, type_analysis.declaration(arg)
+                );
             }
             auto& in_node = wrapper_builder.add_access(block, attrs.copy_buffer);
             auto& out_node = wrapper_builder.add_access(block, attrs.copy_buffer);
             if (attrs.copy_out) {
                 wrapper_builder.add_computational_memlet(
-                    block, in_node, libnode, "_arg" + std::to_string(inputs.size()), {}, sdfg.type(attrs.copy_buffer)
+                    block,
+                    in_node,
+                    libnode,
+                    "_arg" + std::to_string(inputs.size()),
+                    {},
+                    type_analysis.declaration(attrs.copy_buffer)
                 );
-                wrapper_builder
-                    .add_computational_memlet(block, libnode, inputs.at(i), out_node, {}, sdfg.type(attrs.copy_buffer));
+                wrapper_builder.add_computational_memlet(
+                    block, libnode, inputs.at(i), out_node, {}, type_analysis.declaration(attrs.copy_buffer)
+                );
             } else {
-                wrapper_builder
-                    .add_computational_memlet(block, in_node, libnode, "_ptr", {}, sdfg.type(attrs.copy_buffer));
-                wrapper_builder
-                    .add_computational_memlet(block, libnode, "_ptr", out_node, {}, sdfg.type(attrs.copy_buffer));
+                wrapper_builder.add_computational_memlet(
+                    block, in_node, libnode, "_ptr", {}, type_analysis.declaration(attrs.copy_buffer)
+                );
+                wrapper_builder.add_computational_memlet(
+                    block, libnode, "_ptr", out_node, {}, type_analysis.declaration(attrs.copy_buffer)
+                );
             }
         }
     }

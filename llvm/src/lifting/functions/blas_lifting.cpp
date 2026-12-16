@@ -103,7 +103,7 @@ sdfg::control_flow::State& BLASLifting::visit_dot(
         this->builder_.add_container(output, *output_type);
     }
     auto& output_node = this->builder_.add_access(current_state, output, dbg_info);
-    auto& output_type = dynamic_cast<const sdfg::types::Scalar&>(this->builder_.subject().type(output_node.data()));
+    auto& output_type = this->builder_.subject().scalar_type(output_node.data());
 
     this->builder_.add_computational_memlet(current_state, dot_node, "__out", output_node, {}, base_type, dbg_info);
 
