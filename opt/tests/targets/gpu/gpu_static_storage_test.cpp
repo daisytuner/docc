@@ -33,7 +33,7 @@ struct StaticChain {
         auto& root = builder.subject().root();
         types::Scalar i32(types::PrimitiveType::Int32);
         types::Scalar f32(types::PrimitiveType::Float);
-        types::Pointer dev_ptr(types::StorageType("AMD_Generic"), 0, "", f32);
+        types::Pointer dev_ptr(types::StorageType::AMD_Generic(), 0, "", f32);
         types::Array static_array(types::StorageType::GPU_Static(), 16, "", f32, symbolic::integer(kExtent));
 
         builder.add_container("__daisy_hip_src", dev_ptr, true);
@@ -121,7 +121,7 @@ TEST(GpuStaticStorageTest, StorageTypeIdentity) {
     EXPECT_TRUE(storage.is_gpu_static());
     EXPECT_TRUE(storage.is_device());
     EXPECT_FALSE(types::StorageType::NV_Global().is_gpu_static());
-    EXPECT_FALSE(types::StorageType("AMD_Generic").is_gpu_static());
+    EXPECT_FALSE(types::StorageType::AMD_Generic().is_gpu_static());
 }
 
 /// Base: a single static buffer is defined exactly once at file scope of each kernel using it, before the

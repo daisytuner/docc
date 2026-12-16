@@ -38,7 +38,7 @@ struct WaveKernel {
         auto& root = builder.subject().root();
         types::Scalar i32(types::PrimitiveType::Int32);
         types::Scalar f32(types::PrimitiveType::Float);
-        types::Pointer dev_ptr(types::StorageType("AMD_Generic"), 0, "", f32);
+        types::Pointer dev_ptr(types::StorageType::AMD_Generic(), 0, "", f32);
         builder.add_container("g", i32);
         builder.add_container("w", i32);
         builder.add_container("c", i32);

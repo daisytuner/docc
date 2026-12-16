@@ -37,7 +37,7 @@ std::unique_ptr<codegen::LanguageExtension> ROCMReduceDispatcher::create_device_
 }
 
 bool ROCMReduceDispatcher::is_device_pointer_storage(const types::StorageType& storage) const {
-    return storage.value() == "AMD_Generic";
+    return storage.is_amd_generic();
 }
 
 std::string ROCMReduceDispatcher::kernel_file_extension() const {
