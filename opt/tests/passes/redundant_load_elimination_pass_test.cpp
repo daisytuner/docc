@@ -133,8 +133,8 @@ TEST(RedundantLoadEliminationPassTest, ConsecutiveWriteSameIndex_RemovesFirstWri
     ASSERT_NE(result_block, nullptr);
     auto& dataflow = result_block->dataflow();
 
-    // Of the two access nodes for "A", exactly one is fully disconnected (the
-    // removed redundant write) and exactly one still carries the kept write.
+    // The removed redundant write leaves no access node for "A" without edges, which dead data elimination, removing
+    // A's container with the access nodes it reaches through edges, would leave behind; one carries the kept write.
     size_t disconnected_a = 0;
     size_t written_a = 0;
     for (auto& node : dataflow.nodes()) {
@@ -148,7 +148,7 @@ TEST(RedundantLoadEliminationPassTest, ConsecutiveWriteSameIndex_RemovesFirstWri
             }
         }
     }
-    EXPECT_EQ(disconnected_a, 1);
+    EXPECT_EQ(disconnected_a, 0);
     EXPECT_EQ(written_a, 1);
 
     // No copy-back tasklet is generated for a redundant write, so the bypass is

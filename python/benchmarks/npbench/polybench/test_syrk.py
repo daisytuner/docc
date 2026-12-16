@@ -32,20 +32,20 @@ def kernel(alpha, beta, C, A):
 def test_syrk(target):
     verifier = None
     if target == "none":
-        verifier = SDFGVerification(verification={"MAP": 4, "SEQUENTIAL": 6, "FOR": 2})
+        verifier = SDFGVerification(verification={"MAP": 2, "SEQUENTIAL": 4, "FOR": 2})
     elif target == "sequential":
-        verifier = SDFGVerification(verification={"MAP": 4, "SEQUENTIAL": 6, "FOR": 2})
+        verifier = SDFGVerification(verification={"MAP": 2, "SEQUENTIAL": 4, "FOR": 2})
     elif target == "openmp":
         verifier = SDFGVerification(
-            verification={"MAP": 4, "SEQUENTIAL": 6, "FOR": 2},
+            verification={"MAP": 2, "SEQUENTIAL": 3, "FOR": 2},
         )
     elif target == "cuda":
         verifier = SDFGVerification(
-            verification={"MAP": 4, "SEQUENTIAL": 6, "FOR": 2},
+            verification={"MAP": 3, "SEQUENTIAL": 3, "FOR": 2},
         )
     elif target == "rocm":
         verifier = SDFGVerification(
-            verification={"MAP": 4, "SEQUENTIAL": 6, "FOR": 2},
+            verification={"MAP": 3, "SEQUENTIAL": 3, "FOR": 2},
         )
     run_pytest(initialize, kernel, PARAMETERS, target, verifier=verifier)
 
