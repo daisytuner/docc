@@ -1,7 +1,9 @@
 #include "sdfg/transformations/offloading/offload_transform.h"
 
 #include <map>
+#include <memory>
 #include <string>
+#include <unordered_map>
 
 #include "sdfg/analysis/type_analysis.h"
 #include "sdfg/data_flow/access_node.h"
@@ -146,6 +148,20 @@ void OffloadTransform::apply(builder::StructuredSDFGBuilder& builder, analysis::
     // Infer subsets for arguments
     auto& argument_sizes = arguments_analysis.argument_sizes(analysis_manager, this->loop_, allow_dynamic_sizes_);
 
+    // The offloading memlets of a pointer argument carry the element its transfer was sized with.
+    auto& type_analysis = analysis_manager.get<analysis::TypeAnalysis>();
+    std::unordered_map<std::string, std::unique_ptr<types::IType>> elements;
+    for (auto& [argument, meta] : arguments) {
+        if (!meta.is_ptr) {
+            continue;
+        }
+        auto element = type_analysis.element_type_or_hint(argument, &this->loop_);
+        elements.emplace(argument, element ? element->clone() : nullptr);
+    }
+    auto transfer_type = [&](const std::string& container, const std::string& argument) {
+        return types::with_pointee(type_analysis.declaration(container), elements.at(argument).get());
+    };
+
     auto parent_scope = static_cast<structured_control_flow::Sequence*>(this->loop_.get_parent());
 
     // Key the device-buffer names by THIS map's element id so every offloaded loop nest gets its own SSA device
@@ -169,7 +185,11 @@ void OffloadTransform::apply(builder::StructuredSDFGBuilder& builder, analysis::
         auto argument_device = container_prefix + argument;
         auto& new_block = builder.add_block_before(*parent_scope, this->loop_, this->loop_.debug_info());
         auto& size = argument_sizes.at(argument);
-        copy_to_device_with_allocation(builder, argument, argument_device, size, SymEngine::null, new_block);
+        auto host_type = transfer_type(argument, argument);
+        auto device_type = transfer_type(argument_device, argument);
+        copy_to_device_with_allocation(
+            builder, argument, argument_device, *host_type, *device_type, size, SymEngine::null, new_block
+        );
     }
 
     update_loop_containers(arguments, container_prefix);
@@ -182,10 +202,14 @@ void OffloadTransform::apply(builder::StructuredSDFGBuilder& builder, analysis::
         auto argument_device = container_prefix + argument;
         auto& new_block = builder.add_block_after(*parent_scope, this->loop_, this->loop_.debug_info());
         auto& size = argument_sizes.at(argument);
+        auto host_type = transfer_type(argument, argument);
+        auto device_type = transfer_type(argument_device, argument);
         if (!skip_unneeded_d2h_ || meta.is_output) {
-            copy_from_device_with_free(builder, new_block, argument, argument_device, size, SymEngine::null);
+            copy_from_device_with_free(
+                builder, new_block, argument, argument_device, *host_type, *device_type, size, SymEngine::null
+            );
         } else {
-            deallocate_device_arg(builder, new_block, argument_device, size, SymEngine::null);
+            deallocate_device_arg(builder, new_block, argument_device, *device_type, size, SymEngine::null);
         }
     }
 

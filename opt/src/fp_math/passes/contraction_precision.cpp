@@ -6,6 +6,7 @@
 #include <stdexcept>
 #include <unordered_set>
 
+#include "sdfg/analysis/type_analysis.h"
 #include "sdfg/data_flow/library_nodes/math/blas/batched_gemm_node.h"
 #include "sdfg/data_flow/library_nodes/math/blas/dot_node.h"
 #include "sdfg/data_flow/library_nodes/math/blas/gemm_node.h"
@@ -341,7 +342,10 @@ bool multiplies_floats(const data_flow::LibraryNode& node) {
 } // namespace
 
 std::vector<std::string> check_precision(
-    StructuredSDFG& sdfg, const docc::target::TargetPrecision& target, const ContractionPrecision& precision
+    StructuredSDFG& sdfg,
+    analysis::AnalysisManager& analysis_manager,
+    const docc::target::TargetPrecision& target,
+    const ContractionPrecision& precision
 ) {
     std::set<types::PrimitiveType> unstored(target.widened_float_types.begin(), target.widened_float_types.end());
     unstored.insert({types::PrimitiveType::Float8E4M3, types::PrimitiveType::Float8E5M2});
@@ -350,9 +354,11 @@ std::vector<std::string> check_precision(
     };
 
     std::vector<std::string> violations;
+    auto& type_analysis = analysis_manager.get<analysis::TypeAnalysis>();
     for (auto& name : sdfg.containers()) {
-        if (holds(sdfg.type(name), unstored)) {
-            violations.push_back("container " + name + " holds " + unstored_name(sdfg.type(name)));
+        auto& declaration = type_analysis.declaration(name);
+        if (holds(declaration, unstored)) {
+            violations.push_back("container " + name + " holds " + unstored_name(declaration));
         }
     }
     bool native = precision.kind == ContractionPrecision::Kind::Native;
@@ -427,8 +433,9 @@ bool lower_precision(
         changed |= widening.run(builder, analysis_manager);
     }
 
-    auto violations =
-        check_precision(builder.subject(), target_precision, ContractionPrecision::parse(options.contraction_precision));
+    auto violations = check_precision(
+        builder.subject(), analysis_manager, target_precision, ContractionPrecision::parse(options.contraction_precision)
+    );
     if (!violations.empty()) {
         std::string message = "The SDFG does not compute in the precision of target '" + options.target + "'" +
                               (widen_floats ? "" : ", and this frontend does not widen the floats it does not store") +

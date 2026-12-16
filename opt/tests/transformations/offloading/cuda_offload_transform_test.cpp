@@ -17,6 +17,7 @@
 #include "sdfg/symbolic/symbolic.h"
 #include "sdfg/targets/cuda/cuda.h"
 #include "sdfg/targets/gpu/gpu_schedule_type.h"
+#include "sdfg/targets/offloading/data_offloading_node.h"
 #include "sdfg/transformations/offloading/rocm_offload_transform.h"
 #include "sdfg/types/pointer.h"
 #include "sdfg/types/scalar.h"
@@ -173,6 +174,54 @@ TYPED_TEST(GPUOffloadSweepTest, MarkedLoopsReuseAnalysesDuringSweep) {
     }
     EXPECT_TRUE(sweep->children.empty());
     analysis_manager.invalidate_all();
+}
+
+TYPED_TEST(GPUOffloadSweepTest, OpaqueArgumentTransfersCarryTheElement) {
+    // `A` is declared `void*` and written as float: its offloading memlets point to float.
+    builder::StructuredSDFGBuilder builder("gpu_offload_opaque_transfer", FunctionType_CPU);
+    auto& root = builder.subject().root();
+
+    types::Scalar f32(types::PrimitiveType::Float);
+    builder.add_container("i", types::Scalar(types::PrimitiveType::Int64));
+    builder.add_container("A", types::Pointer(), /*is_argument=*/true);
+
+    auto i = symbolic::symbol("i");
+    auto& map = builder.add_map(
+        root,
+        i,
+        symbolic::Lt(i, symbolic::integer(1024)),
+        symbolic::zero(),
+        symbolic::add(i, symbolic::one()),
+        ScheduleType_Sequential::create()
+    );
+    auto& block = builder.add_block(map.root());
+    auto& write = builder.add_access(block, "A");
+    auto& constant = builder.add_constant(block, "0", f32);
+    auto& tasklet = builder.add_tasklet(block, data_flow::TaskletCode::assign, "out_", {"in_"});
+    builder.add_computational_memlet(block, constant, tasklet, "in_", {}, f32);
+    builder.add_computational_memlet(block, tasklet, "out_", write, {i}, types::Pointer(f32));
+
+    analysis::AnalysisManager analysis_manager(builder.subject());
+    TypeParam transform(map, symbolic::integer(1024), gpu::TargetLevel::X_GRID);
+    ASSERT_TRUE(transform.can_be_applied(builder, analysis_manager));
+    transform.apply(builder, analysis_manager);
+
+    size_t transfer_memlets = 0;
+    for (size_t index = 0; index < root.size(); ++index) {
+        auto* transfer_block = dynamic_cast<structured_control_flow::Block*>(&root.at(index));
+        if (transfer_block == nullptr) {
+            continue;
+        }
+        for (auto& memlet : transfer_block->dataflow().edges()) {
+            if (dynamic_cast<const offloading::DataOffloadingNode*>(&memlet.src()) == nullptr &&
+                dynamic_cast<const offloading::DataOffloadingNode*>(&memlet.dst()) == nullptr) {
+                continue;
+            }
+            ++transfer_memlets;
+            EXPECT_EQ(memlet.base_type(), types::Pointer(f32));
+        }
+    }
+    EXPECT_GT(transfer_memlets, 0u);
 }
 
 // --- Grid target levels: positive (within limit) ---------------------------

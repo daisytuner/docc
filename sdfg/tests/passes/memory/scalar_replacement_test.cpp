@@ -150,6 +150,27 @@ TEST(ScalarReplacementTest, ReplacesAnOpaquePointer) {
     EXPECT_TRUE(program.replaced());
 }
 
+// t written as a float and read as an int32 of the same width: a float scalar would convert the value instead.
+TEST(ScalarReplacementTest, KeepsAPointerReadAsAnotherElementOfTheSameWidth) {
+    Program program{types::Pointer()};
+    const types::Pointer int_pointer{types::Scalar(types::PrimitiveType::Int32)};
+    program.builder.add_container("z", int_pointer, true);
+    program.allocate(program.root());
+    program.copy(program.root(), "x", "t");
+    auto& block = program.builder.add_block(program.root());
+    auto& assign = program.builder.add_tasklet(block, data_flow::TaskletCode::assign, "_out", {"_in"});
+    program.builder.add_computational_memlet(
+        block, program.builder.add_access(block, "t"), assign, "_in", {symbolic::zero()}, int_pointer
+    );
+    program.builder.add_computational_memlet(
+        block, assign, "_out", program.builder.add_access(block, "z"), {symbolic::zero()}, int_pointer
+    );
+    program.free(program.root());
+
+    EXPECT_FALSE(program.run());
+    EXPECT_EQ(program.sdfg().type("t"), types::Pointer());
+}
+
 // Its memory from the stack instead.
 TEST(ScalarReplacementTest, ReplacesAnAlloca) {
     Program program;

@@ -27,6 +27,13 @@ public:
      */
     bool can_be_applied(builder::StructuredSDFGBuilder& builder, analysis::AnalysisManager& analysis_manager) override;
 
+    /**
+     * @brief Offloads the loop: allocates device buffers for its pointer arguments, copies them in before and out
+     * after the loop and renames the loop's accesses to the device buffers.
+     *
+     * The offloading memlets of a pointer argument point to the element its transfer is sized with (see
+     * can_be_applied).
+     */
     void apply(builder::StructuredSDFGBuilder& builder, analysis::AnalysisManager& analysis_manager) override;
 
 
@@ -71,53 +78,93 @@ protected:
         symbolic::Expression arg_size
     ) = 0;
 
+    /**
+     * @brief Adds a node to @p alloc_block that allocates @p device_arg_name on the device.
+     * @param device_type Type of the device buffer's memlets (a pointer to the transferred element)
+     */
     virtual void allocate_device_arg(
         builder::StructuredSDFGBuilder& builder,
         Block& alloc_block,
         std::string host_arg_name,
         std::string device_arg_name,
+        const types::IType& device_type,
         symbolic::Expression arg_size,
         symbolic::Expression page_size
     ) = 0;
 
+    /**
+     * @brief Adds a node to @p dealloc_block that frees @p device_arg_name.
+     * @param device_type Type of the device buffer's memlets (a pointer to the transferred element)
+     */
     virtual void deallocate_device_arg(
         builder::StructuredSDFGBuilder& builder,
         Block& dealloc_block,
         std::string device_arg_name,
+        const types::IType& device_type,
         symbolic::Expression arg_size,
         symbolic::Expression page_size
     ) = 0;
 
+    /**
+     * @brief Adds a node to @p copy_block that copies @p size bytes from @p host_arg_name to @p device_arg_name.
+     * @param host_type Type of the host buffer's memlet (a pointer to the transferred element)
+     * @param device_type Type of the device buffer's memlet (a pointer to the transferred element)
+     */
     virtual void copy_to_device(
         builder::StructuredSDFGBuilder& builder,
         std::string host_arg_name,
         std::string device_arg_name,
-        symbolic::Expression size,
-        symbolic::Expression page_size,
-        Block& copy_block
-    ) = 0;
-    virtual void copy_to_device_with_allocation(
-        builder::StructuredSDFGBuilder& builder,
-        std::string host_arg_name,
-        std::string device_arg_name,
+        const types::IType& host_type,
+        const types::IType& device_type,
         symbolic::Expression size,
         symbolic::Expression page_size,
         Block& copy_block
     ) = 0;
 
+    /**
+     * @brief Like copy_to_device, but the node also allocates @p device_arg_name.
+     * @param host_type Type of the host buffer's memlet (a pointer to the transferred element)
+     * @param device_type Type of the device buffer's memlets (a pointer to the transferred element)
+     */
+    virtual void copy_to_device_with_allocation(
+        builder::StructuredSDFGBuilder& builder,
+        std::string host_arg_name,
+        std::string device_arg_name,
+        const types::IType& host_type,
+        const types::IType& device_type,
+        symbolic::Expression size,
+        symbolic::Expression page_size,
+        Block& copy_block
+    ) = 0;
+
+    /**
+     * @brief Adds a node to @p copy_out_block that copies @p size bytes from @p device_arg_name to @p host_arg_name.
+     * @param host_type Type of the host buffer's memlet (a pointer to the transferred element)
+     * @param device_type Type of the device buffer's memlet (a pointer to the transferred element)
+     */
     virtual void copy_from_device(
         builder::StructuredSDFGBuilder& builder,
         Block& copy_out_block,
         std::string host_arg_name,
         std::string device_arg_name,
+        const types::IType& host_type,
+        const types::IType& device_type,
         symbolic::Expression size,
         symbolic::Expression page_size
     ) = 0;
+
+    /**
+     * @brief Like copy_from_device, but the node also frees @p device_arg_name.
+     * @param host_type Type of the host buffer's memlet (a pointer to the transferred element)
+     * @param device_type Type of the device buffer's memlets (a pointer to the transferred element)
+     */
     virtual void copy_from_device_with_free(
         builder::StructuredSDFGBuilder& builder,
         Block& copy_out_block,
         std::string host_arg_name,
         std::string device_arg_name,
+        const types::IType& host_type,
+        const types::IType& device_type,
         symbolic::Expression size,
         symbolic::Expression page_size
     ) = 0;
