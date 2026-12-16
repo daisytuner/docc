@@ -12,10 +12,12 @@ namespace sdfg::tenstorrent::blas {
 GEMMNodeDispatcher_Tenstorrent::GEMMNodeDispatcher_Tenstorrent(
     sdfg::codegen::LanguageExtension& language_extension,
     const sdfg::Function& function,
+    analysis::AnalysisManager& analysis_manager,
     const sdfg::data_flow::DataFlowGraph& data_flow_graph,
     const sdfg::math::blas::GEMMNode& node
 )
-    : LibraryNodeDispatcherBase(language_extension, function, data_flow_graph, node) {}
+    : LibraryNodeDispatcherBase(language_extension, function, analysis_manager, data_flow_graph, node) {
+}
 
 std::vector<const data_flow::AccessNode*>
 find_gemm_access_nodes(const data_flow::DataFlowGraph& dfg, const math::blas::GEMMNode& node) {

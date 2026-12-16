@@ -226,8 +226,9 @@ static std::string dispatch_block_reduce(
     if (opaque_accumulator) {
         auto& allocation = static_cast<structured_control_flow::Block&>(root.at(0));
         auto* malloc_node = *allocation.dataflow().library_nodes().begin();
-        CUDADataOffloadingNodeDispatcher
-            allocation_dispatcher(language_extension, builder.subject(), allocation.dataflow(), *malloc_node);
+        CUDADataOffloadingNodeDispatcher allocation_dispatcher(
+            language_extension, builder.subject(), analysis_manager, allocation.dataflow(), *malloc_node
+        );
         codegen::PrettyPrinter allocation_stream;
         allocation_dispatcher.dispatch(allocation_stream, globals_stream, library_snippet_factory);
         EXPECT_EQ(language_extension.declaration("acc", builder.subject().type("acc")), "void* acc");

@@ -42,7 +42,9 @@ TEST(ROCMD2HTransferTest, DispatcherNoThrow) {
     codegen::PrettyPrinter globals_printer;
     codegen::CodeSnippetFactory snippet_factory;
 
-    ROCMDataOffloadingNodeDispatcher dispatcher(language_extension, builder.subject(), block.dataflow(), d2h_node);
+    sdfg::analysis::AnalysisManager analysis_manager(builder.subject());
+    ROCMDataOffloadingNodeDispatcher
+        dispatcher(language_extension, builder.subject(), analysis_manager, block.dataflow(), d2h_node);
     EXPECT_NO_THROW(dispatcher.dispatch(pretty_printer, globals_printer, snippet_factory));
 }
 
@@ -76,7 +78,9 @@ TEST(ROCMH2DTransferTest, DispatcherNoThrow) {
     codegen::PrettyPrinter globals_printer;
     codegen::CodeSnippetFactory snippet_factory;
 
-    ROCMDataOffloadingNodeDispatcher dispatcher(language_extension, builder.subject(), block.dataflow(), h2d_node);
+    sdfg::analysis::AnalysisManager analysis_manager(builder.subject());
+    ROCMDataOffloadingNodeDispatcher
+        dispatcher(language_extension, builder.subject(), analysis_manager, block.dataflow(), h2d_node);
     EXPECT_NO_THROW(dispatcher.dispatch(pretty_printer, globals_printer, snippet_factory));
 }
 
@@ -109,7 +113,9 @@ TEST(ROCMMallocTest, DispatcherNoThrow) {
     codegen::PrettyPrinter globals_printer;
     codegen::CodeSnippetFactory snippet_factory;
 
-    ROCMDataOffloadingNodeDispatcher dispatcher(language_extension, builder.subject(), block.dataflow(), malloc_node);
+    sdfg::analysis::AnalysisManager analysis_manager(builder.subject());
+    ROCMDataOffloadingNodeDispatcher
+        dispatcher(language_extension, builder.subject(), analysis_manager, block.dataflow(), malloc_node);
     EXPECT_NO_THROW(dispatcher.dispatch(pretty_printer, globals_printer, snippet_factory));
 }
 
@@ -140,7 +146,9 @@ TEST(ROCMFreeTest, DispatcherNoThrow) {
     codegen::PrettyPrinter globals_printer;
     codegen::CodeSnippetFactory snippet_factory;
 
-    ROCMDataOffloadingNodeDispatcher dispatcher(language_extension, builder.subject(), block.dataflow(), free_node);
+    sdfg::analysis::AnalysisManager analysis_manager(builder.subject());
+    ROCMDataOffloadingNodeDispatcher
+        dispatcher(language_extension, builder.subject(), analysis_manager, block.dataflow(), free_node);
     EXPECT_NO_THROW(dispatcher.dispatch(pretty_printer, globals_printer, snippet_factory));
 }
 
@@ -210,7 +218,8 @@ TEST(RocBlasTest, GemmNodeWithoutDataTransfers_DoublePrecisionNoThrow) {
     ASSERT_NE(dispatcher_fn, nullptr);
 
     codegen::CLanguageExtension language_extension(sdfg);
-    auto dispatcher = dispatcher_fn(language_extension, sdfg, block.dataflow(), gemm_node);
+    sdfg::analysis::AnalysisManager analysis_manager(sdfg);
+    auto dispatcher = dispatcher_fn(language_extension, sdfg, analysis_manager, block.dataflow(), gemm_node);
 
     codegen::PrettyPrinter stream;
     codegen::PrettyPrinter globals_stream;
@@ -284,7 +293,8 @@ TEST(RocBlasTest, GemmNodeWithoutDataTransfers_HalfPrecisionEmitsHgemm) {
     ASSERT_NE(dispatcher_fn, nullptr);
 
     codegen::CLanguageExtension language_extension(sdfg);
-    auto dispatcher = dispatcher_fn(language_extension, sdfg, block.dataflow(), gemm_node);
+    sdfg::analysis::AnalysisManager analysis_manager(sdfg);
+    auto dispatcher = dispatcher_fn(language_extension, sdfg, analysis_manager, block.dataflow(), gemm_node);
 
     codegen::PrettyPrinter stream;
     codegen::PrettyPrinter globals_stream;
@@ -366,7 +376,8 @@ TEST(RocBlasTest, GemmNodeWithDataTransfers_HalfPrecisionUsesFloat16Buffers) {
     ASSERT_NE(dispatcher_fn, nullptr);
 
     codegen::CLanguageExtension language_extension(sdfg);
-    auto dispatcher = dispatcher_fn(language_extension, sdfg, block.dataflow(), gemm_node);
+    sdfg::analysis::AnalysisManager analysis_manager(sdfg);
+    auto dispatcher = dispatcher_fn(language_extension, sdfg, analysis_manager, block.dataflow(), gemm_node);
 
     codegen::PrettyPrinter stream;
     codegen::PrettyPrinter globals_stream;
@@ -449,7 +460,8 @@ TEST(RocBlasTest, GemmNodeWithoutDataTransfers_BFloat16EmitsGemmEx) {
     ASSERT_NE(dispatcher_fn, nullptr);
 
     codegen::CLanguageExtension language_extension(sdfg);
-    auto dispatcher = dispatcher_fn(language_extension, sdfg, block.dataflow(), gemm_node);
+    sdfg::analysis::AnalysisManager analysis_manager(sdfg);
+    auto dispatcher = dispatcher_fn(language_extension, sdfg, analysis_manager, block.dataflow(), gemm_node);
 
     codegen::PrettyPrinter stream;
     codegen::PrettyPrinter globals_stream;
@@ -536,7 +548,8 @@ TEST(RocBlasTest, GemmNodeWithDataTransfers_BFloat16UsesBFloat16Buffers) {
     ASSERT_NE(dispatcher_fn, nullptr);
 
     codegen::CLanguageExtension language_extension(sdfg);
-    auto dispatcher = dispatcher_fn(language_extension, sdfg, block.dataflow(), gemm_node);
+    sdfg::analysis::AnalysisManager analysis_manager(sdfg);
+    auto dispatcher = dispatcher_fn(language_extension, sdfg, analysis_manager, block.dataflow(), gemm_node);
 
     codegen::PrettyPrinter stream;
     codegen::PrettyPrinter globals_stream;

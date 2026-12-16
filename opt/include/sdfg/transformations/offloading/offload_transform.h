@@ -46,13 +46,18 @@ protected:
 
     virtual std::string copy_prefix() = 0;
 
-    /// @brief Moves the containers in @p locals, which only the offloaded loop uses, to local_device_storage_type().
+    /**
+     * @brief Moves the containers in @p locals, which only the offloaded loop uses, from the host stack to
+     * local_device_storage_type(). Locals already placed elsewhere (e.g. in shared memory) keep their storage.
+     */
     template<class Container>
     void allocate_locals_on_device_stack(
         builder::StructuredSDFGBuilder& builder, analysis::AnalysisManager& analysis_manager, Container& locals
     ) {
         for (auto& local : locals) {
-            builder.change_storage_type(local, local_device_storage_type());
+            if (builder.subject().storage_type(local).is_cpu_stack()) {
+                builder.change_storage_type(local, local_device_storage_type());
+            }
         }
     }
 
