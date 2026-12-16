@@ -66,7 +66,9 @@ class TestTypes:
         dtype, _ = DTYPES[name]
         a, b = _operands(dtype)
         sdfg = native(_add, symbolic_shapes=False).to_sdfg(a[:, :16], b[:24])
-        arguments = [sdfg.type(argument).primitive_type for argument in ("a", "b")]
+        arguments = [
+            sdfg.declaration(argument).primitive_type for argument in ("a", "b")
+        ]
         assert arguments == [PRIMITIVE_TYPES[name]] * 2
 
 
@@ -231,6 +233,6 @@ class TestWidening:
         """The compiled program takes Float and records the caller's types."""
         a, b = _operands(ml_dtypes.bfloat16)
         compiled = native(_product, symbolic_shapes=False).compile(a[:, :16], b[:24])
-        assert compiled.sdfg.type("a").primitive_type == PrimitiveType.Float
+        assert compiled.sdfg.declaration("a").primitive_type == PrimitiveType.Float
         recorded = json.loads(compiled.sdfg.metadata("widened_argument_types"))
         assert recorded == {"a": "BFloat", "b": "BFloat", "_docc_ret_0": "BFloat"}
