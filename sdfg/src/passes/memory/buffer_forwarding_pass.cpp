@@ -1,4 +1,6 @@
 #include "sdfg/passes/memory/buffer_forwarding_pass.h"
+#include "sdfg/analysis/type_analysis.h"
+#include "sdfg/types/utils.h"
 
 #include <functional>
 #include <optional>
@@ -119,7 +121,10 @@ memory::Box whole(const TensorLayout& layout) {
 
 /// The copy @p node is, if it is a block that only copies a transient into one of @p results.
 std::optional<Copy> view_copy(
-    const Function& function, structured_control_flow::ControlFlowNode& node, const std::set<std::string>& results
+    const Function& function,
+    const analysis::TypeAnalysis& type_analysis,
+    structured_control_flow::ControlFlowNode& node,
+    const std::set<std::string>& results
 ) {
     auto* block = dynamic_cast<structured_control_flow::Block*>(&node);
     if (!block) {
@@ -152,10 +157,10 @@ std::optional<Copy> view_copy(
         !results.contains(target)) {
         return std::nullopt;
     }
-    auto* source_type = dynamic_cast<const types::Pointer*>(&function.type(source));
-    auto* target_type = dynamic_cast<const types::Pointer*>(&function.type(target));
-    if (!source_type || !target_type || !source_type->has_pointee_type() || !target_type->has_pointee_type() ||
-        source_type->pointee_type().primitive_type() != target_type->pointee_type().primitive_type()) {
+    auto* source_element = type_analysis.element_type_or_hint(source);
+    auto* target_element = type_analysis.element_type_or_hint(target);
+    if (function.kind(source) != types::TypeID::Pointer || function.kind(target) != types::TypeID::Pointer ||
+        !source_element || !target_element || source_element->primitive_type() != target_element->primitive_type()) {
         return std::nullopt;
     }
     return Copy{source, target, copy->layout_x(), copy->layout_y()};
@@ -320,11 +325,20 @@ bool forward(
         return false;
     }
 
+    // The rewrites run below and keep a reference to the type of the relocated accesses.
+    std::unique_ptr<types::IType> pointer_type;
     std::vector<std::function<void()>> rewrites;
     if (!rename) {
         auto& layouts = analysis_manager.get<memory::LayoutAnalysis>();
         auto& assumptions = analysis_manager.get<analysis::AssumptionsAnalysis>();
-        auto& pointer = sdfg.type(copy.target);
+        // Relocated accesses address the target's elements linearly.
+        auto& type_analysis = analysis_manager.get<analysis::TypeAnalysis>();
+        auto* element = type_analysis.element_type_or_hint(copy.target);
+        if (!element) {
+            return false;
+        }
+        pointer_type = types::with_pointee(type_analysis.declaration(copy.target), element);
+        auto& pointer = *pointer_type;
         bool relocatable = true;
         for (auto i : users) {
             visitor::for_each_block(
@@ -386,7 +400,8 @@ bool BufferForwardingPass::run_pass(builder::StructuredSDFGBuilder& builder, ana
     auto& root = builder.subject().root();
     bool changed = false;
     for (size_t position = 0; position < root.size();) {
-        auto copy = view_copy(builder.subject(), root.at(position), results_);
+        auto copy =
+            view_copy(builder.subject(), analysis_manager.get<analysis::TypeAnalysis>(), root.at(position), results_);
         if (copy && forward(builder, analysis_manager, position, *copy)) {
             analysis_manager.invalidate_all();
             changed = true;
