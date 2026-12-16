@@ -47,17 +47,17 @@ sdfg::control_flow::State& LibFuncLifting::visit_tasklet(
 
     // Define Output
     std::string output = utils::get_name(instruction);
+    auto lifted_type = utils::get_type(
+        this->builder_,
+        this->anonymous_types_mapping_,
+        this->DL_,
+        instruction->getType(),
+        utils::get_storage_type(this->target_type_, 0)
+    );
     if (!this->builder_.subject().exists(output)) {
-        auto output_type = utils::get_type(
-            this->builder_,
-            this->anonymous_types_mapping_,
-            this->DL_,
-            instruction->getType(),
-            utils::get_storage_type(this->target_type_, 0)
-        );
-        this->builder_.add_container(output, *output_type);
+        this->builder_.add_container(output, *lifted_type);
     }
-    auto& output_type = this->builder_.subject().type(output);
+    auto& output_type = *lifted_type;
     assert(
         (output_type.type_id() == sdfg::types::TypeID::Scalar ||
          output_type.type_id() == sdfg::types::TypeID::Structure) &&
@@ -108,7 +108,7 @@ sdfg::control_flow::State& LibFuncLifting::visit_tasklet(
                 if (auto const_node = dynamic_cast<sdfg::data_flow::ConstantNode*>(in_node)) {
                     in_type = &const_node->type();
                 } else {
-                    in_type = &this->builder_.subject().type(in_node->data());
+                    in_type = &this->builder_.subject().value_type(in_node->data());
                 }
 
                 this->builder_
@@ -183,17 +183,17 @@ sdfg::control_flow::State& LibFuncLifting::visit_math(
 
     // Define Output
     std::string output = utils::get_name(instruction);
+    auto lifted_type = utils::get_type(
+        this->builder_,
+        this->anonymous_types_mapping_,
+        this->DL_,
+        instruction->getType(),
+        utils::get_storage_type(this->target_type_, 0)
+    );
     if (!this->builder_.subject().exists(output)) {
-        auto output_type = utils::get_type(
-            this->builder_,
-            this->anonymous_types_mapping_,
-            this->DL_,
-            instruction->getType(),
-            utils::get_storage_type(this->target_type_, 0)
-        );
-        this->builder_.add_container(output, *output_type);
+        this->builder_.add_container(output, *lifted_type);
     }
-    auto& output_type = this->builder_.subject().type(output);
+    auto& output_type = *lifted_type;
     assert(
         (output_type.type_id() == sdfg::types::TypeID::Scalar ||
          output_type.type_id() == sdfg::types::TypeID::Structure) &&
@@ -245,7 +245,7 @@ sdfg::control_flow::State& LibFuncLifting::visit_math(
                 if (auto const_node = dynamic_cast<sdfg::data_flow::ConstantNode*>(in_node)) {
                     in_type = &const_node->type();
                 } else {
-                    in_type = &this->builder_.subject().type(in_node->data());
+                    in_type = &this->builder_.subject().value_type(in_node->data());
                 }
 
                 this->builder_
@@ -320,17 +320,17 @@ sdfg::control_flow::State& LibFuncLifting::visit_calloc(
 
     // Define output
     std::string output = utils::get_name(instruction);
+    auto lifted_type = utils::get_type(
+        this->builder_,
+        this->anonymous_types_mapping_,
+        this->DL_,
+        instruction->getType(),
+        utils::get_storage_type(this->target_type_, 0)
+    );
     if (!this->builder_.subject().exists(output)) {
-        auto output_type = utils::get_type(
-            this->builder_,
-            this->anonymous_types_mapping_,
-            this->DL_,
-            instruction->getType(),
-            utils::get_storage_type(this->target_type_, 0)
-        );
-        this->builder_.add_container(output, *output_type);
+        this->builder_.add_container(output, *lifted_type);
     }
-    auto& output_type = this->builder_.subject().type(output);
+    auto& output_type = *lifted_type;
     assert(
         (output_type.type_id() == sdfg::types::TypeID::Pointer) &&
         "LibFuncLifting: Expected pointer type as output for calloc intrinsic"
@@ -402,17 +402,17 @@ sdfg::control_flow::State& LibFuncLifting::visit_malloc(
 
     // Define output
     std::string output = utils::get_name(instruction);
+    auto lifted_type = utils::get_type(
+        this->builder_,
+        this->anonymous_types_mapping_,
+        this->DL_,
+        instruction->getType(),
+        utils::get_storage_type(this->target_type_, 0)
+    );
     if (!this->builder_.subject().exists(output)) {
-        auto output_type = utils::get_type(
-            this->builder_,
-            this->anonymous_types_mapping_,
-            this->DL_,
-            instruction->getType(),
-            utils::get_storage_type(this->target_type_, 0)
-        );
-        this->builder_.add_container(output, *output_type);
+        this->builder_.add_container(output, *lifted_type);
     }
-    auto& output_type = this->builder_.subject().type(output);
+    auto& output_type = *lifted_type;
     assert(
         (output_type.type_id() == sdfg::types::TypeID::Pointer) &&
         "LibFuncLifting: Expected pointer type as output for malloc intrinsic"
