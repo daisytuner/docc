@@ -10,10 +10,10 @@ namespace tenstorrent {
 
 TTCreateDevice::TTCreateDevice(
     size_t element_id,
-    const DebugInfo &debug_info,
+    const DebugInfo& debug_info,
     const graph::Vertex vertex,
-    data_flow::DataFlowGraph &parent,
-    const std::vector<std::string> &outputs,
+    data_flow::DataFlowGraph& parent,
+    const std::vector<std::string>& outputs,
     symbolic::Expression device_id
 )
     : LibraryNode(
@@ -27,16 +27,19 @@ TTCreateDevice::TTCreateDevice(
           true,
           data_flow::ImplementationType_NONE
       ),
-      device_id_(device_id) {}
+      device_id_(device_id) {
+}
 
-void TTCreateDevice::validate(const Function &function) const {
+void TTCreateDevice::validate(const Function& function) const {
     // TODO: Implement
 }
 
-const symbolic::Expression TTCreateDevice::device_id() const { return this->device_id_; }
+const symbolic::Expression TTCreateDevice::device_id() const {
+    return this->device_id_;
+}
 
 std::unique_ptr<data_flow::DataFlowNode> TTCreateDevice::
-    clone(size_t element_id, const graph::Vertex vertex, data_flow::DataFlowGraph &parent) const {
+    clone(size_t element_id, const graph::Vertex vertex, data_flow::DataFlowGraph& parent) const {
     return std::make_unique<TTCreateDevice>(element_id, debug_info_, vertex, parent, outputs_, this->device_id_);
 }
 
@@ -52,28 +55,30 @@ symbolic::SymbolSet TTCreateDevice::symbols() const {
 }
 
 TTCreateDeviceDispatcher::TTCreateDeviceDispatcher(
-    codegen::LanguageExtension &language_extension,
-    const Function &function,
-    const data_flow::DataFlowGraph &data_flow_graph,
-    const data_flow::LibraryNode &node
+    codegen::LanguageExtension& language_extension,
+    const Function& function,
+    analysis::AnalysisManager& analysis_manager,
+    const data_flow::DataFlowGraph& data_flow_graph,
+    const data_flow::LibraryNode& node
 )
-    : LibraryNodeDispatcher(language_extension, function, data_flow_graph, node) {}
+    : LibraryNodeDispatcher(language_extension, function, analysis_manager, data_flow_graph, node) {
+}
 
 void TTCreateDeviceDispatcher::dispatch(
-    codegen::PrettyPrinter &stream,
-    codegen::PrettyPrinter &globals_stream,
-    codegen::CodeSnippetFactory &library_snippet_factory
+    codegen::PrettyPrinter& stream,
+    codegen::PrettyPrinter& globals_stream,
+    codegen::CodeSnippetFactory& library_snippet_factory
 ) {
     // Assumes node_ is of type CUDAMalloc
-    auto &tt_node = static_cast<const TTCreateDevice &>(node_);
+    auto& tt_node = static_cast<const TTCreateDevice&>(node_);
     // Change the targeted device ID if necessary
     stream << "CreateDevice(" << language_extension_.expression(tt_node.device_id()) << ");" << std::endl;
 }
 
 // CUDAMallocSerializer Implementation
 
-nlohmann::json TTCreateDeviceSerializer::serialize(const sdfg::data_flow::LibraryNode &library_node) {
-    const auto &node = static_cast<const TTCreateDevice &>(library_node);
+nlohmann::json TTCreateDeviceSerializer::serialize(const sdfg::data_flow::LibraryNode& library_node) {
+    const auto& node = static_cast<const TTCreateDevice&>(library_node);
     nlohmann::json j;
 
     // Library node properties
@@ -87,8 +92,8 @@ nlohmann::json TTCreateDeviceSerializer::serialize(const sdfg::data_flow::Librar
     return j;
 }
 
-data_flow::LibraryNode &TTCreateDeviceSerializer::deserialize(
-    const nlohmann::json &j, sdfg::builder::StructuredSDFGBuilder &builder, sdfg::structured_control_flow::Block &parent
+data_flow::LibraryNode& TTCreateDeviceSerializer::deserialize(
+    const nlohmann::json& j, sdfg::builder::StructuredSDFGBuilder& builder, sdfg::structured_control_flow::Block& parent
 ) {
     // Assertions for required fields
     assert(j.contains("element_id"));

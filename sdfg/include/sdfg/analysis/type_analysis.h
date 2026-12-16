@@ -162,7 +162,8 @@ public:
     ) const;
 
     /**
-     * @brief The declaration of @p container for emitting or serializing it: a pointer with its pointee hint restored.
+     * @brief The declaration of @p container for emitting or serializing it: the declared type, with the pointee hint
+     * restored into a pointer or into the pointers of an array of pointers (types::with_pointee).
      *
      * A pointer without a hint stays opaque; its accesses carry their own types.
      *

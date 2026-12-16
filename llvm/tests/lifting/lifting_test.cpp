@@ -123,8 +123,10 @@ entry:
 
     sdfg::types::Scalar base_type(sdfg::types::PrimitiveType::Int32);
     sdfg::types::Pointer ptr_type(base_type);
-    EXPECT_EQ(sdfg->type("g"), ptr_type);
-    EXPECT_EQ(sdfg->type("h"), ptr_type);
+    EXPECT_EQ(sdfg->kind("g"), sdfg::types::TypeID::Pointer);
+    EXPECT_EQ(sdfg->external_object_type("g"), ptr_type.pointee_type());
+    EXPECT_EQ(sdfg->kind("h"), sdfg::types::TypeID::Pointer);
+    EXPECT_EQ(sdfg->external_object_type("h"), ptr_type.pointee_type());
     EXPECT_EQ(sdfg->linkage_type("g"), sdfg::LinkageType_External);
     EXPECT_EQ(sdfg->linkage_type("h"), sdfg::LinkageType_External);
 
@@ -187,8 +189,10 @@ entry:
 
     sdfg::types::Scalar base_type(sdfg::types::PrimitiveType::Int32);
     sdfg::types::Pointer ptr_type(base_type);
-    EXPECT_EQ(sdfg->type("__daisy_int_in_memoryIR_g"), ptr_type);
-    EXPECT_EQ(sdfg->type("__daisy_int_in_memoryIR_h"), ptr_type);
+    EXPECT_EQ(sdfg->kind("__daisy_int_in_memoryIR_g"), sdfg::types::TypeID::Pointer);
+    EXPECT_EQ(sdfg->external_object_type("__daisy_int_in_memoryIR_g"), ptr_type.pointee_type());
+    EXPECT_EQ(sdfg->kind("__daisy_int_in_memoryIR_h"), sdfg::types::TypeID::Pointer);
+    EXPECT_EQ(sdfg->external_object_type("__daisy_int_in_memoryIR_h"), ptr_type.pointee_type());
     EXPECT_EQ(sdfg->type("__daisy_int_in_memoryIR_g").initializer(), "");
     EXPECT_EQ(sdfg->type("__daisy_int_in_memoryIR_h").initializer(), "");
     EXPECT_EQ(sdfg->linkage_type("__daisy_int_in_memoryIR_g"), sdfg::LinkageType_External);
@@ -237,8 +241,10 @@ entry:
     sdfg::types::Scalar base_type(sdfg::types::PrimitiveType::Int32);
     sdfg::types::Structure struct_type("__daisy_vec_4_4");
     sdfg::types::Pointer ptr_type(struct_type);
-    EXPECT_EQ(sdfg->type("__daisy_int_in_memoryIR_g"), ptr_type);
-    EXPECT_EQ(sdfg->type("__daisy_int_in_memoryIR_h"), ptr_type);
+    EXPECT_EQ(sdfg->kind("__daisy_int_in_memoryIR_g"), sdfg::types::TypeID::Pointer);
+    EXPECT_EQ(sdfg->external_object_type("__daisy_int_in_memoryIR_g"), ptr_type.pointee_type());
+    EXPECT_EQ(sdfg->kind("__daisy_int_in_memoryIR_h"), sdfg::types::TypeID::Pointer);
+    EXPECT_EQ(sdfg->external_object_type("__daisy_int_in_memoryIR_h"), ptr_type.pointee_type());
     EXPECT_EQ(sdfg->type("__daisy_int_in_memoryIR_g").initializer(), "");
     EXPECT_EQ(sdfg->type("__daisy_int_in_memoryIR_h").initializer(), "");
     EXPECT_EQ(sdfg->linkage_type("__daisy_int_in_memoryIR_g"), sdfg::LinkageType_External);
@@ -288,8 +294,10 @@ entry:
     sdfg::types::Structure struct_type("__daisy_vec_14_4");
     sdfg::types::Pointer ptr_structure_type(struct_type);
     sdfg::types::Pointer ptr_type(base_type);
-    EXPECT_EQ(sdfg->type("__daisy_int_in_memoryIR_g"), ptr_type);
-    EXPECT_EQ(sdfg->type("__daisy_int_in_memoryIR_h"), ptr_structure_type);
+    EXPECT_EQ(sdfg->kind("__daisy_int_in_memoryIR_g"), sdfg::types::TypeID::Pointer);
+    EXPECT_EQ(sdfg->external_object_type("__daisy_int_in_memoryIR_g"), ptr_type.pointee_type());
+    EXPECT_EQ(sdfg->kind("__daisy_int_in_memoryIR_h"), sdfg::types::TypeID::Pointer);
+    EXPECT_EQ(sdfg->external_object_type("__daisy_int_in_memoryIR_h"), ptr_structure_type.pointee_type());
     EXPECT_EQ(sdfg->type("__daisy_int_in_memoryIR_g").initializer(), "");
     EXPECT_EQ(sdfg->type("__daisy_int_in_memoryIR_h").initializer(), "");
     EXPECT_EQ(sdfg->linkage_type("__daisy_int_in_memoryIR_g"), sdfg::LinkageType_External);
