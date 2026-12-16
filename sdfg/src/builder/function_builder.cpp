@@ -218,7 +218,7 @@ void FunctionBuilder::copy_container(
     const Function& from, const std::string& name, ContainerRole role, const std::string& new_name
 ) const {
     auto& copy = new_name.empty() ? name : new_name;
-    auto& declaration = from.type(name);
+    auto& declaration = from.raw_type(name);
     if (role == ContainerRole::External) {
         this->add_external(copy, declaration, from.is_external(name) ? from.linkage_type(name) : LinkageType_External);
     } else {
