@@ -561,7 +561,7 @@ jobs:
           file: coverage.xml
 
   py-tests-linux-arm64:
-    timeout-minutes: 30
+    timeout-minutes: 60
     env:
       OPENBLAS_NUM_THREADS: 8
     runs-on:

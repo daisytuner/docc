@@ -221,6 +221,17 @@ Choose a different sequence when the architecture requires it.
 
 ## Output
 
+Produce the following sections in order. Put the Summary immediately after the
+assessment title, before any details.
+
+### Summary
+
+In 2–3 sentences, give the overall dependency verdict, highlight the most
+important compatibility or migration concern (if any), and say whether it
+needs action before merge. If no concerns were found, say so within the scope
+of the reviewed diff and verified consumers. Note any evidence gaps that could
+change the verdict, or explain why the assessment does not apply.
+
 ### Dependency Overview
 
 Summarize the contracts and dependencies affected by the change.
