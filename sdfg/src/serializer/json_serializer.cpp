@@ -118,7 +118,7 @@ nlohmann::json JSONSerializer::serialize(
     j["containers"] = nlohmann::json::object();
     for (const auto& container : sdfg.containers()) {
         nlohmann::json desc;
-        type_to_json(desc, sdfg.type(container));
+        type_to_json(desc, sdfg.raw_type(container));
         j["containers"][container] = desc;
     }
 

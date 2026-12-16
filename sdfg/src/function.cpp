@@ -78,6 +78,10 @@ bool Function::exists(const std::string& name) const {
 };
 
 const types::IType& Function::type(const std::string& name) const {
+    return this->raw_type(name);
+};
+
+const types::IType& Function::raw_type(const std::string& name) const {
     if (symbolic::is_nullptr(name)) {
         return this->opaque_pointer_;
     }
@@ -89,15 +93,15 @@ const types::IType& Function::type(const std::string& name) const {
 };
 
 types::TypeID Function::kind(const std::string& name) const {
-    return this->type(name).type_id();
+    return this->raw_type(name).type_id();
 };
 
 types::StorageType Function::storage_type(const std::string& name) const {
-    return this->type(name).storage_type();
+    return this->raw_type(name).storage_type();
 };
 
 const types::IType& Function::value_type(const std::string& name) const {
-    auto& declaration = this->type(name);
+    auto& declaration = this->raw_type(name);
     if (declaration.type_id() == types::TypeID::Pointer) {
         throw InvalidSDFGException("Value type: container " + name + " is a pointer");
     }
@@ -105,7 +109,7 @@ const types::IType& Function::value_type(const std::string& name) const {
 };
 
 const types::Scalar& Function::scalar_type(const std::string& name) const {
-    auto* scalar = dynamic_cast<const types::Scalar*>(&this->type(name));
+    auto* scalar = dynamic_cast<const types::Scalar*>(&this->raw_type(name));
     if (scalar == nullptr) {
         throw InvalidSDFGException("Scalar type: container " + name + " is not a scalar");
     }
@@ -116,7 +120,7 @@ const types::IType& Function::external_object_type(const std::string& name) cons
     if (!this->is_external(name)) {
         throw InvalidSDFGException("External object type: " + name + " is not an external");
     }
-    auto& declaration = this->type(name);
+    auto& declaration = this->raw_type(name);
     if (declaration.type_id() == types::TypeID::Function) {
         return declaration;
     }
@@ -128,7 +132,7 @@ const types::IType& Function::external_object_type(const std::string& name) cons
 };
 
 const types::IType* Function::pointee_hint(const std::string& name) const {
-    auto* pointer = dynamic_cast<const types::Pointer*>(&this->type(name));
+    auto* pointer = dynamic_cast<const types::Pointer*>(&this->raw_type(name));
     if (pointer == nullptr || !pointer->has_pointee_type()) {
         return nullptr;
     }
@@ -174,7 +178,7 @@ bool Function::is_transient(const std::string& name) const {
 symbolic::SymbolSet Function::parameters() const {
     symbolic::SymbolSet params;
     for (auto& arg : this->arguments_) {
-        auto& arg_type = this->type(arg);
+        auto& arg_type = this->raw_type(arg);
         if (auto scalar_type = dynamic_cast<const types::Scalar*>(&arg_type)) {
             if (scalar_type->is_symbol()) {
                 params.insert(symbolic::symbol(arg));
@@ -182,7 +186,7 @@ symbolic::SymbolSet Function::parameters() const {
         }
     }
     for (auto& ext : this->externals_) {
-        auto& ext_type = this->type(ext);
+        auto& ext_type = this->raw_type(ext);
         if (auto scalar_type = dynamic_cast<const types::Scalar*>(&ext_type)) {
             if (scalar_type->is_symbol()) {
                 params.insert(symbolic::symbol(ext));

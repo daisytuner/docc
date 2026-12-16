@@ -52,9 +52,9 @@ std::optional<size_t> storage_bits(const types::IType& type) {
 void TypeAnalysis::run(analysis::AnalysisManager& analysis_manager) {
     std::vector<std::string> containers;
     for (auto container : this->sdfg_.containers()) {
-        auto& contType = sdfg_.type(container);
+        auto& contType = sdfg_.raw_type(container);
         if (contType.type_id() == sdfg::types::TypeID::Pointer) {
-            auto pointer_type = static_cast<const sdfg::types::Pointer*>(&sdfg_.type(container));
+            auto pointer_type = static_cast<const sdfg::types::Pointer*>(&sdfg_.raw_type(container));
             if (!pointer_type->has_pointee_type()) {
                 containers.push_back(container);
             }
@@ -309,7 +309,7 @@ TypeAnalysis::TypeAnalysis(
 }
 
 const sdfg::types::IType* TypeAnalysis::get_outer_type(const std::string& container) const {
-    auto& contType = sdfg_.type(container);
+    auto& contType = sdfg_.raw_type(container);
     if (contType.type_id() == sdfg::types::TypeID::Pointer) {
         auto pointer_type = static_cast<const sdfg::types::Pointer*>(&contType);
         if (pointer_type->has_pointee_type()) {
@@ -657,7 +657,7 @@ const types::IType* TypeAnalysis::
 const types::IType& TypeAnalysis::declaration(const std::string& container) const {
     auto entry = declarations_.find(container);
     if (entry == declarations_.end()) {
-        auto restored = types::with_pointee(sdfg_.type(container), sdfg_.pointee_hint(container));
+        auto restored = types::with_pointee(sdfg_.raw_type(container), sdfg_.pointee_hint(container));
         entry = declarations_.emplace(container, std::move(restored)).first;
     }
     return *entry->second;
