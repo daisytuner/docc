@@ -315,7 +315,7 @@ bool GPUOffloadNestedLoop<
                 // thread after the combine), but not at grid levels: there is no global slot
                 // and a cross-block combine is meaningless. Keep grid-level scalar reductions
                 // sequential.
-                const bool is_scalar = builder.subject().type(reduction.container).type_id() == types::TypeID::Scalar;
+                const bool is_scalar = builder.subject().kind(reduction.container) == types::TypeID::Scalar;
                 if (!is_scalar || !gpu::is_block_level(target_level_)) {
                     return false;
                 }

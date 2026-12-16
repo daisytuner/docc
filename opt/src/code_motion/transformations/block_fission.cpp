@@ -64,7 +64,7 @@ bool library_may_write(const StructuredSDFG& sdfg, const data_flow::LibraryNode&
     auto meta = library.pointer_access_type(memlet);
     if (!meta) {
         auto& access = static_cast<const data_flow::AccessNode&>(memlet.src());
-        return !dynamic_cast<const types::Scalar*>(&sdfg.type(access.data()));
+        return sdfg.kind(access.data()) != types::TypeID::Scalar;
     }
     return meta->may_contain_writes() || meta->invalidated_after() || !meta->no_capture();
 }
