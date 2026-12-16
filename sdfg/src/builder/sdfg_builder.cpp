@@ -223,13 +223,14 @@ control_flow::InterstateEdge& SDFGBuilder::add_edge(
 
     for (auto& entry : assignments) {
         auto& lhs = entry.first;
-        auto& type = this->function().type(lhs->get_name());
-        if (type.type_id() == types::TypeID::Scalar) {
-            if (!types::is_integer(type.primitive_type())) {
+        auto kind = this->function().kind(lhs->get_name());
+        if (kind == types::TypeID::Scalar) {
+            if (!types::is_integer(this->function().scalar_type(lhs->get_name()).primitive_type())) {
                 throw InvalidSDFGException("Assignment - LHS: must be integer type");
             }
-        } else if (type.type_id() == types::TypeID::Reference) {
-            auto* reference = dynamic_cast<const sdfg::codegen::Reference*>(&type);
+        } else if (kind == types::TypeID::Reference) {
+            auto* reference =
+                dynamic_cast<const sdfg::codegen::Reference*>(&this->function().value_type(lhs->get_name()));
             assert(reference != nullptr);
             auto& referenced_type = reference->reference_type();
             if (referenced_type.type_id() != types::TypeID::Scalar) {
@@ -247,16 +248,17 @@ control_flow::InterstateEdge& SDFGBuilder::add_edge(
             if (symbolic::is_nullptr(atom)) {
                 continue;
             }
-            auto& atom_type = this->function().type(atom->get_name());
+            auto atom_kind = this->function().kind(atom->get_name());
 
             // Scalar integers
-            if (atom_type.type_id() == types::TypeID::Scalar) {
-                if (!types::is_integer(atom_type.primitive_type())) {
+            if (atom_kind == types::TypeID::Scalar) {
+                if (!types::is_integer(this->function().scalar_type(atom->get_name()).primitive_type())) {
                     throw InvalidSDFGException("Assignment - RHS: must evaluate to integer type");
                 }
                 continue;
-            } else if (atom_type.type_id() == types::TypeID::Reference) {
-                auto* reference = dynamic_cast<const sdfg::codegen::Reference*>(&atom_type);
+            } else if (atom_kind == types::TypeID::Reference) {
+                auto* reference =
+                    dynamic_cast<const sdfg::codegen::Reference*>(&this->function().value_type(atom->get_name()));
                 assert(reference != nullptr);
                 auto& referenced_type = reference->reference_type();
                 if (referenced_type.type_id() != types::TypeID::Scalar) {
@@ -266,7 +268,7 @@ control_flow::InterstateEdge& SDFGBuilder::add_edge(
                     throw InvalidSDFGException("Assignment - RHS: must evaluate to integer type");
                 }
                 continue;
-            } else if (atom_type.type_id() == types::TypeID::Pointer) {
+            } else if (atom_kind == types::TypeID::Pointer) {
                 continue;
             } else {
                 throw InvalidSDFGException("Assignment - RHS: must evaluate to scalar, reference or pointer type");
@@ -278,8 +280,8 @@ control_flow::InterstateEdge& SDFGBuilder::add_edge(
         if (symbolic::is_nullptr(atom)) {
             continue;
         }
-        auto& atom_type = this->function().type(atom->get_name());
-        if (atom_type.type_id() != types::TypeID::Scalar && atom_type.type_id() != types::TypeID::Pointer) {
+        auto atom_kind = this->function().kind(atom->get_name());
+        if (atom_kind != types::TypeID::Scalar && atom_kind != types::TypeID::Pointer) {
             throw InvalidSDFGException("Condition: must be integer type or pointer type");
         }
     }

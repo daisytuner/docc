@@ -38,7 +38,10 @@ bool TrivialArrayElimination::
         }
 
         // Criterion: Data type must be or contain arrays
-        std::unique_ptr<types::IType> type = sdfg.type(name).clone();
+        if (sdfg.kind(name) == types::TypeID::Pointer) {
+            continue;
+        }
+        std::unique_ptr<types::IType> type = sdfg.value_type(name).clone();
         uint depth = 0;
         bool has_trivial_dimension = false;
         while (auto atype = dynamic_cast<const types::Array*>(type.get())) {
@@ -57,7 +60,8 @@ bool TrivialArrayElimination::
         // Construct new type
         auto atype = static_cast<const types::Array*>(type.get());
         std::unique_ptr<types::IType> inner_type = atype->element_type().clone();
-        std::unique_ptr<types::IType> new_type = types::recombine_array_type(sdfg.type(name), depth, *inner_type.get());
+        std::unique_ptr<types::IType> new_type =
+            types::recombine_array_type(sdfg.value_type(name), depth, *inner_type.get());
 
         // Replace data type
         builder.change_type(name, *new_type.get());

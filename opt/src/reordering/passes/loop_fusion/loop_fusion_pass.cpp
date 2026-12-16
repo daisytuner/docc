@@ -254,7 +254,10 @@ public:
         const Block& block
     ) override {
         auto current = get_current_loop();
-        if (current && (edge.is_src_address_leak() || edge.is_src_pointed_to_address_leak(sdfg_.type(container)))) {
+        if (current && (edge.is_src_address_leak() || edge.is_src_pointed_to_address_leak(
+                                                          sdfg_.kind(container) == types::TypeID::Pointer ||
+                                                          sdfg_.value_type(container).is_pointer_like()
+                                                      ))) {
             current->fusion_candidate.aliasing_encountered();
         } else if (current && edge.is_src_pointed_to_read()) {
             found_indirect_arg_access(container, edge, block, current, false);

@@ -102,10 +102,11 @@ bool SymbolPromotion::can_be_applied(
         const types::IType* src_type = nullptr;
         if (auto const_node = dynamic_cast<const data_flow::ConstantNode*>(&src)) {
             src_type = &const_node->type();
-        } else {
-            src_type = &sdfg.type(src.data());
+        } else if (sdfg.kind(src.data()) != types::TypeID::Pointer) {
+            src_type = &sdfg.value_type(src.data());
         }
-        if (*src_type != iedge.base_type()) {
+        // A pointer is never read without a cast as the integer the memlet carries.
+        if (src_type == nullptr || *src_type != iedge.base_type()) {
             return false;
         }
 
@@ -129,10 +130,10 @@ bool SymbolPromotion::can_be_applied(
     const types::IType* dst_type = nullptr;
     if (auto const_node = dynamic_cast<const data_flow::ConstantNode*>(&dst)) {
         dst_type = &const_node->type();
-    } else {
-        dst_type = &sdfg.type(dst.data());
+    } else if (sdfg.kind(dst.data()) != types::TypeID::Pointer) {
+        dst_type = &sdfg.value_type(dst.data());
     }
-    if (*dst_type != oedge.base_type()) {
+    if (dst_type == nullptr || *dst_type != oedge.base_type()) {
         return false;
     }
 
@@ -245,10 +246,10 @@ bool SymbolPromotion::is_safe_constant_assign(
 
     // DST type must be signed integer
     auto& dst = dynamic_cast<const data_flow::AccessNode&>(oedge.dst());
-    auto& dst_type = sdfg.type(dst.data());
-    if (dst_type.type_id() != types::TypeID::Scalar) {
+    if (sdfg.kind(dst.data()) != types::TypeID::Scalar) {
         return false;
     }
+    auto& dst_type = sdfg.scalar_type(dst.data());
     if (!types::is_integer(dst_type.primitive_type())) {
         return false;
     }

@@ -755,7 +755,7 @@ void AssumptionsAnalysis::determine_parameters(analysis::AnalysisManager& analys
     std::unordered_set<std::string> written;
     collect_written_containers(this->sdfg_.root(), written);
     for (auto& container : this->sdfg_.arguments()) {
-        if (this->sdfg_.type(container).type_id() != types::TypeID::Scalar) {
+        if (this->sdfg_.kind(container) != types::TypeID::Scalar) {
             continue;
         }
         if (!written.contains(container)) {
