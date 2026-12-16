@@ -174,25 +174,20 @@ TEST(RocBlasTest, GemmNodeWithDataTransfers) {
 
     auto block_fma = dyn_cast<structured_control_flow::Block*>(&comp_for_k->root().at(0));
     ASSERT_NE(block_fma, nullptr);
-    // alpha != 1: p = A[i,k] * B[k,j]; C[i,j] = alpha * p + C[i,j]
-    // (a, b, c_in, c_out, fma, mul, prod, alpha)
-    EXPECT_EQ(block_fma->dataflow().nodes().size(), 8);
+    // alpha != 1: p = A[i,k] * B[k,j]; q = alpha * p; C[i,j] = q + C[i,j], fused by FMAFusionPass
+    // (a, b, c_in, c_out, mul, prod, alpha, scale, product, add)
+    EXPECT_EQ(block_fma->dataflow().nodes().size(), 10);
 
-    data_flow::Tasklet* fma_tasklet = nullptr;
+    data_flow::Tasklet* add_tasklet = nullptr;
     for (auto* tasklet : block_fma->dataflow().tasklets()) {
-        if (tasklet->code() == data_flow::TaskletCode::fp_fma) {
-            fma_tasklet = tasklet;
+        if (tasklet->code() == data_flow::TaskletCode::fp_add) {
+            add_tasklet = tasklet;
         }
     }
-    ASSERT_NE(fma_tasklet, nullptr);
-    EXPECT_EQ(fma_tasklet->inputs().size(), 3);
-    EXPECT_EQ(fma_tasklet->inputs().at(0), "_in1");
-    EXPECT_EQ(fma_tasklet->inputs().at(1), "_in2");
-    EXPECT_EQ(fma_tasklet->inputs().at(2), "_in3");
-    EXPECT_EQ(fma_tasklet->output(), "_out");
+    ASSERT_NE(add_tasklet, nullptr);
 
     // The accumulating store writes back into C.
-    auto& final_edge = *block_fma->dataflow().out_edges(*fma_tasklet).begin();
+    auto& final_edge = *block_fma->dataflow().out_edges(*add_tasklet).begin();
     auto* final_access = dynamic_cast<data_flow::AccessNode*>(&final_edge.dst());
     EXPECT_NE(final_access, nullptr);
     EXPECT_EQ(final_access->data(), c_var_name);
@@ -277,25 +272,20 @@ TEST(RocBlasTest, GemmNodeWithoutDataTransfers) {
 
     auto block_fma = dyn_cast<structured_control_flow::Block*>(&comp_for_k->root().at(0));
     ASSERT_NE(block_fma, nullptr);
-    // alpha != 1: p = A[i,k] * B[k,j]; C[i,j] = alpha * p + C[i,j]
-    // (a, b, c_in, c_out, fma, mul, prod, alpha)
-    EXPECT_EQ(block_fma->dataflow().nodes().size(), 8);
+    // alpha != 1: p = A[i,k] * B[k,j]; q = alpha * p; C[i,j] = q + C[i,j], fused by FMAFusionPass
+    // (a, b, c_in, c_out, mul, prod, alpha, scale, product, add)
+    EXPECT_EQ(block_fma->dataflow().nodes().size(), 10);
 
-    data_flow::Tasklet* fma_tasklet = nullptr;
+    data_flow::Tasklet* add_tasklet = nullptr;
     for (auto* tasklet : block_fma->dataflow().tasklets()) {
-        if (tasklet->code() == data_flow::TaskletCode::fp_fma) {
-            fma_tasklet = tasklet;
+        if (tasklet->code() == data_flow::TaskletCode::fp_add) {
+            add_tasklet = tasklet;
         }
     }
-    ASSERT_NE(fma_tasklet, nullptr);
-    EXPECT_EQ(fma_tasklet->inputs().size(), 3);
-    EXPECT_EQ(fma_tasklet->inputs().at(0), "_in1");
-    EXPECT_EQ(fma_tasklet->inputs().at(1), "_in2");
-    EXPECT_EQ(fma_tasklet->inputs().at(2), "_in3");
-    EXPECT_EQ(fma_tasklet->output(), "_out");
+    ASSERT_NE(add_tasklet, nullptr);
 
     // The accumulating store writes back into C.
-    auto& final_edge = *block_fma->dataflow().out_edges(*fma_tasklet).begin();
+    auto& final_edge = *block_fma->dataflow().out_edges(*add_tasklet).begin();
     auto* final_access = dynamic_cast<data_flow::AccessNode*>(&final_edge.dst());
     EXPECT_NE(final_access, nullptr);
     EXPECT_EQ(final_access->data(), c_var_name);

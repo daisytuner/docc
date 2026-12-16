@@ -38,7 +38,7 @@ struct ArrivalKernel {
     ) {
         auto& root = builder.subject().root();
         types::Scalar i32(types::PrimitiveType::Int32);
-        types::Pointer dev_ptr(types::StorageType("AMD_Generic"), 0, "", i32);
+        types::Pointer dev_ptr(types::StorageType::AMD_Generic(), 0, "", i32);
         types::Array counter(types::StorageType::GPU_Static(), 4, "", i32, symbolic::integer(kItems));
         builder.add_container("b", i32);
         builder.add_container("__daisy_hip_out", dev_ptr, true);

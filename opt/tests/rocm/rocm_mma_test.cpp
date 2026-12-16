@@ -126,12 +126,12 @@ static std::tuple<Block&, math::tensor::MatMulNode&> build_offloaded_mma_structu
 
     types::Scalar base_desc(input_type);
     types::Pointer dev_pointer_type(base_desc);
-    dev_pointer_type.storage_type().value("AMD_Generic");
+    dev_pointer_type.storage_type(types::StorageType::AMD_Generic());
     types::Scalar out_desc(output_type);
     types::Pointer out_pointer_type(out_desc);
-    out_pointer_type.storage_type().value("AMD_Generic");
+    out_pointer_type.storage_type(types::StorageType::AMD_Generic());
     types::Scalar index_desc(types::PrimitiveType::Int32);
-    index_desc.storage_type().value("AMD_Generic");
+    index_desc.storage_type(types::StorageType::AMD_Generic());
 
     // Matrix pointers (device buffers) and the map induction variables.
     builder.add_container("A", dev_pointer_type, true);

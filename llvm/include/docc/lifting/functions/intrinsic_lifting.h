@@ -7,6 +7,20 @@ namespace lifting {
 
 class IntrinsicLifting : public FunctionLifting {
 private:
+    /// Computes @p output_node at @p subset from @p in_nodes by the tasklet of @p iid. llvm.fmuladd permits but does
+    /// not require fusion, so it becomes a multiplication feeding an addition, which fp_math::fuse_fmas fuses or keeps;
+    /// only llvm.fma (a CMath node) requires a single rounding.
+    void add_intrinsic_tasklet(
+        sdfg::control_flow::State& state,
+        llvm::Intrinsic::ID iid,
+        const std::vector<std::string>& in_conns,
+        const std::unordered_map<std::string, sdfg::data_flow::AccessNode*>& in_nodes,
+        sdfg::data_flow::AccessNode& output_node,
+        const sdfg::data_flow::Subset& subset,
+        sdfg::types::PrimitiveType element_type,
+        const sdfg::DebugInfo& dbg_info
+    );
+
     static bool is_noop(llvm::Intrinsic::ID iid) {
         switch (iid) {
             case llvm::Intrinsic::annotation:
@@ -67,8 +81,6 @@ private:
                 return sdfg::data_flow::TaskletCode::int_umin;
             case llvm::Intrinsic::ucmp:
                 return sdfg::data_flow::TaskletCode::int_ucmp;
-            case llvm::Intrinsic::fmuladd:
-                return sdfg::data_flow::TaskletCode::fp_fma;
             default:
                 throw std::runtime_error("Intrinsic not mapped to a tasklet");
         }

@@ -73,7 +73,7 @@ class _ResolvedDoccOptions(Protocol):
     normalize: bool
     device_residency: bool
     approximate_math: bool
-    fp_contract: bool
+    fuse_fma: Optional[bool]
     contraction_precision: str
     rocm_async_alloc: bool
     symbolic_shapes: bool
@@ -123,9 +123,11 @@ class DoccOptions:
     # Fast, approximate device math intrinsics (e.g. __expf). Unset resolves to the
     # frontend default (DoccProgram.default_approximate_math).
     approximate_math: Optional[bool] = None
-    # Mirrors -ffp-contract=fast: contract a multiplication feeding an addition
-    # into a fused multiply-add during simplify. Defaults to True.
-    fp_contract: Optional[bool] = None
+    # Like -ffp-contract=fast: compute a multiplication feeding an addition with
+    # a single rounding (fused multiply-add), which changes results; with False,
+    # every product is rounded. Explicit math.fma calls always round once. Unset stays None: the compiler
+    # takes the target's default (TargetPrecision::fuse_fma, see resolve_fuse_fma).
+    fuse_fma: Optional[bool] = None
     # How Float and Double matmuls compute: "native" (the default of most targets); "int8" (or int2 ... int7)
     # quantizes them with a scale per row and column, losing accuracy; "ozaki", "ozaki1[:s]"
     # (slices) and "ozaki2[:L]" (moduli) emulate them on exact Int8 matmuls at the native
@@ -219,8 +221,6 @@ class DoccOptions:
             raise ValueError(
                 f"Invalid default_int {self.default_int!r}: expected int32 or int64"
             )
-        if self.fp_contract is None:
-            self.fp_contract = True
         if self.rocm_async_alloc is None:
             self.rocm_async_alloc = False
         try:
@@ -233,8 +233,15 @@ class DoccOptions:
         if self.pass_options is None:
             self.pass_options = {}
 
+    # Left unset for the compiler to resolve against the target.
+    _COMPILER_RESOLVED = frozenset({"fuse_fma"})
+
     def _require_resolved(self) -> _ResolvedDoccOptions:
-        unresolved = [f.name for f in fields(self) if getattr(self, f.name) is None]
+        unresolved = [
+            f.name
+            for f in fields(self)
+            if getattr(self, f.name) is None and f.name not in self._COMPILER_RESOLVED
+        ]
         if unresolved:
             raise RuntimeError(
                 f"DoccOptions contains unresolved fields: {', '.join(unresolved)}"
@@ -411,7 +418,6 @@ class DoccProgram(ABC):
         assert self.options.category is not None
         assert self.options.remote_tuning is not None
         assert self.options.pass_options is not None
-        assert self.options.fp_contract is not None
         assert self.options.contraction_precision is not None
         assert self.options.capture_args is not None
         assert self.options.normalize is not None
@@ -448,7 +454,7 @@ class DoccProgram(ABC):
                 ("target", options.target),
                 ("category", options.category),
                 ("remote_tuning", options.remote_tuning),
-                ("fp_contract", options.fp_contract),
+                ("fuse_fma", options.fuse_fma),
                 ("contraction_precision", options.contraction_precision),
                 ("options", sdfg.options),
             ):

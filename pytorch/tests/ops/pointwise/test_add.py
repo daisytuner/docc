@@ -16,7 +16,7 @@ def test_add_simple(target: str) -> None:
     check(PointwiseAddSimpleNet(), *(torch.randn(4), torch.randn(4)), target=target)
 
 
-def test_fp_contract_does_not_alias_in_memory_cache(tmp_path) -> None:
+def test_fuse_fma_does_not_alias_in_memory_cache(tmp_path) -> None:
     class PointwiseAddSimpleNet(nn.Module):
         def forward(self, input: torch.Tensor, other: torch.Tensor) -> torch.Tensor:
             return torch.add(input, other)
@@ -29,7 +29,7 @@ def test_fp_contract_does_not_alias_in_memory_cache(tmp_path) -> None:
     )
     compiled = program.compile()
 
-    program.options.fp_contract = not program.options.fp_contract
+    program.options.fuse_fma = False
     rebuilt = program.compile(output_folder=str(tmp_path / "rebuilt"))
     assert rebuilt is not compiled
 

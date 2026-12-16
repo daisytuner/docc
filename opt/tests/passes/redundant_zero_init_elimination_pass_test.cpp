@@ -154,7 +154,7 @@ structured_control_flow::Map& build_qwen_gate_up_matmul(builder::StructuredSDFGB
     auto& arch = gpu::rocm::ROCM_ARCH_GFX90A;
 
     types::Pointer device_half{types::Scalar(types::PrimitiveType::Half)};
-    device_half.storage_type() = types::StorageType("AMD_Generic");
+    device_half.storage_type(types::StorageType::AMD_Generic());
     builder.add_container("x", device_half, true);
     builder.add_container("w_gate_up", device_half, true);
     builder.add_container(kY, device_half);
@@ -162,7 +162,7 @@ structured_control_flow::Map& build_qwen_gate_up_matmul(builder::StructuredSDFGB
     for (auto& [name, rows] : std::vector<std::pair<std::string, int>>{{"lds_x", 16}, {"lds_w", 64}}) {
         types::Array row(types::Scalar(types::PrimitiveType::Half), sym::integer(132));
         types::Array buffer(row, sym::integer(rows));
-        buffer.storage_type() = types::StorageType("NV_Shared");
+        buffer.storage_type(types::StorageType::NV_Shared());
         builder.add_container(name, buffer);
     }
 

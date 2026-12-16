@@ -6,6 +6,7 @@
 namespace docc {
 namespace lifting {
 
+
 sdfg::control_flow::State& IntrinsicLifting::
     visit(const llvm::BasicBlock* block, const llvm::CallBase* instruction, sdfg::control_flow::State& current_state) {
     auto intrinsic_inst = llvm::dyn_cast<const llvm::IntrinsicInst>(instruction);
@@ -106,13 +107,16 @@ sdfg::control_flow::State& IntrinsicLifting::visit_tasklet(
                 }
             }
 
-            // Define Tasklet
-            auto code = as_tasklet(instruction->getIntrinsicID());
-            auto& tasklet = this->builder_.add_tasklet(current_state, code, {"_out"}, in_conns, dbg_info);
-            this->builder_.add_computational_memlet(current_state, tasklet, "_out", output_node, {}, dbg_info);
-            for (auto& [in_conn, in_node] : in_nodes) {
-                this->builder_.add_computational_memlet(current_state, *in_node, tasklet, in_conn, {}, dbg_info);
-            }
+            this->add_intrinsic_tasklet(
+                current_state,
+                instruction->getIntrinsicID(),
+                in_conns,
+                in_nodes,
+                output_node,
+                {},
+                output_type.primitive_type(),
+                dbg_info
+            );
             return current_state;
         }
         case sdfg::types::TypeID::Structure: {
@@ -164,16 +168,16 @@ sdfg::control_flow::State& IntrinsicLifting::visit_tasklet(
                     }
                 }
 
-                // Define Tasklet
-                auto code = as_tasklet(instruction->getIntrinsicID());
-                auto& tasklet = this->builder_.add_tasklet(*state, code, {"_out"}, in_conns, dbg_info);
-                this->builder_
-                    .add_computational_memlet(*state, tasklet, "_out", output_node, {sdfg::symbolic::integer(i)}, dbg_info);
-                for (auto& [in_conn, in_node] : in_nodes) {
-                    this->builder_.add_computational_memlet(
-                        *state, *in_node, tasklet, in_conn, {sdfg::symbolic::integer(i)}, dbg_info
-                    );
-                }
+                this->add_intrinsic_tasklet(
+                    *state,
+                    instruction->getIntrinsicID(),
+                    in_conns,
+                    in_nodes,
+                    output_node,
+                    {sdfg::symbolic::integer(i)},
+                    vec_elem_type.primitive_type(),
+                    dbg_info
+                );
 
                 state = &this->builder_.add_state_after(*state, true, dbg_info);
             }
@@ -521,6 +525,40 @@ sdfg::control_flow::State& IntrinsicLifting::visit_trap(
     auto& lib_node = this->builder_.add_library_node<sdfg::stdlib::TrapNode>(current_state, dbg_info);
 
     return current_state;
+}
+
+void IntrinsicLifting::add_intrinsic_tasklet(
+    sdfg::control_flow::State& state,
+    llvm::Intrinsic::ID iid,
+    const std::vector<std::string>& in_conns,
+    const std::unordered_map<std::string, sdfg::data_flow::AccessNode*>& in_nodes,
+    sdfg::data_flow::AccessNode& output_node,
+    const sdfg::data_flow::Subset& subset,
+    sdfg::types::PrimitiveType element_type,
+    const sdfg::DebugInfo& dbg_info
+) {
+    if (iid != llvm::Intrinsic::fmuladd) {
+        auto& tasklet = this->builder_.add_tasklet(state, as_tasklet(iid), {"_out"}, in_conns, dbg_info);
+        this->builder_.add_computational_memlet(state, tasklet, "_out", output_node, subset, dbg_info);
+        for (auto& [in_conn, in_node] : in_nodes) {
+            this->builder_.add_computational_memlet(state, *in_node, tasklet, in_conn, subset, dbg_info);
+        }
+        return;
+    }
+    sdfg::types::Scalar scalar(element_type);
+    auto product = this->builder_.find_new_name("_product");
+    this->builder_.add_container(product, scalar);
+    auto& product_node = this->builder_.add_access(state, product, dbg_info);
+    auto& multiply =
+        this->builder_.add_tasklet(state, sdfg::data_flow::TaskletCode::fp_mul, {"_out"}, {"_in1", "_in2"}, dbg_info);
+    auto& addition =
+        this->builder_.add_tasklet(state, sdfg::data_flow::TaskletCode::fp_add, {"_out"}, {"_in1", "_in2"}, dbg_info);
+    this->builder_.add_computational_memlet(state, *in_nodes.at("_in1"), multiply, "_in1", subset, dbg_info);
+    this->builder_.add_computational_memlet(state, *in_nodes.at("_in2"), multiply, "_in2", subset, dbg_info);
+    this->builder_.add_computational_memlet(state, multiply, "_out", product_node, {}, dbg_info);
+    this->builder_.add_computational_memlet(state, product_node, addition, "_in1", {}, dbg_info);
+    this->builder_.add_computational_memlet(state, *in_nodes.at("_in3"), addition, "_in2", subset, dbg_info);
+    this->builder_.add_computational_memlet(state, addition, "_out", output_node, subset, dbg_info);
 }
 
 } // namespace lifting
