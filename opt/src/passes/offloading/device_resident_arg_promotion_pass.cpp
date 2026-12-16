@@ -84,6 +84,7 @@ struct OffloadRecord {
     offloading::DataOffloadingNode* node;
     std::string host; ///< host-side container (the `_hst` endpoint), empty if none
     std::string dev; ///< device-buffer container (the `_dev` endpoint)
+    const types::IType* dev_type = nullptr; ///< type of the `_dev` memlet
     bool alloc; ///< node allocates the device buffer
     bool transfer; ///< node performs an H2D/D2H copy (carries a host endpoint)
 };
@@ -130,6 +131,7 @@ public:
                     record.host = src->data();
                 } else if (memlet.dst_conn() == "_dev") {
                     record.dev = src->data();
+                    record.dev_type = &memlet.base_type();
                 }
             }
             for (const auto& memlet : dataflow.out_edges(*offload)) {
@@ -139,6 +141,7 @@ public:
                 }
                 if (memlet.src_conn() == "_dev") {
                     record.dev = dst->data();
+                    record.dev_type = &memlet.base_type();
                 }
             }
             records_.push_back(record);
@@ -374,8 +377,8 @@ bool DeviceResidentArgPromotionPass::
         const std::string& arg = it->second;
         auto* block = record.block;
         if (record.alloc) {
-            // Replace the device-buffer allocation with a reference: dev = arg.
-            auto ref_type = types::pointer_alias_base_type(sdfg.type(arg));
+            // Replace the device-buffer allocation with a reference: dev = arg, typed after the buffer's memlet.
+            auto ref_type = types::pointer_alias_base_type(*record.dev_type);
             builder.clear_code_node_legacy(*block, *record.node);
             auto& src = builder.add_access(*block, arg);
             auto& dst = builder.add_access(*block, record.dev);

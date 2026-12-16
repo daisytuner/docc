@@ -34,6 +34,16 @@ public:
     }
 
 protected:
+    /**
+     * @brief Removes the H2D @p copy_in of data that @p copy_out just copied back from the device.
+     *
+     * If the two transfers use different device buffers S (copy_out) and T (copy_in), T is aliased to S by a
+     * reference memlet typed after copy_out's device memlet, and the dominated device free is dropped. Bails out if
+     * the frees of S and T cannot be ordered.
+     *
+     * @param remove_d2h Whether copy_out is removed as well
+     * @return Whether the pair was eliminated
+     */
     bool eliminate_transfer_pair(
         builder::StructuredSDFGBuilder& builder,
         analysis::OffloadHolder& copy_out,

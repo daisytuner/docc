@@ -6,6 +6,7 @@
 
 #include <nlohmann/json.hpp>
 
+#include "sdfg/analysis/type_analysis.h"
 #include "sdfg/data_flow/access_node.h"
 #include "sdfg/data_flow/library_nodes/math/cmath/cmath_node.h"
 #include "sdfg/data_flow/library_nodes/math/tensor/batchnorm_node.h"
@@ -162,8 +163,9 @@ bool FloatWidening::run_pass(builder::StructuredSDFGBuilder& builder, analysis::
     if (auto found = sdfg.metadata().find(ARGUMENT_TYPES); found != sdfg.metadata().end()) {
         arguments = nlohmann::json::parse(found->second);
     }
+    auto& type_analysis = analysis_manager.get<analysis::TypeAnalysis>();
     for (auto& name : std::vector<std::string>(sdfg.containers().begin(), sdfg.containers().end())) {
-        auto& type = sdfg.type(name);
+        auto& type = type_analysis.declaration(name);
         if (auto wide = widen(type, widened_)) {
             if (sdfg.is_argument(name) && !arguments.contains(name)) {
                 arguments[name] = types::primitive_type_to_string(type.primitive_type());

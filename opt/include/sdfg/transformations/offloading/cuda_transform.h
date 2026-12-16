@@ -66,6 +66,7 @@ protected:
         Block& alloc_block,
         std::string host_arg_name,
         std::string device_arg_name,
+        const types::IType& device_type,
         symbolic::Expression arg_size,
         symbolic::Expression page_size
     ) override;
@@ -74,6 +75,7 @@ protected:
         builder::StructuredSDFGBuilder& builder,
         Block& dealloc_block,
         std::string device_arg_name,
+        const types::IType& device_type,
         symbolic::Expression arg_size,
         symbolic::Expression page_size
     ) override;
@@ -82,6 +84,8 @@ protected:
         builder::StructuredSDFGBuilder& builder,
         std::string host_arg_name,
         std::string device_arg_name,
+        const types::IType& host_type,
+        const types::IType& device_type,
         symbolic::Expression size,
         symbolic::Expression page_size,
         Block& copy_block
@@ -91,6 +95,8 @@ protected:
         builder::StructuredSDFGBuilder& builder,
         std::string host_arg_name,
         std::string device_arg_name,
+        const types::IType& host_type,
+        const types::IType& device_type,
         symbolic::Expression size,
         symbolic::Expression page_size,
         Block& copy_block
@@ -101,6 +107,8 @@ protected:
         Block& copy_out_block,
         std::string host_arg_name,
         std::string device_arg_name,
+        const types::IType& host_type,
+        const types::IType& device_type,
         symbolic::Expression size,
         symbolic::Expression page_size
     ) override;
@@ -110,6 +118,8 @@ protected:
         Block& copy_out_block,
         std::string host_arg_name,
         std::string device_arg_name,
+        const types::IType& host_type,
+        const types::IType& device_type,
         symbolic::Expression size,
         symbolic::Expression page_size
     ) override;
