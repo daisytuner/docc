@@ -74,7 +74,8 @@ TEST(ConvIm2ColExpanderTest, OpaqueContainersGetTypedReferences) {
     ASSERT_NO_THROW(sdfg.validate());
 
     math::tensor::ConvIm2ColExpander expander;
-    ASSERT_TRUE(passes::expansion::expand_single_node(builder, block, conv, expander).expanded);
+    analysis::AnalysisManager analysis_manager(builder.subject());
+    ASSERT_TRUE(passes::expansion::expand_single_node(builder, analysis_manager, block, conv, expander).expanded);
     EXPECT_NO_THROW(sdfg.validate());
     EXPECT_EQ(expect_float_pointers(sdfg, "_ref_W"), 1u);
     EXPECT_EQ(expect_float_pointers(sdfg, "_ref_Y"), 1u);

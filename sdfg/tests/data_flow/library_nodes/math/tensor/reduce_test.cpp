@@ -53,7 +53,8 @@ TEST(ReduceTest, SumNode_1D) {
     EXPECT_EQ(block.dataflow().nodes().size(), 3);
 
     sdfg.validate();
-    auto outcome = passes::expansion::expand_single_math_node(builder, block, sum_node);
+    analysis::AnalysisManager analysis_manager(builder.subject());
+    auto outcome = passes::expansion::expand_single_math_node(builder, analysis_manager, block, sum_node);
 
     dump_sdfg(builder.subject(), "1.expanded");
 
@@ -173,7 +174,8 @@ TEST(ReduceTest, SumNode_2D) {
     dump_sdfg(builder.subject(), "0.init");
 
     sdfg.validate();
-    auto outcome = passes::expansion::expand_single_math_node(builder, block, sum_node);
+    analysis::AnalysisManager analysis_manager(builder.subject());
+    auto outcome = passes::expansion::expand_single_math_node(builder, analysis_manager, block, sum_node);
 
     dump_sdfg(builder.subject(), "1.expanded");
 
@@ -246,7 +248,8 @@ TEST(ReduceTest, SumNode_2D_KeepDims) {
     dump_sdfg(builder.subject(), "0.init");
 
     sdfg.validate();
-    auto outcome = passes::expansion::expand_single_math_node(builder, block, sum_node);
+    analysis::AnalysisManager analysis_manager(builder.subject());
+    auto outcome = passes::expansion::expand_single_math_node(builder, analysis_manager, block, sum_node);
 
     dump_sdfg(builder.subject(), "1.expanded");
 
@@ -322,7 +325,8 @@ TEST(ReduceTest, SumNode_3D_Reduce_0_2) {
     dump_sdfg(builder.subject(), "0.init");
 
     sdfg.validate();
-    auto outcome = passes::expansion::expand_single_math_node(builder, block, sum_node);
+    analysis::AnalysisManager analysis_manager(builder.subject());
+    auto outcome = passes::expansion::expand_single_math_node(builder, analysis_manager, block, sum_node);
 
     dump_sdfg(builder.subject(), "1.expanded");
 
@@ -410,7 +414,8 @@ TEST(ReduceTest, MeanNode_1D) {
     EXPECT_EQ(block.dataflow().nodes().size(), 3);
 
     sdfg.validate();
-    auto outcome = passes::expansion::expand_single_math_node(builder, block, mean_node);
+    analysis::AnalysisManager analysis_manager(builder.subject());
+    auto outcome = passes::expansion::expand_single_math_node(builder, analysis_manager, block, mean_node);
     EXPECT_TRUE(outcome.expanded);
     EXPECT_TRUE(outcome.block_removed);
 
@@ -475,7 +480,8 @@ TEST(ReduceTest, MeanNode_2D) {
     EXPECT_EQ(block.dataflow().nodes().size(), 3);
 
     sdfg.validate();
-    auto outcome = passes::expansion::expand_single_math_node(builder, block, mean_node);
+    analysis::AnalysisManager analysis_manager(builder.subject());
+    auto outcome = passes::expansion::expand_single_math_node(builder, analysis_manager, block, mean_node);
     EXPECT_TRUE(outcome.expanded);
     EXPECT_TRUE(outcome.block_removed);
 
@@ -540,7 +546,8 @@ TEST(ReduceTest, StdNode_1D) {
     EXPECT_EQ(block.dataflow().nodes().size(), 3);
 
     sdfg.validate();
-    auto outcome = passes::expansion::expand_single_math_node(builder, block, std_node);
+    analysis::AnalysisManager analysis_manager(builder.subject());
+    auto outcome = passes::expansion::expand_single_math_node(builder, analysis_manager, block, std_node);
     EXPECT_TRUE(outcome.expanded);
     EXPECT_TRUE(outcome.block_removed);
 

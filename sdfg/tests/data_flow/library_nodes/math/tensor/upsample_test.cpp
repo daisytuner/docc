@@ -248,7 +248,8 @@ TEST(UpsampleBilinear2DNodeTest, SizeUpscale_Expand_ProducesNestedMaps) {
 
     sdfg.validate();
 
-    auto outcome = passes::expansion::expand_single_math_node(builder, block, node);
+    analysis::AnalysisManager analysis_manager(builder.subject());
+    auto outcome = passes::expansion::expand_single_math_node(builder, analysis_manager, block, node);
     EXPECT_TRUE(outcome.expanded);
     EXPECT_TRUE(outcome.block_removed);
 
@@ -280,7 +281,8 @@ TEST(UpsampleBilinear2DNodeTest, SizeDownscale_Expand_Succeeds) {
 
     sdfg.validate();
 
-    auto outcome = passes::expansion::expand_single_math_node(builder, block, node);
+    analysis::AnalysisManager analysis_manager(builder.subject());
+    auto outcome = passes::expansion::expand_single_math_node(builder, analysis_manager, block, node);
     EXPECT_TRUE(outcome.expanded);
     EXPECT_TRUE(outcome.block_removed);
 
@@ -300,7 +302,8 @@ TEST(UpsampleBilinear2DNodeTest, AlignCorners_Expand_Succeeds) {
 
     sdfg.validate();
 
-    auto outcome = passes::expansion::expand_single_math_node(builder, block, node);
+    analysis::AnalysisManager analysis_manager(builder.subject());
+    auto outcome = passes::expansion::expand_single_math_node(builder, analysis_manager, block, node);
     EXPECT_TRUE(outcome.expanded);
     EXPECT_TRUE(outcome.block_removed);
 
@@ -321,7 +324,8 @@ TEST(UpsampleBilinear2DNodeTest, ScaleFactors_Expand_Succeeds) {
 
     sdfg.validate();
 
-    auto outcome = passes::expansion::expand_single_math_node(builder, block, node);
+    analysis::AnalysisManager analysis_manager(builder.subject());
+    auto outcome = passes::expansion::expand_single_math_node(builder, analysis_manager, block, node);
     EXPECT_TRUE(outcome.expanded);
     EXPECT_TRUE(outcome.block_removed);
 
@@ -342,7 +346,8 @@ TEST(UpsampleBilinear2DNodeTest, AsymmetricScaleFactors_Expand_Succeeds) {
 
     sdfg.validate();
 
-    auto outcome = passes::expansion::expand_single_math_node(builder, block, node);
+    analysis::AnalysisManager analysis_manager(builder.subject());
+    auto outcome = passes::expansion::expand_single_math_node(builder, analysis_manager, block, node);
     EXPECT_TRUE(outcome.expanded);
     EXPECT_TRUE(outcome.block_removed);
 
@@ -362,7 +367,8 @@ TEST(UpsampleBilinear2DNodeTest, BatchDim_Expand_ContainsOuterMap) {
 
     sdfg.validate();
 
-    auto outcome = passes::expansion::expand_single_math_node(builder, block, node);
+    analysis::AnalysisManager analysis_manager(builder.subject());
+    auto outcome = passes::expansion::expand_single_math_node(builder, analysis_manager, block, node);
     EXPECT_TRUE(outcome.expanded);
     EXPECT_TRUE(outcome.block_removed);
 
@@ -392,7 +398,8 @@ TEST(UpsampleBilinear2DNodeTest, Identity_Expand_Succeeds) {
 
     sdfg.validate();
 
-    auto outcome = passes::expansion::expand_single_math_node(builder, block, node);
+    analysis::AnalysisManager analysis_manager(builder.subject());
+    auto outcome = passes::expansion::expand_single_math_node(builder, analysis_manager, block, node);
     EXPECT_TRUE(outcome.expanded);
     EXPECT_TRUE(outcome.block_removed);
 
@@ -418,7 +425,8 @@ TEST(UpsampleBilinear2DNodeTest, SymbolicDims_Expand_Succeeds) {
 
     sdfg.validate();
 
-    auto outcome = passes::expansion::expand_single_math_node(builder, block, node);
+    analysis::AnalysisManager analysis_manager(builder.subject());
+    auto outcome = passes::expansion::expand_single_math_node(builder, analysis_manager, block, node);
     EXPECT_TRUE(outcome.expanded);
     EXPECT_TRUE(outcome.block_removed);
 

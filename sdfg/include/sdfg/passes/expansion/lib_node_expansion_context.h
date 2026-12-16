@@ -10,6 +10,7 @@ class LibNodeExpansionContext : public LibNodeExpander::ExpandContext {
     friend AccessNodeExpansion;
 
     builder::StructuredSDFGBuilder& builder_;
+    analysis::AnalysisManager& analysis_manager_;
     Sequence& parent_;
     size_t child_idx_;
     Block& block_;
@@ -19,15 +20,21 @@ class LibNodeExpansionContext : public LibNodeExpander::ExpandContext {
     bool dropped_block_ = false;
 
 public:
+    /**
+     * @brief The context of expanding @p node, the child @p child_idx of @p parent, in @p block.
+     * @param analysis_manager The analysis manager of @p builder's SDFG, handed to the expander
+     */
     LibNodeExpansionContext(
         builder::StructuredSDFGBuilder& builder,
+        analysis::AnalysisManager& analysis_manager,
         Sequence& parent,
         size_t child_idx,
         Block& block,
         data_flow::LibraryNode& node,
         const Options& options = Options::empty()
     )
-        : builder_(builder), parent_(parent), child_idx_(child_idx), block_(block), node_(node), options_(options) {
+        : builder_(builder), analysis_manager_(analysis_manager), parent_(parent), child_idx_(child_idx), block_(block),
+          node_(node), options_(options) {
     }
 
     std::unique_ptr<LibNodeExpander::AccessNodeExpand>
@@ -40,6 +47,10 @@ public:
 
     const Options& options() const override {
         return options_;
+    }
+
+    analysis::AnalysisManager& analysis_manager() override {
+        return analysis_manager_;
     }
 
     bool expanded() const {

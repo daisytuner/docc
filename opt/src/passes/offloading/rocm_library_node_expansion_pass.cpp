@@ -32,7 +32,8 @@ bool RocmExpansion::accept(structured_control_flow::Block& node) {
 
         if (lib_node_code == math::tensor::LibraryNodeType_Conv) {
             offloading::GPUConvExpander conv_expander;
-            auto outcome = expansion::expand_single_node(builder_, node, *library_node, conv_expander);
+            auto outcome =
+                expansion::expand_single_node(builder_, analysis_manager_, node, *library_node, conv_expander);
             made_changes |= outcome.expanded;
         } else if (!force_expand_ && lib_node_code == math::tensor::LibraryNodeType_MatMul) {
             auto& matmul_node = static_cast<math::tensor::MatMulNode&>(*library_node);

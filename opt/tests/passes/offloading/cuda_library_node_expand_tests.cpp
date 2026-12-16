@@ -66,7 +66,8 @@ TEST(CudaConvExpanderTest, ExpandsValidConv2D_Group1) {
     dump_sdfg(sdfg, "0.before");
 
     offloading::GPUConvExpander expander;
-    auto outcome = passes::expansion::expand_single_node(builder, block, conv_node, expander);
+    analysis::AnalysisManager analysis_manager(builder.subject());
+    auto outcome = passes::expansion::expand_single_node(builder, analysis_manager, block, conv_node, expander);
     EXPECT_TRUE(outcome.expanded);
 
     EXPECT_NO_THROW(sdfg.validate());
@@ -126,7 +127,8 @@ TEST(CudaConvExpanderTest, ExpandsValidConv2D_GroupNotOne) {
     EXPECT_NO_THROW(sdfg.validate());
 
     offloading::GPUConvExpander expander;
-    auto outcome = passes::expansion::expand_single_node(builder, block, conv_node, expander);
+    analysis::AnalysisManager analysis_manager(builder.subject());
+    auto outcome = passes::expansion::expand_single_node(builder, analysis_manager, block, conv_node, expander);
     EXPECT_FALSE(outcome.expanded);
 }
 
@@ -183,7 +185,8 @@ TEST(CudaConvExpanderTest, ExpandsValidConv2DWithBias_Group1) {
     dump_sdfg(sdfg, "0.before");
 
     offloading::GPUConvExpander expander;
-    auto outcome = passes::expansion::expand_single_node(builder, block, conv_node, expander);
+    analysis::AnalysisManager analysis_manager(builder.subject());
+    auto outcome = passes::expansion::expand_single_node(builder, analysis_manager, block, conv_node, expander);
     EXPECT_TRUE(outcome.expanded);
 
     EXPECT_NO_THROW(sdfg.validate());
@@ -248,7 +251,8 @@ TEST(CudaConvExpanderTest, ExpandsValidConv2DWithBias_GroupNotOne) {
     dump_sdfg(sdfg, "0.before");
 
     offloading::GPUConvExpander expander;
-    auto outcome = passes::expansion::expand_single_node(builder, block, conv_node, expander);
+    analysis::AnalysisManager analysis_manager(builder.subject());
+    auto outcome = passes::expansion::expand_single_node(builder, analysis_manager, block, conv_node, expander);
     EXPECT_FALSE(outcome.expanded);
 }
 
@@ -303,7 +307,8 @@ TEST(CudaConvExpanderTest, ExpandsValidConv2D_GroupNotOne_SymbolicPadding) {
     EXPECT_NO_THROW(sdfg.validate());
 
     offloading::GPUConvExpander expander;
-    auto outcome = passes::expansion::expand_single_node(builder, block, conv_node, expander);
+    analysis::AnalysisManager analysis_manager(builder.subject());
+    auto outcome = passes::expansion::expand_single_node(builder, analysis_manager, block, conv_node, expander);
     EXPECT_FALSE(outcome.expanded);
 }
 
@@ -357,7 +362,8 @@ TEST(CudaConvExpanderTest, DeclinesWhenNotExpandable_ExtraNodes) {
     builder.add_computational_memlet(block, output_node, conv_node, "Y", {}, desc_tensor_output, block.debug_info());
 
     offloading::GPUConvExpander expander;
-    auto outcome = passes::expansion::expand_single_node(builder, block, conv_node, expander);
+    analysis::AnalysisManager analysis_manager(builder.subject());
+    auto outcome = passes::expansion::expand_single_node(builder, analysis_manager, block, conv_node, expander);
 
     // Should decline because check_expandable fails (extra node in DFG)
     EXPECT_FALSE(outcome.expanded);
@@ -404,7 +410,8 @@ TEST(CudaConvExpanderTest, ExpandsValidConv1D_Group1) {
     EXPECT_NO_THROW(sdfg.validate());
 
     offloading::GPUConvExpander expander;
-    auto outcome = passes::expansion::expand_single_node(builder, block, conv_node, expander);
+    analysis::AnalysisManager analysis_manager(builder.subject());
+    auto outcome = passes::expansion::expand_single_node(builder, analysis_manager, block, conv_node, expander);
     EXPECT_TRUE(outcome.expanded);
 }
 
@@ -517,7 +524,8 @@ TEST(CudaConvExpanderTest, OpaqueContainersGetTypedTemporaries) {
     ASSERT_NO_THROW(sdfg.validate());
 
     offloading::GPUConvExpander expander;
-    ASSERT_TRUE(passes::expansion::expand_single_node(builder, block, conv, expander).expanded);
+    analysis::AnalysisManager analysis_manager(builder.subject());
+    ASSERT_TRUE(passes::expansion::expand_single_node(builder, analysis_manager, block, conv, expander).expanded);
     EXPECT_NO_THROW(sdfg.validate());
     EXPECT_EQ(expect_float_pointers(sdfg, "_tmp_Y"), 1u);
 }

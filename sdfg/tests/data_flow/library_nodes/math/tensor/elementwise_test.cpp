@@ -70,7 +70,8 @@ void TestUnary(
     dump_sdfg(builder.subject(), "0.init");
 
     sdfg.validate();
-    auto outcome = passes::expansion::expand_single_math_node(builder, block, node);
+    analysis::AnalysisManager analysis_manager(builder.subject());
+    auto outcome = passes::expansion::expand_single_math_node(builder, analysis_manager, block, node);
     EXPECT_TRUE(outcome.expanded);
     EXPECT_TRUE(outcome.block_removed);
 
@@ -198,7 +199,7 @@ void TestBinary(std::vector<size_t> shape_dims, types::PrimitiveType expected_in
 
     sdfg.validate();
     analysis::AnalysisManager analysis_manager(sdfg);
-    auto outcome = passes::expansion::expand_single_math_node(builder, block, node);
+    auto outcome = passes::expansion::expand_single_math_node(builder, analysis_manager, block, node);
     EXPECT_TRUE(outcome.expanded);
     EXPECT_TRUE(outcome.block_removed);
 
@@ -385,7 +386,8 @@ void TestCast(std::vector<size_t> shape_dims) {
     builder.add_computational_memlet(block, b_node, node, "Y", {}, tensor_type_target, block.debug_info());
 
     sdfg.validate();
-    auto outcome = passes::expansion::expand_single_math_node(builder, block, node);
+    analysis::AnalysisManager analysis_manager(builder.subject());
+    auto outcome = passes::expansion::expand_single_math_node(builder, analysis_manager, block, node);
     EXPECT_TRUE(outcome.expanded);
     EXPECT_TRUE(outcome.block_removed);
 
@@ -510,7 +512,8 @@ void TestLogicalNot(std::vector<size_t> shape_dims) {
     builder.add_computational_memlet(block, b_node, node, "Y", {}, tensor_type_bool, block.debug_info());
 
     sdfg.validate();
-    auto outcome = passes::expansion::expand_single_math_node(builder, block, node);
+    analysis::AnalysisManager analysis_manager(builder.subject());
+    auto outcome = passes::expansion::expand_single_math_node(builder, analysis_manager, block, node);
     EXPECT_TRUE(outcome.expanded);
     EXPECT_TRUE(outcome.block_removed);
 

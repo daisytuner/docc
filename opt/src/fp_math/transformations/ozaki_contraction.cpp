@@ -591,15 +591,17 @@ void OzakiContraction::apply(builder::StructuredSDFGBuilder& builder, analysis::
     auto& oriented = direct ? row_vector_result(builder, node_) : node_;
     // Scales of B's columns then reduce along rows, and the slices are row-major, as targets of direct rescaling need.
     auto& node = direct && b_stored_transposed(oriented) ? read_b_row_major(builder, oriented).contraction : oriented;
-    detail::expand_contraction(builder, node, [&](KernelBuilder& kb, detail::ContractionOperands& operands) {
-        if (direct) {
-            build_slicing_direct(kb, operands, a_count, b_count, min_normal_);
-        } else if (variant == OzakiVariant::Slicing) {
-            build_slicing(kb, operands, splits);
-        } else {
-            build_modular(kb, operands, splits);
+    detail::expand_contraction(
+        builder, analysis_manager, node, [&](KernelBuilder& kb, detail::ContractionOperands& operands) {
+            if (direct) {
+                build_slicing_direct(kb, operands, a_count, b_count, min_normal_);
+            } else if (variant == OzakiVariant::Slicing) {
+                build_slicing(kb, operands, splits);
+            } else {
+                build_modular(kb, operands, splits);
+            }
         }
-    });
+    );
     analysis_manager.invalidate_all();
 }
 
