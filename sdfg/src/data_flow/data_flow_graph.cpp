@@ -650,7 +650,7 @@ const std::list<const DataFlowNode*>& DataFlowGraph::cached_topological_order() 
     if (!this->topological_order_) {
         auto order = semantic_topological_sort();
         if (!is_valid_topological_order(order)) {
-            order = boost_topological_sort();
+            throw std::runtime_error("Invalid topological order");
         }
         this->topological_order_ = std::move(order);
     }
