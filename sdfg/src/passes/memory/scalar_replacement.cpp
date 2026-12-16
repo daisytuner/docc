@@ -1,4 +1,5 @@
 #include "sdfg/passes/memory/scalar_replacement.h"
+#include "sdfg/analysis/type_analysis.h"
 
 #include <map>
 #include <vector>
@@ -34,6 +35,7 @@ struct Candidate {
 struct ReplacementPolicy {
     const StructuredSDFG& sdfg;
     analysis::AssumptionsAnalysis& assumptions;
+    const analysis::TypeAnalysis& type_analysis;
     std::map<std::string, Candidate> candidates;
 
     /// The candidate @p container is, if it is a transient pointer to scalars.
@@ -41,9 +43,8 @@ struct ReplacementPolicy {
         if (auto found = candidates.find(container); found != candidates.end()) {
             return &found->second;
         }
-        auto pointer = dynamic_cast<const types::Pointer*>(&sdfg.type(container));
-        if (!sdfg.is_transient(container) || !pointer || !pointer->has_pointee_type() ||
-            !dynamic_cast<const types::Scalar*>(&pointer->pointee_type())) {
+        if (!sdfg.is_transient(container) || sdfg.kind(container) != types::TypeID::Pointer ||
+            !dynamic_cast<const types::Scalar*>(type_analysis.element_type_or_hint(container))) {
             return nullptr;
         }
         return &candidates[container];
@@ -232,16 +233,22 @@ void remove(builder::StructuredSDFGBuilder& builder, structured_control_flow::Bl
 
 bool ScalarReplacement::run_pass(builder::StructuredSDFGBuilder& builder, analysis::AnalysisManager& analysis_manager) {
     auto& sdfg = builder.subject();
-    ReplacementPolicy policy{sdfg, analysis_manager.get<analysis::AssumptionsAnalysis>(), {}};
+    auto& type_analysis = analysis_manager.get<analysis::TypeAnalysis>();
+    ReplacementPolicy policy{sdfg, analysis_manager.get<analysis::AssumptionsAnalysis>(), type_analysis, {}};
     ReplacementVisitor visitor(sdfg, policy);
     visitor.dispatch(sdfg.root());
 
-    bool applied = false;
+    // The elements point into declarations and memlets that the replacements change, so copy them first.
+    std::map<std::string, std::unique_ptr<types::IType>> elements;
     for (auto& [container, candidate] : policy.candidates) {
-        if (!candidate.replaceable || candidate.accesses.empty()) {
-            continue;
+        if (candidate.replaceable && !candidate.accesses.empty()) {
+            elements[container] = type_analysis.element_type_or_hint(container)->clone();
         }
-        auto element = static_cast<const types::Pointer&>(sdfg.type(container)).pointee_type().clone();
+    }
+
+    bool applied = false;
+    for (auto& [container, element] : elements) {
+        auto& candidate = policy.candidates.at(container);
         for (auto& [block, node] : candidate.lifetime) {
             remove(builder, *block, *node);
         }

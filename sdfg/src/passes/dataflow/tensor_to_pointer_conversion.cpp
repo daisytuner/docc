@@ -1,4 +1,5 @@
 #include "sdfg/passes/dataflow/tensor_to_pointer_conversion.h"
+#include "sdfg/analysis/type_analysis.h"
 
 #include "sdfg/data_flow/data_flow_graph.h"
 #include "sdfg/data_flow/memlet.h"
@@ -28,22 +29,10 @@ bool TensorToPointerConversion::accept(structured_control_flow::Block& block) {
         }
         auto& tensor_type = static_cast<const types::Tensor&>(base_type);
 
-        // Distinguish between pointer and scalar buffers
-        const types::IType* container_type = nullptr;
-        if (!dynamic_cast<const data_flow::AccessNode*>(&memlet.src())) {
-            auto& dst_node = static_cast<const data_flow::AccessNode&>(memlet.dst());
-            if (auto const_node = dynamic_cast<const data_flow::ConstantNode*>(&dst_node)) {
-                container_type = &const_node->type();
-            } else {
-                container_type = &builder_.subject().type(dst_node.data());
-            }
-        } else {
-            auto& src_node = static_cast<const data_flow::AccessNode&>(memlet.src());
-            if (auto const_node = dynamic_cast<const data_flow::ConstantNode*>(&src_node)) {
-                container_type = &const_node->type();
-            } else {
-                container_type = &builder_.subject().type(src_node.data());
-            }
+        // The access node of the memlet: its destination if the source is a code node
+        auto* data_node = dynamic_cast<const data_flow::AccessNode*>(&memlet.src());
+        if (data_node == nullptr) {
+            data_node = &static_cast<const data_flow::AccessNode&>(memlet.dst());
         }
 
         // Handle scalar containers (including scalar tensor memlets with empty subset)
@@ -54,9 +43,18 @@ bool TensorToPointerConversion::accept(structured_control_flow::Block& block) {
             continue;
         }
 
-        // For pointer containers, we need a non-empty subset to linearize
+        // For pointer containers, we need a non-empty subset to linearize. Without one, the memlet passes the whole
+        // container: a pointer to the tensor's elements, a value container or constant as declared.
         if (memlet.subset().empty()) {
-            memlet.set_base_type(*container_type);
+            auto& sdfg = builder_.subject();
+            if (auto const_node = dynamic_cast<const data_flow::ConstantNode*>(data_node)) {
+                memlet.set_base_type(const_node->type());
+            } else if (sdfg.kind(data_node->data()) == types::TypeID::Pointer) {
+                auto& declaration = analysis_manager_.get<analysis::TypeAnalysis>().declaration(data_node->data());
+                memlet.set_base_type(*types::with_pointee(declaration, &tensor_type.element_type()));
+            } else {
+                memlet.set_base_type(sdfg.value_type(data_node->data()));
+            }
             applied = true;
             continue;
         }
