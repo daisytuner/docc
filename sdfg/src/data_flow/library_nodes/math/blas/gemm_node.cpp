@@ -291,21 +291,22 @@ passes::LibNodeExpander::ExpandOutcome GEMMNode::
         auto& c_in = standalone->add_indirect_read_access(code_block, C_INPUT_IDX);
         auto& c_out = standalone->add_indirect_write_access(code_block, C_INPUT_IDX);
 
-        auto& fma =
-            builder.add_tasklet(code_block, data_flow::fp_fma, "_out", {"_in1", "_in2", "_in3"}, block.debug_info());
-        builder
-            .add_computational_memlet(code_block, c_in, fma, "_in3", {c_idx}, iedge_c->base_type(), iedge_c->debug_info());
+        auto [multiply, addition] =
+            builder.add_multiply_add(code_block, scalar_type.primitive_type(), block.debug_info());
         builder.add_computational_memlet(
-            code_block, fma, "_out", c_out, {c_idx}, iedge_c->base_type(), iedge_c->debug_info()
+            code_block, c_in, addition, "_in2", {c_idx}, iedge_c->base_type(), iedge_c->debug_info()
+        );
+        builder.add_computational_memlet(
+            code_block, addition, "_out", c_out, {c_idx}, iedge_c->base_type(), iedge_c->debug_info()
         );
 
         if (alpha_is_one) {
             // C[i,j] = A[i,k] * B[k,j] + C[i,j]
             builder.add_computational_memlet(
-                code_block, a_node, fma, "_in1", {a_idx}, iedge_a->base_type(), iedge_a->debug_info()
+                code_block, a_node, multiply, "_in1", {a_idx}, iedge_a->base_type(), iedge_a->debug_info()
             );
             builder.add_computational_memlet(
-                code_block, b_node, fma, "_in2", {b_idx}, iedge_b->base_type(), iedge_b->debug_info()
+                code_block, b_node, multiply, "_in2", {b_idx}, iedge_b->base_type(), iedge_b->debug_info()
             );
         } else {
             // p = A[i,k] * B[k,j]; C[i,j] = alpha * p + C[i,j]
@@ -324,8 +325,9 @@ passes::LibNodeExpander::ExpandOutcome GEMMNode::
             builder.add_computational_memlet(code_block, mul_t, "_out", prod_node, {}, scalar_type, block.debug_info());
 
             auto& alpha_node = standalone->add_scalar_input_access(code_block, ALPHA_INPUT_IDX);
-            builder.add_computational_memlet(code_block, alpha_node, fma, "_in1", {}, block.debug_info());
-            builder.add_computational_memlet(code_block, prod_node, fma, "_in2", {}, scalar_type, block.debug_info());
+            builder.add_computational_memlet(code_block, alpha_node, multiply, "_in1", {}, block.debug_info());
+            builder
+                .add_computational_memlet(code_block, prod_node, multiply, "_in2", {}, scalar_type, block.debug_info());
         }
     }
 

@@ -259,15 +259,15 @@ passes::LibNodeExpander::ExpandOutcome SoftmaxNode::expand(passes::LibNodeExpand
                 builder.add_computational_memlet(blk, exp_node2, "_out", e_write, {}, element_type, this->debug_info());
 
                 // d = d * corr + e
-                auto& fma = builder.add_tasklet(
-                    blk, data_flow::TaskletCode::fp_fma, {"_out"}, {"_in1", "_in2", "_in3"}, this->debug_info()
-                );
+                auto [multiply, addition] =
+                    builder.add_multiply_add(blk, element_type.primitive_type(), this->debug_info());
                 auto& d_read = builder.add_access(blk, d_name, this->debug_info());
                 auto& d_write = builder.add_access(blk, d_name, this->debug_info());
-                builder.add_computational_memlet(blk, d_read, fma, "_in1", {}, element_type, this->debug_info());
-                builder.add_computational_memlet(blk, corr_write, fma, "_in2", {}, element_type, this->debug_info());
-                builder.add_computational_memlet(blk, e_write, fma, "_in3", {}, element_type, this->debug_info());
-                builder.add_computational_memlet(blk, fma, "_out", d_write, {}, element_type, this->debug_info());
+                builder.add_computational_memlet(blk, d_read, multiply, "_in1", {}, element_type, this->debug_info());
+                builder
+                    .add_computational_memlet(blk, corr_write, multiply, "_in2", {}, element_type, this->debug_info());
+                builder.add_computational_memlet(blk, e_write, addition, "_in2", {}, element_type, this->debug_info());
+                builder.add_computational_memlet(blk, addition, "_out", d_write, {}, element_type, this->debug_info());
             }
         }
 

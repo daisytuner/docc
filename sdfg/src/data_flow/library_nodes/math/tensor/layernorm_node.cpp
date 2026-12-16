@@ -713,18 +713,17 @@ passes::LibNodeExpander::ExpandOutcome LayerNormNode::
             auto& gamma_access = standalone->add_indirect_read_access(block, GAMMA_INPUT_IDX);
             auto& beta_access = standalone->add_indirect_read_access(block, BETA_INPUT_IDX);
             auto& y_access = standalone->add_indirect_write_access(block, Y_INPUT_IDX);
-            auto& tasklet = builder.add_tasklet(
-                block, data_flow::TaskletCode::fp_fma, "_out", {"_in1", "_in2", "_in3"}, this->debug_info_
+            auto [multiply, addition] =
+                builder.add_multiply_add(block, y_edge->base_type().primitive_type(), this->debug_info_);
+            builder.add_computational_memlet(
+                block, gamma_access, multiply, "_in1", inner_subset, gamma_edge->base_type(), gamma_edge->debug_info()
+            );
+            builder.add_computational_memlet(block, x_hat_access, multiply, "_in2", {}, this->debug_info_);
+            builder.add_computational_memlet(
+                block, beta_access, addition, "_in2", inner_subset, beta_edge->base_type(), beta_edge->debug_info()
             );
             builder.add_computational_memlet(
-                block, gamma_access, tasklet, "_in1", inner_subset, gamma_edge->base_type(), gamma_edge->debug_info()
-            );
-            builder.add_computational_memlet(block, x_hat_access, tasklet, "_in2", {}, this->debug_info_);
-            builder.add_computational_memlet(
-                block, beta_access, tasklet, "_in3", inner_subset, beta_edge->base_type(), beta_edge->debug_info()
-            );
-            builder.add_computational_memlet(
-                block, tasklet, "_out", y_access, y_subset, y_edge->base_type(), y_edge->debug_info()
+                block, addition, "_out", y_access, y_subset, y_edge->base_type(), y_edge->debug_info()
             );
         } else if (this->elementwise_affine_) {
             // y[non_normalized_shape, normalized_shape] = gamma[normalized_shape] * _ln_x_hat

@@ -81,7 +81,7 @@ def test_compile_options_do_not_alias_in_memory_cache():
 
     compiled = simple_add.compile(A, B)
 
-    simple_add.options.fp_contract = not simple_add.options.fp_contract
+    simple_add.options.fuse_fma = False
     contracted = simple_add.compile(A, B)
     assert contracted is not compiled
 

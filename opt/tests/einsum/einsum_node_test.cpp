@@ -227,47 +227,41 @@ TEST(EinsumNodeTest, ExpandGEMM) {
     auto* new_block = dyn_cast<structured_control_flow::Block*>(&loop3->root().at(0));
     ASSERT_TRUE(new_block);
     auto& dfg = new_block->dataflow();
-    EXPECT_EQ(dfg.tasklets().size(), 1);
-    auto* tasklet = *dfg.tasklets().begin();
-    ASSERT_TRUE(tasklet);
-    EXPECT_EQ(tasklet->code(), data_flow::TaskletCode::fp_fma);
-    EXPECT_EQ(tasklet->output(), "_out");
-    for (auto& oedge : dfg.out_edges(*tasklet)) {
-        auto* access_node = dynamic_cast<data_flow::AccessNode*>(&oedge.dst());
-        ASSERT_TRUE(access_node);
-        EXPECT_EQ(oedge.src_conn(), "_out");
-        EXPECT_EQ(oedge.subset().size(), 2);
-        ASSERT_GE(oedge.subset().size(), 2);
-        EXPECT_TRUE(symbolic::eq(oedge.subset().at(0), i_renamed));
-        EXPECT_TRUE(symbolic::eq(oedge.subset().at(1), j_renamed));
-        EXPECT_EQ(access_node->data(), "C");
-    }
-    EXPECT_EQ(tasklet->inputs(), std::vector<std::string>({"_in0", "_in1", "_in2"}));
-    for (auto& iedge : dfg.in_edges(*tasklet)) {
-        auto* access_node = dynamic_cast<data_flow::AccessNode*>(&iedge.src());
-        ASSERT_TRUE(access_node);
-        if (iedge.dst_conn() == "_in0") {
-            EXPECT_EQ(iedge.subset().size(), 2);
-            ASSERT_GE(iedge.subset().size(), 2);
-            EXPECT_TRUE(symbolic::eq(iedge.subset().at(0), i_renamed));
-            EXPECT_TRUE(symbolic::eq(iedge.subset().at(1), k_renamed));
-            EXPECT_EQ(access_node->data(), "A");
-        } else if (iedge.dst_conn() == "_in1") {
-            EXPECT_EQ(iedge.subset().size(), 2);
-            ASSERT_GE(iedge.subset().size(), 2);
-            EXPECT_TRUE(symbolic::eq(iedge.subset().at(0), k_renamed));
-            EXPECT_TRUE(symbolic::eq(iedge.subset().at(1), j_renamed));
-            EXPECT_EQ(access_node->data(), "B");
-        } else if (iedge.dst_conn() == "_in2") {
-            EXPECT_EQ(iedge.subset().size(), 2);
-            ASSERT_GE(iedge.subset().size(), 2);
-            EXPECT_TRUE(symbolic::eq(iedge.subset().at(0), i_renamed));
-            EXPECT_TRUE(symbolic::eq(iedge.subset().at(1), j_renamed));
-            EXPECT_EQ(access_node->data(), "C");
-        } else {
-            EXPECT_EQ(iedge.dst_conn(), "Unknown connector");
+    // C[i, j] = A[i, k] * B[k, j] + C[i, j] as a multiplication feeding an addition (fused by fp_math::fuse_fmas)
+    EXPECT_EQ(dfg.tasklets().size(), 2);
+    data_flow::Tasklet* multiply = nullptr;
+    data_flow::Tasklet* addition = nullptr;
+    for (auto* tasklet : dfg.tasklets()) {
+        if (tasklet->code() == data_flow::TaskletCode::fp_mul) {
+            multiply = tasklet;
+        } else if (tasklet->code() == data_flow::TaskletCode::fp_add) {
+            addition = tasklet;
         }
     }
+    ASSERT_TRUE(multiply);
+    ASSERT_TRUE(addition);
+
+    auto access = [&](data_flow::Tasklet& tasklet, const std::string& connector) -> const data_flow::Memlet& {
+        return *dfg.in_edges_by_connector(tasklet).at(connector == "_in1" ? 0 : 1);
+    };
+    auto check = [&](const data_flow::Memlet& memlet,
+                     const std::string& data,
+                     const symbolic::Expression& first,
+                     const symbolic::Expression& second) {
+        ASSERT_EQ(memlet.subset().size(), 2);
+        EXPECT_TRUE(symbolic::eq(memlet.subset().at(0), first));
+        EXPECT_TRUE(symbolic::eq(memlet.subset().at(1), second));
+        auto* node = dynamic_cast<const data_flow::AccessNode*>(&memlet.src());
+        if (!node) {
+            node = dynamic_cast<const data_flow::AccessNode*>(&memlet.dst());
+        }
+        ASSERT_TRUE(node);
+        EXPECT_EQ(node->data(), data);
+    };
+    check(access(*multiply, "_in1"), "A", i_renamed, k_renamed);
+    check(access(*multiply, "_in2"), "B", k_renamed, j_renamed);
+    check(access(*addition, "_in2"), "C", i_renamed, j_renamed);
+    check(*dfg.out_edges(*addition).begin(), "C", i_renamed, j_renamed);
 }
 
 TEST(EinsumNodeTest, SimpleMeans) {

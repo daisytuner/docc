@@ -346,11 +346,10 @@ passes::LibNodeExpander::ExpandOutcome BatchedGEMMNode::
     auto& input_node_a_new = standalone->add_indirect_read_access(code_block, A_INPUT_IDX);
     auto& input_node_b_new = standalone->add_indirect_read_access(code_block, B_INPUT_IDX);
 
-    auto& core_fma =
-        builder.add_tasklet(code_block, data_flow::fp_fma, "_out", {"_in1", "_in2", "_in3"}, block.debug_info());
+    auto [multiply, addition] = builder.add_multiply_add(code_block, scalar_type.primitive_type(), block.debug_info());
     auto& sum_in = builder.add_access(code_block, sum_var, block.debug_info());
     auto& sum_out = builder.add_access(code_block, sum_var, block.debug_info());
-    builder.add_computational_memlet(code_block, sum_in, core_fma, "_in3", {}, block.debug_info());
+    builder.add_computational_memlet(code_block, sum_in, addition, "_in2", {}, block.debug_info());
 
     // Row-major indexing with batch offset
     // No transpose: A is m×k, access A[batch*stride_a + lda*i + k]
@@ -360,7 +359,7 @@ passes::LibNodeExpander::ExpandOutcome BatchedGEMMNode::
             ? symbolic::add(a_batch_offset, symbolic::add(symbolic::mul(lda(), new_subset[2]), new_subset[0]))
             : symbolic::add(a_batch_offset, symbolic::add(symbolic::mul(lda(), new_subset[0]), new_subset[2]));
     builder.add_computational_memlet(
-        code_block, input_node_a_new, core_fma, "_in1", {a_idx}, iedge_a->base_type(), iedge_a->debug_info()
+        code_block, input_node_a_new, multiply, "_in1", {a_idx}, iedge_a->base_type(), iedge_a->debug_info()
     );
     // No transpose: B is k×n, access B[batch*stride_b + ldb*k + j]
     // Transpose:    B is n×k stored, access B[batch*stride_b + ldb*j + k]
@@ -369,9 +368,9 @@ passes::LibNodeExpander::ExpandOutcome BatchedGEMMNode::
             ? symbolic::add(b_batch_offset, symbolic::add(symbolic::mul(ldb(), new_subset[1]), new_subset[2]))
             : symbolic::add(b_batch_offset, symbolic::add(symbolic::mul(ldb(), new_subset[2]), new_subset[1]));
     builder.add_computational_memlet(
-        code_block, input_node_b_new, core_fma, "_in2", {b_idx}, iedge_b->base_type(), iedge_b->debug_info()
+        code_block, input_node_b_new, multiply, "_in2", {b_idx}, iedge_b->base_type(), iedge_b->debug_info()
     );
-    builder.add_computational_memlet(code_block, core_fma, "_out", sum_out, {}, iedge_c->debug_info());
+    builder.add_computational_memlet(code_block, addition, "_out", sum_out, {}, iedge_c->debug_info());
 
     // Flush: C[batch*stride_c + ldc*i + j] = alpha * sum + beta * C[...]
     // Detect statically-known special scalar values that simplify the epilogue:

@@ -258,6 +258,10 @@ std::optional<structured_control_flow::ReductionOperation> combine_operator(cons
                 // Fused multiply-add `_out = _in0 * _in1 + _in2` is an additive
                 // reduction over its addend operand.
                 return ReductionOperation::Add;
+            case data_flow::TaskletCode::fp_sub:
+            case data_flow::TaskletCode::int_sub:
+                // `acc = acc - x` adds -x: an additive reduction over its minuend.
+                return ReductionOperation::Add;
             case data_flow::TaskletCode::fp_mul:
             case data_flow::TaskletCode::int_mul:
                 return ReductionOperation::Mul;
@@ -288,10 +292,15 @@ std::optional<structured_control_flow::ReductionOperation> combine_operator(cons
     return std::nullopt;
 }
 
-std::optional<std::string> fma_addend_connector(const data_flow::DataFlowNode& node) {
+// The input of a combine node the accumulator must feed, if not any: a fused multiply-add's addend, a subtraction's
+// minuend.
+std::optional<std::string> accumulator_connector(const data_flow::DataFlowNode& node) {
     if (auto* tasklet = dynamic_cast<const data_flow::Tasklet*>(&node)) {
         if (tasklet->code() == data_flow::TaskletCode::fp_fma) {
             return tasklet->inputs().at(2);
+        }
+        if (tasklet->code() == data_flow::TaskletCode::fp_sub || tasklet->code() == data_flow::TaskletCode::int_sub) {
+            return tasklet->inputs().at(0);
         }
     }
     if (auto* cmath = dynamic_cast<const math::cmath::CMathNode*>(&node)) {
@@ -475,9 +484,9 @@ void LoopCarriedDependencyAnalysis::detect_reductions(structured_control_flow::S
 
             // The combine must read the same accumulator back (acc = acc OP x).
             // For a fused multiply-add the accumulator must be the addend
-            // operand; if it feeds a multiplicand the update is acc = acc * b + c,
-            // which is not a reorderable reduction and is rejected.
-            auto fma_addend = fma_addend_connector(combine);
+            // operand, for a subtraction the minuend; acc = acc * b + c or
+            // acc = x - acc is not a reorderable reduction and is rejected.
+            auto accumulator = accumulator_connector(combine);
             const data_flow::Memlet* read_edge = nullptr;
             bool acc_on_non_addend = false;
             for (auto& edge : graph.in_edges(combine)) {
@@ -485,13 +494,13 @@ void LoopCarriedDependencyAnalysis::detect_reductions(structured_control_flow::S
                 if (read_node == nullptr || read_node->data() != container) {
                     continue;
                 }
-                if (fma_addend.has_value() && edge.dst_conn() != fma_addend.value()) {
-                    // Accumulator feeds a multiplicand of the fma.
+                if (accumulator.has_value() && edge.dst_conn() != accumulator.value()) {
+                    // Accumulator feeds a multiplicand of the fma or the subtrahend.
                     acc_on_non_addend = true;
                     continue;
                 }
                 read_edge = &edge;
-                if (!fma_addend.has_value()) {
+                if (!accumulator.has_value()) {
                     break;
                 }
             }

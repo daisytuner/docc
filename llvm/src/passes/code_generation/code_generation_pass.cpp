@@ -338,11 +338,12 @@ bool CodeGenerationPass::generate_code(
         // OffloadingTypeCollector did not find a GPU schedule type.
         if (!sdfg::gpu::is_gpu_schedule(special_schedule_type)) {
             for (auto& container : builder.subject().containers()) {
-                if (builder.subject().type(container).storage_type().value() == "NV_Generic") {
+                const auto& storage = builder.subject().type(container).storage_type();
+                if (storage.is_nv_generic()) {
                     special_schedule_type = sdfg::cuda::ScheduleType_CUDA::create();
                     break;
                 }
-                if (builder.subject().type(container).storage_type().value() == "AMD_Generic") {
+                if (storage.is_amd_generic()) {
                     special_schedule_type = sdfg::rocm::ScheduleType_ROCM::create();
                     break;
                 }

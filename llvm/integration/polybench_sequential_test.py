@@ -1141,7 +1141,7 @@ def test_trisolv(datatype, compiler="clang-21", size="MEDIUM_DATASET"):
     )
 
     verifier = SDFGVerification(
-        verification={"sdfgs": 8, "MAP": 2, "SEQUENTIAL": 7, "FOR": 2, "REDUCE": 3},
+        verification={"sdfgs": 8, "MAP": 2, "SEQUENTIAL": 7, "FOR": 1, "REDUCE": 4},
     )
     test_case = benchmark_path / "trisolv.c"
     runner = TestRunner(

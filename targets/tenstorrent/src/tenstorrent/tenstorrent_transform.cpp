@@ -343,7 +343,10 @@ void TenstorrentTransform::apply_plan(
     allocate_locals_on_device_stack(builder, analysis_manager, plan->locals_);
     auto& outer_map = dyn_cast<structured_control_flow::Map&>(parent_scope.at(outer_loop_idx));
 
-    builder.subject().type(outer_map.indvar()->get_name()).storage_type() = local_device_storage_type();
+    const auto& indvar_name = outer_map.indvar()->get_name();
+    auto indvar_type = builder.subject().type(indvar_name).clone();
+    indvar_type->storage_type(local_device_storage_type());
+    builder.change_type(indvar_name, *indvar_type);
     if (report_) {
         report_->transform_applied(this);
     }
