@@ -69,7 +69,7 @@ TEST(BatchNormTest, BatchNorm_2D_Simple) {
 
     analysis::AnalysisManager ana(builder.subject());
 
-    auto outcome = passes::expansion::expand_single_math_node(builder, block, batchnorm_node);
+    auto outcome = passes::expansion::expand_single_math_node(builder, ana, block, batchnorm_node);
 
     dump_sdfg(builder.subject(), "1.post-expand");
 

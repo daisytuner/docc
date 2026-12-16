@@ -35,11 +35,12 @@ bool GpuMmaTransform::can_be_applied(sdfg::builder::StructuredSDFGBuilder&, sdfg
     return expander.for_lib_node(node_) != nullptr;
 }
 
-void GpuMmaTransform::apply(sdfg::builder::StructuredSDFGBuilder& builder, sdfg::analysis::AnalysisManager&) {
+void GpuMmaTransform::
+    apply(sdfg::builder::StructuredSDFGBuilder& builder, sdfg::analysis::AnalysisManager& analysis_manager) {
     GpuMmaExpander expander(arch_);
     auto& dataflow = node_.get_parent();
     auto& block = static_cast<Block&>(*dataflow.get_parent());
-    auto outcome = sdfg::passes::expansion::expand_single_node(builder, block, node_, expander);
+    auto outcome = sdfg::passes::expansion::expand_single_node(builder, analysis_manager, block, node_, expander);
     expanded_ = outcome.expanded;
 }
 

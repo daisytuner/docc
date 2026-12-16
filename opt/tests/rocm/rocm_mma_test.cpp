@@ -252,7 +252,8 @@ TEST(ROCMMMATest, 1K_1K_1K_16x16_gfx1201) {
 
     EXPECT_NO_THROW(builder.subject().validate());
 
-    passes::expansion::expand_single_node(builder, block, matmul_node, gpu::GpuMmaExpander(&arch));
+    analysis::AnalysisManager analysis_manager(builder.subject());
+    passes::expansion::expand_single_node(builder, analysis_manager, block, matmul_node, gpu::GpuMmaExpander(&arch));
 
     dump_sdfg(builder.subject(), "1.expanded");
 
@@ -276,7 +277,8 @@ TEST(ROCMMMATest, 1K_1K_1K_32x32_gfx1201) {
 
     EXPECT_NO_THROW(builder.subject().validate());
 
-    passes::expansion::expand_single_node(builder, block, matmul_node, gpu::GpuMmaExpander(&arch));
+    analysis::AnalysisManager analysis_manager(builder.subject());
+    passes::expansion::expand_single_node(builder, analysis_manager, block, matmul_node, gpu::GpuMmaExpander(&arch));
 
     dump_sdfg(builder.subject(), "1.expanded");
 
@@ -300,7 +302,8 @@ TEST(ROCMMMATest, 1K_1K_1K_64x64_gfx1201) {
 
     EXPECT_NO_THROW(builder.subject().validate());
 
-    passes::expansion::expand_single_node(builder, block, matmul_node, gpu::GpuMmaExpander(&arch));
+    analysis::AnalysisManager analysis_manager(builder.subject());
+    passes::expansion::expand_single_node(builder, analysis_manager, block, matmul_node, gpu::GpuMmaExpander(&arch));
 
     dump_sdfg(builder.subject(), "1.expanded");
 
@@ -324,7 +327,8 @@ TEST(ROCMMMATest, 1K_1K_1K_64x64_gfx90a) {
 
     EXPECT_NO_THROW(builder.subject().validate());
 
-    passes::expansion::expand_single_node(builder, block, matmul_node, gpu::GpuMmaExpander(&arch));
+    analysis::AnalysisManager analysis_manager(builder.subject());
+    passes::expansion::expand_single_node(builder, analysis_manager, block, matmul_node, gpu::GpuMmaExpander(&arch));
 
     dump_sdfg(builder.subject(), "1.expanded");
 
@@ -352,7 +356,9 @@ TEST(ROCMMMATest, 1K_1K_1K_64x64_gfx90a_with_explicit_32x32x8_blocks) {
     ASSERT_EQ(override_block.m, 32);
     ASSERT_EQ(override_block.n, 32);
     ASSERT_EQ(override_block.k, 8);
-    passes::expansion::expand_single_node(builder, block, matmul_node, gpu::GpuMmaExpander(&arch, &override_block));
+    analysis::AnalysisManager analysis_manager(builder.subject());
+    passes::expansion::
+        expand_single_node(builder, analysis_manager, block, matmul_node, gpu::GpuMmaExpander(&arch, &override_block));
 
     dump_sdfg(builder.subject(), "1.expanded");
 
@@ -386,7 +392,8 @@ TEST(ROCMMMATest, DefaultBlockSizeIs16x16x16_gfx90a) {
     EXPECT_NO_THROW(builder.subject().validate());
 
     // No block-size hint: expansion must fall back to the 16x16x16 default.
-    passes::expansion::expand_single_node(builder, block, matmul_node, gpu::GpuMmaExpander(&arch));
+    analysis::AnalysisManager analysis_manager(builder.subject());
+    passes::expansion::expand_single_node(builder, analysis_manager, block, matmul_node, gpu::GpuMmaExpander(&arch));
 
     EXPECT_NO_THROW(builder.subject().validate());
 
@@ -416,8 +423,9 @@ TEST(ROCMMMATest, ExplicitBlockSizeIgnoredOnRdna_gfx1201) {
     ASSERT_EQ(override_block.m, 32);
     ASSERT_EQ(override_block.n, 32);
     ASSERT_EQ(override_block.k, 8);
-    auto result =
-        passes::expansion::expand_single_node(builder, block, matmul_node, gpu::GpuMmaExpander(&arch, &override_block));
+    analysis::AnalysisManager analysis_manager(builder.subject());
+    auto result = passes::expansion::
+        expand_single_node(builder, analysis_manager, block, matmul_node, gpu::GpuMmaExpander(&arch, &override_block));
 
     EXPECT_NO_THROW(builder.subject().validate());
 
@@ -432,7 +440,8 @@ TEST(ROCMMMATest, ExpansionEmitsWaveMap_gfx90a) {
 
     sdfg::builder::StructuredSDFGBuilder builder("test_sdfg", FunctionType_CPU);
     auto [block, matmul_node] = build_offloaded_mma_structure(builder, 1024, 1024, 1024, TILE, TILE, 16, arch);
-    passes::expansion::expand_single_node(builder, block, matmul_node, gpu::GpuMmaExpander(&arch));
+    analysis::AnalysisManager analysis_manager(builder.subject());
+    passes::expansion::expand_single_node(builder, analysis_manager, block, matmul_node, gpu::GpuMmaExpander(&arch));
     EXPECT_NO_THROW(builder.subject().validate());
 
     analysis::AnalysisManager am(builder.subject());
@@ -633,7 +642,10 @@ std::set<std::string> mma_accumulators(structured_control_flow::ControlFlowNode&
 void expand_with_wave_tile(builder::StructuredSDFGBuilder& builder, int tile, gpu::BlockCounts wave_tile) {
     auto& arch = gpu::rocm::ROCM_ARCH_GFX90A;
     auto [block, matmul_node] = build_offloaded_mma_structure(builder, 1024, 1024, 1024, tile, tile, 16, arch);
-    passes::expansion::expand_single_node(builder, block, matmul_node, gpu::GpuMmaExpander(&arch, nullptr, &wave_tile));
+    analysis::AnalysisManager analysis_manager(builder.subject());
+    passes::expansion::expand_single_node(
+        builder, analysis_manager, block, matmul_node, gpu::GpuMmaExpander(&arch, nullptr, &wave_tile)
+    );
 }
 
 } // namespace
@@ -754,7 +766,8 @@ TEST(ROCMMMATest, LocalStorageOnWaveMapSharesCopyAcrossLanes_gfx90a) {
     auto& arch = gpu::rocm::ROCM_ARCH_GFX90A;
     sdfg::builder::StructuredSDFGBuilder builder("test_sdfg", FunctionType_CPU);
     auto [block, matmul_node] = build_offloaded_mma_structure(builder, 1024, 1024, 1024, 32, 32, 16, arch);
-    passes::expansion::expand_single_node(builder, block, matmul_node, gpu::GpuMmaExpander(&arch));
+    analysis::AnalysisManager analysis_manager(builder.subject());
+    passes::expansion::expand_single_node(builder, analysis_manager, block, matmul_node, gpu::GpuMmaExpander(&arch));
 
     strip_mine_k(builder, 2);
     localize(builder, "tile_k0");
@@ -804,7 +817,8 @@ TEST(ROCMMMATest, LocalStorageFragmentsReadOwnSlotWindow_gfx90a) {
     auto& arch = gpu::rocm::ROCM_ARCH_GFX90A;
     sdfg::builder::StructuredSDFGBuilder builder("test_sdfg", FunctionType_CPU);
     auto [block, matmul_node] = build_offloaded_mma_structure(builder, 1024, 1024, 1024, 32, 32, 16, arch);
-    passes::expansion::expand_single_node(builder, block, matmul_node, gpu::GpuMmaExpander(&arch));
+    analysis::AnalysisManager analysis_manager(builder.subject());
+    passes::expansion::expand_single_node(builder, analysis_manager, block, matmul_node, gpu::GpuMmaExpander(&arch));
     strip_mine_k(builder, 2);
     localize(builder, "tile_k0");
     EXPECT_NO_THROW(builder.subject().validate());
@@ -846,7 +860,8 @@ TEST(ROCMMMATest, LocalStorageFragmentsReadSubWindow_gfx90a) {
     auto& arch = gpu::rocm::ROCM_ARCH_GFX90A;
     sdfg::builder::StructuredSDFGBuilder builder("test_sdfg", FunctionType_CPU);
     auto [block, matmul_node] = build_offloaded_mma_structure(builder, 1024, 1024, 64, 32, 32, 16, arch);
-    passes::expansion::expand_single_node(builder, block, matmul_node, gpu::GpuMmaExpander(&arch));
+    analysis::AnalysisManager analysis_manager(builder.subject());
+    passes::expansion::expand_single_node(builder, analysis_manager, block, matmul_node, gpu::GpuMmaExpander(&arch));
     localize(builder, "tile_k0");
     EXPECT_NO_THROW(builder.subject().validate());
 
@@ -884,7 +899,8 @@ TEST(ROCMMMATest, SoftwarePipeliningBiasesFragmentStage_gfx90a) {
     auto& arch = gpu::rocm::ROCM_ARCH_GFX90A;
     sdfg::builder::StructuredSDFGBuilder builder("test_sdfg", FunctionType_CPU);
     auto [block, matmul_node] = build_offloaded_mma_structure(builder, 1024, 1024, 1024, 32, 32, 16, arch);
-    passes::expansion::expand_single_node(builder, block, matmul_node, gpu::GpuMmaExpander(&arch));
+    analysis::AnalysisManager analysis_manager(builder.subject());
+    passes::expansion::expand_single_node(builder, analysis_manager, block, matmul_node, gpu::GpuMmaExpander(&arch));
     strip_mine_k(builder, 2);
     localize(builder, "tile_k0");
 
@@ -934,7 +950,8 @@ TEST(ROCMMMATest, FragmentLoadOverload_gfx90a) {
     auto& arch = gpu::rocm::ROCM_ARCH_GFX90A;
     sdfg::builder::StructuredSDFGBuilder builder("test_sdfg", FunctionType_CPU);
     auto [block, matmul_node] = build_offloaded_mma_structure(builder, 1024, 1024, 1024, 32, 32, 16, arch);
-    passes::expansion::expand_single_node(builder, block, matmul_node, gpu::GpuMmaExpander(&arch));
+    analysis::AnalysisManager analysis_manager(builder.subject());
+    passes::expansion::expand_single_node(builder, analysis_manager, block, matmul_node, gpu::GpuMmaExpander(&arch));
 
     auto out = test::utils::test_codegen(builder.subject(), "overload", true);
     std::string kernels;
@@ -962,7 +979,8 @@ TEST(ROCMMMATest, LocalStorageTransposedBStagesKMajor_gfx90a) {
     auto& arch = gpu::rocm::ROCM_ARCH_GFX90A;
     sdfg::builder::StructuredSDFGBuilder builder("test_sdfg", FunctionType_CPU);
     auto [block, matmul_node] = build_offloaded_mma_structure(builder, 1024, 1024, 1024, 32, 32, 16, arch);
-    passes::expansion::expand_single_node(builder, block, matmul_node, gpu::GpuMmaExpander(&arch));
+    analysis::AnalysisManager analysis_manager(builder.subject());
+    passes::expansion::expand_single_node(builder, analysis_manager, block, matmul_node, gpu::GpuMmaExpander(&arch));
     strip_mine_k(builder, 2);
     localize(builder, "tile_k0", /*transpose_b=*/true);
     EXPECT_NO_THROW(builder.subject().validate());
@@ -1019,7 +1037,8 @@ TEST(ROCMMMATest, SoftwarePipeliningRegisterStaged_gfx90a) {
     auto& arch = gpu::rocm::ROCM_ARCH_GFX90A;
     sdfg::builder::StructuredSDFGBuilder builder("test_sdfg", FunctionType_CPU);
     auto [block, matmul_node] = build_offloaded_mma_structure(builder, 1024, 1024, 1024, 32, 32, 16, arch);
-    passes::expansion::expand_single_node(builder, block, matmul_node, gpu::GpuMmaExpander(&arch));
+    analysis::AnalysisManager analysis_manager(builder.subject());
+    passes::expansion::expand_single_node(builder, analysis_manager, block, matmul_node, gpu::GpuMmaExpander(&arch));
     strip_mine_k(builder, 4);
     localize(builder, "tile_k0", /*transpose_b=*/true);
     {
@@ -1156,7 +1175,8 @@ void pipeline_register_staged(int panels, RegisterStagedPeel& out) {
     auto& arch = gpu::rocm::ROCM_ARCH_GFX90A;
     sdfg::builder::StructuredSDFGBuilder builder("test_sdfg", FunctionType_CPU);
     auto [block, matmul_node] = build_offloaded_mma_structure(builder, 64, 64, 32 * panels, 32, 32, 16, arch);
-    passes::expansion::expand_single_node(builder, block, matmul_node, gpu::GpuMmaExpander(&arch));
+    analysis::AnalysisManager analysis_manager(builder.subject());
+    passes::expansion::expand_single_node(builder, analysis_manager, block, matmul_node, gpu::GpuMmaExpander(&arch));
     strip_mine_k(builder, 2);
     localize(builder, "tile_k0", /*transpose_b=*/true);
     {
@@ -1297,7 +1317,8 @@ DoubleBuffered pipeline_double_buffered(int panels) {
     auto& builder = *d.builder;
     auto& arch = gpu::rocm::ROCM_ARCH_GFX90A;
     auto [block, matmul_node] = build_offloaded_mma_structure(builder, 64, 64, 32 * panels, 32, 32, 16, arch);
-    passes::expansion::expand_single_node(builder, block, matmul_node, gpu::GpuMmaExpander(&arch));
+    analysis::AnalysisManager analysis_manager(builder.subject());
+    passes::expansion::expand_single_node(builder, analysis_manager, block, matmul_node, gpu::GpuMmaExpander(&arch));
     strip_mine_k(builder, 2);
     localize(builder, "tile_k0", /*transpose_b=*/true);
     {
@@ -1399,7 +1420,8 @@ TEST(ROCMMMATest, DoubleBufferedRejectsShortOrUnstagedPanels_gfx90a) {
         auto& arch = gpu::rocm::ROCM_ARCH_GFX90A;
         sdfg::builder::StructuredSDFGBuilder builder("double_buffered_reject", FunctionType_CPU);
         auto [block, matmul_node] = build_offloaded_mma_structure(builder, 64, 64, 32 * panels, 32, 32, 16, arch);
-        passes::expansion::expand_single_node(builder, block, matmul_node, gpu::GpuMmaExpander(&arch));
+        analysis::AnalysisManager analysis_manager(builder.subject());
+        passes::expansion::expand_single_node(builder, analysis_manager, block, matmul_node, gpu::GpuMmaExpander(&arch));
         strip_mine_k(builder, 2);
         localize(builder, "tile_k0", /*transpose_b=*/true);
         analysis::AnalysisManager am(builder.subject());
@@ -1413,7 +1435,8 @@ TEST(ROCMMMATest, DoubleBufferedJsonRoundTrip_gfx90a) {
     auto& arch = gpu::rocm::ROCM_ARCH_GFX90A;
     sdfg::builder::StructuredSDFGBuilder builder("double_buffered_json", FunctionType_CPU);
     auto [block, matmul_node] = build_offloaded_mma_structure(builder, 64, 64, 128, 32, 32, 16, arch);
-    passes::expansion::expand_single_node(builder, block, matmul_node, gpu::GpuMmaExpander(&arch));
+    analysis::AnalysisManager analysis_manager(builder.subject());
+    passes::expansion::expand_single_node(builder, analysis_manager, block, matmul_node, gpu::GpuMmaExpander(&arch));
     analysis::AnalysisManager am(builder.subject());
     transformations::SoftwarePipelining sp(*find_loop(am, "tile_k0"), 2, false, true, true);
     nlohmann::json j;
@@ -1442,7 +1465,10 @@ build_interleave_case(int blocks, gpu::BlockCounts wave_tile, bool pipeline = tr
     auto& builder = *c.builder;
     auto& arch = gpu::rocm::ROCM_ARCH_GFX90A;
     auto [block, matmul_node] = build_offloaded_mma_structure(builder, 1024, 1024, 64 * blocks, 64, 64, 16, arch);
-    passes::expansion::expand_single_node(builder, block, matmul_node, gpu::GpuMmaExpander(&arch, nullptr, &wave_tile));
+    analysis::AnalysisManager analysis_manager(builder.subject());
+    passes::expansion::expand_single_node(
+        builder, analysis_manager, block, matmul_node, gpu::GpuMmaExpander(&arch, nullptr, &wave_tile)
+    );
     strip_mine_k(builder, blocks);
     localize(builder, "tile_k0");
     if (pipeline) {
@@ -1781,7 +1807,9 @@ TEST(ROCMMMATest, RawMfma32x32x8_gfx90a) {
 
     sdfg::builder::StructuredSDFGBuilder builder("test_sdfg", FunctionType_CPU);
     auto [block, matmul_node] = build_offloaded_mma_structure(builder, 1024, 1024, 1024, 64, 64, 16, arch);
-    passes::expansion::expand_single_node(builder, block, matmul_node, gpu::GpuMmaExpander(&arch, &block_hint));
+    analysis::AnalysisManager analysis_manager(builder.subject());
+    passes::expansion::
+        expand_single_node(builder, analysis_manager, block, matmul_node, gpu::GpuMmaExpander(&arch, &block_hint));
     EXPECT_NO_THROW(builder.subject().validate());
 
     size_t fragments = 0;
@@ -1847,7 +1875,9 @@ TEST(ROCMMMATest, RawMfma32x32x8_128x96Tile_LaunchBounds) {
 
     sdfg::builder::StructuredSDFGBuilder builder("test_sdfg", FunctionType_CPU);
     auto [block, matmul_node] = build_offloaded_mma_structure(builder, 1024, 1152, 1024, 128, 96, 16, arch);
-    passes::expansion::expand_single_node(builder, block, matmul_node, gpu::GpuMmaExpander(&arch, &block_hint));
+    analysis::AnalysisManager analysis_manager(builder.subject());
+    passes::expansion::
+        expand_single_node(builder, analysis_manager, block, matmul_node, gpu::GpuMmaExpander(&arch, &block_hint));
     EXPECT_NO_THROW(builder.subject().validate());
 
     auto out = test::utils::test_codegen(builder.subject(), "mfma32_128x96", true);
@@ -1866,7 +1896,8 @@ TEST(ROCMMMATest, LocalStorageKMajorBCopyIsCoalesced_gfx90a) {
     sdfg::builder::StructuredSDFGBuilder builder("test_sdfg", FunctionType_CPU);
     auto [block, matmul_node] =
         build_offloaded_mma_structure(builder, 1024, 1024, 1024, 32, 32, 16, arch, /*b_k_major=*/true);
-    passes::expansion::expand_single_node(builder, block, matmul_node, gpu::GpuMmaExpander(&arch));
+    analysis::AnalysisManager analysis_manager(builder.subject());
+    passes::expansion::expand_single_node(builder, analysis_manager, block, matmul_node, gpu::GpuMmaExpander(&arch));
     strip_mine_k(builder, 4);
     localize(builder, "tile_k0");
     EXPECT_NO_THROW(builder.subject().validate());
@@ -1921,7 +1952,11 @@ TEST(ROCMMMATest, LocalStorageCoalescedBStagesKMajorFp32_gfx90a) {
         types::PrimitiveType::Float,
         types::PrimitiveType::Float
     );
-    ASSERT_TRUE(passes::expansion::expand_single_node(builder, block, matmul_node, gpu::GpuMmaExpander(&arch)).expanded);
+    analysis::AnalysisManager analysis_manager(builder.subject());
+    ASSERT_TRUE(
+        passes::expansion::expand_single_node(builder, analysis_manager, block, matmul_node, gpu::GpuMmaExpander(&arch))
+            .expanded
+    );
     strip_mine_k(builder, 2);
     localize(builder, "tile_k0", /*transpose_b=*/true);
     EXPECT_NO_THROW(builder.subject().validate());
@@ -1965,7 +2000,11 @@ TEST(ROCMMMATest, SoftwarePipeliningRegisterStagedCoalesceFp32_gfx90a) {
         types::PrimitiveType::Float,
         types::PrimitiveType::Float
     );
-    ASSERT_TRUE(passes::expansion::expand_single_node(builder, block, matmul_node, gpu::GpuMmaExpander(&arch)).expanded);
+    analysis::AnalysisManager analysis_manager(builder.subject());
+    ASSERT_TRUE(
+        passes::expansion::expand_single_node(builder, analysis_manager, block, matmul_node, gpu::GpuMmaExpander(&arch))
+            .expanded
+    );
     strip_mine_k(builder, 2);
     localize(builder, "tile_k0", /*transpose_b=*/true);
     {
@@ -2022,7 +2061,8 @@ void build_streamk_nest(builder::StructuredSDFGBuilder& builder) {
         types::PrimitiveType::BFloat,
         types::PrimitiveType::BFloat
     );
-    passes::expansion::expand_single_node(builder, block, matmul_node, gpu::GpuMmaExpander(&arch));
+    analysis::AnalysisManager analysis_manager(builder.subject());
+    passes::expansion::expand_single_node(builder, analysis_manager, block, matmul_node, gpu::GpuMmaExpander(&arch));
     strip_mine_k(builder, kSkPanelBlocks);
 }
 
@@ -2261,7 +2301,9 @@ std::string int8_kernels(const gpu::rocm::RocmArch& arch, const std::string& gro
         types::PrimitiveType::Int32
     );
     EXPECT_NO_THROW(builder.subject().validate());
-    auto outcome = passes::expansion::expand_single_node(builder, block, matmul_node, gpu::GpuMmaExpander(&arch));
+    analysis::AnalysisManager analysis_manager(builder.subject());
+    auto outcome =
+        passes::expansion::expand_single_node(builder, analysis_manager, block, matmul_node, gpu::GpuMmaExpander(&arch));
     EXPECT_TRUE(outcome.expanded);
     EXPECT_NO_THROW(builder.subject().validate());
 

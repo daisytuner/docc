@@ -563,7 +563,7 @@ public:
             operands = std::make_unique<GemmOperands>(*standalone, *gemm);
         }
         auto& sequence = standalone->replace_with_sequence();
-        KernelBuilder kb(standalone->builder(), sequence, node.debug_info());
+        KernelBuilder kb(standalone->builder(), context.analysis_manager(), sequence, node.debug_info());
         build_(kb, *operands);
         kb.finish();
         return standalone->successfully_expanded();
@@ -574,12 +574,13 @@ public:
 
 void expand_contraction(
     builder::StructuredSDFGBuilder& builder,
+    analysis::AnalysisManager& analysis_manager,
     data_flow::LibraryNode& node,
     const std::function<void(KernelBuilder&, ContractionOperands&)>& build
 ) {
     auto& block = static_cast<structured_control_flow::Block&>(*node.get_parent().get_parent());
     CallbackExpander expander(build);
-    auto outcome = passes::expansion::expand_single_node(builder, block, node, expander);
+    auto outcome = passes::expansion::expand_single_node(builder, analysis_manager, block, node, expander);
     if (!outcome.expanded) {
         throw transformations::InvalidTransformationException(
             "the contraction's operands could not be isolated from the rest of its block"

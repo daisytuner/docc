@@ -4,6 +4,7 @@
 #include <string>
 #include <vector>
 
+#include "sdfg/analysis/analysis.h"
 #include "sdfg/builder/structured_sdfg_builder.h"
 #include "sdfg/data_flow/access_node.h"
 #include "sdfg/data_flow/library_nodes/math/cmath/cmath_node.h"
@@ -33,14 +34,23 @@ struct KernelValue {
 class BlockBuilder {
 private:
     builder::StructuredSDFGBuilder& builder_;
+    analysis::AnalysisManager& analysis_manager_;
     structured_control_flow::Block& block_;
     DebugInfo debug_info_;
 
     KernelValue result(types::PrimitiveType type);
     void connect(const KernelValue& value, data_flow::CodeNode& node, const std::string& connector);
+    /// The base type of a memlet accessing @p container by name: its value type, or its declaration for a pointer.
+    const types::IType& base_type_of(const std::string& container);
 
 public:
-    BlockBuilder(builder::StructuredSDFGBuilder& builder, structured_control_flow::Block& block, DebugInfo debug_info);
+    /// @param analysis_manager The analysis manager of @p builder's SDFG, whose TypeAnalysis types pointer accesses
+    BlockBuilder(
+        builder::StructuredSDFGBuilder& builder,
+        analysis::AnalysisManager& analysis_manager,
+        structured_control_flow::Block& block,
+        DebugInfo debug_info
+    );
 
     structured_control_flow::Block& block() {
         return block_;
@@ -49,7 +59,8 @@ public:
     /// Reads @p node at @p subset through a memlet of @p base_type.
     KernelValue read(data_flow::AccessNode& node, const data_flow::Subset& subset, const types::IType& base_type);
 
-    /// Reads a scalar container, or the element at @p subset of a pointer container.
+    /// Reads a scalar container, or the element at @p subset of a pointer container (typed by
+    /// analysis::TypeAnalysis::declaration).
     KernelValue read(const std::string& container, const data_flow::Subset& subset = {});
 
     KernelValue constant(double value, types::PrimitiveType type);
@@ -70,7 +81,8 @@ public:
         const types::IType& base_type
     );
 
-    /// Assigns @p value to a scalar container, or to the element at @p subset of a pointer container.
+    /// Assigns @p value to a scalar container, or to the element at @p subset of a pointer container (typed by
+    /// analysis::TypeAnalysis::declaration).
     void store(const KernelValue& value, const std::string& container, const data_flow::Subset& subset = {});
 };
 
@@ -82,12 +94,19 @@ public:
 class KernelBuilder {
 private:
     builder::StructuredSDFGBuilder& builder_;
+    analysis::AnalysisManager& analysis_manager_;
     structured_control_flow::Sequence& scope_;
     DebugInfo debug_info_;
     std::vector<std::string> buffers_;
 
 public:
-    KernelBuilder(builder::StructuredSDFGBuilder& builder, structured_control_flow::Sequence& scope, DebugInfo debug_info);
+    /// @param analysis_manager The analysis manager of @p builder's SDFG, handed to the blocks
+    KernelBuilder(
+        builder::StructuredSDFGBuilder& builder,
+        analysis::AnalysisManager& analysis_manager,
+        structured_control_flow::Sequence& scope,
+        DebugInfo debug_info
+    );
 
     builder::StructuredSDFGBuilder& builder() {
         return builder_;
