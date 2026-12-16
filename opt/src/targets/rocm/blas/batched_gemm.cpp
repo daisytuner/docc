@@ -12,10 +12,11 @@ namespace sdfg::rocm::blas {
 BatchedGEMMNodeDispatcher_ROCMBLASWithTransfers::BatchedGEMMNodeDispatcher_ROCMBLASWithTransfers(
     codegen::LanguageExtension& language_extension,
     const Function& function,
+    analysis::AnalysisManager& analysis_manager,
     const data_flow::DataFlowGraph& data_flow_graph,
     const math::blas::BatchedGEMMNode& node
 )
-    : codegen::LibraryNodeDispatcher(language_extension, function, data_flow_graph, node) {
+    : codegen::LibraryNodeDispatcher(language_extension, function, analysis_manager, data_flow_graph, node) {
 }
 
 static void add_guard_clause(
@@ -119,10 +120,11 @@ codegen::InstrumentationInfo BatchedGEMMNodeDispatcher_ROCMBLASWithTransfers::in
 BatchedGEMMNodeDispatcher_ROCMBLASWithoutTransfers::BatchedGEMMNodeDispatcher_ROCMBLASWithoutTransfers(
     codegen::LanguageExtension& language_extension,
     const Function& function,
+    analysis::AnalysisManager& analysis_manager,
     const data_flow::DataFlowGraph& data_flow_graph,
     const math::blas::BatchedGEMMNode& node
 )
-    : codegen::LibraryNodeDispatcher(language_extension, function, data_flow_graph, node) {
+    : codegen::LibraryNodeDispatcher(language_extension, function, analysis_manager, data_flow_graph, node) {
 }
 
 void BatchedGEMMNodeDispatcher_ROCMBLASWithoutTransfers::dispatch_code_with_edges(

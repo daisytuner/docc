@@ -142,13 +142,13 @@ TEST(FunctionBuilderTest, CopyContainer) {
     builder.copy_container(source.subject(), "g", ContainerRole::External);
     builder.copy_container(source.subject(), "p", ContainerRole::External, "p_external");
 
+    EXPECT_EQ(*builder.declared_type("p"), pointer);
+    EXPECT_EQ(*builder.declared_type("p_copy"), pointer);
+    EXPECT_EQ(builder.declared_type("p_copy")->alignment(), 16);
     auto sdfg = builder.move();
 
-    EXPECT_EQ(sdfg->type("p"), pointer);
     EXPECT_TRUE(sdfg->is_argument("p"));
-    EXPECT_EQ(sdfg->type("p_copy"), pointer);
     EXPECT_EQ(sdfg->storage_type("p_copy"), types::StorageType::NV_Generic());
-    EXPECT_EQ(sdfg->type("p_copy").alignment(), 16);
     EXPECT_TRUE(sdfg->is_transient("p_copy"));
     EXPECT_EQ(sdfg->linkage_type("g"), LinkageType_Internal);
     EXPECT_EQ(sdfg->linkage_type("p_external"), LinkageType_External);
@@ -161,11 +161,11 @@ TEST(FunctionBuilderTest, ChangeStorageType) {
     builder.change_storage_type("p", types::StorageType::NV_Generic());
     EXPECT_THROW(builder.change_storage_type("missing", types::StorageType::NV_Generic()), InvalidSDFGException);
 
+    EXPECT_EQ(builder.declared_type("p")->alignment(), 16);
+    EXPECT_EQ(*builder.declared_type("p"), types::Pointer(element));
     auto sdfg = builder.move();
 
     EXPECT_EQ(sdfg->storage_type("p"), types::StorageType::NV_Generic());
-    EXPECT_EQ(sdfg->type("p").alignment(), 16);
-    EXPECT_EQ(sdfg->type("p"), types::Pointer(element));
 }
 
 TEST(FunctionBuilderTest, RemoveTransient) {
@@ -229,4 +229,35 @@ TEST(FunctionBuilderTest, Assumptions) {
 
     auto assumption = sdfg->assumption(symbol);
     EXPECT_EQ(assumption.symbol()->get_name(), symbol->get_name());
+}
+
+TEST(FunctionBuilderTest, DeclarationsAreStoredWithoutPointee) {
+    // Pointees, also of pointers in arrays, are stored as hints: the declaration itself is opaque.
+    builder::SDFGBuilder builder("sdfg_1", FunctionType_CPU);
+    types::Scalar element(types::PrimitiveType::Float);
+    types::Pointer pointer(element);
+    types::Array pointers(pointer, symbolic::integer(4));
+    builder.add_container("p", pointer);
+    builder.add_container("a", pointers);
+
+    EXPECT_EQ(*builder.declared_type("p"), pointer);
+    EXPECT_EQ(*builder.declared_type("a"), pointers);
+    auto sdfg = builder.move();
+
+    EXPECT_EQ(sdfg->type("p"), types::Pointer());
+    EXPECT_EQ(sdfg->value_type("a"), types::Array(types::Pointer(), symbolic::integer(4)));
+}
+
+TEST(FunctionBuilderTest, ChangeTypeAndRenameKeepTheHintInStep) {
+    builder::SDFGBuilder builder("sdfg_1", FunctionType_CPU);
+    types::Pointer floats{types::Scalar(types::PrimitiveType::Float)};
+    types::Pointer doubles{types::Scalar(types::PrimitiveType::Double)};
+    builder.add_container("p", floats);
+
+    builder.change_type("p", doubles);
+    EXPECT_EQ(*builder.declared_type("p"), doubles);
+    builder.rename_container("p", "q");
+    EXPECT_EQ(*builder.declared_type("q"), doubles);
+    builder.change_type("q", types::Pointer());
+    EXPECT_EQ(*builder.declared_type("q"), types::Pointer());
 }

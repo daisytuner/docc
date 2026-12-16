@@ -275,10 +275,15 @@ void register_default_dispatchers() {
         data_flow::ImplementationType_NONE,
         [](LanguageExtension& language_extension,
            const Function& function,
+           analysis::AnalysisManager& analysis_manager,
            const data_flow::DataFlowGraph& data_flow_graph,
            const data_flow::LibraryNode& node) {
             return std::make_unique<stdlib::AllocaNodeDispatcher>(
-                language_extension, function, data_flow_graph, dynamic_cast<const stdlib::AllocaNode&>(node)
+                language_extension,
+                function,
+                analysis_manager,
+                data_flow_graph,
+                dynamic_cast<const stdlib::AllocaNode&>(node)
             );
         }
     );
@@ -287,10 +292,15 @@ void register_default_dispatchers() {
         data_flow::ImplementationType_NONE,
         [](LanguageExtension& language_extension,
            const Function& function,
+           analysis::AnalysisManager& analysis_manager,
            const data_flow::DataFlowGraph& data_flow_graph,
            const data_flow::LibraryNode& node) {
             return std::make_unique<stdlib::AssertNodeDispatcher>(
-                language_extension, function, data_flow_graph, dynamic_cast<const stdlib::AssertNode&>(node)
+                language_extension,
+                function,
+                analysis_manager,
+                data_flow_graph,
+                dynamic_cast<const stdlib::AssertNode&>(node)
             );
         }
     );
@@ -299,10 +309,15 @@ void register_default_dispatchers() {
         data_flow::ImplementationType_NONE,
         [](LanguageExtension& language_extension,
            const Function& function,
+           analysis::AnalysisManager& analysis_manager,
            const data_flow::DataFlowGraph& data_flow_graph,
            const data_flow::LibraryNode& node) {
             return std::make_unique<stdlib::CallocNodeDispatcher>(
-                language_extension, function, data_flow_graph, dynamic_cast<const stdlib::CallocNode&>(node)
+                language_extension,
+                function,
+                analysis_manager,
+                data_flow_graph,
+                dynamic_cast<const stdlib::CallocNode&>(node)
             );
         }
     );
@@ -311,10 +326,15 @@ void register_default_dispatchers() {
         data_flow::ImplementationType_NONE,
         [](LanguageExtension& language_extension,
            const Function& function,
+           analysis::AnalysisManager& analysis_manager,
            const data_flow::DataFlowGraph& data_flow_graph,
            const data_flow::LibraryNode& node) {
             return std::make_unique<stdlib::FreeNodeDispatcher>(
-                language_extension, function, data_flow_graph, dynamic_cast<const stdlib::FreeNode&>(node)
+                language_extension,
+                function,
+                analysis_manager,
+                data_flow_graph,
+                dynamic_cast<const stdlib::FreeNode&>(node)
             );
         }
     );
@@ -323,10 +343,15 @@ void register_default_dispatchers() {
         data_flow::ImplementationType_NONE,
         [](LanguageExtension& language_extension,
            const Function& function,
+           analysis::AnalysisManager& analysis_manager,
            const data_flow::DataFlowGraph& data_flow_graph,
            const data_flow::LibraryNode& node) {
             return std::make_unique<stdlib::MallocNodeDispatcher>(
-                language_extension, function, data_flow_graph, dynamic_cast<const stdlib::MallocNode&>(node)
+                language_extension,
+                function,
+                analysis_manager,
+                data_flow_graph,
+                dynamic_cast<const stdlib::MallocNode&>(node)
             );
         }
     );
@@ -335,10 +360,15 @@ void register_default_dispatchers() {
         data_flow::ImplementationType_NONE,
         [](LanguageExtension& language_extension,
            const Function& function,
+           analysis::AnalysisManager& analysis_manager,
            const data_flow::DataFlowGraph& data_flow_graph,
            const data_flow::LibraryNode& node) {
             return std::make_unique<stdlib::MemcpyNodeDispatcher>(
-                language_extension, function, data_flow_graph, dynamic_cast<const stdlib::MemcpyNode&>(node)
+                language_extension,
+                function,
+                analysis_manager,
+                data_flow_graph,
+                dynamic_cast<const stdlib::MemcpyNode&>(node)
             );
         }
     );
@@ -347,10 +377,15 @@ void register_default_dispatchers() {
         data_flow::ImplementationType_NONE,
         [](LanguageExtension& language_extension,
            const Function& function,
+           analysis::AnalysisManager& analysis_manager,
            const data_flow::DataFlowGraph& data_flow_graph,
            const data_flow::LibraryNode& node) {
             return std::make_unique<stdlib::MemmoveNodeDispatcher>(
-                language_extension, function, data_flow_graph, dynamic_cast<const stdlib::MemmoveNode&>(node)
+                language_extension,
+                function,
+                analysis_manager,
+                data_flow_graph,
+                dynamic_cast<const stdlib::MemmoveNode&>(node)
             );
         }
     );
@@ -359,10 +394,15 @@ void register_default_dispatchers() {
         data_flow::ImplementationType_NONE,
         [](LanguageExtension& language_extension,
            const Function& function,
+           analysis::AnalysisManager& analysis_manager,
            const data_flow::DataFlowGraph& data_flow_graph,
            const data_flow::LibraryNode& node) {
             return std::make_unique<stdlib::MemsetNodeDispatcher>(
-                language_extension, function, data_flow_graph, dynamic_cast<const stdlib::MemsetNode&>(node)
+                language_extension,
+                function,
+                analysis_manager,
+                data_flow_graph,
+                dynamic_cast<const stdlib::MemsetNode&>(node)
             );
         }
     );
@@ -371,10 +411,15 @@ void register_default_dispatchers() {
         data_flow::ImplementationType_NONE,
         [](LanguageExtension& language_extension,
            const Function& function,
+           analysis::AnalysisManager& analysis_manager,
            const data_flow::DataFlowGraph& data_flow_graph,
            const data_flow::LibraryNode& node) {
             return std::make_unique<stdlib::TrapNodeDispatcher>(
-                language_extension, function, data_flow_graph, dynamic_cast<const stdlib::TrapNode&>(node)
+                language_extension,
+                function,
+                analysis_manager,
+                data_flow_graph,
+                dynamic_cast<const stdlib::TrapNode&>(node)
             );
         }
     );
@@ -383,10 +428,15 @@ void register_default_dispatchers() {
         data_flow::ImplementationType_NONE,
         [](LanguageExtension& language_extension,
            const Function& function,
+           analysis::AnalysisManager& analysis_manager,
            const data_flow::DataFlowGraph& data_flow_graph,
            const data_flow::LibraryNode& node) {
             return std::make_unique<stdlib::UnreachableNodeDispatcher>(
-                language_extension, function, data_flow_graph, dynamic_cast<const stdlib::UnreachableNode&>(node)
+                language_extension,
+                function,
+                analysis_manager,
+                data_flow_graph,
+                dynamic_cast<const stdlib::UnreachableNode&>(node)
             );
         }
     );
@@ -397,10 +447,15 @@ void register_default_dispatchers() {
         data_flow::ImplementationType_NONE,
         [](LanguageExtension& language_extension,
            const Function& function,
+           analysis::AnalysisManager& analysis_manager,
            const data_flow::DataFlowGraph& data_flow_graph,
            const data_flow::LibraryNode& node) {
             return std::make_unique<data_flow::CallNodeDispatcher>(
-                language_extension, function, data_flow_graph, dynamic_cast<const data_flow::CallNode&>(node)
+                language_extension,
+                function,
+                analysis_manager,
+                data_flow_graph,
+                dynamic_cast<const data_flow::CallNode&>(node)
             );
         }
     );
@@ -409,10 +464,15 @@ void register_default_dispatchers() {
         data_flow::ImplementationType_NONE,
         [](LanguageExtension& language_extension,
            const Function& function,
+           analysis::AnalysisManager& analysis_manager,
            const data_flow::DataFlowGraph& data_flow_graph,
            const data_flow::LibraryNode& node) {
             return std::make_unique<data_flow::InvokeNodeDispatcher>(
-                language_extension, function, data_flow_graph, dynamic_cast<const data_flow::InvokeNode&>(node)
+                language_extension,
+                function,
+                analysis_manager,
+                data_flow_graph,
+                dynamic_cast<const data_flow::InvokeNode&>(node)
             );
         }
     );
@@ -424,10 +484,15 @@ void register_default_dispatchers() {
         data_flow::AtomicScalarOpCPUImpl::implementation_type(),
         [](LanguageExtension& language_extension,
            const Function& function,
+           analysis::AnalysisManager& analysis_manager,
            const data_flow::DataFlowGraph& data_flow_graph,
            const data_flow::LibraryNode& node) {
             return std::make_unique<data_flow::AtomicScalarOpCPUNodeDispatcher>(
-                language_extension, function, data_flow_graph, dynamic_cast<const data_flow::AtomicScalarOpNode&>(node)
+                language_extension,
+                function,
+                analysis_manager,
+                data_flow_graph,
+                dynamic_cast<const data_flow::AtomicScalarOpNode&>(node)
             );
         }
     );
@@ -437,10 +502,15 @@ void register_default_dispatchers() {
         data_flow::AtomicScalarOpCudaImpl::implementation_type(),
         [](LanguageExtension& language_extension,
            const Function& function,
+           analysis::AnalysisManager& analysis_manager,
            const data_flow::DataFlowGraph& data_flow_graph,
            const data_flow::LibraryNode& node) {
             return std::make_unique<data_flow::AtomicScalarOpGPUNodeDispatcher>(
-                language_extension, function, data_flow_graph, dynamic_cast<const data_flow::AtomicScalarOpNode&>(node)
+                language_extension,
+                function,
+                analysis_manager,
+                data_flow_graph,
+                dynamic_cast<const data_flow::AtomicScalarOpNode&>(node)
             );
         }
     );
@@ -450,10 +520,15 @@ void register_default_dispatchers() {
         data_flow::AtomicScalarOpRocmImpl::implementation_type(),
         [](LanguageExtension& language_extension,
            const Function& function,
+           analysis::AnalysisManager& analysis_manager,
            const data_flow::DataFlowGraph& data_flow_graph,
            const data_flow::LibraryNode& node) {
             return std::make_unique<data_flow::AtomicScalarOpGPUNodeDispatcher>(
-                language_extension, function, data_flow_graph, dynamic_cast<const data_flow::AtomicScalarOpNode&>(node)
+                language_extension,
+                function,
+                analysis_manager,
+                data_flow_graph,
+                dynamic_cast<const data_flow::AtomicScalarOpNode&>(node)
             );
         }
     );
@@ -464,10 +539,15 @@ void register_default_dispatchers() {
         data_flow::ImplementationType_NONE,
         [](LanguageExtension& language_extension,
            const Function& function,
+           analysis::AnalysisManager& analysis_manager,
            const data_flow::DataFlowGraph& data_flow_graph,
            const data_flow::LibraryNode& node) {
             return std::make_unique<data_flow::MetadataDispatcher>(
-                language_extension, function, data_flow_graph, dynamic_cast<const data_flow::MetadataNode&>(node)
+                language_extension,
+                function,
+                analysis_manager,
+                data_flow_graph,
+                dynamic_cast<const data_flow::MetadataNode&>(node)
             );
         }
     );
@@ -478,10 +558,15 @@ void register_default_dispatchers() {
         data_flow::ImplementationType_NONE,
         [](LanguageExtension& language_extension,
            const Function& function,
+           analysis::AnalysisManager& analysis_manager,
            const data_flow::DataFlowGraph& data_flow_graph,
            const data_flow::LibraryNode& node) {
             return std::make_unique<data_flow::LoadConstNodeDispatcher>(
-                language_extension, function, data_flow_graph, dynamic_cast<const data_flow::LoadConstNode&>(node)
+                language_extension,
+                function,
+                analysis_manager,
+                data_flow_graph,
+                dynamic_cast<const data_flow::LoadConstNode&>(node)
             );
         }
     );
@@ -494,10 +579,15 @@ void register_default_dispatchers() {
         data_flow::ImplementationType_NONE,
         [](LanguageExtension& language_extension,
            const Function& function,
+           analysis::AnalysisManager& analysis_manager,
            const data_flow::DataFlowGraph& data_flow_graph,
            const data_flow::LibraryNode& node) {
             return std::make_unique<math::cmath::CMathNodeDispatcher>(
-                language_extension, function, data_flow_graph, dynamic_cast<const math::cmath::CMathNode&>(node)
+                language_extension,
+                function,
+                analysis_manager,
+                data_flow_graph,
+                dynamic_cast<const math::cmath::CMathNode&>(node)
             );
         }
     );
@@ -508,10 +598,15 @@ void register_default_dispatchers() {
         math::blas::ImplementationType_BLAS,
         [](LanguageExtension& language_extension,
            const Function& function,
+           analysis::AnalysisManager& analysis_manager,
            const data_flow::DataFlowGraph& data_flow_graph,
            const data_flow::LibraryNode& node) {
             return std::make_unique<math::blas::DotNodeDispatcher_BLAS>(
-                language_extension, function, data_flow_graph, dynamic_cast<const math::blas::DotNode&>(node)
+                language_extension,
+                function,
+                analysis_manager,
+                data_flow_graph,
+                dynamic_cast<const math::blas::DotNode&>(node)
             );
         }
     );
@@ -522,10 +617,15 @@ void register_default_dispatchers() {
         math::blas::ImplementationType_BLAS,
         [](LanguageExtension& language_extension,
            const Function& function,
+           analysis::AnalysisManager& analysis_manager,
            const data_flow::DataFlowGraph& data_flow_graph,
            const data_flow::LibraryNode& node) {
             return std::make_unique<math::blas::GEMMNodeDispatcher_BLAS>(
-                language_extension, function, data_flow_graph, dynamic_cast<const math::blas::GEMMNode&>(node)
+                language_extension,
+                function,
+                analysis_manager,
+                data_flow_graph,
+                dynamic_cast<const math::blas::GEMMNode&>(node)
             );
         }
     );

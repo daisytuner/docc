@@ -415,6 +415,12 @@ StructuredSDFGBuilder::StructuredSDFGBuilder(SDFG& sdfg)
     for (auto& entry : sdfg.containers_) {
         this->structured_sdfg_->containers_.insert({entry.first, entry.second->clone()});
     }
+    for (auto& entry : sdfg.pointee_hints_) {
+        this->structured_sdfg_->pointee_hints_.insert({entry.first, entry.second->clone()});
+    }
+    for (auto& entry : sdfg.external_object_types_) {
+        this->structured_sdfg_->external_object_types_.insert({entry.first, entry.second->clone()});
+    }
 
     for (auto& arg : sdfg.arguments_) {
         this->structured_sdfg_->arguments_.push_back(arg);
@@ -1238,10 +1244,12 @@ data_flow::Memlet& StructuredSDFGBuilder::add_computational_memlet(
     const DebugInfo& debug_info
 ) {
     const types::IType* src_type = nullptr;
+    std::unique_ptr<types::IType> declared;
     if (auto cnode = dynamic_cast<data_flow::ConstantNode*>(&src)) {
         src_type = &cnode->type();
     } else {
-        src_type = &this->structured_sdfg_->raw_type(src.data());
+        declared = this->declared_type(src.data());
+        src_type = declared.get();
     }
     auto base_type = types::infer_type(*this->structured_sdfg_, *src_type, subset);
     if (base_type->type_id() != types::TypeID::Scalar) {
@@ -1258,7 +1266,8 @@ data_flow::Memlet& StructuredSDFGBuilder::add_computational_memlet(
     const data_flow::Subset& subset,
     const DebugInfo& debug_info
 ) {
-    auto& dst_type = this->structured_sdfg_->raw_type(dst.data());
+    auto declared = this->declared_type(dst.data());
+    auto& dst_type = *declared;
     auto base_type = types::infer_type(*this->structured_sdfg_, dst_type, subset);
     if (base_type->type_id() != types::TypeID::Scalar) {
         throw InvalidSDFGException("Computational memlet must have a scalar type");

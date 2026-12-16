@@ -137,6 +137,7 @@ public:
     PipelineScheduleNodeDispatcher(
         codegen::LanguageExtension& language_extension,
         const Function& function,
+        analysis::AnalysisManager& analysis_manager,
         const data_flow::DataFlowGraph& data_flow_graph,
         const data_flow::LibraryNode& node
     );
