@@ -39,16 +39,16 @@ def test_k2mm(target):
     if target == "none":
         verifier = SDFGVerification(
             verification={
-                "MAP": 6,
-                "SEQUENTIAL": 6,
+                "MAP": 4,
+                "SEQUENTIAL": 4,
                 "GEMM": 2,
             }
         )
     elif target == "sequential":
         verifier = SDFGVerification(
             verification={
-                "MAP": 6,
-                "SEQUENTIAL": 6,
+                "MAP": 4,
+                "SEQUENTIAL": 4,
                 "GEMM": 2,
             }
         )
@@ -56,15 +56,15 @@ def test_k2mm(target):
         verifier = SDFGVerification(
             verification={
                 "GEMM": 2,
-                "CPU_PARALLEL": 3,
-                "MAP": 3,
+                "CPU_PARALLEL": 2,
+                "MAP": 2,
             }
         )
     elif target == "cuda":
         verifier = SDFGVerification(
             verification={
-                "MAP": 6,
-                "CUDA_Offload": 6,
+                "MAP": 4,
+                "CUDA_Offload": 4,
                 "CUDAOffloading": 4,
                 "GEMM": 2,
             },
@@ -73,8 +73,8 @@ def test_k2mm(target):
     elif target == "rocm":
         verifier = SDFGVerification(
             verification={
-                "MAP": 6,
-                "ROCM_Offload": 6,
+                "MAP": 4,
+                "ROCM_Offload": 4,
                 "ROCMOffloading": 4,
                 "GEMM": 2,
             },

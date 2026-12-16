@@ -50,9 +50,9 @@ def test_correlation(target):
                 "GEMM": 1,
                 "CMath": 2,
                 "REDUCE": 3,
-                "MAP": 25,
+                "MAP": 17,
                 "FOR": 1,
-                "SEQUENTIAL": 29,
+                "SEQUENTIAL": 21,
             }
         )
     elif target == "sequential":
@@ -61,20 +61,20 @@ def test_correlation(target):
                 "GEMM": 1,
                 "CMath": 2,
                 "REDUCE": 3,
-                "MAP": 23,
+                "MAP": 16,
                 "FOR": 1,
-                "SEQUENTIAL": 27,
+                "SEQUENTIAL": 20,
             }
         )
     elif target == "openmp":
         verifier = SDFGVerification(
             verification={
                 "GEMM": 1,
-                "SEQUENTIAL": 6,
+                "SEQUENTIAL": 7,
                 "REDUCE": 3,
                 "CMath": 2,
-                "CPU_PARALLEL": 15,
-                "MAP": 17,
+                "CPU_PARALLEL": 10,
+                "MAP": 13,
                 "FOR": 1,
             }
         )

@@ -142,6 +142,10 @@ bool RedundantLoadVisitor::visit(sdfg::structured_control_flow::Block& block) {
             for (auto* memlet : out_edges) {
                 builder_.remove_memlet(block, *memlet);
             }
+            // A write that a later one in the block overwrites leaves the access node without edges.
+            if (dflow.in_degree(access_node) == 0 && dflow.out_degree(access_node) == 0) {
+                builder_.remove_node(block, access_node);
+            }
 
             state_.optimized++;
         }
