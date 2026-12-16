@@ -346,6 +346,7 @@ LayoutAnalysis::LayoutAnalysis(StructuredSDFG& sdfg, const Options& options) : a
 void LayoutAnalysis::run(analysis::AnalysisManager& analysis_manager) {
     accesses_.clear();
     scope_memlets_.clear();
+    unrecorded_containers_.clear();
     computed_.clear();
     tiles_.clear();
     tile_groups_.clear();
@@ -411,10 +412,13 @@ void LayoutAnalysis::traverse(structured_control_flow::ControlFlowNode& node, an
         return;
     }
     std::vector<const data_flow::Memlet*> memlets;
+    std::unordered_set<std::string> unrecorded;
     auto children = [&](structured_control_flow::ControlFlowNode& child) {
         traverse(child, analysis_manager);
         auto& inner = scope_memlets_[&child];
         memlets.insert(memlets.end(), inner.begin(), inner.end());
+        auto& inner_unrecorded = unrecorded_containers_[&child];
+        unrecorded.insert(inner_unrecorded.begin(), inner_unrecorded.end());
     };
 
     if (auto block = dyn_cast<structured_control_flow::Block*>(&node)) {
@@ -422,7 +426,7 @@ void LayoutAnalysis::traverse(structured_control_flow::ControlFlowNode& node, an
         for (auto& memlet : block->dataflow().edges()) {
             accesses_.erase(&memlet);
         }
-        process_block(*block, analysis_manager);
+        process_block(*block, unrecorded, analysis_manager);
         for (auto& memlet : block->dataflow().edges()) {
             if (accesses_.contains(&memlet)) {
                 memlets.push_back(&memlet);
@@ -443,6 +447,7 @@ void LayoutAnalysis::traverse(structured_control_flow::ControlFlowNode& node, an
     } else {
         // Break, Continue, Return nodes don't contain blocks
         scope_memlets_[&node].clear();
+        unrecorded_containers_[&node].clear();
         computed_.insert(&node);
         return;
     }
@@ -456,6 +461,7 @@ void LayoutAnalysis::traverse(structured_control_flow::ControlFlowNode& node, an
     };
     drop(tiles_);
     drop(tile_groups_);
+    unrecorded_containers_[&node] = std::move(unrecorded);
     merge_scope_layouts(node, memlets, analysis_manager);
     scope_memlets_[&node] = std::move(memlets);
     computed_.insert(&node);
@@ -465,7 +471,11 @@ void LayoutAnalysis::record_access(const data_flow::Memlet& memlet, Access acces
     accesses_.emplace(&memlet, std::move(access));
 }
 
-void LayoutAnalysis::process_block(structured_control_flow::Block& block, analysis::AnalysisManager& analysis_manager) {
+void LayoutAnalysis::process_block(
+    structured_control_flow::Block& block,
+    std::unordered_set<std::string>& unrecorded,
+    analysis::AnalysisManager& analysis_manager
+) {
     auto& assumptions_analysis = *this->detailed_assumptions_;
     // Use trivial bounds (type-derived, e.g. unsigned >= 0) so delinearization
     // can soundly discharge non-negativity proof obligations on parameters.
@@ -521,6 +531,7 @@ void LayoutAnalysis::process_block(structured_control_flow::Block& block, analys
                     array_type = dynamic_cast<const types::Array*>(&array_type->element_type());
                 }
                 if (array_type->element_type().type_id() != types::TypeID::Scalar) {
+                    unrecorded.insert(container_name);
                     continue; // Skip non-scalar arrays
                 }
 
@@ -547,9 +558,11 @@ void LayoutAnalysis::process_block(structured_control_flow::Block& block, analys
                         array_shape.push_back(array_type->num_elements());
                     }
                     if (array_type->element_type().type_id() != types::TypeID::Scalar) {
+                        unrecorded.insert(container_name);
                         continue; // Skip non-scalar leaf
                     }
                     if (subset.size() != array_shape.size() + 1) {
+                        unrecorded.insert(container_name);
                         continue; // Require one index per dimension (leading pointer + array dims)
                     }
 
@@ -566,16 +579,19 @@ void LayoutAnalysis::process_block(structured_control_flow::Block& block, analys
                 }
 
                 if (pointer_type->pointee_type().type_id() != types::TypeID::Scalar) {
+                    unrecorded.insert(container_name);
                     continue; // Skip non-scalar pointers
                 }
 
                 if (subset.size() != 1) {
+                    unrecorded.insert(container_name);
                     continue; // Require full linearization
                 }
                 auto& linearized_expr = subset.at(0);
 
                 auto result = symbolic::delinearize(linearized_expr, bounds);
                 if (!result.success) {
+                    unrecorded.insert(container_name);
                     continue; // Delinearization failed, skip
                 }
 
@@ -784,8 +800,9 @@ void LayoutAnalysis::merge_scope_layouts(
     std::set<const structured_control_flow::ControlFlowNode*> direct_child_scopes;
     collect_direct_child_scopes(scope, direct_child_scopes);
 
+    auto& unrecorded = unrecorded_containers_[&scope];
     for (auto& [container, memlets] : all_container_groups) {
-        if (memlets.empty()) {
+        if (memlets.empty() || unrecorded.contains(container)) {
             continue;
         }
 
