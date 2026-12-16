@@ -1241,7 +1241,7 @@ data_flow::Memlet& StructuredSDFGBuilder::add_computational_memlet(
     if (auto cnode = dynamic_cast<data_flow::ConstantNode*>(&src)) {
         src_type = &cnode->type();
     } else {
-        src_type = &this->structured_sdfg_->type(src.data());
+        src_type = &this->structured_sdfg_->raw_type(src.data());
     }
     auto base_type = types::infer_type(*this->structured_sdfg_, *src_type, subset);
     if (base_type->type_id() != types::TypeID::Scalar) {
@@ -1258,7 +1258,7 @@ data_flow::Memlet& StructuredSDFGBuilder::add_computational_memlet(
     const data_flow::Subset& subset,
     const DebugInfo& debug_info
 ) {
-    auto& dst_type = this->structured_sdfg_->type(dst.data());
+    auto& dst_type = this->structured_sdfg_->raw_type(dst.data());
     auto base_type = types::infer_type(*this->structured_sdfg_, dst_type, subset);
     if (base_type->type_id() != types::TypeID::Scalar) {
         throw InvalidSDFGException("Computational memlet must have a scalar type");
