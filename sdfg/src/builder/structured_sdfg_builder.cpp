@@ -1165,6 +1165,19 @@ data_flow::Tasklet& StructuredSDFGBuilder::add_tasklet(
     return dynamic_cast<data_flow::Tasklet&>(*(res.first->second));
 };
 
+std::pair<data_flow::Tasklet&, data_flow::Tasklet&> StructuredSDFGBuilder::
+    add_multiply_add(structured_control_flow::Block& block, types::PrimitiveType type, const DebugInfo& debug_info) {
+    types::Scalar scalar(type);
+    auto product = this->find_new_name("_product");
+    this->add_container(product, scalar);
+    auto& multiply = this->add_tasklet(block, data_flow::TaskletCode::fp_mul, "_out", {"_in1", "_in2"}, debug_info);
+    auto& add = this->add_tasklet(block, data_flow::TaskletCode::fp_add, "_out", {"_in1", "_in2"}, debug_info);
+    auto& access = this->add_access(block, product, debug_info);
+    this->add_computational_memlet(block, multiply, "_out", access, {}, scalar, debug_info);
+    this->add_computational_memlet(block, access, add, "_in1", {}, scalar, debug_info);
+    return {multiply, add};
+}
+
 data_flow::Memlet& StructuredSDFGBuilder::add_memlet(
     structured_control_flow::Block& block,
     data_flow::DataFlowNode& src,

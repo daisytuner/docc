@@ -1302,8 +1302,8 @@ def test_trisolv(datatype, compiler="clang-21", size="MEDIUM_DATASET"):
             "MAP": 2,
             "CPU_PARALLEL": 1,
             "SEQUENTIAL": 6,
-            "FOR": 2,
-            "REDUCE": 3,
+            "FOR": 1,
+            "REDUCE": 4,
         },
     )
     test_case = benchmark_path / "trisolv.c"
@@ -1330,6 +1330,8 @@ def test_trisolv(datatype, compiler="clang-21", size="MEDIUM_DATASET"):
         partial(
             verify,
             dtype=np.float64 if datatype == "-DDATA_TYPE_IS_DOUBLE" else np.float32,
+            # The vectorized reduction reorders the sums, which forward substitution amplifies about 10^4-fold.
+            atol=1e-3 if datatype == "-DDATA_TYPE_IS_FLOAT" else 1e-12,
         ),
         sdfg_verification=verifier,
         docc_flags=["-mllvm", "-docc-einsum"],

@@ -3,6 +3,7 @@
 #include <gtest/gtest.h>
 
 #include "sdfg/builder/sdfg_builder.h"
+#include "sdfg/builder/structured_sdfg_builder.h"
 #include "sdfg/types/utils.h"
 
 using namespace sdfg;
@@ -261,4 +262,23 @@ TEST(CPPLanguageExtensionTest, Expression_External) {
     auto sym = symbolic::symbol("EXT1");
     auto result = generator.expression(sym);
     EXPECT_EQ(result, "(reinterpret_cast<uintptr_t>(&EXT1))");
+}
+
+TEST(CPPLanguageExtensionTest, Tasklet_FMA) {
+    for (auto [type, name] : {std::pair{types::PrimitiveType::Float, "fmaf"}, {types::PrimitiveType::Double, "fma"}}) {
+        builder::StructuredSDFGBuilder builder("sdfg", FunctionType_CPU);
+        types::Scalar scalar(type);
+        for (auto container : {"a", "b", "c", "d"}) {
+            builder.add_container(container, scalar);
+        }
+        auto& block = builder.add_block(builder.subject().root());
+        auto& fma = builder.add_tasklet(block, data_flow::TaskletCode::fp_fma, "_out", {"_in1", "_in2", "_in3"});
+        builder.add_computational_memlet(block, builder.add_access(block, "a"), fma, "_in1", {});
+        builder.add_computational_memlet(block, builder.add_access(block, "b"), fma, "_in2", {});
+        builder.add_computational_memlet(block, builder.add_access(block, "c"), fma, "_in3", {});
+        builder.add_computational_memlet(block, fma, "_out", builder.add_access(block, "d"), {});
+
+        codegen::CPPLanguageExtension generator(builder.subject());
+        EXPECT_EQ(generator.tasklet(fma), std::string(name) + "(_in1, _in2, _in3)");
+    }
 }
