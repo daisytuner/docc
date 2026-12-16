@@ -28,7 +28,7 @@ LogicalResult translateMathUnaryOp(SDFGTranslator& translator, Op* op) {
     auto result_container = translator.get_or_create_container(result);
 
     if (is_sdfg_primitive(operand.getType()) && is_sdfg_primitive(result.getType())) {
-        auto& operand_container_type = builder.subject().type(operand_container);
+        auto& operand_container_type = builder.subject().value_type(operand_container);
         auto& block = builder.add_block(translator.insertion_point(), {}, deb_info);
         auto& operand_access = builder.add_access(block, operand_container, deb_info);
         auto& result_access = builder.add_access(block, result_container, deb_info);
@@ -36,7 +36,7 @@ LogicalResult translateMathUnaryOp(SDFGTranslator& translator, Op* op) {
             ::sdfg::math::cmath::CMathNode>(block, deb_info, function, operand_container_type.primitive_type());
         builder.add_computational_memlet(block, operand_access, libnode, "_in1", {}, operand_container_type, deb_info);
         builder.add_computational_memlet(
-            block, libnode, "_out", result_access, {}, builder.subject().type(result_container), deb_info
+            block, libnode, "_out", result_access, {}, builder.subject().value_type(result_container), deb_info
         );
     } else if (is_tensor_of_sdfg_primitive(operand.getType()) && is_tensor_of_sdfg_primitive(result.getType())) {
         auto result_tensor_type = llvm::dyn_cast<TensorType>(result.getType());
@@ -83,7 +83,7 @@ LogicalResult translateMathBinaryOp(SDFGTranslator& translator, Op* op) {
     auto result_container = translator.get_or_create_container(result);
 
     if (is_sdfg_primitive(lhs.getType()) && is_sdfg_primitive(rhs.getType()) && is_sdfg_primitive(result.getType())) {
-        auto& lhs_container_type = builder.subject().type(lhs_container);
+        auto& lhs_container_type = builder.subject().value_type(lhs_container);
         auto& block = builder.add_block(translator.insertion_point(), {}, deb_info);
         auto& lhs_access = builder.add_access(block, lhs_container, deb_info);
         // Reuse the same access node when lhs and rhs alias (e.g. `math.atan2 %x, %x`),
@@ -95,10 +95,10 @@ LogicalResult translateMathBinaryOp(SDFGTranslator& translator, Op* op) {
             ::sdfg::math::cmath::CMathNode>(block, deb_info, function, lhs_container_type.primitive_type());
         builder.add_computational_memlet(block, lhs_access, libnode, "_in1", {}, lhs_container_type, deb_info);
         builder.add_computational_memlet(
-            block, rhs_access, libnode, "_in2", {}, builder.subject().type(rhs_container), deb_info
+            block, rhs_access, libnode, "_in2", {}, builder.subject().value_type(rhs_container), deb_info
         );
         builder.add_computational_memlet(
-            block, libnode, "_out", result_access, {}, builder.subject().type(result_container), deb_info
+            block, libnode, "_out", result_access, {}, builder.subject().value_type(result_container), deb_info
         );
     } else if (is_tensor_of_sdfg_primitive(lhs.getType()) && is_tensor_of_sdfg_primitive(lhs.getType()) &&
                is_tensor_of_sdfg_primitive(result.getType())) {
@@ -275,7 +275,7 @@ LogicalResult translateMathFPowIOp(SDFGTranslator& translator, math::FPowIOp* fp
     auto result_container = translator.get_or_create_container(result);
 
     if (is_sdfg_primitive(lhs.getType()) && is_sdfg_primitive(rhs.getType()) && is_sdfg_primitive(result.getType())) {
-        auto& lhs_container_type = builder.subject().type(lhs_container);
+        auto& lhs_container_type = builder.subject().value_type(lhs_container);
         auto& block = builder.add_block(translator.insertion_point(), {}, deb_info);
         auto& lhs_access = builder.add_access(block, lhs_container, deb_info);
         auto& rhs_access = (rhs_container == lhs_container) ? lhs_access
@@ -287,7 +287,7 @@ LogicalResult translateMathFPowIOp(SDFGTranslator& translator, math::FPowIOp* fp
         builder.add_computational_memlet(block, lhs_access, libnode, "_in1", {}, lhs_container_type, deb_info);
         builder.add_computational_memlet(block, rhs_access, libnode, "_in2", {}, lhs_container_type, deb_info);
         builder.add_computational_memlet(
-            block, libnode, "_out", result_access, {}, builder.subject().type(result_container), deb_info
+            block, libnode, "_out", result_access, {}, builder.subject().value_type(result_container), deb_info
         );
     } else if (is_tensor_of_sdfg_primitive(lhs.getType()) && is_tensor_of_sdfg_primitive(lhs.getType()) &&
                is_tensor_of_sdfg_primitive(result.getType())) {
@@ -352,11 +352,11 @@ LogicalResult translateMathRsqrtOp(SDFGTranslator& translator, math::RsqrtOp* rs
     auto operand_container = translator.get_or_create_container(operand);
     auto result_container = translator.get_or_create_container(result);
     auto tmp_container = builder.find_new_name();
-    builder.add_container(tmp_container, *translator.convertType(result.getType()));
+    translator.add_container(tmp_container, *translator.convertType(result.getType()));
 
     if (is_sdfg_primitive(operand.getType()) && is_sdfg_primitive(result.getType())) {
-        auto& operand_container_type = builder.subject().type(operand_container);
-        auto& result_container_Type = builder.subject().type(result_container);
+        auto& operand_container_type = builder.subject().value_type(operand_container);
+        auto& result_container_Type = builder.subject().value_type(result_container);
         auto& block = builder.add_block(translator.insertion_point(), {}, deb_info);
         auto& operand_access = builder.add_access(block, operand_container, deb_info);
         auto& tmp_access = builder.add_access(block, tmp_container, deb_info);

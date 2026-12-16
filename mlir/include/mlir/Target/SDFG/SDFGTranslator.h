@@ -98,6 +98,9 @@ class SDFGTranslator {
 
     std::vector<std::string> output_args_;
 
+    /// The type each container was declared with (see add_container).
+    std::unordered_map<std::string, std::unique_ptr<::sdfg::types::IType>> declared_types_;
+
 public:
     SDFGTranslator();
 
@@ -117,6 +120,17 @@ public:
     TensorInfo& get_or_create_tensor_info(const std::string& container, const TensorType& type);
 
     std::string get_or_create_container(Value val, bool argument = false);
+
+    /// @brief Declares @p container with @p type in the SDFG and records @p type for declared_type().
+    void add_container(const std::string& container, const ::sdfg::types::IType& type, bool argument = false);
+
+    /**
+     * @brief The type @p container was declared with by add_container, including the element of a pointer.
+     *
+     * The translator's own record of what it declared; memlets of its containers are typed from it.
+     * @throws std::runtime_error if the translator did not declare @p container
+     */
+    const ::sdfg::types::IType& declared_type(const std::string& container) const;
 
     std::unique_ptr<::sdfg::types::IType> convertType(const Type mlir_type);
 
