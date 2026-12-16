@@ -319,7 +319,7 @@ LogicalResult translateTensorInsertSliceOp(SDFGTranslator& translator, tensor::I
     for (size_t i = 0; i < dest_tensor_info.shape().size(); i++) {
         int64_t dim = dest_tensor_info.shape().at(i);
         auto indvar_container = builder.find_new_name("_i");
-        builder.add_container(indvar_container, ::sdfg::types::Scalar(sdfg_index_type));
+        translator.add_container(indvar_container, ::sdfg::types::Scalar(sdfg_index_type));
         dest_indvars.push_back(indvar_container);
         auto indvar = ::sdfg::symbolic::symbol(indvar_container);
         dest_subset.push_back(indvar);
@@ -359,7 +359,7 @@ LogicalResult translateTensorInsertSliceOp(SDFGTranslator& translator, tensor::I
     for (size_t i = 0; i < source_tensor_info.shape().size(); i++) {
         int64_t dim = source_tensor_info.shape().at(i);
         auto indvar_container = builder.find_new_name("_j");
-        builder.add_container(indvar_container, ::sdfg::types::Scalar(sdfg_index_type));
+        translator.add_container(indvar_container, ::sdfg::types::Scalar(sdfg_index_type));
         source_indvars.push_back(indvar_container);
         auto indvar = ::sdfg::symbolic::symbol(indvar_container);
         source_subset.push_back(indvar);
@@ -475,7 +475,7 @@ LogicalResult translateTensorExtractSliceOp(SDFGTranslator& translator, tensor::
     std::vector<::sdfg::symbolic::Symbol> indvars;
     for (int64_t i = 0; i < dims; i++) {
         auto indvar_container = builder.find_new_name("_i");
-        builder.add_container(indvar_container, indvar_type);
+        translator.add_container(indvar_container, indvar_type);
         auto indvar = ::sdfg::symbolic::symbol(indvar_container);
         indvars.push_back(indvar);
         auto& map = builder.add_map(
@@ -581,7 +581,7 @@ LogicalResult translateTensorPadOp(SDFGTranslator& translator, tensor::PadOp* pa
     for (i = 0; i < result_tensor_info.shape().size(); i++) {
         int64_t dim = result_tensor_info.shape().at(i);
         auto indvar_container = builder.find_new_name("_i");
-        builder.add_container(indvar_container, ::sdfg::types::Scalar(sdfg_index_type));
+        translator.add_container(indvar_container, ::sdfg::types::Scalar(sdfg_index_type));
         indvars.push_back(indvar_container);
         auto indvar = ::sdfg::symbolic::symbol(indvar_container);
         result_subset.push_back(indvar);
