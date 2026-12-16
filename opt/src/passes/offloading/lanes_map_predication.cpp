@@ -53,8 +53,7 @@ struct BlockEffects {
 
 // Memory every lane of the group can observe: device memory or anything written through a pointer.
 bool lane_shared(const StructuredSDFG& sdfg, const std::string& container) {
-    const auto& type = sdfg.type(container);
-    return type.type_id() == types::TypeID::Pointer || type.storage_type().is_device();
+    return sdfg.kind(container) == types::TypeID::Pointer || sdfg.storage_type(container).is_device();
 }
 
 bool is_wave_barrier(const structured_control_flow::ControlFlowNode& node) {

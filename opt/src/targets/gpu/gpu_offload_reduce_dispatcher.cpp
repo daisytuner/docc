@@ -1,4 +1,5 @@
 #include "sdfg/targets/gpu/gpu_offload_reduce_dispatcher.h"
+#include "sdfg/analysis/type_analysis.h"
 
 #include <iostream>
 #include <sdfg/analysis/analysis.h>
@@ -204,7 +205,9 @@ void GPUOffloadReduceDispatcher::dispatch_kernel_body(
             if (local.starts_with("__daisy_gpu")) {
                 continue;
             }
-            std::string val = kernel_language_extension.declaration(local, sdfg_.type(local), false, true);
+            std::string val =
+                kernel_language_extension
+                    .declaration(local, analysis_manager_.get<analysis::TypeAnalysis>().declaration(local), false, true);
             if (!val.empty()) {
                 kernel_source_stream << val;
                 kernel_source_stream << ";" << std::endl;
@@ -245,7 +248,7 @@ void GPUOffloadReduceDispatcher::dispatch_kernel_body(
                 "multiple reductions"
             );
         }
-        if (sdfg_.exists(placed_partials) && !sdfg_.type(placed_partials).storage_type().is_nv_shared()) {
+        if (sdfg_.exists(placed_partials) && !sdfg_.storage_type(placed_partials).is_nv_shared()) {
             throw InvalidSDFGException(
                 "GPUOffloadReduceDispatcher: placed partials container '" + placed_partials + "' must be NV_Shared"
             );
@@ -574,7 +577,7 @@ std::string GPUOffloadReduceDispatcher::partials_buffer_name(const std::string& 
 }
 
 bool GPUOffloadReduceDispatcher::is_scalar_accumulator(const std::string& container) {
-    return sdfg_.type(container).type_id() == types::TypeID::Scalar;
+    return sdfg_.kind(container) == types::TypeID::Scalar;
 }
 
 std::string GPUOffloadReduceDispatcher::

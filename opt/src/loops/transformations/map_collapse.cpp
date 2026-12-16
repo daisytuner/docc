@@ -315,7 +315,7 @@ void MapCollapse::apply_perfect(builder::StructuredSDFGBuilder& builder, analysi
 
     // Step 3: Create the collapsed induction variable
     auto civ_name = builder.find_new_name(indvars[0]->get_name() + "_collapsed");
-    builder.add_container(civ_name, sdfg.type(indvars[0]->get_name()));
+    builder.copy_container(sdfg, indvars[0]->get_name(), ContainerRole::Transient, civ_name);
     auto civ = symbolic::symbol(civ_name);
 
     // Step 4: Find the parent sequence of the outermost map
@@ -437,11 +437,11 @@ void MapCollapse::apply_imperfect(builder::StructuredSDFGBuilder& builder, analy
 
     // Step 3: Create the collapsed induction variable and the virtual inner index.
     auto civ_name = builder.find_new_name(outer_indvar->get_name() + "_collapsed");
-    builder.add_container(civ_name, sdfg.type(outer_indvar->get_name()));
+    builder.copy_container(sdfg, outer_indvar->get_name(), ContainerRole::Transient, civ_name);
     auto civ = symbolic::symbol(civ_name);
 
     auto inner_name = builder.find_new_name(outer_indvar->get_name() + "_inner");
-    builder.add_container(inner_name, sdfg.type(outer_indvar->get_name()));
+    builder.copy_container(sdfg, outer_indvar->get_name(), ContainerRole::Transient, inner_name);
     auto inner_index = symbolic::symbol(inner_name);
 
     // Step 4: Find the parent sequence of the outer map.

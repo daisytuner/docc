@@ -690,7 +690,9 @@ ReductionBufferInfo ReductionBufferAnalysis::
                 if (name.empty() || !sdfg_.exists(name)) {
                     throw InvalidSDFGException("missing materialized partial buffer");
                 }
-                auto* array = dynamic_cast<const types::Array*>(&sdfg_.type(name));
+                auto* array = sdfg_.kind(name) == types::TypeID::Array
+                                  ? static_cast<const types::Array*>(&sdfg_.value_type(name))
+                                  : nullptr;
                 if (!array || !symbolic::eq(array->num_elements(), symbolic::integer(bytes / *result.element_bytes)) ||
                     array->element_type() != types::Scalar(*result.primitive) ||
                     (shared ? !array->storage_type().is_nv_shared() : !array->storage_type().is_cpu_stack())) {

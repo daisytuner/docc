@@ -114,7 +114,7 @@ bool ScalarPromotionPass::run_pass(builder::StructuredSDFGBuilder& builder, anal
         auto infos = reduce->reductions();
         for (auto& reduction : infos) {
             auto& container = reduction.container;
-            if (!dynamic_cast<const types::Pointer*>(&sdfg.type(container))) {
+            if (sdfg.kind(container) != types::TypeID::Pointer) {
                 continue;
             }
             auto element = element_of(*reduce, container);

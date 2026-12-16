@@ -64,9 +64,8 @@ bool FuseFMA::match(builder::StructuredSDFGBuilder& builder, analysis::AnalysisM
         if (dataflow.in_degree(*product) != 1 || dataflow.out_degree(*product) != 1) {
             continue;
         }
-        auto& product_type = sdfg.type(product->data());
-        if (product_type.type_id() != types::TypeID::Scalar || product_type.primitive_type() != precision ||
-            !sdfg.is_transient(product->data())) {
+        if (sdfg.kind(product->data()) != types::TypeID::Scalar ||
+            sdfg.scalar_type(product->data()).primitive_type() != precision || !sdfg.is_transient(product->data())) {
             continue;
         }
         auto& users = analysis_manager.get<analysis::Users>();

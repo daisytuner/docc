@@ -105,12 +105,12 @@ AutoParallelization::Classification AutoParallelization::classify(
         if (reduction_containers.count(container) != 0) {
             continue;
         }
-        auto& type = builder.subject().type(container);
+        auto kind = builder.subject().kind(container);
 
         // Must be loop-local variable
         if (locals.find(container) == locals.end()) {
             // Special case: Constant scalar assignments
-            if (type.type_id() == types::TypeID::Scalar) {
+            if (kind == types::TypeID::Scalar) {
                 auto writes = body_users.writes(container);
                 auto reads = body_users.reads(container);
                 if (writes.size() == 1 && reads.empty()) {
@@ -130,7 +130,7 @@ AutoParallelization::Classification AutoParallelization::classify(
         }
 
         // Check for pointers that they point to loop-local storage
-        if (type.type_id() != types::TypeID::Pointer) {
+        if (kind != types::TypeID::Pointer) {
             continue;
         }
 
@@ -146,7 +146,6 @@ AutoParallelization::Classification AutoParallelization::classify(
         if (locals.find(move_src.data()) == locals.end()) {
             return Classification::None;
         }
-        auto& move_type = builder.subject().type(move_src.data());
         return Classification::None;
     }
 

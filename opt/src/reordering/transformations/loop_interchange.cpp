@@ -512,7 +512,7 @@ bool LoopInterchange::can_be_applied(builder::StructuredSDFGBuilder& builder, an
     auto locals = users_analysis.locals(outer_loop_);
     auto is_private_scalar = [&](const std::string& container) {
         return !flow_containers.count(container) && locals.count(container) &&
-               dynamic_cast<const types::Scalar*>(&builder.subject().type(container)) != nullptr;
+               builder.subject().kind(container) == types::TypeID::Scalar;
     };
     // Reductions are associative and commutative, so any iteration order is valid.
     auto is_reduction = [&](const std::string& container) {

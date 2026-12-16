@@ -1,4 +1,5 @@
 #include "sdfg/targets/gpu/gpu_reduce_dispatcher.h"
+#include "sdfg/analysis/type_analysis.h"
 
 #include <algorithm>
 #include <cstddef>
@@ -117,7 +118,7 @@ types::PrimitiveType accumulator_primitive(
     const structured_control_flow::Reduce& reduce,
     const std::string& container
 ) {
-    if (sdfg.type(container).type_id() != types::TypeID::Pointer) {
+    if (sdfg.kind(container) != types::TypeID::Pointer) {
         throw InvalidSDFGException(
             "GPUReduceDispatcher: reduction accumulator '" + container +
             "' must be a device-resident pointer (offload it before scheduling)"
@@ -304,7 +305,7 @@ void GPUReduceDispatcher::dispatch_node(
     // Kernel arguments (device pointers and scalars), excluding NV symbols.
     std::vector<std::string> arguments;
     for (auto& argument : used_arguments) {
-        if (!sdfg_.type(argument.first).storage_type().is_nv_symbol()) {
+        if (!sdfg_.storage_type(argument.first).is_nv_symbol()) {
             arguments.push_back(argument.first);
         }
     }
@@ -312,7 +313,7 @@ void GPUReduceDispatcher::dispatch_node(
 
     std::vector<std::string> arguments_device;
     for (auto& argument : arguments) {
-        auto& arg_type = sdfg_.type(argument);
+        auto& arg_type = analysis_manager_.get<analysis::TypeAnalysis>().declaration(argument);
         if (this->is_device_pointer_storage(arg_type.storage_type())) {
             arguments_device.push_back(argument);
         } else if (arg_type.type_id() == types::TypeID::Scalar) {
@@ -324,7 +325,7 @@ void GPUReduceDispatcher::dispatch_node(
 
     std::vector<std::string> arguments_declaration;
     for (auto& container : arguments) {
-        const auto& arg_type = sdfg_.type(container);
+        const auto& arg_type = analysis_manager_.get<analysis::TypeAnalysis>().declaration(container);
         // Distinct device buffers never alias: mark pointer params __restrict__ so clang's
         // load-store vectorizer can widen contiguous copies (it bails on possible aliasing).
         const std::string decl_name = this->is_device_pointer_storage(arg_type.storage_type())
@@ -361,7 +362,7 @@ void GPUReduceDispatcher::dispatch_node(
     // clang's load-store vectorizer widen contiguous copies to 128-bit; decltype
     // keeps it agnostic to element type / constness.
     for (auto& container : arguments) {
-        if (this->is_device_pointer_storage(sdfg_.type(container).storage_type())) {
+        if (this->is_device_pointer_storage(sdfg_.storage_type(container))) {
             library_stream << container << " = reinterpret_cast<decltype(" << container
                            << ")>(__builtin_assume_aligned(" << container << ", 16));" << std::endl;
         }
@@ -444,7 +445,9 @@ void GPUReduceDispatcher::dispatch_reduce_core(
     // them declared by the enclosing map dispatcher).
     if (declare_scope_variables) {
         for (auto& local : scope_variables) {
-            std::string val = language_extension.declaration(local, sdfg_.type(local), false, true);
+            std::string val =
+                language_extension
+                    .declaration(local, analysis_manager_.get<analysis::TypeAnalysis>().declaration(local), false, true);
             if (!val.empty()) {
                 library_stream << val << ";" << std::endl;
             }

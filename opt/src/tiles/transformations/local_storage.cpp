@@ -534,7 +534,7 @@ bool LocalStorage::prepare(builder::StructuredSDFGBuilder& builder, analysis::An
     if (!sdfg.exists(container_)) {
         return false;
     }
-    if (sdfg.type(container_).type_id() != types::TypeID::Pointer) {
+    if (sdfg.kind(container_) != types::TypeID::Pointer) {
         return false;
     }
 

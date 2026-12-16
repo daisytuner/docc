@@ -103,8 +103,7 @@ void LoopUnitStride::apply(builder::StructuredSDFGBuilder& builder, analysis::An
     }
 
     // Add the container with the same type as the induction variable
-    auto& indvar_type = builder.subject().type(indvar->get_name());
-    builder.add_container(strided_container_name_, indvar_type);
+    builder.copy_container(builder.subject(), indvar->get_name(), ContainerRole::Transient, strided_container_name_);
 
     auto strided_var = symbolic::symbol(strided_container_name_);
 

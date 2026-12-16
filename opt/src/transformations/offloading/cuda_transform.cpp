@@ -45,10 +45,8 @@ void CUDATransform::add_device_buffer(
 ) {
     // Allocate device pointer
     auto& sdfg = builder.subject();
-    auto& type = sdfg.type(host_arg_name);
-    auto new_type = type.clone();
-    new_type->storage_type(global_device_storage_type(arg_size));
-    builder.add_container(device_arg_name, *new_type);
+    builder.copy_container(sdfg, host_arg_name, ContainerRole::Transient, device_arg_name);
+    builder.change_storage_type(device_arg_name, global_device_storage_type(arg_size));
 }
 
 void CUDATransform::allocate_device_arg(
@@ -61,14 +59,13 @@ void CUDATransform::allocate_device_arg(
 ) {
     auto& sdfg = builder.subject();
     if (!builder.subject().exists(device_arg_name)) {
-        auto& type = sdfg.type(host_arg_name);
-        auto new_type = type.clone();
-        new_type->storage_type(global_device_storage_type(arg_size));
-        new_type->storage_type().allocation_size(SymEngine::null);
+        auto storage_type = global_device_storage_type(arg_size);
+        storage_type.allocation_size(SymEngine::null);
 
         std::unordered_set<std::string> container_set(sdfg.containers().begin(), sdfg.containers().end());
         if (container_set.find(device_arg_name) == container_set.end()) {
-            builder.add_container(device_arg_name, *new_type);
+            builder.copy_container(sdfg, host_arg_name, ContainerRole::Transient, device_arg_name);
+            builder.change_storage_type(device_arg_name, storage_type);
         }
     }
 
