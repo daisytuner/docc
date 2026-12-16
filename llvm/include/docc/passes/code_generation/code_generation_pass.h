@@ -60,8 +60,18 @@ private:
         const std::string& steal_from
     );
 
-    std::list<std::unique_ptr<sdfg::StructuredSDFG>>
-    split_sdfg(sdfg::StructuredSDFG& sdfg, const analysis::Attributes& attributes);
+    /**
+     * @brief Splits @p sdfg into its kernel, the allocation, copy and free SDFGs of its copied arguments, and a
+     * wrapper calling them; a copy of @p sdfg if no argument is copied or a copy target is Tenstorrent.
+     *
+     * @param analysis_manager The analysis manager of @p sdfg; its TypeAnalysis declares the parts' signatures and
+     * the wrapper's memlets
+     */
+    std::list<std::unique_ptr<sdfg::StructuredSDFG>> split_sdfg(
+        sdfg::StructuredSDFG& sdfg,
+        sdfg::analysis::AnalysisManager& analysis_manager,
+        const analysis::Attributes& attributes
+    );
 
 public:
     CodeGenerationPass();
