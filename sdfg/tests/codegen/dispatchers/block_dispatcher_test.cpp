@@ -461,3 +461,38 @@ TEST(DataFlowDispatcherTest, DispatchRef_ElementAddress) {
 
     EXPECT_EQ(main_stream.str(), "{\n    b = address(((int *) a), 1);\n}\n");
 }
+
+TEST(DataFlowDispatcherTest, DispatchRef_CastsToTheDeclaration) {
+    builder::StructuredSDFGBuilder builder("sdfg_a", FunctionType_CPU);
+    auto& root = builder.subject().root();
+
+    types::Scalar element(types::PrimitiveType::Double);
+    types::Pointer element_pointer(element);
+    builder.add_structure("S", false).add_member(element_pointer);
+    types::Structure structure("S");
+    builder.add_container("s", types::Pointer(), true);
+    builder.add_container("tmp", types::Pointer(static_cast<const types::IType&>(element_pointer)));
+
+    auto& block = builder.add_block(root);
+    auto& access_node_1 = builder.add_access(block, "s");
+    auto& access_node_2 = builder.add_access(block, "tmp");
+    builder.add_reference_memlet(
+        block, access_node_1, access_node_2, {symbolic::zero(), symbolic::zero()}, types::Pointer(structure)
+    );
+
+    auto final_sdfg = builder.move();
+    analysis::AnalysisManager analysis_manager(*final_sdfg);
+
+    codegen::CLanguageExtension language_extension(*final_sdfg);
+    auto instrumentation = codegen::InstrumentationPlan::none(*final_sdfg);
+    codegen::DataFlowDispatcher
+        dispatcher(language_extension, *final_sdfg, analysis_manager, block.dataflow(), *instrumentation);
+
+    codegen::PrettyPrinter main_stream;
+    codegen::PrettyPrinter globals_printer;
+    codegen::CodeSnippetFactory snippet_factory;
+    dispatcher.dispatch(main_stream, globals_printer, snippet_factory);
+
+    // The member is stored opaque, so its address is a void**; tmp is declared double** through its hint.
+    EXPECT_EQ(main_stream.str(), "{\n    tmp = (double **) &((S *) s)[0].member_0;\n}\n");
+}
