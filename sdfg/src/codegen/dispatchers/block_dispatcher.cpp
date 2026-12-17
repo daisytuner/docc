@@ -553,7 +553,18 @@ void LibraryNodeDispatcher::
                       )
                    << std::endl;
     } else {
-        out.stream << out.language_extension.assignment(expr, *conn) << std::endl;
+        std::string value = *conn;
+        if (oedge.subset().empty() && !dynamic_cast<const data_flow::ConstantNode*>(dst) &&
+            !this->function_.is_external(dst->data()) && this->function_.kind(dst->data()) == types::TypeID::Pointer) {
+            auto& declaration = this->analysis_manager_.get<analysis::TypeAnalysis>().declaration(dst->data());
+            auto& declared = static_cast<const types::Pointer&>(declaration);
+            auto* connector = dynamic_cast<const types::Pointer*>(conn_type.get());
+            if (declared.has_pointee_type() &&
+                !(connector && connector->has_pointee_type() && connector->pointee_type() == declared.pointee_type())) {
+                value = out.language_extension.type_cast(value, declaration);
+            }
+        }
+        out.stream << out.language_extension.assignment(expr, value) << std::endl;
     }
 }
 
