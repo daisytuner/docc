@@ -376,6 +376,11 @@ void AssumptionsAnalysis::run(analysis::AnalysisManager& analysis_manager) {
     auto& root = sdfg_.root();
     this->assumptions_.insert({&root, this->additional_assumptions_});
     auto& initial = this->assumptions_[&root];
+    // Parameters are never written, so they are constant everywhere, not only in the loops whose conditions read them.
+    for (auto& parameter : this->parameters_) {
+        initial.insert({parameter, symbolic::Assumption(parameter)});
+        initial[parameter].constant(true);
+    }
 
     symbolic::Assumptions::Map initial_with_trivial;
     for (auto& entry : initial) {
@@ -393,6 +398,9 @@ void AssumptionsAnalysis::run(analysis::AnalysisManager& analysis_manager) {
                 present->second.add_upper_bound(ub);
             }
         }
+    }
+    for (auto& parameter : this->parameters_) {
+        initial_with_trivial.insert({parameter, symbolic::Assumption(parameter)}).first->second.constant(true);
     }
     this->root_with_trivial_ = std::make_shared<const symbolic::Assumptions::Map>(std::move(initial_with_trivial));
     this->assumptions_with_trivial_.insert({&root, symbolic::Assumptions::over(this->root_with_trivial_)});

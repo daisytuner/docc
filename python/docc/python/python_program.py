@@ -15,6 +15,7 @@ from docc.sdfg import (
     Scalar,
     PrimitiveType,
     Pointer,
+    StorageType,
     Structure,
     Array,
     Type,
@@ -638,8 +639,6 @@ class PythonProgram(DoccProgram):
         # Add regular arguments
         tensor_table = {}
         for i, ((name, param), dtype, arg) in enumerate(zip(params, arg_types, args)):
-            builder.add_container(name, dtype, is_argument=True)
-
             # Store layout information for arrays
             if isinstance(arg, np.ndarray):
                 element_type = element_type_from_sdfg_type(dtype)
@@ -689,6 +688,18 @@ class PythonProgram(DoccProgram):
 
                 offset = "0"
                 tensor_table[name] = Tensor(element_type, shapes, strides, offset)
+                # The caller's array bounds every access, also those at offsets that data selects, where no
+                # analysis of the accesses can.
+                if isinstance(dtype, Pointer) and isinstance(
+                    dtype.pointee_type, Scalar
+                ):
+                    dtype = Pointer(
+                        dtype.pointee_type,
+                        StorageType(
+                            StorageType.CPU_Stack().value,
+                            tensor_table[name].allocation_size(),
+                        ),
+                    )
 
             elif isinstance(arg, np.generic):
                 # NumPy scalar types (np.float64, np.int32, etc.) should be treated
@@ -696,6 +707,8 @@ class PythonProgram(DoccProgram):
                 # promotion, unlike Python literals which adapt to the array dtype
                 element_type = element_type_from_sdfg_type(dtype)
                 tensor_table[name] = Tensor(element_type, [], [], "0")
+
+            builder.add_container(name, dtype, is_argument=True)
 
         # Add unified shape arguments only for shapes without scalar equivalents
         # and skip size-1 dimensions (they use literal "1" instead). Symbolic
