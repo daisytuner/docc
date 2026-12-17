@@ -54,9 +54,12 @@ namespace {
 /// A StructuredSDFG whose declarations are set directly, bypassing the builder's pointee stripping.
 class RawDeclarationSDFG : public StructuredSDFG {
 public:
-    RawDeclarationSDFG() : StructuredSDFG("sdfg_1", FunctionType_CPU) {}
+    RawDeclarationSDFG() : StructuredSDFG("sdfg_1", FunctionType_CPU) {
+    }
 
-    void declare(const std::string& name, const types::IType& type) { this->containers_[name] = type.clone(); }
+    void declare(const std::string& name, const types::IType& type) {
+        this->containers_[name] = type.clone();
+    }
 };
 
 } // namespace
