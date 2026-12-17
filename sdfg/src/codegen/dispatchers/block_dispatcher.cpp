@@ -6,6 +6,7 @@
 #include "sdfg/codegen/dispatchers/node_dispatcher_registry.h"
 #include "sdfg/codegen/instrumentation/instrumentation_info.h"
 #include "sdfg/types/structure.h"
+#include "sdfg/types/utils.h"
 
 namespace sdfg {
 namespace codegen {
@@ -137,6 +138,15 @@ void DataFlowDispatcher::dispatch_ref(PrettyPrinter& stream, const data_flow::Me
                 .element_address("(" + this->language_extension_.type_cast(src_name, base_type) + ")", base_type, subset);
     } else {
         value = this->language_extension_.element_address(src_name, base_type, subset);
+    }
+    if (!dynamic_cast<const data_flow::ConstantNode*>(&dst) && !this->function_.is_external(dst.data()) &&
+        this->function_.kind(dst.data()) == types::TypeID::Pointer) {
+        auto& declaration = this->analysis_manager_.get<analysis::TypeAnalysis>().declaration(dst.data());
+        auto& declared = static_cast<const types::Pointer&>(declaration);
+        if (declared.has_pointee_type() &&
+            !(declared.pointee_type() == *types::infer_type(this->function_, base_type, subset))) {
+            value = this->language_extension_.type_cast(value, declaration);
+        }
     }
     stream << this->language_extension_.assignment(this->language_extension_.access_node(dst), value) << std::endl;
 
