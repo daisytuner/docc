@@ -1484,7 +1484,7 @@ TEST(LocalStorageTest, Apply_In_Array) {
 
     auto buf = xform.local_container();
     ASSERT_TRUE(builder.subject().exists(buf));
-    EXPECT_TRUE(builder.subject().type(buf) == types::Array(elem, symbolic::integer(8)));
+    EXPECT_TRUE(builder.subject().value_type(buf) == types::Array(elem, symbolic::integer(8)));
 
     // Structure: [copy_in_block (TileCopyNode), main_loop].
     auto& root = builder.subject().root();
@@ -1558,7 +1558,7 @@ TEST(LocalStorageTest, Apply_SameWidthViews_KeepTheirScalar) {
     xform.apply(f.builder, am);
 
     auto buf = xform.local_container();
-    EXPECT_EQ(f.builder.subject().type(buf).primitive_type(), types::PrimitiveType::Float);
+    EXPECT_EQ(f.builder.subject().value_type(buf).primitive_type(), types::PrimitiveType::Float);
     EXPECT_EQ(f.float_read->base_type().primitive_type(), types::PrimitiveType::Float);
     EXPECT_EQ(f.view_read->base_type().primitive_type(), types::PrimitiveType::Int32);
     EXPECT_NO_THROW(f.builder.subject().validate());
@@ -1718,7 +1718,7 @@ TEST(LocalStorageTest, Apply_Scalar_Accumulator) {
 
     auto buf = xform.local_container();
     ASSERT_TRUE(builder.subject().exists(buf));
-    EXPECT_TRUE(builder.subject().type(buf) == types::Array(elem, symbolic::integer(1)));
+    EXPECT_TRUE(builder.subject().value_type(buf) == types::Array(elem, symbolic::integer(1)));
 
     // Scalar tile → copy-in and writeback are plain Blocks (no Map loops).
     auto& root = builder.subject().root();
@@ -2643,7 +2643,7 @@ TEST(LocalStorageTest, Apply_RegisterTile_CoarsenedAccumulator) {
 
     auto buf = xform.local_container();
     ASSERT_TRUE(builder.subject().exists(buf));
-    EXPECT_FALSE(builder.subject().type(buf).storage_type().is_nv_shared());
+    EXPECT_FALSE(builder.subject().storage_type(buf).is_nv_shared());
     // The accumulation body (inside the reduction loop) now reads/writes the
     // register tile, not C; C only appears in the copy-in / writeback around it.
     auto* inner_for = dyn_cast<structured_control_flow::For*>(&loop_k.root().at(0));
@@ -2777,7 +2777,7 @@ TEST(LocalStorageTest, Apply_EnclosingCooperativeStaging) {
 
     auto buf = xform.local_container();
     ASSERT_TRUE(builder.subject().exists(buf));
-    EXPECT_TRUE(builder.subject().type(buf).storage_type().is_nv_shared());
+    EXPECT_TRUE(builder.subject().storage_type(buf).is_nv_shared());
 
     // Grid body is now [copy_block (TileCopyNode), barrier, map_j1, map_j2].
     ASSERT_EQ(map_row.root().size(), 4u);
@@ -2894,7 +2894,7 @@ TEST(LocalStorageTest, Gate_GpuPerThread_Accepts) {
 
     // The register tile is 16-byte aligned so its copy-in can move as whole vectors.
     xform.apply(builder, am);
-    EXPECT_EQ(builder.subject().type(xform.local_container()).alignment(), 16u);
+    EXPECT_EQ(builder.subject().value_type(xform.local_container()).alignment(), 16u);
 }
 
 /**
@@ -2947,7 +2947,7 @@ TEST(LocalStorageTest, Apply_Cooperative_Shared) {
 
     auto buf = xform.local_container();
     ASSERT_TRUE(builder.subject().exists(buf));
-    EXPECT_TRUE(builder.subject().type(buf).storage_type().is_nv_shared());
+    EXPECT_TRUE(builder.subject().storage_type(buf).is_nv_shared());
 
     // The kernel-map body is [copy_block (TileCopyNode), barrier, k-loop]: the whole
     // cooperative copy is one node whose dispatcher emits the staging loop.
@@ -3100,9 +3100,10 @@ TEST(LocalStorageTest, Apply_Cooperative_Mixed) {
     // Buffer = [slot(BM=8)] x [padded per-slot block]. The coop axis (j) contributes
     // 4 threads per warp, so the inner stride is padded to 16 -> 36 (== 4 mod 32) to
     // make the cooperative `[slot][coop]` stores bank-conflict-free.
-    EXPECT_TRUE(builder.subject().type(buf).storage_type().is_nv_shared());
+    EXPECT_TRUE(builder.subject().storage_type(buf).is_nv_shared());
     EXPECT_TRUE(
-        builder.subject().type(buf) == types::Array(types::Array(elem, symbolic::integer(36)), symbolic::integer(8))
+        builder.subject().value_type(buf) ==
+        types::Array(types::Array(elem, symbolic::integer(36)), symbolic::integer(8))
     );
 
     // The cooperative map body is [leading barrier, copy_block (TileCopyNode), trailing
@@ -3260,7 +3261,8 @@ TEST(LocalStorageTest, Apply_Cooperative_Mixed_Swizzle) {
     ASSERT_TRUE(builder.subject().exists(buf));
     // Swizzle buffer = [slot(8)] x [natural block(16)] (no padding).
     EXPECT_TRUE(
-        builder.subject().type(buf) == types::Array(types::Array(elem, symbolic::integer(16)), symbolic::integer(8))
+        builder.subject().value_type(buf) ==
+        types::Array(types::Array(elem, symbolic::integer(16)), symbolic::integer(8))
     );
 
     // Same node-based staging: [leading barrier, copy_block (TileCopyNode), trailing
@@ -3355,7 +3357,7 @@ TEST(LocalStorageTest, Apply_LaneContiguous_FlatStaging) {
     ASSERT_TRUE(builder.subject().exists(buf));
     // Flat (Linearized) staging buffer: a single [slot*tile] axis, not a nested
     // [slot][tile] type (its array element is the scalar, not another array).
-    auto* arr = dynamic_cast<const types::Array*>(&builder.subject().type(buf));
+    auto* arr = dynamic_cast<const types::Array*>(&builder.subject().value_type(buf));
     ASSERT_NE(arr, nullptr);
     EXPECT_EQ(dynamic_cast<const types::Array*>(&arr->element_type()), nullptr);
 
@@ -3533,7 +3535,8 @@ TEST(LocalStorageTest, Apply_Cooperative_2DTile_Transposed) {
     ASSERT_TRUE(builder.subject().exists(buf));
     // Column-major: the logical [4][32] tile is stored transposed as [32][4].
     EXPECT_TRUE(
-        builder.subject().type(buf) == types::Array(types::Array(elem, symbolic::integer(4)), symbolic::integer(32))
+        builder.subject().value_type(buf) ==
+        types::Array(types::Array(elem, symbolic::integer(4)), symbolic::integer(32))
     );
 
     // The staged copy is a TileCopyNode; the body reads the shared buffer, not A.
@@ -3630,9 +3633,10 @@ TEST(LocalStorageTest, Apply_Cooperative_Mixed_CoopOuter) {
     // Buffer = [slot(i width = 8)] x [padded per-slot block]. The coop axis (j)
     // contributes 4 threads per warp, so the inner stride is padded to 16 -> 36
     // (== 4 mod 32) to make the cooperative `[slot][coop]` stores conflict-free.
-    EXPECT_TRUE(builder.subject().type(buf).storage_type().is_nv_shared());
+    EXPECT_TRUE(builder.subject().storage_type(buf).is_nv_shared());
     EXPECT_TRUE(
-        builder.subject().type(buf) == types::Array(types::Array(elem, symbolic::integer(36)), symbolic::integer(8))
+        builder.subject().value_type(buf) ==
+        types::Array(types::Array(elem, symbolic::integer(36)), symbolic::integer(8))
     );
 
     // The copy sits in the immediately-enclosing (per-thread) map's body as a single
@@ -4064,7 +4068,7 @@ TEST(LocalStorageTest, Apply_GEMMColMajorOperand_Packed) {
     EXPECT_TRUE(symbolic::eq(g2->lda(), symbolic::integer(m)));
 
     // Buffer stored column-major (Transposed): outer array dimension is k, not m.
-    const auto& buf_type = builder.subject().type(buf);
+    const auto& buf_type = builder.subject().value_type(buf);
     const auto* outer = dynamic_cast<const types::Array*>(&buf_type);
     ASSERT_NE(outer, nullptr);
     EXPECT_TRUE(symbolic::eq(outer->num_elements(), symbolic::integer(k)));
@@ -4159,7 +4163,7 @@ TEST(LocalStorageTest, Apply_GEMMTransposedOperand_Packed) {
     ASSERT_NE(g2, nullptr);
     EXPECT_TRUE(symbolic::eq(g2->lda(), symbolic::integer(m)));
 
-    const auto& buf_type = builder.subject().type(buf);
+    const auto& buf_type = builder.subject().value_type(buf);
     const auto* outer = dynamic_cast<const types::Array*>(&buf_type);
     ASSERT_NE(outer, nullptr);
     EXPECT_TRUE(symbolic::eq(outer->num_elements(), symbolic::integer(k)));

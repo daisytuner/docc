@@ -18,6 +18,7 @@
 
 #include "compile_and_load.h"
 #include "precision_testing.h"
+#include "sdfg/analysis/type_analysis.h"
 #include "sdfg/builder/structured_sdfg_builder.h"
 #include "sdfg/data_flow/library_nodes/math/blas/dot_node.h"
 #include "sdfg/data_flow/library_nodes/math/blas/gemm_node.h"
@@ -140,7 +141,7 @@ TEST(QuantizeContractionTest, ComputesInTheContractionsTypeWithMaxReductions) {
 
     auto& sdfg = builder.subject();
     for (auto& name : sdfg.containers()) {
-        EXPECT_NE(sdfg.type(name).primitive_type(), PrimitiveType::Double) << name;
+        EXPECT_NE(builder.declared_type(name)->primitive_type(), PrimitiveType::Double) << name;
     }
     size_t reductions = 0;
     std::function<void(structured_control_flow::ControlFlowNode&)> visit =
@@ -485,7 +486,7 @@ TEST(OzakiContractionTest, Direct_SlicesInTheContractionsTypeByRounding) {
 
     auto& sdfg = builder.subject();
     for (auto& name : sdfg.containers()) {
-        EXPECT_NE(sdfg.type(name).primitive_type(), PrimitiveType::Double) << name;
+        EXPECT_NE(builder.declared_type(name)->primitive_type(), PrimitiveType::Double) << name;
     }
     EXPECT_EQ(matmuls(sdfg.root()).size(), 3);
     std::function<void(structured_control_flow::ControlFlowNode&)> visit =
@@ -1427,8 +1428,10 @@ size_t exponent_operations(StructuredSDFG& sdfg) {
 }
 
 bool holds_double(StructuredSDFG& sdfg) {
+    analysis::AnalysisManager analysis_manager(sdfg);
+    auto& type_analysis = analysis_manager.get<analysis::TypeAnalysis>();
     for (auto& name : sdfg.containers()) {
-        if (sdfg.type(name).primitive_type() == PrimitiveType::Double) {
+        if (type_analysis.declaration(name).primitive_type() == PrimitiveType::Double) {
             return true;
         }
     }

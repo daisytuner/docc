@@ -169,7 +169,9 @@ TEST(EmbeddingNodeTest, deep_copy_keeps_implementation_type) {
 
     builder::StructuredSDFGBuilder new_builder("sdfg_2", FunctionType_CPU);
     for (auto& container : sdfg.containers()) {
-        new_builder.add_container(container, sdfg.type(container), sdfg.is_argument(container));
+        new_builder.copy_container(
+            sdfg, container, sdfg.is_argument(container) ? ContainerRole::Argument : ContainerRole::Transient
+        );
     }
     deepcopy::StructuredSDFGDeepCopy deep_copy(new_builder, new_builder.subject().root(), sdfg.root());
     deep_copy.copy();

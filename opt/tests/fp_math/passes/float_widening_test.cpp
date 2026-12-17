@@ -63,7 +63,7 @@ TEST(FloatWidening, Scalar) {
     builder.add_container("x", types::Scalar(PrimitiveType::BFloat));
 
     EXPECT_TRUE(widen(builder));
-    EXPECT_EQ(builder.subject().type("x").primitive_type(), PrimitiveType::Float);
+    EXPECT_EQ(builder.subject().value_type("x").primitive_type(), PrimitiveType::Float);
 }
 
 TEST(FloatWidening, Pointer) {
@@ -81,7 +81,7 @@ TEST(FloatWidening, Array) {
     builder.add_container("x", types::Array(types::Scalar(PrimitiveType::BFloat), symbolic::integer(4)));
 
     EXPECT_TRUE(widen(builder));
-    auto& array = static_cast<const types::Array&>(builder.subject().type("x"));
+    auto& array = static_cast<const types::Array&>(builder.subject().value_type("x"));
     EXPECT_EQ(array.element_type().primitive_type(), PrimitiveType::Float);
     EXPECT_TRUE(symbolic::eq(array.num_elements(), symbolic::integer(4)));
 }
@@ -109,9 +109,9 @@ TEST(FloatWidening, Unlisted) {
     builder.add_container("e", types::Scalar(PrimitiveType::Float8E4M3));
 
     EXPECT_FALSE(widen(builder));
-    EXPECT_EQ(builder.subject().type("f").primitive_type(), PrimitiveType::Double);
+    EXPECT_EQ(builder.subject().value_type("f").primitive_type(), PrimitiveType::Double);
     EXPECT_EQ(builder.declared_type("i")->primitive_type(), PrimitiveType::Int8);
-    EXPECT_EQ(builder.subject().type("e").primitive_type(), PrimitiveType::Float8E4M3);
+    EXPECT_EQ(builder.subject().value_type("e").primitive_type(), PrimitiveType::Float8E4M3);
 }
 
 TEST(FloatWidening, EmptySet) {
@@ -119,7 +119,7 @@ TEST(FloatWidening, EmptySet) {
     builder.add_container("x", types::Scalar(PrimitiveType::Half), true);
 
     EXPECT_FALSE(widen(builder, {}));
-    EXPECT_EQ(builder.subject().type("x").primitive_type(), PrimitiveType::Half);
+    EXPECT_EQ(builder.subject().value_type("x").primitive_type(), PrimitiveType::Half);
     EXPECT_FALSE(builder.subject().metadata().contains(fp_math::FloatWidening::ARGUMENT_TYPES));
 }
 
