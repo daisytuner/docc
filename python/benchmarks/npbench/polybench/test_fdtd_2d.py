@@ -36,37 +36,37 @@ def test_fdtd_2d(target):
     verifier = None
     if target == "none":
         verifier = SDFGVerification(
-            verification={"MAP": 13, "SEQUENTIAL": 14, "FOR": 1}
+            verification={"MAP": 7, "SEQUENTIAL": 8, "FOR": 1}
         )
     elif target == "sequential":
         verifier = SDFGVerification(
             verification={
-                "SEQUENTIAL": 14,
-                "MAP": 13,
+                "SEQUENTIAL": 8,
+                "MAP": 7,
                 "FOR": 1,
             }
         )
     elif target == "openmp":
         verifier = SDFGVerification(
-            verification={"CPU_PARALLEL": 7, "SEQUENTIAL": 1, "MAP": 7, "FOR": 1}
+            verification={"CPU_PARALLEL": 4, "SEQUENTIAL": 1, "MAP": 4, "FOR": 1}
         )
     elif target == "cuda":
         verifier = SDFGVerification(
             verification={
-                "CUDA_Offload": 14,
+                "CUDA_Offload": 8,
                 "SEQUENTIAL": 1,
-                "MAP": 14,
-                "CUDAOffloading": 20,
+                "MAP": 8,
+                "CUDAOffloading": 14,
                 "FOR": 1,
             }
         )
     elif target == "rocm":
         verifier = SDFGVerification(
             verification={
-                "ROCM_Offload": 14,
+                "ROCM_Offload": 8,
                 "SEQUENTIAL": 1,
-                "MAP": 14,
-                "ROCMOffloading": 20,
+                "MAP": 8,
+                "ROCMOffloading": 14,
                 "FOR": 1,
             }
         )

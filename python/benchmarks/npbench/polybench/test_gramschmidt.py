@@ -56,9 +56,9 @@ def test_gramschmidt(target):
         verifier = SDFGVerification(
             verification={
                 "GEMM": 1,
-                "MAP": 7,
+                "MAP": 6,
                 "REDUCE": 1,
-                "SEQUENTIAL": 10,
+                "SEQUENTIAL": 9,
                 "FOR": 2,
             }
         )

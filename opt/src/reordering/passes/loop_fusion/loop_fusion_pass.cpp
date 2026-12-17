@@ -27,16 +27,24 @@ static void drop_zero_init(builder::StructuredSDFGBuilder& builder, StructuredLo
     builder.remove_schedule_property(second, structured_control_flow::ScheduleType_ZeroInit::KEY);
 }
 
+/// Whether subsets @p a, with @p replacements applied, and @p b address the same elements: equal up to expansion, as
+/// `128 * (1 + i)` and `128 + 128 * i`, which frontends write differently for the same slice.
 static bool vectors_of_expressions_match(
     const std::vector<symbolic::Expression>& a,
     const std::vector<symbolic::Expression>& b,
     const symbolic::ExpressionMapping* replacements
 ) {
-    if (replacements) {
-        return symbolic::vectors_of_expressions_match(a, b, *replacements);
-    } else {
-        return symbolic::vectors_of_expressions_match(a, b);
+    if (a.size() != b.size()) {
+        return false;
     }
+    for (size_t i = 0; i < a.size(); i++) {
+        auto lhs = replacements ? SymEngine::subs(a.at(i), *replacements) : a.at(i);
+        if (!symbolic::eq(lhs, b.at(i)) &&
+            !symbolic::eq(symbolic::expand(symbolic::sub(lhs, b.at(i))), symbolic::zero())) {
+            return false;
+        }
+    }
+    return true;
 }
 
 class LoopIndirectAccessFinder : public analysis::BaseUserVisitor {
@@ -881,11 +889,30 @@ LoopFusionHandler::InOutCheckResult LoopFusionHandler::check_ins_outs(
         if (cons_it != second_args.end()) {
             auto& cons_meta = cons_it->second;
             if (prod_meta.arg.is_input && cons_meta.arg.is_output) {
-                // there could be conflicts here. So for now, abort.
-                // Future Work: if both were to strictly match indvars (or never match other iterations),
-                // it would never be a conflict
                 overlap = true;
-                no_conflicts = false;
+                // A producer that only writes the container counts as an input too, as a write may be partial: the
+                // consumer then overwrites it, as a reduction does its initialization, which this does not fuse.
+                if (!prod_meta.arg.is_explicit_input) {
+                    no_conflicts = false;
+                    continue;
+                }
+                // An anti-dependence: fused, iteration i runs the producer's part before the consumer's, so the
+                // consumer must not overwrite what another iteration's producer part reads. That holds if both access
+                // the container only at one common subset, equal under the mapped counters: each element is then read
+                // and written by its own iteration alone, the read first (distance 0). Both loops are maps here, whose
+                // iterations write distinct elements. Unlike a mismatch of produced subsets, which fusion by access may
+                // still resolve by recomputing, this stays a conflict.
+                auto& prod_collected_accesses = local_not_nested ? prod_meta.local_access : prod_meta.nested_access;
+                auto& cons_collected_accesses = local_not_nested ? cons_meta.local_access : cons_meta.nested_access;
+                if (prod_collected_accesses.subset_conflicts_with(cons_collected_accesses, canonical_indvars)) {
+                    no_conflicts = false;
+                }
+                // Above the accesses, a level defers to the ones below; over the whole fused subtree, both must be
+                // known.
+                if (!local_not_nested &&
+                    (!prod_collected_accesses.common_subset || !cons_collected_accesses.common_subset)) {
+                    no_conflicts = false;
+                }
                 continue;
             } else if (prod_meta.arg.is_output && cons_meta.arg.is_input) {
                 overlap = true;
@@ -978,8 +1005,8 @@ bool FusionArgCommonAccesses::subset_conflicts_with(
     }
 
     if (common_subset.has_value() && other_common_acceses.common_subset.has_value()) {
-        if (!symbolic::vectors_of_expressions_match(
-                common_subset.value(), other_common_acceses.common_subset.value(), canonical_indvars
+        if (!vectors_of_expressions_match(
+                common_subset.value(), other_common_acceses.common_subset.value(), &canonical_indvars
             )) {
             return true;
         }
@@ -1007,7 +1034,7 @@ bool FusionArgCommonAccesses::merge_subset(
     }
 
     if (common_subset.has_value() && mapped_subset &&
-        !symbolic::vectors_of_expressions_match(common_subset.value(), *mapped_subset)) {
+        !vectors_of_expressions_match(common_subset.value(), *mapped_subset, nullptr)) {
         if (!subsets_conflict) {
             subsets_conflict = true;
             updated = true;

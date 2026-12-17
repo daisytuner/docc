@@ -43,16 +43,16 @@ def kernel(M, float_n, data):
 def test_covariance(target):
     if target == "none":
         verifier = SDFGVerification(
-            verification={"GEMM": 1, "REDUCE": 1, "MAP": 11, "FOR": 1, "SEQUENTIAL": 13}
+            verification={"GEMM": 1, "REDUCE": 1, "MAP": 8, "FOR": 1, "SEQUENTIAL": 10}
         )
     elif target == "sequential":
         verifier = SDFGVerification(
             verification={
                 "GEMM": 1,
                 "REDUCE": 1,
-                "MAP": 8,
+                "MAP": 6,
                 "FOR": 1,
-                "SEQUENTIAL": 10,
+                "SEQUENTIAL": 8,
             }
         )
     elif target == "openmp":
@@ -61,8 +61,8 @@ def test_covariance(target):
                 "GEMM": 1,
                 "SEQUENTIAL": 4,
                 "REDUCE": 1,
-                "CPU_PARALLEL": 4,
-                "MAP": 6,
+                "CPU_PARALLEL": 3,
+                "MAP": 5,
             }
         )
     elif target == "cuda":
