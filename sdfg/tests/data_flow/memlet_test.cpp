@@ -1,6 +1,10 @@
 #include <gtest/gtest.h>
 
 #include "sdfg/builder/sdfg_builder.h"
+#include "sdfg/exceptions.h"
+#include "sdfg/types/array.h"
+#include "sdfg/types/pointer.h"
+#include "sdfg/types/structure.h"
 using namespace sdfg;
 
 TEST(MemletTest, BasicComputationalMemlet) {
@@ -378,4 +382,85 @@ TEST(MemletTest, DistinctMemletIds) {
 
     // All memlets should have distinct IDs
     EXPECT_EQ(ids.size(), 3);
+}
+
+namespace {
+
+/// Validates a tasklet read of `container[subset]` through @p base_type.
+void validate_read(
+    builder::SDFGBuilder& builder,
+    const std::string& container,
+    const data_flow::Subset& subset,
+    const types::IType& base_type
+) {
+    auto& state = builder.add_state();
+    auto& access = builder.add_access(state, container);
+    auto& tasklet = builder.add_tasklet(state, data_flow::TaskletCode::assign, "_out", {"_in"});
+    builder.add_computational_memlet(state, access, tasklet, "_in", subset, base_type).validate(builder.subject());
+}
+
+/// Expects validate_read to throw an InvalidSDFGException mentioning the declared element mismatch.
+void expect_element_mismatch(
+    builder::SDFGBuilder& builder,
+    const std::string& container,
+    const data_flow::Subset& subset,
+    const types::IType& base_type
+) {
+    try {
+        validate_read(builder, container, subset, base_type);
+        ADD_FAILURE() << "expected a declared element mismatch for " << container;
+    } catch (const InvalidSDFGException& e) {
+        EXPECT_NE(std::string(e.what()).find("does not match its declared element"), std::string::npos) << e.what();
+    }
+}
+
+} // namespace
+
+TEST(MemletTest, ArrayElementWidthMismatchRejected) {
+    builder::SDFGBuilder builder("sdfg", FunctionType_CPU);
+    types::Scalar f(types::PrimitiveType::Float);
+    builder.add_container("a", types::Array(f, symbolic::integer(16)));
+
+    types::Array doubles(types::Scalar(types::PrimitiveType::Double), symbolic::integer(16));
+    expect_element_mismatch(builder, "a", {symbolic::zero()}, doubles);
+}
+
+TEST(MemletTest, ArrayViewsOfSameWidthAllowed) {
+    builder::SDFGBuilder builder("sdfg", FunctionType_CPU);
+    types::Scalar f(types::PrimitiveType::Float);
+    builder.add_container("a", types::Array(f, symbolic::integer(16)));
+
+    // A vector view and a same-width reinterpretation.
+    types::Array vectors(types::Array(f, symbolic::integer(4)), symbolic::integer(4));
+    EXPECT_NO_THROW(validate_read(builder, "a", {symbolic::zero(), symbolic::one()}, vectors));
+    types::Array ints(types::Scalar(types::PrimitiveType::Int32), symbolic::integer(4));
+    EXPECT_NO_THROW(validate_read(builder, "a", {symbolic::zero()}, ints));
+}
+
+TEST(MemletTest, StructureOfOtherDefinitionRejected) {
+    builder::SDFGBuilder builder("sdfg", FunctionType_CPU);
+    types::Scalar f(types::PrimitiveType::Float);
+    builder.add_structure("S", false).add_member(f);
+    builder.add_structure("T", false).add_member(f);
+    builder.add_container("s", types::Structure("S"));
+
+    EXPECT_NO_THROW(validate_read(builder, "s", {symbolic::zero()}, types::Structure("S")));
+    expect_element_mismatch(builder, "s", {symbolic::zero()}, types::Structure("T"));
+}
+
+TEST(MemletTest, ScalarConversionAllowed) {
+    builder::SDFGBuilder builder("sdfg", FunctionType_CPU);
+    builder.add_container("n", types::Scalar(types::PrimitiveType::Int32));
+
+    // Reading a scalar as another type is a value conversion.
+    EXPECT_NO_THROW(validate_read(builder, "n", {}, types::Scalar(types::PrimitiveType::Double)));
+}
+
+TEST(MemletTest, PointerContainerElementUnchecked) {
+    builder::SDFGBuilder builder("sdfg", FunctionType_CPU);
+    builder.add_container("p", types::Pointer(types::Scalar(types::PrimitiveType::Float)), true);
+
+    // Pointer contents are classified by TypeAnalysis, not checked against the declaration.
+    types::Pointer doubles{types::Scalar(types::PrimitiveType::Double)};
+    EXPECT_NO_THROW(validate_read(builder, "p", {symbolic::zero()}, doubles));
 }

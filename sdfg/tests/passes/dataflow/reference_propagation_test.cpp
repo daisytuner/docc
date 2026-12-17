@@ -671,3 +671,30 @@ TEST(ReferencePropagationTest, KeepsAViewOfAPointerReallocatedInALoopAfterTheUse
     program.propagate();
     EXPECT_EQ(program.written->data(), "t");
 }
+
+TEST(ReferencePropagationTest, OpaquePointersAreIncompatible) {
+    builder::StructuredSDFGBuilder builder("sdfg", FunctionType_CPU);
+    types::Pointer opaque;
+    types::Pointer rows{types::Array(types::Scalar(types::PrimitiveType::Double), symbolic::integer(4))};
+    types::Pointer doubles{types::Scalar(types::PrimitiveType::Double)};
+    builder.add_container("A", opaque, true);
+    builder.add_container("a", opaque);
+
+    auto& block = builder.add_block(builder.subject().root());
+    auto& opaque_reference =
+        builder.add_reference_memlet(block, builder.add_access(block, "A"), builder.add_access(block, "a"), {}, opaque);
+    auto& row_reference = builder.add_reference_memlet(
+        block, builder.add_access(block, "A"), builder.add_access(block, "a"), {symbolic::zero()}, rows
+    );
+    auto& tasklet = builder.add_tasklet(block, data_flow::TaskletCode::assign, "_out", {"_in0", "_in1"});
+    auto& typed_target =
+        builder
+            .add_computational_memlet(block, builder.add_access(block, "a"), tasklet, "_in0", {symbolic::zero()}, doubles);
+    auto& opaque_target =
+        builder
+            .add_computational_memlet(block, builder.add_access(block, "a"), tasklet, "_in1", {symbolic::zero()}, opaque);
+
+    // Neither an opaque reference (a = &A) nor an opaque target has an element type to rewrite with.
+    EXPECT_FALSE(passes::ReferencePropagation::compatible_type(builder.subject(), opaque_reference, typed_target));
+    EXPECT_FALSE(passes::ReferencePropagation::compatible_type(builder.subject(), row_reference, opaque_target));
+}

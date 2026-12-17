@@ -1,4 +1,5 @@
 #include "sdfg/codegen/language_extensions/cpp_language_extension.h"
+#include "sdfg/exceptions.h"
 
 #include "sdfg/codegen/utils.h"
 #include "sdfg/data_flow/library_nodes/math/cmath/cmath_node.h"
@@ -152,6 +153,9 @@ std::string CPPLanguageExtension::subset(const types::IType& type, const data_fl
             return subset_str;
         }
     } else if (auto pointer_type = dynamic_cast<const types::Pointer*>(&type)) {
+        if (!pointer_type->has_pointee_type()) {
+            throw InvalidSDFGException("Codegen: cannot index the opaque pointer type " + type.print());
+        }
         std::string subset_str = "[" + this->expression(sub.at(0)) + "]";
 
         data_flow::Subset element_subset(sub.begin() + 1, sub.end());

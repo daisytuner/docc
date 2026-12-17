@@ -60,6 +60,10 @@ public:
 
     virtual std::string type_cast(const std::string& name, const types::IType& type) = 0;
 
+    /**
+     * @brief The index expression (e.g. `[i][j]`, `.member_0`) that addresses @p subset within a value of @p type.
+     * @throws InvalidSDFGException if the subset indexes through an opaque pointer, whose element is unknown
+     */
     virtual std::string subset(const types::IType& type, const data_flow::Subset& subset) = 0;
 
     virtual std::string expression(const symbolic::Expression expr) = 0;

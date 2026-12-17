@@ -4,6 +4,7 @@
 #include "sdfg/data_flow/tasklet.h"
 #include "sdfg/function.h"
 #include "sdfg/symbolic/symbolic.h"
+#include "sdfg/types/structure.h"
 #include "sdfg/types/type.h"
 #include "sdfg/types/utils.h"
 #include "symengine/subs.h"
@@ -119,6 +120,27 @@ void Memlet::validate(const Function& function) const {
                             "Memlet: Tensor types must have the same number of shape and stride dimensions. Base "
                             "type: " +
                             this->base_type_->print()
+                        );
+                    }
+                }
+            }
+
+            // Criterion: An array, structure or tensor container's storage is its declaration, so the accessed
+            // element must have the width of the declared one. Views of other shapes (e.g. vectors) are allowed.
+            // Scalar containers are exempt: a scalar memlet of another type is a value conversion.
+            if (!dynamic_cast<const ConstantNode*>(data_node) && function.exists(data_node->data())) {
+                auto& declaration = function.type(data_node->data());
+                auto structure = dynamic_cast<const types::Structure*>(&declaration);
+                bool checked = declaration.type_id() == types::TypeID::Array ||
+                               declaration.type_id() == types::TypeID::Tensor ||
+                               (structure && !structure->is_pointer_like());
+                if (checked) {
+                    auto& accessed = types::peel_to_innermost_element(*this->base_type_);
+                    auto& declared = types::peel_to_innermost_element(declaration);
+                    if (!types::width_compatible(accessed, declared)) {
+                        throw InvalidSDFGException(
+                            "Memlet: accesses '" + data_node->data() + "' as " + accessed.print() +
+                            ", which does not match its declared element " + declared.print()
                         );
                     }
                 }

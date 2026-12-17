@@ -2,6 +2,8 @@
 
 #include <gtest/gtest.h>
 
+#include "sdfg/exceptions.h"
+
 #include "sdfg/builder/sdfg_builder.h"
 #include "sdfg/builder/structured_sdfg_builder.h"
 #include "sdfg/types/utils.h"
@@ -281,4 +283,12 @@ TEST(CPPLanguageExtensionTest, Tasklet_FMA) {
         codegen::CPPLanguageExtension generator(builder.subject());
         EXPECT_EQ(generator.tasklet(fma), std::string(name) + "(_in1, _in2, _in3)");
     }
+}
+
+TEST(CPPLanguageExtensionTest, SubsetOfOpaquePointerRejected) {
+    builder::SDFGBuilder builder("sdfg", FunctionType_CPU);
+    auto& sdfg = builder.subject();
+    codegen::CPPLanguageExtension generator(sdfg);
+
+    EXPECT_THROW(generator.subset(types::Pointer(), {symbolic::zero()}), InvalidSDFGException);
 }
