@@ -4,6 +4,7 @@
 
 #include <nlohmann/json.hpp>
 
+#include "sdfg/analysis/type_analysis.h"
 #include "sdfg/builder/structured_sdfg_builder.h"
 #include "sdfg/codegen/utils.h"
 #include "sdfg/data_flow/library_nodes/barrier_local_node.h"
@@ -1105,7 +1106,8 @@ TEST(JSONSerializerTest, SerializeDeserialize_DataflowGraph) {
         if (auto access_node = dynamic_cast<const sdfg::data_flow::AccessNode*>(&node)) {
             if (access_node->data() == "A") {
                 foundA = true;
-                auto& type = des_sdfg->type(access_node->data());
+                analysis::AnalysisManager analysis_manager(*des_sdfg);
+                auto& type = analysis_manager.get<analysis::TypeAnalysis>().declaration(access_node->data());
                 EXPECT_TRUE(dynamic_cast<const types::Pointer*>(&type) != nullptr);
                 auto& type_ptr = dynamic_cast<const types::Pointer&>(type);
                 EXPECT_EQ(type_ptr.storage_type().value(), opaque_desc.storage_type().value());
@@ -1114,7 +1116,7 @@ TEST(JSONSerializerTest, SerializeDeserialize_DataflowGraph) {
                 EXPECT_FALSE(type_ptr.has_pointee_type());
             } else if (access_node->data() == "C") {
                 foundC++;
-                auto& type = des_sdfg->type(access_node->data());
+                auto& type = des_sdfg->value_type(access_node->data());
                 EXPECT_TRUE(dynamic_cast<const types::Scalar*>(&type) != nullptr);
                 auto& type_ptr = dynamic_cast<const types::Scalar&>(type);
                 EXPECT_EQ(type_ptr.primitive_type(), base_desc.primitive_type());
@@ -1231,7 +1233,8 @@ TEST(JSONSerializerTest, SerializeDeserializeBlock_DataflowGraph) {
         if (auto access_node = dynamic_cast<const sdfg::data_flow::AccessNode*>(&node)) {
             if (access_node->data() == "A") {
                 foundA = true;
-                auto& type = des_sdfg->type(access_node->data());
+                analysis::AnalysisManager analysis_manager(*des_sdfg);
+                auto& type = analysis_manager.get<analysis::TypeAnalysis>().declaration(access_node->data());
                 EXPECT_TRUE(dynamic_cast<const types::Pointer*>(&type) != nullptr);
                 auto& type_ptr = dynamic_cast<const types::Pointer&>(type);
                 EXPECT_EQ(type_ptr.primitive_type(), opaque_desc.primitive_type());
@@ -1241,7 +1244,7 @@ TEST(JSONSerializerTest, SerializeDeserializeBlock_DataflowGraph) {
                 EXPECT_FALSE(type_ptr.has_pointee_type());
             } else if (access_node->data() == "C") {
                 foundC++;
-                auto& type = des_sdfg->type(access_node->data());
+                auto& type = des_sdfg->value_type(access_node->data());
                 EXPECT_TRUE(dynamic_cast<const types::Scalar*>(&type) != nullptr);
                 auto& type_ptr = dynamic_cast<const types::Scalar&>(type);
                 EXPECT_EQ(type_ptr.primitive_type(), base_desc.primitive_type());
@@ -1364,7 +1367,8 @@ TEST(JSONSerializerTest, SerializeDeserializeSequence_DataflowGraph) {
         if (auto access_node = dynamic_cast<const sdfg::data_flow::AccessNode*>(&node)) {
             if (access_node->data() == "A") {
                 foundA = true;
-                auto& type = des_sdfg->type(access_node->data());
+                analysis::AnalysisManager analysis_manager(*des_sdfg);
+                auto& type = analysis_manager.get<analysis::TypeAnalysis>().declaration(access_node->data());
                 EXPECT_TRUE(dynamic_cast<const types::Pointer*>(&type) != nullptr);
                 auto& type_ptr = dynamic_cast<const types::Pointer&>(type);
                 EXPECT_EQ(type_ptr.primitive_type(), opaque_desc.primitive_type());
@@ -1374,7 +1378,7 @@ TEST(JSONSerializerTest, SerializeDeserializeSequence_DataflowGraph) {
                 EXPECT_FALSE(type_ptr.has_pointee_type());
             } else if (access_node->data() == "C") {
                 foundC++;
-                auto& type = des_sdfg->type(access_node->data());
+                auto& type = des_sdfg->value_type(access_node->data());
                 EXPECT_TRUE(dynamic_cast<const types::Scalar*>(&type) != nullptr);
                 auto& type_ptr = dynamic_cast<const types::Scalar&>(type);
                 EXPECT_EQ(type_ptr.primitive_type(), base_desc.primitive_type());
@@ -1491,7 +1495,8 @@ TEST(JSONSerializerTest, SerializeDeserializeSDFG_DataflowGraph) {
         if (auto access_node = dynamic_cast<const sdfg::data_flow::AccessNode*>(&node)) {
             if (access_node->data() == "A") {
                 foundA = true;
-                auto& type = des_sdfg->type(access_node->data());
+                analysis::AnalysisManager analysis_manager(*des_sdfg);
+                auto& type = analysis_manager.get<analysis::TypeAnalysis>().declaration(access_node->data());
                 EXPECT_TRUE(dynamic_cast<const types::Pointer*>(&type) != nullptr);
                 auto& type_ptr = dynamic_cast<const types::Pointer&>(type);
                 EXPECT_EQ(type_ptr.primitive_type(), opaque_desc.primitive_type());
@@ -1501,7 +1506,7 @@ TEST(JSONSerializerTest, SerializeDeserializeSDFG_DataflowGraph) {
                 EXPECT_FALSE(type_ptr.has_pointee_type());
             } else if (access_node->data() == "C") {
                 foundC++;
-                auto& type = des_sdfg->type(access_node->data());
+                auto& type = des_sdfg->value_type(access_node->data());
                 EXPECT_TRUE(dynamic_cast<const types::Scalar*>(&type) != nullptr);
                 auto& type_ptr = dynamic_cast<const types::Scalar&>(type);
                 EXPECT_EQ(type_ptr.primitive_type(), base_desc.primitive_type());
@@ -2439,5 +2444,5 @@ TEST(JSONSerializerTest, PointerHintsRoundTripAsTypedPointers) {
     auto sdfg_new = serializer.deserialize(j);
     sdfg::builder::StructuredSDFGBuilder builder_new(sdfg_new);
     EXPECT_EQ(*builder_new.declared_type("p"), pointer);
-    EXPECT_EQ(builder_new.subject().type("p"), sdfg::types::Pointer());
+    EXPECT_EQ(builder_new.subject().kind("p"), sdfg::types::TypeID::Pointer);
 }
