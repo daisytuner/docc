@@ -73,12 +73,12 @@ jobs:
           DOCC_ACCESS_TOKEN: ${{ secrets.DOCC_CI_TOKEN }}
         run: |
           export LD_LIBRARY_PATH=/usr/local/lib:$LD_LIBRARY_PATH
-          pytest -v -n auto python/tests -m "unmarked"
+          pytest -v -n auto --dist=worksteal python/tests -m "unmarked"
 
       - name: Python Integration Tests
         run: |
           export LD_LIBRARY_PATH=/usr/local/lib:$LD_LIBRARY_PATH
-          pytest -v -n auto python/benchmarks/
+          pytest -v -n auto --dist=worksteal python/benchmarks/
 
       # - name: Test RTL
       #   run: |

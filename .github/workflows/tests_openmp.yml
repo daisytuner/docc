@@ -90,9 +90,9 @@ jobs:
           # LD_LIBRARY_PATH=../../build/llvm/integration/tests/plugins/simple:$LD_LIBRARY_PATH pytest -v -s plugin_test.py
 
           # Polybench
-          pytest -n auto -v -rx polybench_none_test.py
-          pytest -n auto -v -rx polybench_sequential_test.py
-          pytest -n auto -v -rx polybench_openmp_test.py
+          pytest -n auto --dist=worksteal -v -rx polybench_none_test.py
+          pytest -n auto --dist=worksteal -v -rx polybench_sequential_test.py
+          pytest -n auto --dist=worksteal -v -rx polybench_openmp_test.py
 
           # Rodinia
           pytest -v -rx rodinia_none_test.py
@@ -116,7 +116,7 @@ jobs:
         run: |
           export LD_LIBRARY_PATH=/usr/local/lib:$LD_LIBRARY_PATH
 
-          pytest -v -n auto python/benchmarks/ -k openmp
+          pytest -v -n auto --dist=worksteal python/benchmarks/ -k openmp
 
       - name: PyTorch Tests
         env:
@@ -124,7 +124,7 @@ jobs:
         run: |
           export LD_LIBRARY_PATH=/usr/local/lib:$LD_LIBRARY_PATH
 
-          pytest -v -n auto pytorch/tests --target=openmp
+          pytest -v -n auto --dist=worksteal pytorch/tests --target=openmp
 
   tests-openmp-arm64:
     timeout-minutes: 120
@@ -198,14 +198,14 @@ jobs:
           cd llvm/integration
 
           # Polybench
-          pytest -n 16 -v -rx polybench_none_test.py
-          pytest -n 16 -v -rx polybench_sequential_test.py
-          pytest -n 16 -v -rx polybench_openmp_test.py
+          pytest -n 16 --dist=worksteal -v -rx polybench_none_test.py
+          pytest -n 16 --dist=worksteal -v -rx polybench_sequential_test.py
+          pytest -n 16 --dist=worksteal -v -rx polybench_openmp_test.py
 
           # Rodinia
-          pytest -n 16 -v -rx rodinia_none_test.py
-          pytest -n 16 -v -rx rodinia_sequential_test.py
-          pytest -n 16 -v -rx rodinia_openmp_test.py
+          pytest -n 16 --dist=worksteal -v -rx rodinia_none_test.py
+          pytest -n 16 --dist=worksteal -v -rx rodinia_sequential_test.py
+          pytest -n 16 --dist=worksteal -v -rx rodinia_openmp_test.py
 
       - name: LLVM Tests - Apps (nightly only)
         if: github.event_name == 'schedule'
@@ -214,9 +214,9 @@ jobs:
 
           cd llvm/integration
 
-          pytest -n 16 -v -rx apps_none_test.py
-          pytest -n 16 -v -rx apps_sequential_test.py
-          pytest -n 16 -v -rx apps_openmp_test.py
+          pytest -n 16 --dist=worksteal -v -rx apps_none_test.py
+          pytest -n 16 --dist=worksteal -v -rx apps_sequential_test.py
+          pytest -n 16 --dist=worksteal -v -rx apps_openmp_test.py
 
       - name: Python Tests
         env:
@@ -224,7 +224,7 @@ jobs:
         run: |
           export LD_LIBRARY_PATH=/usr/local/lib:$LD_LIBRARY_PATH
 
-          pytest -n 16 -v python/benchmarks/ -k openmp
+          pytest -n 16 --dist=worksteal -v python/benchmarks/ -k openmp
 
       - name: PyTorch Tests
         env:
@@ -232,4 +232,4 @@ jobs:
         run: |
           export LD_LIBRARY_PATH=/usr/local/lib:$LD_LIBRARY_PATH
 
-          pytest -n 16 -v pytorch/tests --target=openmp
+          pytest -n 16 --dist=worksteal -v pytorch/tests --target=openmp

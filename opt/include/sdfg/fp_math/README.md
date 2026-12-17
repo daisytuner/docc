@@ -24,6 +24,16 @@ Code generators compute `fp_fma` with a single rounding, e.g. `fma`/`fmaf` on th
 | `FuseFMA(add)` | `t = a * b; d = t + c` → `d = fma(a, b, c)` | `t` is a transient scalar written by the `fp_mul` and read only by the `fp_add` in the same block; all operands of the same precision. |
 | `UnfuseFMA(fma)` | `d = fma(a, b, c)` → `t = a * b; d = t + c` | Inverse of `FuseFMA`; also used by targets that hand the product on to a separate computation. |
 
+## Reciprocal math
+
+A division rounds once; multiplying by a reciprocal rounds twice, `round(a * round(1 / b))`, but divides only once per divisor, which pays off where a division costs far more than a multiplication, or where the target divides by multiplying with a reciprocal anyway.
+Before scheduling, `reciprocal_math` applies `ReciprocalMathPass` if the user chooses so (`DoccOptions(reciprocal_math=...)`, `-docc-reciprocal-math=true` in C/C++) or, unset, the target's `TargetPrecision::reciprocal_math` holds, false for most targets.
+
+| Rewrite | Notes |
+|---|---|
+| `d = a / c` → `d = a * (1 / c)` | `c` a float constant with a finite reciprocal, folded at compile time. |
+| `d = a / s[E]` → `d = a * r[E]`, `r[k] = 1 / s[k]` | `s` a float transient that one memlet writes and only such divisions read, `E` not indexed by the innermost loop around the division: `r[k]` is computed right after `s[k]` is written, in the same loops, and `s` becomes dead. |
+
 ## Low-precision contractions: matmuls on integer units
 
 Matrix units are far faster in Int8 than in Float or Double, e.g. 2x FP16 on AMD CDNA3 and ~30x FP64 on NVIDIA H100.
