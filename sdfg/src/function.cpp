@@ -71,6 +71,17 @@ void Function::validate() const {
     if (this->type_ != FunctionType_CPU && this->type_ != FunctionType_NV_GLOBAL) {
         throw InvalidSDFGException("Function type must be CPU or NV_GLOBAL");
     }
+
+    // V4: declarations hold no pointee; what a pointer points to is described by the memlets that access it.
+    for (auto& [name, declaration] : this->containers_) {
+        const types::IType* type = declaration.get();
+        while (auto* array = dynamic_cast<const types::Array*>(type)) {
+            type = &array->element_type();
+        }
+        if (auto* pointer = dynamic_cast<const types::Pointer*>(type); pointer && pointer->has_pointee_type()) {
+            throw InvalidSDFGException("Container " + name + ": declarations must not have a pointee type");
+        }
+    }
 };
 
 bool Function::exists(const std::string& name) const {
