@@ -178,6 +178,7 @@ set(SOURCE_FILES
     src/passes/dataflow/tensor_to_pointer_conversion.cpp
     src/passes/dataflow/trivial_array_elimination.cpp
     src/passes/dataflow/trivial_reference_conversion.cpp
+    src/passes/dataflow/type_inference.cpp
     src/passes/debug_dump_pass.cpp
     src/passes/debug_info_propagation.cpp
     src/passes/expansion/lib_node_expansion_context.cpp
