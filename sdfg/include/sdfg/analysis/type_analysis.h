@@ -90,7 +90,6 @@ private:
         const structured_control_flow::ControlFlowNode* block;
     };
 
-    std::unordered_map<std::string, std::set<const sdfg::types::IType*>> type_map_;
     structured_control_flow::ControlFlowNode* node_;
 
     /// Union-find over memory nodes; each class may have one pointee class.
@@ -132,6 +131,8 @@ private:
     static TypeInfo classify(std::vector<Evidence> evidence);
 
 protected:
+    /// @brief Builds the alias classes and evidence of the analyzed node: the whole function, or the node given at
+    /// construction.
     void run(analysis::AnalysisManager& analysis_manager) override;
 
 public:
@@ -141,8 +142,6 @@ public:
     std::string name() const override {
         return "TypeAnalysis";
     }
-
-    const sdfg::types::IType* get_outer_type(const std::string& container) const;
 
     /**
      * @brief What is known about the memory @p container refers to.
