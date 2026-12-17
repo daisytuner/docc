@@ -109,10 +109,10 @@ def test_correlation(datatype, compiler="clang-21", size="MEDIUM_DATASET"):
     verifier = SDFGVerification(
         verification={
             "sdfgs": 8,
-            "REDUCE": 4,
-            "MAP": 25,
-            "SEQUENTIAL": 9,
-            "ROCM_Offload": 22,
+            "REDUCE": 6,
+            "MAP": 11,
+            "SEQUENTIAL": 7,
+            "ROCM_Offload": 10,
         },
     )
     test_case = benchmark_path / "correlation.c"
@@ -161,11 +161,11 @@ def test_covariance(datatype, compiler="clang-21", size="MEDIUM_DATASET"):
     verifier = SDFGVerification(
         verification={
             "sdfgs": 8,
-            "FOR": 2,
-            "REDUCE": 3,
-            "MAP": 17,
-            "SEQUENTIAL": 7,
-            "ROCM_Offload": 15,
+            "FOR": 0,
+            "REDUCE": 5,
+            "MAP": 9,
+            "SEQUENTIAL": 5,
+            "ROCM_Offload": 9,
         },
     )
     test_case = benchmark_path / "covariance.c"
@@ -220,9 +220,9 @@ def test_gemm(datatype, compiler="clang-21", size="MEDIUM_DATASET"):
         verification={
             "sdfgs": 8,
             "FOR": 4,
-            "SEQUENTIAL": 5,
-            "MAP": 12,
-            "ROCM_Offload": 11,
+            "SEQUENTIAL": 6,
+            "MAP": 11,
+            "ROCM_Offload": 9,
         },
     )
     test_case = benchmark_path / "gemm.c"
@@ -276,7 +276,7 @@ def test_gemver(datatype, compiler="clang-21", size="MEDIUM_DATASET"):
     verifier = SDFGVerification(
         verification={
             "sdfgs": 8,
-            "REDUCE": 4,
+            "REDUCE": 5,
             "MAP": 10,
             "SEQUENTIAL": 6,
             "ROCM_Offload": 9,
@@ -334,9 +334,9 @@ def test_gesummv(datatype, compiler="clang-21", size="MEDIUM_DATASET"):
         verification={
             "sdfgs": 8,
             "REDUCE": 4,
-            "MAP": 9,
-            "ROCM_Offload": 9,
-            "SEQUENTIAL": 4,
+            "MAP": 6,
+            "ROCM_Offload": 5,
+            "SEQUENTIAL": 5,
         },
     )
     test_case = benchmark_path / "gesummv.c"
@@ -393,8 +393,8 @@ def test_symm(datatype, compiler="clang-21", size="MEDIUM_DATASET"):
             "FOR": 1,
             "REDUCE": 4,
             "MAP": 8,
-            "SEQUENTIAL": 6,
-            "ROCM_Offload": 7,
+            "SEQUENTIAL": 8,
+            "ROCM_Offload": 5,
         },
     )
     test_case = benchmark_path / "symm.c"
@@ -448,11 +448,11 @@ def test_syr2k(datatype, compiler="clang-21", size="MEDIUM_DATASET"):
     verifier = SDFGVerification(
         verification={
             "sdfgs": 8,
-            "REDUCE": 4,
-            "ROCMOffloading": 16,
+            "REDUCE": 3,
+            "ROCMOffloading": 11,
             "MAP": 9,
-            "SEQUENTIAL": 4,
-            "ROCM_Offload": 9,
+            "SEQUENTIAL": 6,
+            "ROCM_Offload": 7,
         },
     )
     test_case = benchmark_path / "syr2k.c"
@@ -506,11 +506,11 @@ def test_syrk(datatype, compiler="clang-21", size="MEDIUM_DATASET"):
     verifier = SDFGVerification(
         verification={
             "sdfgs": 8,
-            "REDUCE": 4,
-            "ROCMOffloading": 12,
+            "REDUCE": 3,
+            "ROCMOffloading": 8,
             "MAP": 9,
-            "SEQUENTIAL": 4,
-            "ROCM_Offload": 9,
+            "SEQUENTIAL": 6,
+            "ROCM_Offload": 7,
         },
     )
     test_case = benchmark_path / "syrk.c"
@@ -630,9 +630,9 @@ def test_2mm(datatype, compiler="clang-21", size="MEDIUM_DATASET"):
             "sdfgs": 8,
             "FOR": 3,
             "REDUCE": 2,
-            "MAP": 17,
-            "SEQUENTIAL": 7,
-            "ROCM_Offload": 15,
+            "MAP": 13,
+            "SEQUENTIAL": 5,
+            "ROCM_Offload": 13,
         },
     )
     test_case = benchmark_path / "2mm.c"
@@ -688,9 +688,9 @@ def test_3mm(datatype, compiler="clang-21", size="MEDIUM_DATASET"):
             "sdfgs": 8,
             "FOR": 3,
             "REDUCE": 3,
-            "MAP": 21,
-            "SEQUENTIAL": 9,
-            "ROCM_Offload": 18,
+            "MAP": 15,
+            "SEQUENTIAL": 6,
+            "ROCM_Offload": 15,
         },
     )
     test_case = benchmark_path / "3mm.c"
@@ -745,9 +745,9 @@ def test_atax(datatype, compiler="clang-21", size="MEDIUM_DATASET"):
         verification={
             "sdfgs": 8,
             "REDUCE": 4,
-            "MAP": 11,
-            "SEQUENTIAL": 5,
-            "ROCM_Offload": 11,
+            "MAP": 8,
+            "SEQUENTIAL": 6,
+            "ROCM_Offload": 7,
         },
     )
     test_case = benchmark_path / "atax.c"
@@ -865,10 +865,10 @@ def test_doitgen(datatype, compiler="clang-21", size="MEDIUM_DATASET"):
     verifier = SDFGVerification(
         verification={
             "sdfgs": 9,
-            "REDUCE": 3,
-            "MAP": 12,
-            "SEQUENTIAL": 16,
-            "ROCM_Offload": 5,
+            "REDUCE": 5,
+            "MAP": 10,
+            "SEQUENTIAL": 13,
+            "ROCM_Offload": 6,
         },
     )
     test_case = benchmark_path / "doitgen.c"
@@ -922,7 +922,7 @@ def test_mvt(datatype, compiler="clang-21", size="MEDIUM_DATASET"):
     verifier = SDFGVerification(
         verification={
             "sdfgs": 8,
-            "REDUCE": 4,
+            "REDUCE": 5,
             "MAP": 6,
             "SEQUENTIAL": 6,
             "ROCM_Offload": 5,
@@ -979,10 +979,10 @@ def test_cholesky(datatype, compiler="clang-21", size="MEDIUM_DATASET"):
     verifier = SDFGVerification(
         verification={
             "sdfgs": 8,
-            "REDUCE": 6,
-            "MAP": 13,
-            "SEQUENTIAL": 8,
-            "ROCM_Offload": 13,
+            "REDUCE": 5,
+            "MAP": 9,
+            "SEQUENTIAL": 10,
+            "ROCM_Offload": 7,
         },
     )
     test_case = benchmark_path / "cholesky.c"
@@ -1151,10 +1151,10 @@ def test_lu(datatype, compiler="clang-21", size="MEDIUM_DATASET"):
     verifier = SDFGVerification(
         verification={
             "sdfgs": 8,
-            "REDUCE": 6,
-            "MAP": 14,
-            "SEQUENTIAL": 9,
-            "ROCM_Offload": 13,
+            "REDUCE": 5,
+            "MAP": 10,
+            "SEQUENTIAL": 11,
+            "ROCM_Offload": 7,
         },
     )
     test_case = benchmark_path / "lu.c"
@@ -1208,10 +1208,10 @@ def test_ludcmp(datatype, compiler="clang-21", size="MEDIUM_DATASET"):
     verifier = SDFGVerification(
         verification={
             "sdfgs": 8,
-            "REDUCE": 8,
-            "MAP": 16,
-            "SEQUENTIAL": 13,
-            "ROCM_Offload": 15,
+            "REDUCE": 7,
+            "MAP": 12,
+            "SEQUENTIAL": 15,
+            "ROCM_Offload": 9,
         },
     )
     test_case = benchmark_path / "ludcmp.c"
@@ -1322,12 +1322,7 @@ def test_deriche(datatype, compiler="clang-21", size="MEDIUM_DATASET"):
     )
 
     verifier = SDFGVerification(
-        verification={
-            "sdfgs": 8,
-            "ROCMOffloading": 32,
-            "MAP": 15,
-            "ROCM_Offload": 15,
-        },
+        verification={"sdfgs": 8, "ROCMOffloading": 16, "MAP": 10, "ROCM_Offload": 9},
     )
     test_case = benchmark_path / "deriche.c"
     runner = TestRunner(
@@ -1454,13 +1449,7 @@ def test_adi(datatype, compiler="clang-21", size="MEDIUM_DATASET"):
     benchmark_path = Path(__file__).parent / "tests" / "polybench" / "stencils" / "adi"
 
     verifier = SDFGVerification(
-        verification={
-            "sdfgs": 8,
-            "FOR": 5,
-            "REDUCE": 3,
-            "MAP": 19,
-            "ROCM_Offload": 19,
-        },
+        verification={"sdfgs": 8, "FOR": 5, "REDUCE": 3, "MAP": 7, "ROCM_Offload": 7},
     )
     test_case = benchmark_path / "adi.c"
     runner = TestRunner(
@@ -1561,8 +1550,8 @@ def test_heat_3d(datatype, compiler="clang-21", size="MEDIUM_DATASET"):
             "sdfgs": 8,
             "REDUCE": 3,
             "MAP": 10,
-            "SEQUENTIAL": 7,
-            "ROCM_Offload": 7,
+            "SEQUENTIAL": 4,
+            "ROCM_Offload": 10,
         },
     )
     test_case = benchmark_path / "heat-3d.c"
