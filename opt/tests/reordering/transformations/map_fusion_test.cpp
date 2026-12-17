@@ -2958,7 +2958,7 @@ void add_opaque_pointer_containers(builder::StructuredSDFGBuilder& builder) {
 const types::Scalar* fused_temp_type(const StructuredSDFG& sdfg) {
     for (auto& container : sdfg.containers()) {
         if (container.rfind("_fused_tmp", 0) == 0) {
-            return dynamic_cast<const types::Scalar*>(&sdfg.type(container));
+            return sdfg.kind(container) == types::TypeID::Scalar ? &sdfg.scalar_type(container) : nullptr;
         }
     }
     return nullptr;

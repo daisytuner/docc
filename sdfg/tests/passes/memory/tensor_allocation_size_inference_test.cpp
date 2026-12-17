@@ -44,7 +44,7 @@ types::Tensor tensor(const types::Scalar& element, const symbolic::MultiExpressi
 }
 
 symbolic::Expression allocation_size(builder::StructuredSDFGBuilder& builder, const std::string& container) {
-    return builder.subject().type(container).storage_type().allocation_size();
+    return builder.subject().storage_type(container).allocation_size();
 }
 
 bool run_pass(builder::StructuredSDFGBuilder& builder) {
@@ -188,5 +188,5 @@ TEST(TensorAllocationSizeInferenceTest, SurvivesSerialization) {
     auto j = serializer.serialize(builder.subject());
     auto copy = serializer.deserialize(j);
 
-    EXPECT_TRUE(symbolic::eq(copy->type("W").storage_type().allocation_size(), allocation_size(builder, "W")));
+    EXPECT_TRUE(symbolic::eq(copy->storage_type("W").allocation_size(), allocation_size(builder, "W")));
 }
