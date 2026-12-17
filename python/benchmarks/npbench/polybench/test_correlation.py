@@ -61,9 +61,9 @@ def test_correlation(target):
                 "GEMM": 1,
                 "CMath": 2,
                 "REDUCE": 3,
-                "MAP": 16,
+                "MAP": 15,
                 "FOR": 1,
-                "SEQUENTIAL": 20,
+                "SEQUENTIAL": 19,
             }
         )
     elif target == "openmp":
@@ -73,8 +73,8 @@ def test_correlation(target):
                 "SEQUENTIAL": 7,
                 "REDUCE": 3,
                 "CMath": 2,
-                "CPU_PARALLEL": 10,
-                "MAP": 13,
+                "CPU_PARALLEL": 9,
+                "MAP": 12,
                 "FOR": 1,
             }
         )

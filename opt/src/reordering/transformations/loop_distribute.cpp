@@ -115,6 +115,21 @@ bool LoopDistribute::can_be_applied(builder::StructuredSDFGBuilder& builder, ana
         return 2; // suffix
     };
 
+    // (0) Pointers the body reassigns (moves), such as buffers swapped every iteration: which memory every later
+    // use addresses depends on the iteration's value, which neither LCDA nor DDA track through views. All uses of
+    // such a pointer must stay in one destination group.
+    auto& users = analysis_manager.get<analysis::Users>();
+    analysis::UsersView body_view(users, this->loop_.root());
+    for (auto* move : body_view.moves()) {
+        auto& container = move->container();
+        int group = group_of(piece_of(move));
+        for (auto* use : body_view.uses(container)) {
+            if (group_of(piece_of(use)) != group) {
+                return false;
+            }
+        }
+    }
+
     // (1) Cross-iteration loop-carried pairs (from LCDA).
     std::unordered_set<std::string> lc_containers;
     for (auto& pair : lcd.pairs(this->loop_)) {
@@ -178,8 +193,6 @@ bool LoopDistribute::can_be_applied(builder::StructuredSDFGBuilder& builder, ana
     // Only reads in the body matter, which only code in the loop defines: the loop's own DDA, computed only for such
     // a scalar, answers as the whole program's would.
     std::unique_ptr<memory::ReachingDefinitions> dda;
-    auto& users = analysis_manager.get<analysis::Users>();
-    analysis::UsersView body_view(users, this->loop_.root());
     for (auto* writer : body_view.writes()) {
         if (writer->container() == indvar_name) {
             continue;

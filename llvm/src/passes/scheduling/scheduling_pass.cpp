@@ -66,14 +66,9 @@ llvm::PreservedAnalyses SchedulingPass::
         };
 
         if (options.remote_tuning) {
-            config.remote_tuning = [&options, this](bool remote_normalize) {
+            config.remote_tuning = [&options, this]() {
                 return std::make_unique<sdfg::passes::scheduler::RpcOptimizationPass>(
-                    context_,
-                    sdfg::passes::rpc::DaisytunerRpcContext::from_docc_config(),
-                    options,
-                    remote_normalize,
-                    true,
-                    report_
+                    context_, sdfg::passes::rpc::DaisytunerRpcContext::from_docc_config(), options, true, report_
                 );
             };
         }

@@ -5,6 +5,7 @@
 #include "sdfg/analysis/analysis.h"
 #include "sdfg/builder/structured_sdfg_builder.h"
 #include "sdfg/structured_control_flow/map.h"
+#include "sdfg/types/pointer.h"
 
 using namespace sdfg;
 
@@ -82,6 +83,52 @@ TEST(LoopDistributeTest, BasicDistribution) {
     EXPECT_TRUE(second_loop != nullptr);
     EXPECT_EQ(second_loop->root().size(), 1);
     EXPECT_EQ(&second_loop->root().at(0), &block2);
+}
+
+TEST(LoopDistributeTest, KeepsTheUsesOfSwappedPointersTogether) {
+    // for t: { for n: dst[n] = src[n]; tmp = src; src = dst; dst = tmp; }
+    // Every sweep reads and writes through the pointers of its own iteration: distributing the swap away would leave
+    // all sweeps on the first pair of buffers.
+    builder::StructuredSDFGBuilder builder("sdfg_test", FunctionType_CPU);
+    auto& root = builder.subject().root();
+
+    types::Scalar element(types::PrimitiveType::Float);
+    types::Pointer pointer(element);
+    types::Scalar index(types::PrimitiveType::UInt64);
+    builder.add_container("src", pointer, true);
+    builder.add_container("dst", pointer, true);
+    builder.add_container("tmp", pointer);
+    builder.add_container("N", index, true);
+    builder.add_container("T", index, true);
+    builder.add_container("t", index);
+    builder.add_container("n", index);
+
+    auto t = symbolic::symbol("t");
+    auto& time =
+        builder
+            .add_for(root, t, symbolic::Lt(t, symbolic::symbol("T")), symbolic::zero(), symbolic::add(t, symbolic::one()));
+    auto n = symbolic::symbol("n");
+    auto& sweep = builder.add_for(
+        time.root(), n, symbolic::Lt(n, symbolic::symbol("N")), symbolic::zero(), symbolic::add(n, symbolic::one())
+    );
+    auto& copy = builder.add_block(sweep.root());
+    auto& assign = builder.add_tasklet(copy, data_flow::TaskletCode::assign, "_out", {"_in"});
+    builder.add_computational_memlet(copy, builder.add_access(copy, "src"), assign, "_in", {n}, pointer);
+    builder.add_computational_memlet(copy, assign, "_out", builder.add_access(copy, "dst"), {n}, pointer);
+
+    auto& swap = builder.add_block(time.root());
+    auto move = [&](const std::string& from, const std::string& to) {
+        builder.add_reference_memlet(
+            swap, builder.add_access(swap, from), builder.add_access(swap, to), {symbolic::zero()}, pointer
+        );
+    };
+    move("src", "tmp");
+    move("dst", "src");
+    move("tmp", "dst");
+
+    analysis::AnalysisManager analysis_manager(builder.subject());
+    reordering::transformations::LoopDistribute transformation(time);
+    EXPECT_FALSE(transformation.can_be_applied(builder, analysis_manager));
 }
 
 TEST(LoopDistributeTest, MapPiecesKeepSchedule) {
