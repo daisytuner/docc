@@ -46,7 +46,7 @@ TEST(StructuredSDFGConversionTest, Function_Definition) {
 
     EXPECT_EQ(structured_sdfg->containers().size(), sdfg->containers().size());
     for (auto name : structured_sdfg->containers()) {
-        EXPECT_EQ(structured_sdfg->type(name), sdfg->type(name));
+        EXPECT_EQ(structured_sdfg->value_type(name), sdfg->value_type(name));
     }
 
     EXPECT_EQ(structured_sdfg->assumptions().size(), 3);

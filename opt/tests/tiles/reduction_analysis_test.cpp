@@ -1045,7 +1045,7 @@ TEST(ReductionBufferAnalysisTest, MaterializationReservesExistingOwnersBeforeMut
     const auto third_info = manager.get<tiles::ReductionBufferAnalysis>().require(third, "acc");
     const auto fourth_info = manager.get<tiles::ReductionBufferAnalysis>().require(fourth, "acc");
     EXPECT_EQ(third_info.private_buffer, expected_name);
-    EXPECT_EQ(builder.subject().type(occupied_name), scalar);
+    EXPECT_EQ(builder.subject().value_type(occupied_name), scalar);
     EXPECT_NE(third_info.private_buffer, fourth_info.private_buffer);
     EXPECT_NE(third_info.shared_buffer, fourth_info.shared_buffer);
     EXPECT_FALSE(packing.run_pass(builder, manager));

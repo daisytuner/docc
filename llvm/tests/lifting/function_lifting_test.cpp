@@ -425,7 +425,7 @@ entry:
     EXPECT_TRUE(sdfg->exists("a"));
     EXPECT_TRUE(sdfg->exists("bar"));
 
-    auto& bar_type = sdfg->type("bar");
+    auto& bar_type = sdfg->external_object_type("bar");
     EXPECT_EQ(bar_type.type_id(), sdfg::types::TypeID::Function);
     auto& func_type = static_cast<const sdfg::types::Function&>(bar_type);
     ASSERT_EQ(func_type.num_params(), 1);

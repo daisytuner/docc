@@ -66,7 +66,7 @@ TEST(UnfuseFMATest, Simple) {
     EXPECT_EQ(input_of(dataflow, *add, 0), transformation.product());
     EXPECT_EQ(input_of(dataflow, *add, 1), "c");
     EXPECT_TRUE(sdfg.is_transient(transformation.product()));
-    EXPECT_EQ(sdfg.type(transformation.product()).primitive_type(), types::PrimitiveType::Float);
+    EXPECT_EQ(sdfg.value_type(transformation.product()).primitive_type(), types::PrimitiveType::Float);
 }
 
 TEST(UnfuseFMATest, InverseOfFuseFMA) {
