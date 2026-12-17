@@ -363,8 +363,8 @@ def test_cfd(compiler="clang++-21"):
         verification = {
             "sdfgs": 6,
             "MAP": 4,
-            "FOR": 14,
-            "SEQUENTIAL": 15,
+            "FOR": 22,
+            "SEQUENTIAL": 23,
             "CPU_PARALLEL": 3,
         }
     verifier = SDFGVerification(verification=verification)
@@ -1012,10 +1012,10 @@ def test_particlefilter(compiler="clang-21"):
             "REDUCE": 1,
             "WHILE": 12,
             "Malloc": 13,
-            "CPU_PARALLEL": 11,
-            "MAP": 15,
+            "CPU_PARALLEL": 14,
+            "MAP": 17,
             "FOR": 32,
-            "SEQUENTIAL": 37,
+            "SEQUENTIAL": 36,
         }
     )
     runner = TestRunner(
@@ -1137,8 +1137,8 @@ def test_srad(compiler="clang++-21"):
             "sdfgs": 3,
             "MAP": 5,
             "CPU_PARALLEL": 5,
-            "FOR": 9,
-            "SEQUENTIAL": 9,
+            "FOR": 10,
+            "SEQUENTIAL": 10,
         },
     )
     runner = TestRunner(

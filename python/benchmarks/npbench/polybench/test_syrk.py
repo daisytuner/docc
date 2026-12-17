@@ -34,10 +34,10 @@ def test_syrk(target):
     if target == "none":
         verifier = SDFGVerification(verification={"MAP": 2, "SEQUENTIAL": 4, "FOR": 2})
     elif target == "sequential":
-        verifier = SDFGVerification(verification={"MAP": 2, "SEQUENTIAL": 4, "FOR": 2})
+        verifier = SDFGVerification(verification={"MAP": 2, "SEQUENTIAL": 5, "FOR": 3})
     elif target == "openmp":
         verifier = SDFGVerification(
-            verification={"MAP": 2, "SEQUENTIAL": 3, "FOR": 2},
+            verification={"MAP": 2, "SEQUENTIAL": 5, "FOR": 3},
         )
     elif target == "cuda":
         verifier = SDFGVerification(

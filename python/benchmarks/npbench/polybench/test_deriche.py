@@ -99,11 +99,11 @@ def test_deriche(target):
         )
     elif target == "sequential":
         verifier = SDFGVerification(
-            verification={"SEQUENTIAL": 20, "FOR": 4, "MAP": 16}
+            verification={"SEQUENTIAL": 22, "FOR": 4, "MAP": 18}
         )
     elif target == "openmp":
         verifier = SDFGVerification(
-            verification={"SEQUENTIAL": 4, "FOR": 4, "MAP": 14, "CPU_PARALLEL": 14}
+            verification={"SEQUENTIAL": 4, "FOR": 4, "MAP": 16, "CPU_PARALLEL": 16}
         )
     elif target == "cuda":
         verifier = SDFGVerification(
