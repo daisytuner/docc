@@ -59,6 +59,7 @@ set(TEST_FILES
     loops/transformations/loop_peeling_test.cpp
     loops/transformations/loop_split_test.cpp
     loops/transformations/loop_tiling_test.cpp
+    loops/transformations/loop_unroll_test.cpp
     loops/transformations/loop_unit_stride_test.cpp
     loops/transformations/multi_level_tiling_test.cpp
     loops/transformations/trivial_loop_elimination_test.cpp
