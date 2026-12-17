@@ -545,6 +545,7 @@ void LayoutAnalysis::process_block(
                 // on assumptions from loop bounds
                 auto* pointer_type = dynamic_cast<const types::Pointer*>(&memlet.base_type());
                 if (!pointer_type->has_pointee_type()) {
+                    unrecorded.insert(container_name);
                     continue; // An opaque pointer has no element layout
                 }
 
