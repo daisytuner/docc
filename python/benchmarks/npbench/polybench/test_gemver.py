@@ -41,15 +41,15 @@ def test_gemver(target):
     # Runtime scaling remains elementwise to preserve NumPy's zero/NaN semantics.
     if target == "none":
         verifier = SDFGVerification(
-            verification={"GEMM": 2, "SEQUENTIAL": 11, "MAP": 11}
+            verification={"GEMM": 2, "SEQUENTIAL": 7, "MAP": 7}
         )
     elif target == "sequential":
         verifier = SDFGVerification(
-            verification={"GEMM": 2, "SEQUENTIAL": 11, "MAP": 11}
+            verification={"GEMM": 2, "SEQUENTIAL": 7, "MAP": 7}
         )
     elif target == "openmp":
         verifier = SDFGVerification(
-            verification={"GEMM": 2, "CPU_PARALLEL": 8, "MAP": 8}
+            verification={"GEMM": 2, "CPU_PARALLEL": 5, "MAP": 5}
         )
     elif target == "cuda":
         verifier = SDFGVerification(

@@ -49,25 +49,25 @@ def kernel(alpha, beta, C, A, B):
 def test_symm(target):
     if target == "none":
         verifier = SDFGVerification(
-            verification={"GEMM": 1, "FOR": 2, "SEQUENTIAL": 11, "MAP": 9},
+            verification={"GEMM": 1, "FOR": 2, "SEQUENTIAL": 7, "MAP": 5},
         )
     elif target == "sequential":
         verifier = SDFGVerification(
             verification={
                 "GEMM": 1,
                 "FOR": 2,
-                "SEQUENTIAL": 11,
-                "MAP": 9,
+                "SEQUENTIAL": 7,
+                "MAP": 5,
             },
         )
     elif target == "openmp":
         verifier = SDFGVerification(
             verification={
                 "GEMM": 1,
-                "SEQUENTIAL": 7,
+                "SEQUENTIAL": 5,
                 "FOR": 2,
-                "CPU_PARALLEL": 2,
-                "MAP": 7,
+                "CPU_PARALLEL": 1,
+                "MAP": 4,
             },
         )
     elif target == "cuda":

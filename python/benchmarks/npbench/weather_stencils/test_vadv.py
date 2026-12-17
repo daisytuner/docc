@@ -134,14 +134,14 @@ def test_vadv(target):
     if target == "none":
         verifier = SDFGVerification(
             verification={
-                "MAP": 60,
-                "SEQUENTIAL": 65,
+                "MAP": 52,
+                "SEQUENTIAL": 57,
                 "FOR": 5,
             }
         )
     elif target == "sequential":
         verifier = SDFGVerification(
-            verification={"MAP": 60, "SEQUENTIAL": 65, "FOR": 5}
+            verification={"MAP": 52, "SEQUENTIAL": 57, "FOR": 5}
         )
     elif target == "openmp":
         verifier = SDFGVerification(
@@ -155,16 +155,16 @@ def test_vadv(target):
     elif target == "cuda":
         verifier = SDFGVerification(
             verification={
-                "MAP": 60,
-                "SEQUENTIAL": 65,
+                "MAP": 52,
+                "SEQUENTIAL": 57,
                 "FOR": 5,
             }
         )
     elif target == "rocm":
         verifier = SDFGVerification(
             verification={
-                "MAP": 60,
-                "SEQUENTIAL": 65,
+                "MAP": 52,
+                "SEQUENTIAL": 57,
                 "FOR": 5,
             }
         )

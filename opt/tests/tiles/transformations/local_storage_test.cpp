@@ -1212,16 +1212,14 @@ TEST(LocalStorageTest, CanApply_BudgetExceeded_Rejects) {
         symbolic::integer(0),
         symbolic::add(i, symbolic::one())
     );
-    // C += A[0] + A[70000] → constant tile of 70001 slots, over the 65536 budget
+    // C = A[0] + A[70000] → constant tile of 70001 slots, over the 65536 budget
     auto& block = builder.add_block(loop.root());
     auto& a_lo = builder.add_access(block, "A");
     auto& a_hi = builder.add_access(block, "A");
-    auto& c_in = builder.add_access(block, "C");
     auto& c_out = builder.add_access(block, "C");
     auto& t = builder.add_tasklet(block, data_flow::TaskletCode::fp_add, "_out", {"_in1", "_in2"});
     builder.add_computational_memlet(block, a_lo, t, "_in1", {symbolic::integer(0)}, ptr);
     builder.add_computational_memlet(block, a_hi, t, "_in2", {symbolic::integer(70000)}, ptr);
-    builder.add_computational_memlet(block, c_in, t, "_in1", {}, elem);
     builder.add_computational_memlet(block, t, "_out", c_out, {}, elem);
 
     analysis::AnalysisManager am(builder.subject());
