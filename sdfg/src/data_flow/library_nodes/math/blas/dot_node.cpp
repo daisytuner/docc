@@ -133,12 +133,13 @@ passes::LibNodeExpander::ExpandOutcome DotNode::
     auto& x = standalone->add_indirect_read_access(new_block, 0);
     auto& y = standalone->add_indirect_read_access(new_block, 1);
 
-    auto& tasklet = builder.add_tasklet(new_block, data_flow::TaskletCode::fp_fma, "__out", {"_in1", "_in2", "_in3"});
+    auto [multiply, addition] =
+        builder.add_multiply_add(new_block, oedge_res->base_type().primitive_type(), block.debug_info());
 
     builder.add_computational_memlet(
         new_block,
         x,
-        tasklet,
+        multiply,
         "_in1",
         {symbolic::mul(loop_indvar, this->incx_)},
         iedge_x->base_type(),
@@ -147,16 +148,17 @@ passes::LibNodeExpander::ExpandOutcome DotNode::
     builder.add_computational_memlet(
         new_block,
         y,
-        tasklet,
+        multiply,
         "_in2",
         {symbolic::mul(loop_indvar, this->incy_)},
         iedge_y->base_type(),
         iedge_y->debug_info()
     );
-    builder
-        .add_computational_memlet(new_block, res_in, tasklet, "_in3", {}, oedge_res->base_type(), oedge_res->debug_info());
     builder.add_computational_memlet(
-        new_block, tasklet, "__out", res_out, {}, oedge_res->base_type(), oedge_res->debug_info()
+        new_block, res_in, addition, "_in2", {}, oedge_res->base_type(), oedge_res->debug_info()
+    );
+    builder.add_computational_memlet(
+        new_block, addition, "_out", res_out, {}, oedge_res->base_type(), oedge_res->debug_info()
     );
 
     return context.unable();

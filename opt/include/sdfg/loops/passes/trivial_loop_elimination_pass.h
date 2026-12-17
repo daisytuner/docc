@@ -8,16 +8,18 @@ namespace sdfg {
 namespace loops {
 
 /**
- * @brief Applies TrivialLoopElimination to a set of maps.
+ * @brief Applies TrivialLoopElimination to a set of maps, or to every map of the SDFG.
  *
- * Eliminated maps are removed from the input vector in-place and replaced by the maps
+ * Given a set, eliminated maps are removed from the input vector in-place and replaced by the maps
  * that were direct children of their body (which are, in turn, also eliminated if trivial).
  */
 class TrivialLoopEliminationPass : public ::sdfg::passes::Pass {
 private:
-    std::vector<structured_control_flow::Map*>& maps_;
+    std::vector<structured_control_flow::Map*>* maps_ = nullptr;
 
 public:
+    /// Eliminates every trivial map of the SDFG, at any depth.
+    TrivialLoopEliminationPass() = default;
     TrivialLoopEliminationPass(std::vector<structured_control_flow::Map*>& maps);
     ~TrivialLoopEliminationPass() override = default;
 

@@ -701,6 +701,95 @@ TEST(ArgumentsAnalysisTest, Map_Gather_AllocationSizeFallback) {
     EXPECT_TRUE(symbolic::eq(element_sizes.at("W"), symbolic::integer(4)));
 }
 
+namespace {
+
+// In a single-iteration map: Y[N - 1] = W[(N - 1) * S]; Y[(N - 1) * S] = Y[0]. With @p written_stride, S is
+// assigned before the map, so it is no parameter.
+structured_control_flow::Map&
+build_strided_tail(builder::StructuredSDFGBuilder& builder, const symbolic::Expression& size, bool written_stride) {
+    types::Scalar index_type(types::PrimitiveType::Int64);
+    builder.add_container("N", index_type, true);
+    builder.add_container("S", index_type, true);
+    builder.add_container("W", float_pointer(size), true);
+    builder.add_container("Y", float_pointer(size), true);
+    builder.add_container("k", index_type);
+
+    auto& root = builder.subject().root();
+    if (written_stride) {
+        auto& init = builder.add_block(root);
+        auto& stride = builder.add_access(init, "S");
+        auto& value = builder.add_constant(init, "2", index_type);
+        auto& tasklet = builder.add_tasklet(init, data_flow::TaskletCode::assign, "_out", {"_in"});
+        builder.add_computational_memlet(init, value, tasklet, "_in", {});
+        builder.add_computational_memlet(init, tasklet, "_out", stride, {});
+    }
+
+    auto k = symbolic::symbol("k");
+    auto& loop = builder.add_map(
+        root,
+        k,
+        symbolic::Lt(k, symbolic::one()),
+        symbolic::zero(),
+        symbolic::add(k, symbolic::one()),
+        ScheduleType_Sequential::create()
+    );
+    auto last = symbolic::sub(symbolic::symbol("N"), symbolic::one());
+    auto strided = symbolic::mul(last, symbolic::symbol("S"));
+
+    auto& first = builder.add_block(loop.root());
+    auto& weight = builder.add_access(first, "W");
+    auto& result = builder.add_access(first, "Y");
+    auto& first_tasklet = builder.add_tasklet(first, data_flow::TaskletCode::assign, "_out", {"_in"});
+    builder.add_computational_memlet(first, weight, first_tasklet, "_in", {strided});
+    builder.add_computational_memlet(first, first_tasklet, "_out", result, {last});
+
+    auto& second = builder.add_block(loop.root());
+    auto& result_in = builder.add_access(second, "Y");
+    auto& result_out = builder.add_access(second, "Y");
+    auto& second_tasklet = builder.add_tasklet(second, data_flow::TaskletCode::assign, "_out", {"_in"});
+    builder.add_computational_memlet(second, result_in, second_tasklet, "_in", {symbolic::zero()});
+    builder.add_computational_memlet(second, second_tasklet, "_out", result_out, {strided});
+
+    return loop;
+}
+
+} // namespace
+
+// The strided accesses do not delinearize, as S may change: no tile covers them, so Y is not sized by its other
+// accesses alone but by its allocation size.
+TEST(ArgumentsAnalysisTest, Map_UndelinearizedAccess_AllocationSizeFallback) {
+    builder::StructuredSDFGBuilder builder("sdfg_test", FunctionType_CPU);
+    auto size = symbolic::mul(symbolic::integer(4), symbolic::mul(symbolic::symbol("N"), symbolic::symbol("S")));
+    auto& loop = build_strided_tail(builder, size, true);
+
+    analysis::AnalysisManager analysis_manager(builder.subject());
+    auto& analysis = analysis_manager.get<analysis::ArgumentsAnalysis>();
+
+    EXPECT_TRUE(analysis.argument_size_known(analysis_manager, loop, false));
+    auto& sizes = analysis.argument_sizes(analysis_manager, loop, false);
+    EXPECT_TRUE(symbolic::eq(sizes.at("W"), size));
+    EXPECT_TRUE(symbolic::eq(sizes.at("Y"), size));
+}
+
+// Read-only scalar arguments are constant outside the loops that read them too, so the strided accesses delinearize
+// and the tiles cover them.
+TEST(ArgumentsAnalysisTest, Map_ParameterStride_TileCoversStridedAccess) {
+    builder::StructuredSDFGBuilder builder("sdfg_test", FunctionType_CPU);
+    auto& loop = build_strided_tail(builder, SymEngine::null, false);
+
+    analysis::AnalysisManager analysis_manager(builder.subject());
+    auto& analysis = analysis_manager.get<analysis::ArgumentsAnalysis>();
+
+    EXPECT_TRUE(analysis.argument_size_known(analysis_manager, loop, false));
+    auto& sizes = analysis.argument_sizes(analysis_manager, loop, false);
+    // N = 5, S = 7: the last element read or written is (N - 1) * S = 28.
+    symbolic::ExpressionMapping values{
+        {symbolic::symbol("N"), symbolic::integer(5)}, {symbolic::symbol("S"), symbolic::integer(7)}
+    };
+    EXPECT_TRUE(symbolic::eq(symbolic::simplify(symbolic::subs(sizes.at("W"), values)), symbolic::integer(116)));
+    EXPECT_TRUE(symbolic::eq(symbolic::simplify(symbolic::subs(sizes.at("Y"), values)), symbolic::integer(116)));
+}
+
 TEST(ArgumentsAnalysisTest, Map_Affine_TilePrecedesAllocationSize) {
     builder::StructuredSDFGBuilder builder("sdfg_test", FunctionType_CPU);
     builder.add_container("W", float_pointer(symbolic::integer(400)), true);

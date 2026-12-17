@@ -1,31 +1,38 @@
 # Floating-Point Math
 
 Floating-point arithmetic is not real arithmetic: every operation rounds its result to the nearest representable value.
-Transformations that are trivially correct over the reals — reassociating a sum, contracting a multiply and an add — change *where* that rounding happens and therefore, in general, the bits of the result.
+Transformations that are trivially correct over the reals — reassociating a sum, fusing a multiply and an add — change *where* that rounding happens and therefore, in general, the bits of the result.
 Compilers expose these rewrites behind explicit opt-ins (`-ffp-contract`, `-fassociative-math`, `-ffast-math`, ...).
 This module collects the SDFG transformations that rely on such relaxed floating-point semantics, and the passes that choose the precision a computation runs in.
 
-## Contraction: `-ffp-contract=fast`
+## FMA fusion
 
-A *fused multiply-add* computes `a * b + c` with a single rounding at the end, instead of rounding the product and then the sum:
+A *fused multiply-add* computes `a * b + c` with a single rounding instead of two: a different result, so fusing is a choice, not an optimization.
 
 ```
 fp_mul + fp_add:  d = round(round(a * b) + c)
 fp_fma:           d = round(a * b + c)
 ```
 
-Most hardware executes an FMA in one instruction, and the result is at least as accurate as the unfused sequence — but it is a *different* result.
-Contraction is therefore legal only if the user opts into it; `-ffp-contract=fast` allows it across statements, which is what an SDFG block, holding the dataflow of many statements, needs.
+All frontends and library node expansions emit a multiplication feeding an addition, except where the program requires a single rounding: LLVM's `llvm.fma` and Python's `math.fma` become an `fma` CMath node, which nothing splits.
+Before scheduling, `fuse_fmas` applies one decision to the whole SDFG: in Python `DoccOptions(fuse_fma=...)`, else the target's `TargetPrecision::fuse_fma`; in C/C++ only `-docc-fuse-fma=true` fuses, so unflagged builds round every product.
+If true, `FMAFusionPass` applies `FuseFMA` to every multiplication feeding an addition in a block; if false, `FMAUnfusionPass` applies `UnfuseFMA` to every `fp_fma`, normalizing whatever produced one (expansions not following the convention).
+Code generators compute `fp_fma` with a single rounding, e.g. `fma`/`fmaf` on the host.
 
 | Transformation | Rewrite | Notes |
 |---|---|---|
-| `FuseFMA(add)` | `t = a * b; d = t + c` → `d = fma(a, b, c)` | `t` must be a transient scalar written by the `fp_mul` and read only by the `fp_add`, both in the same block; all operands of the same precision. |
-| `UnfuseFMA(fma)` | `d = fma(a, b, c)` → `t = a * b; d = t + c` | Inverse of `FuseFMA`; introduces a new transient scalar `t` for the product. |
+| `FuseFMA(add)` | `t = a * b; d = t + c` → `d = fma(a, b, c)` | `t` is a transient scalar written by the `fp_mul` and read only by the `fp_add` in the same block; all operands of the same precision. |
+| `UnfuseFMA(fma)` | `d = fma(a, b, c)` → `t = a * b; d = t + c` | Inverse of `FuseFMA`; also used by targets that hand the product on to a separate computation. |
 
-`FPContractionPass` applies `FuseFMA` in every block until a fixed point is reached.
-It runs at the end of the Python frontend's `simplify` if `TargetOptions::fp_contract` (`DoccOptions(fp_contract=...)`) is set, which is the default, so the SDFG is consistent with frontends that already emit `fp_fma` (e.g. clang's default contraction); later passes (einsum detection, reduction recognition, targets) handle `fp_fma` like a multiply/add pair.
-With `fp_contract=False` no contraction is performed, while FMAs created explicitly by a frontend are kept.
-`UnfuseFMA` is used where a target prefers the split form, e.g. to hand the product on to a separate computation.
+## Reciprocal math
+
+A division rounds once; multiplying by a reciprocal rounds twice, `round(a * round(1 / b))`, but divides only once per divisor, which pays off where a division costs far more than a multiplication, or where the target divides by multiplying with a reciprocal anyway.
+Before scheduling, `reciprocal_math` applies `ReciprocalMathPass` if the user chooses so (`DoccOptions(reciprocal_math=...)`, `-docc-reciprocal-math=true` in C/C++) or, unset, the target's `TargetPrecision::reciprocal_math` holds, false for most targets.
+
+| Rewrite | Notes |
+|---|---|
+| `d = a / c` → `d = a * (1 / c)` | `c` a float constant with a finite reciprocal, folded at compile time. |
+| `d = a / s[E]` → `d = a * r[E]`, `r[k] = 1 / s[k]` | `s` a float transient that one memlet writes and only such divisions read, `E` not indexed by the innermost loop around the division: `r[k]` is computed right after `s[k]` is written, in the same loops, and `s` becomes dead. |
 
 ## Low-precision contractions: matmuls on integer units
 

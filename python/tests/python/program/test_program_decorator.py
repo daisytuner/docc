@@ -1,3 +1,4 @@
+import glob
 import sys
 import os
 import pytest
@@ -68,6 +69,27 @@ def test_arrays_multidim():
     a_type = sdfg.type("A")
     assert isinstance(a_type, docc.sdfg.Pointer)
     assert a_type.pointee_type.primitive_type == docc.sdfg.PrimitiveType.Double
+
+
+@pytest.mark.parametrize("symbolic_shapes", [False, True])
+def test_arrays_record_allocation_size(symbolic_shapes):
+    @native(symbolic_shapes=symbolic_shapes)
+    def sized_func(A, B):
+        pass
+
+    A_arr = np.zeros((10, 20), dtype=np.float64)
+    B_arr = np.zeros((4, 6), dtype=np.float32)[:, ::2]
+    sdfg = sized_func.to_sdfg(A_arr, B_arr)
+
+    a_size = sdfg.type("A").storage_type.allocation_size
+    b_size = sdfg.type("B").storage_type.allocation_size
+    assert a_size is not None and b_size is not None
+    if symbolic_shapes:
+        assert "_s" in a_size
+    else:
+        assert a_size == "1600"
+        # A strided view spans up to its last element: (4 - 1) * 6 + (3 - 1) * 2 + 1 floats.
+        assert b_size == "92"
 
 
 def test_mixed_arguments():
@@ -198,3 +220,23 @@ def test_symbolic_shapes_target_default(monkeypatch):
     )
     assert DoccOptions().symbolic_shapes is False
     assert DoccOptions(symbolic_shapes=True).symbolic_shapes is True
+
+
+@pytest.mark.parametrize("fuse_fma", [None, False])
+def test_fuse_fma_unset_takes_target_default(fuse_fma):
+    # Unset, the compiler resolves fuse_fma to the target's default, which fuses.
+    @native(target="sequential", fuse_fma=fuse_fma)
+    def axpy(x, y):
+        return 2.0 * x + y
+
+    x, y = np.random.rand(16), np.random.rand(16)
+    assert np.allclose(axpy(x, y), 2.0 * x + y)
+    assert axpy.options.fuse_fma is fuse_fma
+    sdfg = axpy.last_sdfg
+    assert sdfg is not None
+    folder = sdfg.metadata("output_dir")
+    code = "".join(
+        open(path).read()
+        for path in glob.glob(os.path.join(folder, "**", "*.cpp"), recursive=True)
+    )
+    assert ("fma(" in code) == (fuse_fma is None)

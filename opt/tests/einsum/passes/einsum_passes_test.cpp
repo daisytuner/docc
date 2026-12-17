@@ -196,8 +196,9 @@ TEST(EinsumLowerPassTest, GEMM) {
 
     auto* new_block = dyn_cast<structured_control_flow::Block*>(&new_einsum_for_node->root().at(0));
     ASSERT_TRUE(new_block);
-    EXPECT_EQ(new_block->dataflow().data_nodes().size(), 6);
-    EXPECT_EQ(new_block->dataflow().tasklets().size(), 2);
+    // The einsum's multiply-add adds a product node and an addition
+    EXPECT_EQ(new_block->dataflow().data_nodes().size(), 7);
+    EXPECT_EQ(new_block->dataflow().tasklets().size(), 3);
     EXPECT_EQ(new_block->dataflow().library_nodes().size(), 0);
 }
 

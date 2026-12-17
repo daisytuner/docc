@@ -321,7 +321,7 @@ bool DeviceResidentArgPromotionPass::
     }
 
     // Commit: promote all pointer arguments to device-resident storage.
-    auto device_storage = is_rocm_ ? types::StorageType("AMD_Generic") : types::StorageType::NV_Generic();
+    auto device_storage = is_rocm_ ? types::StorageType::AMD_Generic() : types::StorageType::NV_Generic();
     for (const auto& name : ptr_args) {
         auto type = sdfg.type(name).clone();
         type->storage_type(device_storage);

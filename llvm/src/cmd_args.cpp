@@ -23,6 +23,22 @@ llvm::cl::opt<std::string> DOCC_CONTRACTION_PRECISION(
     llvm::cl::init("")
 );
 
+llvm::cl::opt<llvm::cl::boolOrDefault> DOCC_FUSE_FMA(
+    "docc-fuse-fma",
+    llvm::cl::desc(
+        "Fuse multiplications feeding additions into FMAs (true), or split all FMAs that are no explicit fma calls "
+        "(false, the default), regardless of clang's -ffp-contract"
+    )
+);
+
+llvm::cl::opt<llvm::cl::boolOrDefault> DOCC_RECIPROCAL_MATH(
+    "docc-reciprocal-math",
+    llvm::cl::desc(
+        "Divide by reciprocals computed once per value (true), like -freciprocal-math, or keep every division "
+        "(false, the default)"
+    )
+);
+
 llvm::cl::opt<std::string> DOCC_WORK_DIR(
     "docc-work-dir", llvm::cl::desc("Sets the directory DOCC will output intermediate files to"), llvm::cl::init("")
 );

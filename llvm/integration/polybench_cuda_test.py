@@ -1291,7 +1291,7 @@ def test_trisolv(datatype, compiler="clang-21", size="MEDIUM_DATASET"):
     verifier = SDFGVerification(
         verification={
             "sdfgs": 8,
-            "FOR": 2,
+            "FOR": 1,
             "MAP": 4,
             "SEQUENTIAL": 6,
             "CUDA_Offload": 3,

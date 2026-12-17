@@ -137,6 +137,10 @@ private:
     // what is queried is computed again.
     std::unordered_map<const structured_control_flow::ControlFlowNode*, std::vector<const data_flow::Memlet*>>
         scope_memlets_;
+    // Per node, the containers its subtree accesses at elements no recorded access describes (e.g. an index that
+    // does not delinearize). A tile of only the recorded accesses would miss those elements, so they get none.
+    std::unordered_map<const structured_control_flow::ControlFlowNode*, std::unordered_set<std::string>>
+        unrecorded_containers_;
     std::unordered_set<const structured_control_flow::ControlFlowNode*> computed_;
     analysis::AnalysisManager* analysis_manager_ = nullptr;
     std::map<std::pair<const structured_control_flow::ControlFlowNode*, std::string>, Access> tiles_;
@@ -158,9 +162,13 @@ private:
     /// Computes the tiles of @p scope if they are not up to date.
     void ensure(const structured_control_flow::ControlFlowNode& scope) const;
 
-    /// Records the layout of every computational access in @p block; accesses through opaque pointers have no
-    /// element layout and are skipped.
-    void process_block(structured_control_flow::Block& block, analysis::AnalysisManager& analysis_manager);
+    /// Records the accesses of @p block; adds to @p unrecorded the containers it accesses at elements it records none
+    /// of.
+    void process_block(
+        structured_control_flow::Block& block,
+        std::unordered_set<std::string>& unrecorded,
+        analysis::AnalysisManager& analysis_manager
+    );
 
     void record_access(const data_flow::Memlet& memlet, Access access);
 

@@ -75,6 +75,18 @@ TEST(FloatWidening, Pointer) {
     EXPECT_EQ(pointer.pointee_type().primitive_type(), PrimitiveType::Float);
 }
 
+TEST(FloatWidening, PointerAllocationSize) {
+    builder::StructuredSDFGBuilder builder("sdfg", FunctionType_CPU);
+    // 8 Half elements, which stay 8 elements as Float.
+    types::Pointer
+        half(types::StorageType("CPU_Stack", symbolic::integer(16)), 0, "", types::Scalar(PrimitiveType::Half));
+    builder.add_container("x", half, true);
+
+    EXPECT_TRUE(widen(builder));
+    auto& pointer = static_cast<const types::Pointer&>(builder.subject().type("x"));
+    EXPECT_TRUE(symbolic::eq(pointer.storage_type().allocation_size(), symbolic::integer(32)));
+}
+
 TEST(FloatWidening, Array) {
     builder::StructuredSDFGBuilder builder("sdfg", FunctionType_CPU);
     builder.add_container("x", types::Array(types::Scalar(PrimitiveType::BFloat), symbolic::integer(4)));

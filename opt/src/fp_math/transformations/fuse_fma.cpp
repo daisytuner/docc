@@ -123,7 +123,7 @@ void FuseFMA::apply(builder::StructuredSDFGBuilder& builder, analysis::AnalysisM
         builder.add_tasklet(block, data_flow::TaskletCode::fp_fma, "_out", {"_in1", "_in2", "_in3"}, debug_info);
 
     auto rewire = [&](data_flow::Memlet& memlet, const std::string& connector) {
-        builder.add_memlet(
+        auto& rewired = builder.add_memlet(
             block,
             memlet.src(),
             memlet.src_conn(),
@@ -133,13 +133,19 @@ void FuseFMA::apply(builder::StructuredSDFGBuilder& builder, analysis::AnalysisM
             memlet.base_type(),
             memlet.debug_info()
         );
+        for (auto& [key, value] : memlet.metadata()) {
+            rewired.add_metadata(key, value);
+        }
     };
     rewire(*factors.at(0), "_in1");
     rewire(*factors.at(1), "_in2");
     rewire(*match.addend_edge, "_in3");
-    builder.add_memlet(
+    auto& result = builder.add_memlet(
         block, fma, "_out", output.dst(), output.dst_conn(), output.subset(), output.base_type(), output.debug_info()
     );
+    for (auto& [key, value] : output.metadata()) {
+        result.add_metadata(key, value);
+    }
 
     std::vector<data_flow::Memlet*> obsolete{
         factors.at(0), factors.at(1), &product_write, match.product_edge, match.addend_edge, &output

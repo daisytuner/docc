@@ -1,5 +1,6 @@
 #include "sdfg/reordering/passes/loop_fusion/loop_fusion_pass.h"
 
+#include <optional>
 #include <unordered_set>
 
 #include <gtest/gtest.h>
@@ -13,6 +14,7 @@
 #include "sdfg/data_flow/tasklet.h"
 #include "sdfg/function.h"
 #include "sdfg/structured_control_flow/block.h"
+#include "sdfg/structured_control_flow/map.h"
 #include "sdfg/structured_control_flow/structured_loop.h"
 #include "sdfg/symbolic/symbolic.h"
 #include "sdfg/types/pointer.h"
@@ -127,10 +129,11 @@ TEST(LoopFusionPassTest, ProducerConsumer_1D) {
 }
 
 TEST(LoopFusionPassTest, SimpleInputOutputOverlap) {
-    // Create two sequential maps where second map reads from first map's output
+    // An update in place through a temporary, as frontends lower `A += 1; A *= 2`:
     // Map 1: T[i] = A[i] + 1.0
-    // Map 2: B[i] = T[i] * 2.0
-    // After fusion: B[i] = (A[i] + 1.0) * 2.0
+    // Map 2: A[j] = T[j] * 2.0
+    // Iteration i reads A[i] before writing it, and no other iteration touches it, so the maps fuse:
+    //   Map(i): T[i] = A[i] + 1.0; A[i] = T[i] * 2.0
 
     builder::StructuredSDFGBuilder builder("sdfg_test", FunctionType_CPU);
 
@@ -194,21 +197,15 @@ TEST(LoopFusionPassTest, SimpleInputOutputOverlap) {
     // Analyze and apply transformation
     analysis::AnalysisManager analysis_manager(builder.subject());
     LoopFusionPass map_fusion_pass;
-    EXPECT_FALSE(map_fusion_pass.run_pass(builder, analysis_manager));
+    EXPECT_TRUE(map_fusion_pass.run_pass(builder, analysis_manager));
 
-    // Verify transformation results
     auto& new_sdfg = builder.subject();
-
-    // Both maps should still exist
-    EXPECT_EQ(new_sdfg.root().size(), 2);
-
-    auto* map1_after = dyn_cast<structured_control_flow::Map*>(&new_sdfg.root().at(0));
-    EXPECT_TRUE(map1_after != nullptr);
-    EXPECT_EQ(map1_after->root().size(), 1) << "First loop should still have 1 block";
-
-    auto* map2_after = dyn_cast<structured_control_flow::Map*>(&new_sdfg.root().at(1));
-    EXPECT_TRUE(map2_after != nullptr);
-    EXPECT_EQ(map2_after->root().size(), 1) << "Second loop should still have 1 block";
+    ASSERT_EQ(new_sdfg.root().size(), 1);
+    auto* fused = dyn_cast<structured_control_flow::Map*>(&new_sdfg.root().at(0));
+    ASSERT_TRUE(fused != nullptr);
+    ASSERT_EQ(fused->root().size(), 2) << "The producer's block, then the consumer's";
+    auto& first = dynamic_cast<structured_control_flow::Block&>(fused->root().at(0));
+    EXPECT_EQ((*first.dataflow().tasklets().begin())->code(), data_flow::TaskletCode::fp_add);
 }
 
 TEST(LoopFusionPassTest, NonSequentialMaps_withNopsBetween) {
@@ -4133,13 +4130,13 @@ TEST(LoopFusionPassTest, SameDomain_ScenarioC_BothReadWriteT) {
     // Map(i, 0:N): T[i] = T[i] + A[i]
     // Map(k, 0:N): T[k] = T[k] * B[k]
     //
-    // Must force ConsumerIntoProducer (producer reads T → unsafe for ProducerIntoConsumer).
+    // Both access T only at the iteration's own element, so iteration i reads and writes T[i] alone: fusion by domain
+    // concatenates the bodies.
     //
     // Expected result:
     //   Map(i, 0:N):
-    //     _fused_tmp = T[i] + A[i]     (producer, output → temp)
-    //     T[i] = _fused_tmp             (writeback)
-    //     T[i] = _fused_tmp * B[i]      (inlined consumer, reads temp, writes T)
+    //     T[i] = T[i] + A[i]
+    //     T[i] = T[i] * B[i]
 
     builder::StructuredSDFGBuilder builder("sdfg_test", FunctionType_CPU);
     auto& sdfg = builder.subject();
@@ -4198,50 +4195,17 @@ TEST(LoopFusionPassTest, SameDomain_ScenarioC_BothReadWriteT) {
 
     analysis::AnalysisManager analysis_manager(builder.subject());
     LoopFusionPass map_fusion_pass;
-    EXPECT_FALSE(map_fusion_pass.run_pass(builder, analysis_manager))
-        << "Scenario C: both read+write T — should be fusible via forced ConsumerIntoProducer";
+    EXPECT_TRUE(map_fusion_pass.run_pass(builder, analysis_manager));
 
     dump_sdfg(builder.subject(), "1.fused");
 
-    // Not yet supported
-    // // ConsumerIntoProducer: map1 should have 3 blocks
-    // EXPECT_EQ(map1.root().size(), 3)
-    //     << "Producer map should have 3 blocks (modified producer + writeback + inlined consumer)";
-    //
-    // // Consumer loop should be removed
-    // auto& new_sdfg = builder.subject();
-    // EXPECT_EQ(new_sdfg.root().size(), 1) << "Consumer loop should be removed";
-    //
-    // // Producer block should still read T (the read access is not renamed)
-    // auto* prod_block = dyn_cast<structured_control_flow::Block*>(&map1.root().at(0));
-    // ASSERT_NE(prod_block, nullptr);
-    // bool prod_reads_t = false;
-    // for (auto& node : prod_block->dataflow().nodes()) {
-    //     auto* access = dynamic_cast<data_flow::AccessNode*>(&node);
-    //     if (access != nullptr && access->data() == "T" && prod_block->dataflow().out_degree(*access) > 0) {
-    //         prod_reads_t = true;
-    //     }
-    // }
-    // EXPECT_TRUE(prod_reads_t) << "Producer should still read T";
-    //
-    // // Inlined consumer should write to T (not to temp)
-    // auto* inlined_block = dyn_cast<structured_control_flow::Block*>(&map1.root().at(2));
-    // ASSERT_NE(inlined_block, nullptr);
-    // bool consumer_writes_t = false;
-    // bool consumer_reads_tmp = false;
-    // for (auto& node : inlined_block->dataflow().nodes()) {
-    //     auto* access = dynamic_cast<data_flow::AccessNode*>(&node);
-    //     if (access == nullptr) continue;
-    //     if (access->data() == "T" && inlined_block->dataflow().in_degree(*access) > 0) {
-    //         consumer_writes_t = true;
-    //     }
-    //     if (access->data().find("_fused_tmp") != std::string::npos &&
-    //         inlined_block->dataflow().out_degree(*access) > 0) {
-    //         consumer_reads_tmp = true;
-    //     }
-    // }
-    // EXPECT_TRUE(consumer_writes_t) << "Inlined consumer should write to T";
-    // EXPECT_TRUE(consumer_reads_tmp) << "Inlined consumer should read from _fused_tmp";
+    ASSERT_EQ(root.size(), 1);
+    auto& fused = dynamic_cast<structured_control_flow::Map&>(root.at(0));
+    ASSERT_EQ(fused.root().size(), 2);
+    auto& first = dynamic_cast<structured_control_flow::Block&>(fused.root().at(0));
+    auto& second = dynamic_cast<structured_control_flow::Block&>(fused.root().at(1));
+    EXPECT_EQ((*first.dataflow().tasklets().begin())->code(), data_flow::TaskletCode::fp_add);
+    EXPECT_EQ((*second.dataflow().tasklets().begin())->code(), data_flow::TaskletCode::fp_mul);
 }
 
 TEST(LoopFusionPassTest, InitIntoReduction_Hoisted) {
@@ -5782,4 +5746,175 @@ TEST(LoopFusionPassTest, ProducerConsumer_1D_NoFusion) {
         EXPECT_FALSE(loop_fusion_pass.run_pass(builder, analysis_manager)) << "mark_producer=" << mark_producer;
         EXPECT_EQ(root.size(), 2) << "mark_producer=" << mark_producer;
     }
+}
+
+namespace {
+
+/// An update of A in place through T, over a nest of `depth` maps with counters i... and j...:
+///   Map(i): T[i] = A[i + shift] + 1.0
+///   Map(j): A[j] = T[j] * A[j + consumer_shift]   (T[j] * 2.0 if consumer_shift is empty)
+/// for subsets over all counters of the nest, as frontends lower `A[...] += 1` with a temporary.
+struct InPlaceUpdate {
+    builder::StructuredSDFGBuilder builder{"sdfg_test", FunctionType_CPU};
+    types::Scalar element{types::PrimitiveType::Float};
+    types::Pointer pointer{element};
+
+    /// With `factored`, of depth 1, the producer reads A[2 + 2 i] and the consumer writes A[2 (1 + j)], the same
+    /// element written as frontends write slices.
+    InPlaceUpdate(size_t depth, int64_t shift, std::optional<int64_t> consumer_shift = std::nullopt, bool factored = false) {
+        types::Scalar counter(types::PrimitiveType::Int64);
+        builder.add_container("N", counter, true);
+        builder.add_container("A", pointer, true);
+        builder.add_container("T", pointer);
+        auto nest = [&](const std::string& prefix) {
+            auto* scope = &builder.subject().root();
+            std::vector<symbolic::Expression> counters;
+            for (size_t d = 0; d < depth; ++d) {
+                auto name = prefix + std::to_string(d);
+                builder.add_container(name, counter);
+                auto iv = symbolic::symbol(name);
+                auto& map = builder.add_map(
+                    *scope,
+                    iv,
+                    symbolic::Lt(iv, symbolic::symbol("N")),
+                    symbolic::zero(),
+                    symbolic::add(iv, symbolic::one()),
+                    structured_control_flow::ScheduleType_Sequential::create()
+                );
+                counters.push_back(iv);
+                scope = &map.root();
+            }
+            // Row-major over N per level.
+            symbolic::Expression index = symbolic::zero();
+            for (auto& c : counters) {
+                index = symbolic::add(symbolic::mul(index, symbolic::symbol("N")), c);
+            }
+            return std::make_pair(scope, index);
+        };
+        auto [produce, i] = nest("i");
+        auto& block1 = builder.add_block(*produce);
+        auto& add = builder.add_tasklet(block1, data_flow::TaskletCode::fp_add, "_out", {"_in1", "_in2"});
+        builder.add_computational_memlet(
+            block1,
+            builder.add_access(block1, "A"),
+            add,
+            "_in1",
+            {factored ? symbolic::add(symbolic::integer(2), symbolic::mul(symbolic::integer(2), i))
+                      : symbolic::add(i, symbolic::integer(shift))},
+            pointer
+        );
+        builder.add_computational_memlet(block1, builder.add_constant(block1, "1.0", element), add, "_in2", {});
+        builder.add_computational_memlet(block1, add, "_out", builder.add_access(block1, "T"), {i}, pointer);
+
+        auto [consume, j] = nest("j");
+        auto& block2 = builder.add_block(*consume);
+        auto& mul = builder.add_tasklet(block2, data_flow::TaskletCode::fp_mul, "_out", {"_in1", "_in2"});
+        builder.add_computational_memlet(block2, builder.add_access(block2, "T"), mul, "_in1", {j}, pointer);
+        if (consumer_shift) {
+            builder.add_computational_memlet(
+                block2,
+                builder.add_access(block2, "A"),
+                mul,
+                "_in2",
+                {symbolic::add(j, symbolic::integer(*consumer_shift))},
+                pointer
+            );
+        } else {
+            builder.add_computational_memlet(block2, builder.add_constant(block2, "2.0", element), mul, "_in2", {});
+        }
+        auto written = factored ? SymEngine::mul(symbolic::integer(2), symbolic::add(symbolic::one(), j)) : j;
+        builder.add_computational_memlet(block2, mul, "_out", builder.add_access(block2, "A"), {written}, pointer);
+    }
+
+    bool fuse() {
+        analysis::AnalysisManager analysis_manager(builder.subject());
+        LoopFusionPass pass;
+        return pass.run_pass(builder, analysis_manager);
+    }
+};
+
+} // namespace
+
+// Over a nest of two maps, the accesses sit below the outer level: it defers, and the inner level fuses.
+TEST(LoopFusionPassTest, InPlaceUpdate_FusesANest) {
+    InPlaceUpdate program(2, 0);
+    EXPECT_TRUE(program.fuse());
+    ASSERT_EQ(program.builder.subject().root().size(), 1);
+}
+
+// The consumer writes the element the producer reads, A[2 (1 + j)] and A[2 + 2 i]: the same, factored differently.
+TEST(LoopFusionPassTest, InPlaceUpdate_FusesSubsetsEqualUpToExpansion) {
+    InPlaceUpdate program(1, 0, std::nullopt, true);
+    EXPECT_TRUE(program.fuse());
+    ASSERT_EQ(program.builder.subject().root().size(), 1);
+}
+
+// Iteration i reads A[i + 1], which iteration i + 1 overwrites before it would read it: no fusion.
+TEST(LoopFusionPassTest, InPlaceUpdate_KeepsAShiftedRead) {
+    InPlaceUpdate program(1, 1);
+    EXPECT_FALSE(program.fuse());
+    EXPECT_EQ(program.builder.subject().root().size(), 2);
+}
+
+// The consumer also reads A[j + 1], so A is not accessed at one element per iteration: no fusion.
+TEST(LoopFusionPassTest, InPlaceUpdate_KeepsAConsumerReadingAnotherElement) {
+    InPlaceUpdate program(1, 0, 1);
+    EXPECT_FALSE(program.fuse());
+    EXPECT_EQ(program.builder.subject().root().size(), 2);
+}
+
+// A[i] = 0, then a reduction A[i] += B[N i + k] over k: the producer only writes A, so the consumer overwrites what
+// it wrote rather than what it read. Without hoisting initializations into reductions, as simplify runs fusion, no
+// fusion.
+TEST(LoopFusionPassTest, InPlaceUpdate_KeepsAnInitializationOfAReduction) {
+    builder::StructuredSDFGBuilder builder("sdfg_test", FunctionType_CPU);
+    types::Scalar element(types::PrimitiveType::Float);
+    types::Pointer pointer(element);
+    types::Scalar counter(types::PrimitiveType::Int64);
+    builder.add_container("N", counter, true);
+    builder.add_container("A", pointer, true);
+    builder.add_container("B", pointer, true);
+    auto& root = builder.subject().root();
+    auto map = [&](structured_control_flow::Sequence& scope, const std::string& name) -> structured_control_flow::Map& {
+        builder.add_container(name, counter);
+        auto iv = symbolic::symbol(name);
+        return builder.add_map(
+            scope,
+            iv,
+            symbolic::Lt(iv, symbolic::symbol("N")),
+            symbolic::zero(),
+            symbolic::add(iv, symbolic::one()),
+            structured_control_flow::ScheduleType_Sequential::create()
+        );
+    };
+    auto& init = map(root, "i");
+    auto& zero = builder.add_block(init.root());
+    auto& assign = builder.add_tasklet(zero, data_flow::TaskletCode::assign, "_out", {"_in"});
+    builder.add_computational_memlet(zero, builder.add_constant(zero, "0.0", element), assign, "_in", {});
+    builder.add_computational_memlet(zero, assign, "_out", builder.add_access(zero, "A"), {init.indvar()}, pointer);
+
+    auto& rows = map(root, "j");
+    builder.add_container("k", counter);
+    auto k = symbolic::symbol("k");
+    auto& reduce = builder.add_for(
+        rows.root(), k, symbolic::Lt(k, symbolic::symbol("N")), symbolic::zero(), symbolic::add(k, symbolic::one())
+    );
+    auto& sum = builder.add_block(reduce.root());
+    auto& add = builder.add_tasklet(sum, data_flow::TaskletCode::fp_add, "_out", {"_in1", "_in2"});
+    auto j = rows.indvar();
+    builder.add_computational_memlet(sum, builder.add_access(sum, "A"), add, "_in1", {j}, pointer);
+    builder.add_computational_memlet(
+        sum,
+        builder.add_access(sum, "B"),
+        add,
+        "_in2",
+        {symbolic::add(symbolic::mul(symbolic::symbol("N"), j), k)},
+        pointer
+    );
+    builder.add_computational_memlet(sum, add, "_out", builder.add_access(sum, "A"), {j}, pointer);
+
+    analysis::AnalysisManager analysis_manager(builder.subject());
+    LoopFusionPass pass({.allow_init_hoist = false});
+    EXPECT_FALSE(pass.run_pass(builder, analysis_manager));
+    EXPECT_EQ(root.size(), 2);
 }

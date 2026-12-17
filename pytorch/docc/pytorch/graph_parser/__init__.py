@@ -22,6 +22,7 @@ from docc.sdfg import (
     Tensor,
     Scalar,
     Pointer,
+    StorageType,
     DebugInfo,
     Block,
     ConstantNode,
@@ -276,6 +277,22 @@ class GraphParser(GraphParserBase):
                 node, self.example_input[desc.idx]
             )
             self._arguments.append(self.example_input[desc.idx])
+
+            # The caller's tensor bounds every access, also those at offsets that data selects, where no analysis of
+            # the accesses can; recorded where its size is concrete.
+            if (
+                sdfg_tensor is not None
+                and isinstance(sdfg_type, Pointer)
+                and isinstance(sdfg_type.pointee_type, Scalar)
+            ):
+                size: str = Tensor(
+                    sdfg_tensor.element_type, sdfg_tensor.shape
+                ).allocation_size()
+                if size.isdigit():
+                    sdfg_type = Pointer(
+                        sdfg_type.pointee_type,
+                        StorageType(StorageType.CPU_Stack().value, size),
+                    )
 
             self.builder.add_container(container_name, sdfg_type, is_argument=True)
             self.metadata.add_container(

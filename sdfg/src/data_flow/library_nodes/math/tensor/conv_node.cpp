@@ -424,18 +424,17 @@ passes::LibNodeExpander::ExpandOutcome ConvNode::
         auto& W_access = standalone->add_indirect_read_access(comp_block, W_INPUT_IDX);
         auto& accum_access_in = builder.add_access(comp_block, accum_container, this->debug_info_);
         auto& accum_access_out = builder.add_access(comp_block, accum_container, this->debug_info_);
-        auto& tasklet = builder.add_tasklet(
-            comp_block, data_flow::TaskletCode::fp_fma, "_out", {"_in1", "_in2", "_in3"}, this->debug_info_
+        auto [multiply, addition] = builder.add_multiply_add(comp_block, base_type.primitive_type(), this->debug_info_);
+        builder.add_computational_memlet(
+            comp_block, X_access, multiply, "_in1", X_subset, b.iedge_X->base_type(), b.iedge_X->debug_info()
         );
         builder.add_computational_memlet(
-            comp_block, X_access, tasklet, "_in1", X_subset, b.iedge_X->base_type(), b.iedge_X->debug_info()
+            comp_block, W_access, multiply, "_in2", W_subset, b.iedge_W->base_type(), b.iedge_W->debug_info()
         );
-        builder.add_computational_memlet(
-            comp_block, W_access, tasklet, "_in2", W_subset, b.iedge_W->base_type(), b.iedge_W->debug_info()
-        );
-        builder.add_computational_memlet(comp_block, accum_access_in, tasklet, "_in3", {}, base_type, this->debug_info_);
         builder
-            .add_computational_memlet(comp_block, tasklet, "_out", accum_access_out, {}, base_type, this->debug_info_);
+            .add_computational_memlet(comp_block, accum_access_in, addition, "_in2", {}, base_type, this->debug_info_);
+        builder
+            .add_computational_memlet(comp_block, addition, "_out", accum_access_out, {}, base_type, this->debug_info_);
     }
 
     // Determine subsets for output

@@ -35,11 +35,11 @@ public:
 
 protected:
     types::StorageType local_device_storage_type() override {
-        return types::StorageType("NV_Generic");
+        return types::StorageType::NV_Generic();
     }
 
     types::StorageType global_device_storage_type(symbolic::Expression arg_size) override {
-        return types::StorageType("NV_Generic", arg_size);
+        return types::StorageType::NV_Generic(arg_size);
     }
 
     ScheduleType transformed_schedule_type() override {

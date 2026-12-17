@@ -2579,10 +2579,10 @@ TEST(LoopCarriedDependencyAnalysisTest, CMathFmaAddendReduction) {
     EXPECT_TRUE(lcd.is_reduction_only(loop));
 }
 
-// for (i) { B = B - A[i]; }  fp_sub is neither associative nor commutative, so
-// despite the RAW carry it is NOT recognised as a reduction.
-TEST(LoopCarriedDependencyAnalysisTest, NonAssociativeSub_NotReduction) {
-    builder::StructuredSDFGBuilder builder("sdfg_test", FunctionType_CPU);
+namespace {
+
+/// for (i) { B = B - A[i]; }, or B = A[i] - B if @p accumulator_subtracted.
+structured_control_flow::For& build_subtraction_loop(builder::StructuredSDFGBuilder& builder, bool accumulator_subtracted) {
     auto& sdfg = builder.subject();
     auto& root = sdfg.root();
 
@@ -2609,18 +2609,38 @@ TEST(LoopCarriedDependencyAnalysisTest, NonAssociativeSub_NotReduction) {
     auto& b_in = builder.add_access(block, "B");
     auto& b_out = builder.add_access(block, "B");
     auto& tasklet = builder.add_tasklet(block, data_flow::TaskletCode::fp_sub, "_out", {"_in1", "_in2"});
-    builder.add_computational_memlet(block, b_in, tasklet, "_in1", {});
-    builder.add_computational_memlet(block, a, tasklet, "_in2", {indvar}, edge_desc);
+    builder.add_computational_memlet(block, b_in, tasklet, accumulator_subtracted ? "_in2" : "_in1", {});
+    builder.add_computational_memlet(block, a, tasklet, accumulator_subtracted ? "_in1" : "_in2", {indvar}, edge_desc);
     builder.add_computational_memlet(block, tasklet, "_out", b_out, {});
+    return loop;
+}
 
-    analysis::AnalysisManager analysis_manager(sdfg);
+} // namespace
+
+// for (i) { B = B - A[i]; } adds -A[i] to B: an additive reduction over the minuend.
+TEST(LoopCarriedDependencyAnalysisTest, SubtractionFromAccumulator_AddReduction) {
+    builder::StructuredSDFGBuilder builder("sdfg_test", FunctionType_CPU);
+    auto& loop = build_subtraction_loop(builder, false);
+
+    analysis::AnalysisManager analysis_manager(builder.subject());
     auto& lcd = analysis_manager.get<LoopCarriedDependencyAnalysis>();
 
-    // RAW carry exists ...
+    ASSERT_EQ(lcd.reductions(loop).size(), 1);
+    EXPECT_EQ(lcd.reductions(loop)[0].container, "B");
+    EXPECT_EQ(lcd.reductions(loop)[0].operation, structured_control_flow::ReductionOperation::Add);
+    EXPECT_TRUE(lcd.is_reduction_only(loop));
+}
+
+// for (i) { B = A[i] - B; } alternates the sign of B: despite the RAW carry, not a reduction.
+TEST(LoopCarriedDependencyAnalysisTest, AccumulatorSubtracted_NotReduction) {
+    builder::StructuredSDFGBuilder builder("sdfg_test", FunctionType_CPU);
+    auto& loop = build_subtraction_loop(builder, true);
+
+    analysis::AnalysisManager analysis_manager(builder.subject());
+    auto& lcd = analysis_manager.get<LoopCarriedDependencyAnalysis>();
+
     EXPECT_TRUE(lcd.has_loop_carried_raw(loop));
-    // ... but it is not a reduction.
     EXPECT_FALSE(lcd.has_reductions(loop));
-    EXPECT_TRUE(lcd.reductions(loop).empty());
     EXPECT_FALSE(lcd.is_reduction_only(loop));
 }
 

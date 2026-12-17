@@ -262,7 +262,7 @@ class TorchProgram(DoccProgram):
         # built binary (the on-disk hash already accounts for these options).
         mem_cache_key = (
             f"{cache_key}|{self.options.capture_args}|{self.options.instrumentation_mode}|"
-            f"{self.options.remote_tuning}|{self.options.fp_contract}|{self.options.contraction_precision}|{self.options.rocm_async_alloc}"
+            f"{self.options.remote_tuning}|{self.options.fuse_fma}|{self.options.reciprocal_math}|{self.options.contraction_precision}|{self.options.rocm_async_alloc}"
         )
 
         cached_available = mem_cache_key in self.cache
@@ -293,7 +293,7 @@ class TorchProgram(DoccProgram):
                 except Exception:
                     pass
 
-            hash_input = f"{self.name}|{self.options.target}|{self.options.category}|{cache_key}|{model_code}|{self.options.capture_args}|{self.options.instrumentation_mode}|{self.options.remote_tuning}|{self.options.approximate_math}|{self.options.fp_contract}|{self.options.contraction_precision}|{self.options.rocm_async_alloc}".encode(
+            hash_input = f"{self.name}|{self.options.target}|{self.options.category}|{cache_key}|{model_code}|{self.options.capture_args}|{self.options.instrumentation_mode}|{self.options.remote_tuning}|{self.options.approximate_math}|{self.options.fuse_fma}|{self.options.reciprocal_math}|{self.options.contraction_precision}|{self.options.rocm_async_alloc}".encode(
                 "utf-8"
             )
             stable_id = hashlib.sha256(hash_input).hexdigest()[:16]
