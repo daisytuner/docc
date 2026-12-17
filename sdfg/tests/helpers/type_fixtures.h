@@ -218,19 +218,4 @@ inline void expect_info(
         << "}, hint " << to_string(info.declared_hint);
 }
 
-/**
- * @brief Checks `TypeAnalysis::get_outer_type(container)` against @p expected (nullptr: no unique type).
- *
- * Prints both types on mismatch.
- */
-inline void expect_outer_type(
-    const analysis::TypeAnalysis& type_analysis, const std::string& container, const types::IType* expected
-) {
-    auto actual = type_analysis.get_outer_type(container);
-    bool equal = (actual == nullptr || expected == nullptr) ? actual == expected : *actual == *expected;
-    EXPECT_TRUE(equal) << "outer type of '" << container << "': expected "
-                       << (expected ? expected->print() : std::string("nullptr")) << ", got "
-                       << (actual ? actual->print() : std::string("nullptr"));
-}
-
 } // namespace sdfg::test
