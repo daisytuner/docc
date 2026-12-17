@@ -95,14 +95,14 @@ jobs:
           cd llvm/integration
 
           # Basic tests
-          pytest -v -n auto -rx basic_test.py
-          pytest -v -n auto -rx rtl_test.py
+          pytest -v -n auto --dist=worksteal -rx basic_test.py
+          pytest -v -n auto --dist=worksteal -rx rtl_test.py
 
           # PolyBench
-          pytest -v -n auto -rx polybench_cuda_test.py
+          pytest -v -n auto --dist=worksteal -rx polybench_cuda_test.py
 
           # Rodinia
-          pytest -v -n auto -rx rodinia_cuda_test.py
+          pytest -v -n auto --dist=worksteal -rx rodinia_cuda_test.py
 
       - name: LLVM Tests - Apps (nightly only)
         if: github.event_name == 'schedule'
@@ -116,7 +116,7 @@ jobs:
 
           cd llvm/integration
 
-          pytest -v -n auto -rx apps_cuda_test.py
+          pytest -v -n auto --dist=worksteal -rx apps_cuda_test.py
 
       - name: Python Tests
         env:
@@ -124,11 +124,11 @@ jobs:
         run: |
           export LD_LIBRARY_PATH=/usr/local/lib:$LD_LIBRARY_PATH
 
-          pytest -v -n auto python/tests/cuda -m "cuda"
-          pytest -v -n auto python/tests/python/ -m "cuda"
-          pytest -v -n auto python/tests/sdfg/ -m "cuda"
+          pytest -v -n auto --dist=worksteal python/tests/cuda -m "cuda"
+          pytest -v -n auto --dist=worksteal python/tests/python/ -m "cuda"
+          pytest -v -n auto --dist=worksteal python/tests/sdfg/ -m "cuda"
 
-          pytest -v -n auto python/benchmarks/ -k cuda
+          pytest -v -n auto --dist=worksteal python/benchmarks/ -k cuda
 
       - name: MLIR Tests
         env:
@@ -136,10 +136,10 @@ jobs:
         run: |
           export LD_LIBRARY_PATH=/usr/local/lib:$LD_LIBRARY_PATH
 
-          pytest -v -n auto mlir/integration -m "cuda"
+          pytest -v -n auto --dist=worksteal mlir/integration -m "cuda"
 
           # Segformer correctness test
-          # pytest -v -n auto mlir/benchmarks/torch/model_zoo/segformer.py -k "cuda"
+          # pytest -v -n auto --dist=worksteal mlir/benchmarks/torch/model_zoo/segformer.py -k "cuda"
 
       - name: PyTorch Tests
         run: |
@@ -150,4 +150,4 @@ jobs:
           .venv-pytorch/bin/pip install -r pytorch/requirements-cuda.txt
           export PYTHONPATH=$PWD/python:$PWD/pytorch
 
-          .venv-pytorch/bin/pytest -v -n auto pytorch/tests --target=cuda
+          .venv-pytorch/bin/pytest -v -n auto --dist=worksteal pytorch/tests --target=cuda
