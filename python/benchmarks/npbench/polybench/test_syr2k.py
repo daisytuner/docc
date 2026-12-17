@@ -40,11 +40,11 @@ def test_syr2k(target):
         )
     elif target == "sequential":
         verifier = SDFGVerification(
-            verification={"MAP": 4, "SEQUENTIAL": 6, "FOR": 2},
+            verification={"MAP": 4, "SEQUENTIAL": 7, "FOR": 3},
         )
     elif target == "openmp":
         verifier = SDFGVerification(
-            verification={"MAP": 4, "SEQUENTIAL": 6, "FOR": 2},
+            verification={"MAP": 4, "SEQUENTIAL": 7, "FOR": 3},
         )
     elif target == "cuda":
         verifier = SDFGVerification(
