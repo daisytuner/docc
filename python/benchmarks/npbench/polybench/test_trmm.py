@@ -45,22 +45,22 @@ def kernel(alpha, A, B):
 def test_trmm(target):
     if target == "none":
         verifier = SDFGVerification(
-            verification={"MAP": 4, "GEMM": 1, "SEQUENTIAL": 6, "FOR": 2}
+            verification={"MAP": 2, "GEMM": 1, "SEQUENTIAL": 4, "FOR": 2}
         )
     elif target == "sequential":
         verifier = SDFGVerification(
             verification={
-                "MAP": 4,
+                "MAP": 2,
                 "GEMM": 1,
-                "SEQUENTIAL": 6,
+                "SEQUENTIAL": 4,
                 "FOR": 2,
             }
         )
     elif target == "openmp":
         verifier = SDFGVerification(
             verification={
-                "CPU_PARALLEL": 2,
-                "MAP": 2,
+                "CPU_PARALLEL": 1,
+                "MAP": 1,
                 "GEMM": 1,
                 "SEQUENTIAL": 2,
                 "FOR": 2,

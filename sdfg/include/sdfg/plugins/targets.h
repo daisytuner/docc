@@ -22,6 +22,9 @@ struct TargetOptions {
     /// Whether simplify fuses multiplications feeding additions into fp_fma; unset takes the target's
     /// TargetPrecision::fuse_fma, see resolve_fuse_fma.
     std::optional<bool> fuse_fma;
+    /// Whether simplify divides by reciprocals; unset takes the target's TargetPrecision::reciprocal_math, see
+    /// resolve_reciprocal_math.
+    std::optional<bool> reciprocal_math;
     /// How Float and Double matmuls compute: native, int2 ... int8 (quantized), ozaki, ozaki1[:s] or ozaki2[:L]
     /// (emulated on Int8 matmuls); see fp_math::ContractionPrecision.
     std::string contraction_precision = "native";
@@ -76,6 +79,10 @@ struct TargetPrecision {
     /// TargetOptions::fuse_fma is unset (see fp_math::fuse_fmas). This changes results; false for a target that must
     /// round every product. Explicit fma calls always round once.
     bool fuse_fma = true;
+    /// Whether a division may multiply by the divisor's reciprocal instead, computed once per value, when
+    /// TargetOptions::reciprocal_math is unset (see fp_math::ReciprocalMathPass). This changes results, unless the
+    /// target divides by multiplying with a reciprocal anyway.
+    bool reciprocal_math = false;
     /// Whether quantized and Ozaki contractions multiply by their scales and compute in the contraction's own type, as
     /// a target without Double, floor or exact powers of two needs (fp_math::Rescaling::Direct); Ozaki then slices.
     bool direct_rescaling = false;
@@ -213,6 +220,12 @@ struct DoccTarget {
 /// @p target (TargetPrecision::fuse_fma), true without a target.
 [[nodiscard]] inline bool resolve_fuse_fma(const TargetOptions& options, const DoccTarget* target) {
     return options.fuse_fma.value_or(target ? target->safe_get_precision().fuse_fma : true);
+}
+
+/// Whether to divide by reciprocals: TargetOptions::reciprocal_math if set, else the default of @p target
+/// (TargetPrecision::reciprocal_math), false without a target.
+[[nodiscard]] inline bool resolve_reciprocal_math(const TargetOptions& options, const DoccTarget* target) {
+    return options.reciprocal_math.value_or(target ? target->safe_get_precision().reciprocal_math : false);
 }
 
 } // namespace docc::target

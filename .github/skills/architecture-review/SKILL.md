@@ -144,7 +144,16 @@ Only discuss consequences that are relevant and supported by the code or archite
 
 ## Output
 
-Produce the following sections.
+Produce the following sections in order. Put the Summary immediately after the
+assessment title, before any details.
+
+### Summary
+
+In 2–3 sentences, give the overall design verdict, highlight the most important
+architectural concern (if any), and say whether it needs action before merge.
+If no concerns were found, say so within the scope of the reviewed diff. Note
+any evidence gaps that could change the verdict, or explain why the assessment
+does not apply.
 
 ### Architectural Overview
 

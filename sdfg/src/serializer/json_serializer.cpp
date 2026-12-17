@@ -1,8 +1,10 @@
 #include "sdfg/serializer/json_serializer.h"
 
 #include <cassert>
+#include <map>
 #include <memory>
 #include <sdfg/data_flow/library_nodes/load_const_node.h>
+#include <set>
 #include <utility>
 #include <vector>
 
@@ -137,6 +139,28 @@ nlohmann::json JSONSerializer::serialize(
     j["metadata"] = nlohmann::json::object();
     for (const auto& entry : sdfg.metadata()) {
         j["metadata"][entry.first] = entry.second;
+    }
+
+    // Sorted by symbol, so equal SDFGs serialize equally.
+    std::map<std::string, const symbolic::Assumption*> assumptions;
+    for (const auto& [symbol, assumption] : sdfg.assumptions()) {
+        assumptions.emplace(symbol->get_name(), &assumption);
+    }
+    j["assumptions"] = nlohmann::json::array();
+    for (const auto& [name, assumption] : assumptions) {
+        nlohmann::json assumption_json;
+        assumption_json["symbol"] = name;
+        std::set<std::string> lower_bounds, upper_bounds;
+        for (const auto& lb : assumption->lower_bounds()) {
+            lower_bounds.insert(expression(lb));
+        }
+        for (const auto& ub : assumption->upper_bounds()) {
+            upper_bounds.insert(expression(ub));
+        }
+        assumption_json["lower_bounds"] = lower_bounds;
+        assumption_json["upper_bounds"] = upper_bounds;
+        assumption_json["constant"] = assumption->constant();
+        j["assumptions"].push_back(assumption_json);
     }
 
     // Walk the SDFG
@@ -622,6 +646,24 @@ std::unique_ptr<StructuredSDFG> JSONSerializer::deserialize(nlohmann::json& j) {
         }
         auto type = json_to_type(entry.value());
         builder.add_container(entry.key(), *type, false, false);
+    }
+
+    // Containers come with their types' bounds; add the ones recorded beyond those.
+    if (j.contains("assumptions")) {
+        for (const auto& assumption_json : j["assumptions"]) {
+            auto symbol = symbolic::symbol(assumption_json["symbol"].get<std::string>());
+            if (!builder.subject().has_assumption(symbol)) {
+                continue;
+            }
+            auto& assumption = builder.subject().assumption(symbol);
+            for (const auto& lb : assumption_json["lower_bounds"]) {
+                assumption.add_lower_bound(symbolic::parse(lb.get<std::string>()));
+            }
+            for (const auto& ub : assumption_json["upper_bounds"]) {
+                assumption.add_upper_bound(symbolic::parse(ub.get<std::string>()));
+            }
+            assumption.constant(assumption_json["constant"].get<bool>());
+        }
     }
 
     // deserialize root node

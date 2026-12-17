@@ -86,6 +86,27 @@ def test_arrays_multidim():
     assert a_type.pointee_type.primitive_type == docc.sdfg.PrimitiveType.Double
 
 
+@pytest.mark.parametrize("symbolic_shapes", [False, True])
+def test_arrays_record_allocation_size(symbolic_shapes):
+    @native(symbolic_shapes=symbolic_shapes)
+    def sized_func(A, B):
+        pass
+
+    A_arr = np.zeros((10, 20), dtype=np.float64)
+    B_arr = np.zeros((4, 6), dtype=np.float32)[:, ::2]
+    sdfg = sized_func.to_sdfg(A_arr, B_arr)
+
+    a_size = sdfg.type("A").storage_type.allocation_size
+    b_size = sdfg.type("B").storage_type.allocation_size
+    assert a_size is not None and b_size is not None
+    if symbolic_shapes:
+        assert "_s" in a_size
+    else:
+        assert a_size == "1600"
+        # A strided view spans up to its last element: (4 - 1) * 6 + (3 - 1) * 2 + 1 floats.
+        assert b_size == "92"
+
+
 def test_mixed_arguments():
     @native
     def mixed_func(N, A):

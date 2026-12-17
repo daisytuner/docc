@@ -23,6 +23,7 @@
 #include "sdfg/types/pointer.h"
 #include "sdfg/types/scalar.h"
 #include "sdfg/types/tensor.h"
+#include "sdfg/types/utils.h"
 
 namespace sdfg {
 namespace fp_math {
@@ -60,8 +61,15 @@ std::unique_ptr<types::IType> widen(const types::IType& type, const std::set<typ
         if (!pointee) {
             return nullptr;
         }
-        return std::make_unique<
-            types::Pointer>(pointer->storage_type(), pointer->alignment(), pointer->initializer(), *pointee);
+        // The buffer holds as many elements as before, each of the wider type.
+        auto storage = pointer->storage_type();
+        if (!storage.allocation_size().is_null()) {
+            auto bytes = symbolic::mul(storage.allocation_size(), types::get_type_size(*pointee, false));
+            storage.allocation_size(
+                symbolic::simplify(symbolic::div(bytes, types::get_type_size(pointer->pointee_type(), false)))
+            );
+        }
+        return std::make_unique<types::Pointer>(storage, pointer->alignment(), pointer->initializer(), *pointee);
     }
     if (auto* array = dynamic_cast<const types::Array*>(&type)) {
         auto element = widen(array->element_type(), widened);

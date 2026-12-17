@@ -243,6 +243,7 @@ PYBIND11_MODULE(_sdfg, m) {
         .def_readwrite<>("remote_tuning", &docc::target::TargetOptions::remote_tuning)
         .def_readwrite<>("use_new_fusion_in_simplify", &docc::target::TargetOptions::use_new_fusion_in_simplify)
         .def_readwrite<>("fuse_fma", &docc::target::TargetOptions::fuse_fma)
+        .def_readwrite<>("reciprocal_math", &docc::target::TargetOptions::reciprocal_math)
         .def_readwrite<>("contraction_precision", &docc::target::TargetOptions::contraction_precision)
         .def_readwrite<>("options", &docc::target::TargetOptions::options);
 

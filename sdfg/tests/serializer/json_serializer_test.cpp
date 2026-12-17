@@ -2138,6 +2138,29 @@ TEST(JSONSerializerTest, SerializeDeserialize) {
     EXPECT_EQ(sdfg_new->type(), FunctionType_CPU);
 }
 
+TEST(JSONSerializerTest, AssumptionsRoundTrip) {
+    sdfg::builder::StructuredSDFGBuilder builder("test_sdfg", FunctionType_CPU);
+    builder.add_container("N", sdfg::types::Scalar(sdfg::types::PrimitiveType::Int64), true);
+    builder.add_container("S", sdfg::types::Scalar(sdfg::types::PrimitiveType::Int64), true);
+    auto N = symbolic::symbol("N");
+    auto S = symbolic::symbol("S");
+    builder.subject().assumption(S).add_lower_bound(symbolic::one());
+    builder.subject().assumption(S).add_upper_bound(N);
+    builder.subject().assumption(S).constant(true);
+    auto sdfg = builder.move();
+
+    sdfg::serializer::JSONSerializer serializer;
+    auto j = serializer.serialize(*sdfg);
+    auto sdfg_new = serializer.deserialize(j);
+
+    auto& s = sdfg_new->assumption(S);
+    EXPECT_TRUE(s.contains_lower_bound(symbolic::one()));
+    EXPECT_TRUE(s.contains_upper_bound(N));
+    EXPECT_TRUE(s.constant());
+    EXPECT_FALSE(sdfg_new->assumption(N).constant());
+    EXPECT_EQ(serializer.serialize(*sdfg_new)["assumptions"], j["assumptions"]);
+}
+
 TEST(JSONSerializerTest, PerElementMetadataRoundTrips) {
     sdfg::builder::StructuredSDFGBuilder builder("test_sdfg", FunctionType_CPU);
     auto& loop = builder.add_map(

@@ -27,6 +27,7 @@
 #include <sdfg/fp_math/passes/contraction_precision.h>
 #include <sdfg/fp_math/passes/float_widening.h>
 #include <sdfg/fp_math/passes/fma_fusion.h>
+#include <sdfg/fp_math/passes/reciprocal_math.h>
 #include <sdfg/loops/passes/loop_normal_form.h>
 #include <sdfg/parallelization/passes/auto_parallelization.h>
 #include <sdfg/passes/dataflow/dead_data_elimination.h>
@@ -428,7 +429,10 @@ void PyStructuredSDFG::simplify(const docc::target::TargetOptions& options) {
     map_fusion.run(builder_opt, analysis_manager);
 
     // Fuse multiplications feeding additions into FMAs, or split all FMAs, as the user or the target chooses
-    sdfg::fp_math::fuse_fmas(builder_opt, analysis_manager, options, docc_context_.get_target_handler(options.target));
+    auto* target = docc_context_.get_target_handler(options.target);
+    sdfg::fp_math::fuse_fmas(builder_opt, analysis_manager, options, target);
+    // Divide by reciprocals, as the user or the target chooses
+    sdfg::fp_math::reciprocal_math(builder_opt, analysis_manager, options, target);
 
     sdfg::passes::CompileStatistics::exit_stage_if_enabled();
 }

@@ -36,23 +36,23 @@ def test_syr2k(target):
     verifier = None
     if target == "none":
         verifier = SDFGVerification(
-            verification={"MAP": 6, "SEQUENTIAL": 8, "FOR": 2},
+            verification={"MAP": 4, "SEQUENTIAL": 6, "FOR": 2},
         )
     elif target == "sequential":
         verifier = SDFGVerification(
-            verification={"MAP": 6, "SEQUENTIAL": 8, "FOR": 2},
+            verification={"MAP": 4, "SEQUENTIAL": 6, "FOR": 2},
         )
     elif target == "openmp":
         verifier = SDFGVerification(
-            verification={"MAP": 6, "SEQUENTIAL": 8, "FOR": 2},
+            verification={"MAP": 4, "SEQUENTIAL": 6, "FOR": 2},
         )
     elif target == "cuda":
         verifier = SDFGVerification(
-            verification={"MAP": 6, "SEQUENTIAL": 8, "FOR": 2},
+            verification={"MAP": 4, "SEQUENTIAL": 6, "FOR": 2},
         )
     elif target == "rocm":
         verifier = SDFGVerification(
-            verification={"MAP": 6, "SEQUENTIAL": 8, "FOR": 2},
+            verification={"MAP": 4, "SEQUENTIAL": 6, "FOR": 2},
         )
     run_pytest(initialize, kernel, PARAMETERS, target, verifier=verifier)
 

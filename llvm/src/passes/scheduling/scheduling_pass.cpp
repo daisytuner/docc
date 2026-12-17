@@ -5,6 +5,7 @@
 #include "docc/passes/dumps/dump_sdfg_pass.h"
 #include "sdfg/fp_math/passes/contraction_precision.h"
 #include "sdfg/fp_math/passes/fma_fusion.h"
+#include "sdfg/fp_math/passes/reciprocal_math.h"
 #include "sdfg/passes/rpc/daisytuner_rpc_context.h"
 #include "sdfg/passes/rpc/rpc_scheduling_pass.h"
 #include "sdfg/scheduling/target_scheduling.h"
@@ -45,6 +46,7 @@ llvm::PreservedAnalyses SchedulingPass::
     // C/C++ fuses only on request: fusing across statements, as FMAFusionPass does, rounds differently from clang's own
     // builds.
     options.fuse_fma = DOCC_FUSE_FMA == llvm::cl::BOU_TRUE;
+    options.reciprocal_math = DOCC_RECIPROCAL_MATH == llvm::cl::BOU_TRUE;
 
     registry.for_each_sdfg_modifiable(Module, [&](analysis::SDFGHolder&, sdfg::StructuredSDFG& sdfg) {
         sdfg::builder::StructuredSDFGBuilder builder(sdfg);
@@ -77,6 +79,7 @@ llvm::PreservedAnalyses SchedulingPass::
         }
 
         sdfg::fp_math::fuse_fmas(builder, analysis_manager, options, target);
+        sdfg::fp_math::reciprocal_math(builder, analysis_manager, options, target);
         sdfg::scheduling::schedule(context_, builder, analysis_manager, options, config);
     });
 
