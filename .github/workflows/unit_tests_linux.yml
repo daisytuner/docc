@@ -407,6 +407,8 @@ jobs:
         env:
           DOCC_ACCESS_TOKEN: ${{ secrets.DOCC_CI_TOKEN }}
         run: |
+          ./build/mlir/tests/docc_mlir_test
+
           pip install -r mlir/requirements.txt
 
           cd mlir/
