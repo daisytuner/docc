@@ -74,6 +74,7 @@ class _ResolvedDoccOptions(Protocol):
     device_residency: bool
     approximate_math: bool
     fuse_fma: Optional[bool]
+    reciprocal_math: Optional[bool]
     contraction_precision: str
     rocm_async_alloc: bool
     symbolic_shapes: bool
@@ -128,6 +129,10 @@ class DoccOptions:
     # every product is rounded. Explicit math.fma calls always round once. Unset stays None: the compiler
     # takes the target's default (TargetPrecision::fuse_fma, see resolve_fuse_fma).
     fuse_fma: Optional[bool] = None
+    # Like -freciprocal-math: divide by reciprocals computed once per value rather than once per use, which changes
+    # results. Unset stays None: the compiler takes the target's default (TargetPrecision::reciprocal_math, see
+    # resolve_reciprocal_math).
+    reciprocal_math: Optional[bool] = None
     # How Float and Double matmuls compute: "native" (the default of most targets); "int8" (or int2 ... int7)
     # quantizes them with a scale per row and column, losing accuracy; "ozaki", "ozaki1[:s]"
     # (slices) and "ozaki2[:L]" (moduli) emulate them on exact Int8 matmuls at the native
@@ -234,7 +239,7 @@ class DoccOptions:
             self.pass_options = {}
 
     # Left unset for the compiler to resolve against the target.
-    _COMPILER_RESOLVED = frozenset({"fuse_fma"})
+    _COMPILER_RESOLVED = frozenset({"fuse_fma", "reciprocal_math"})
 
     def _require_resolved(self) -> _ResolvedDoccOptions:
         unresolved = [
@@ -455,6 +460,7 @@ class DoccProgram(ABC):
                 ("category", options.category),
                 ("remote_tuning", options.remote_tuning),
                 ("fuse_fma", options.fuse_fma),
+                ("reciprocal_math", options.reciprocal_math),
                 ("contraction_precision", options.contraction_precision),
                 ("options", sdfg.options),
             ):

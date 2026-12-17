@@ -28,6 +28,7 @@ set(SOURCE_FILES
     src/fp_math/passes/approximate_math.cpp
     src/fp_math/passes/fma_fusion.cpp
     src/fp_math/passes/float_widening.cpp
+    src/fp_math/passes/reciprocal_math.cpp
     src/fp_math/transformations/ozaki_contraction.cpp
     src/fp_math/transformations/quantize_contraction.cpp
     src/fp_math/transformations/fuse_fma.cpp
