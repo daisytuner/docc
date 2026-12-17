@@ -278,6 +278,11 @@ protected:
      *
      * But this also requires a per-dataflow-graph state of data-handles-by-id. But this would also be what you would
      * want to emit LLVM-IR directly
+     *
+     * @brief Writes output @p output to the destination of @p oedge.
+     *
+     * A connector assigned to a whole pointer container declared with a different pointee hint (e.g. a `void*` device
+     * buffer into a container declared `int8_t (*)[5]`) is cast to the container's analysis::TypeAnalysis::declaration.
      */
     void copy_output(CodegenOutput& out, const DispatchOutput& output, const data_flow::Memlet& oedge) const;
 };

@@ -6,6 +6,7 @@
 #include "sdfg/codegen/language_extensions/c_language_extension.h"
 #include "sdfg/data_flow/library_node.h"
 #include "sdfg/data_flow/library_nodes/barrier_local_node.h"
+#include "sdfg/data_flow/library_nodes/stdlib/malloc.h"
 
 using namespace sdfg;
 
@@ -495,4 +496,32 @@ TEST(DataFlowDispatcherTest, DispatchRef_CastsToTheDeclaration) {
 
     // The member is stored opaque, so its address is a void**; tmp is declared double** through its hint.
     EXPECT_EQ(main_stream.str(), "{\n    tmp = (double **) &((S *) s)[0].member_0;\n}\n");
+}
+
+TEST(DataFlowDispatcherTest, LibraryNodeOutput_CastsToTheDeclaration) {
+    builder::StructuredSDFGBuilder builder("sdfg_a", FunctionType_CPU);
+    auto& root = builder.subject().root();
+
+    builder.add_container("b", types::Pointer(types::Scalar(types::PrimitiveType::Float)));
+
+    auto& block = builder.add_block(root);
+    auto& malloc_node = builder.add_library_node<stdlib::MallocNode>(block, DebugInfo(), symbolic::integer(16));
+    auto& access_node = builder.add_access(block, "b");
+    builder.add_computational_memlet(block, malloc_node, "_ret", access_node, {}, types::Pointer());
+
+    auto final_sdfg = builder.move();
+    analysis::AnalysisManager analysis_manager(*final_sdfg);
+
+    codegen::CLanguageExtension language_extension(*final_sdfg);
+    auto instrumentation = codegen::InstrumentationPlan::none(*final_sdfg);
+    codegen::DataFlowDispatcher
+        dispatcher(language_extension, *final_sdfg, analysis_manager, block.dataflow(), *instrumentation);
+
+    codegen::PrettyPrinter main_stream;
+    codegen::PrettyPrinter globals_printer;
+    codegen::CodeSnippetFactory snippet_factory;
+    dispatcher.dispatch(main_stream, globals_printer, snippet_factory);
+
+    // The node returns a void*; b is declared float* through its hint.
+    EXPECT_EQ(main_stream.str(), "{\n    void* _ret = ((void* ) malloc(16));\n    b = (float *) _ret;\n}\n");
 }
