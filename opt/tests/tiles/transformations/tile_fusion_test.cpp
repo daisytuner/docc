@@ -817,13 +817,15 @@ TEST(TileFusionTest, Jacobi1D_DoubleBufferContainers) {
 }
 
 /**
- * The double buffers of opaque pointer containers take their element from K1's reads.
+ * The double buffers of opaque pointer containers take their element from K1's reads,
+ * and the copies into them keep the pointer's declared storage.
  */
 TEST(TileFusionTest, Jacobi1D_OpaquePointerDoubleBuffers) {
     Jacobi1DFixture fixture;
     fixture.build(true);
     auto structured_sdfg = fixture.builder->move();
     builder::StructuredSDFGBuilder builder_opt(structured_sdfg);
+    builder_opt.change_type("A", types::Pointer(types::StorageType::NV_Global(), 0, ""));
     analysis::AnalysisManager analysis_manager(builder_opt.subject());
 
     auto* time_loop = dyn_cast<structured_control_flow::For*>(&builder_opt.subject().root().at(0));
@@ -855,6 +857,7 @@ TEST(TileFusionTest, Jacobi1D_OpaquePointerDoubleBuffers) {
 
     // Every access of A, including the copies into the buffers, is typed.
     size_t accesses = 0;
+    size_t global_reads = 0;
     std::function<void(structured_control_flow::ControlFlowNode&)> check;
     check = [&](structured_control_flow::ControlFlowNode& node) {
         if (auto* block = dyn_cast<structured_control_flow::Block*>(&node)) {
@@ -866,6 +869,9 @@ TEST(TileFusionTest, Jacobi1D_OpaquePointerDoubleBuffers) {
                 if (access != nullptr && access->data() == "A") {
                     accesses++;
                     EXPECT_NO_THROW(memlet.result_type(sdfg));
+                    if (memlet.base_type().storage_type() == types::StorageType::NV_Global()) {
+                        global_reads++;
+                    }
                 }
             }
         } else if (auto* seq = dyn_cast<structured_control_flow::Sequence*>(&node)) {
@@ -882,6 +888,7 @@ TEST(TileFusionTest, Jacobi1D_OpaquePointerDoubleBuffers) {
     };
     check(sdfg.root());
     EXPECT_GT(accesses, 0u);
+    EXPECT_GT(global_reads, 0u) << "Copies into the buffers should keep A's NV_Global storage";
 }
 
 /**
