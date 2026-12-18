@@ -278,12 +278,7 @@ void Lifting::visit_cfg() {
                         );
                         this->builder_.add_container(symbol, *condition_type);
 
-                        auto& cond_type = this->builder_.subject().type(symbol);
-                        assert(
-                            cond_type.type_id() == sdfg::types::TypeID::Scalar &&
-                            "BranchInst: Expected scalar type as condition"
-                        );
-                        auto& cond_scalar_type = static_cast<const sdfg::types::Scalar&>(cond_type);
+                        auto& cond_scalar_type = this->builder_.subject().scalar_type(symbol);
                         assert(
                             cond_scalar_type.primitive_type() == sdfg::types::PrimitiveType::Bool &&
                             "BranchInst: Expected bool type as condition"
@@ -605,17 +600,17 @@ sdfg::control_flow::State& Lifting::visit_AllocaInst(
 
     // Define Output
     std::string output = utils::get_name(instruction);
+    auto lifted_type = utils::get_type(
+        this->builder_,
+        this->anonymous_types_mapping_,
+        this->DL_,
+        instruction->getType(),
+        utils::get_storage_type(this->target_type_, 0)
+    );
     if (!this->builder_.subject().exists(output)) {
-        auto output_type = utils::get_type(
-            this->builder_,
-            this->anonymous_types_mapping_,
-            this->DL_,
-            instruction->getType(),
-            utils::get_storage_type(this->target_type_, 0)
-        );
-        this->builder_.add_container(output, *output_type);
+        this->builder_.add_container(output, *lifted_type);
     }
-    auto& output_type = this->builder_.subject().type(output);
+    auto& output_type = *lifted_type;
     assert(output_type.type_id() == sdfg::types::TypeID::Pointer && "AllocaInst: Expected pointer type as output");
 
     auto alloca_type = utils::get_type(
@@ -657,17 +652,17 @@ sdfg::control_flow::State& Lifting::visit_GetElementPtrInst(
 
     // Define Output
     std::string output = utils::get_name(instruction);
+    auto lifted_type = utils::get_type(
+        this->builder_,
+        this->anonymous_types_mapping_,
+        this->DL_,
+        instruction->getType(),
+        utils::get_storage_type(this->target_type_, 0)
+    );
     if (!this->builder_.subject().exists(output)) {
-        auto output_type = utils::get_type(
-            this->builder_,
-            this->anonymous_types_mapping_,
-            this->DL_,
-            instruction->getType(),
-            utils::get_storage_type(this->target_type_, 0)
-        );
-        this->builder_.add_container(output, *output_type);
+        this->builder_.add_container(output, *lifted_type);
     }
-    auto& output_type = this->builder_.subject().type(output);
+    auto& output_type = *lifted_type;
     assert(output_type.type_id() == sdfg::types::TypeID::Pointer && "GetElementPtrInst: Expected pointer type as output");
 
     // Define Input
@@ -677,9 +672,9 @@ sdfg::control_flow::State& Lifting::visit_GetElementPtrInst(
         input = sdfg::symbolic::__nullptr__()->get_name();
     } else {
         input = utils::find_const_name_to_sdfg_name(this->constants_mapping_, pointer_operand);
-        auto& input_type = this->builder_.subject().type(input);
         assert(
-            input_type.type_id() == sdfg::types::TypeID::Pointer && "GetElementPtrInst: Expected pointer type as input"
+            this->builder_.subject().kind(input) == sdfg::types::TypeID::Pointer &&
+            "GetElementPtrInst: Expected pointer type as input"
         );
     }
 
@@ -730,25 +725,27 @@ sdfg::control_flow::State& Lifting::visit_LoadInst(
 
     // Define Output
     std::string output = utils::get_name(instruction);
+    auto lifted_type = utils::get_type(
+        this->builder_,
+        this->anonymous_types_mapping_,
+        this->DL_,
+        instruction->getType(),
+        utils::get_storage_type(this->target_type_, 0)
+    );
     if (!this->builder_.subject().exists(output)) {
-        auto output_type = utils::get_type(
-            this->builder_,
-            this->anonymous_types_mapping_,
-            this->DL_,
-            instruction->getType(),
-            utils::get_storage_type(this->target_type_, 0)
-        );
-        this->builder_.add_container(output, *output_type);
+        this->builder_.add_container(output, *lifted_type);
     }
-    auto& output_type = this->builder_.subject().type(output);
+    auto& output_type = *lifted_type;
 
     // Define Input
     auto pointer_operand = instruction->getPointerOperand();
     assert(!utils::is_null_pointer(pointer_operand) && "LoadInst: Expected non-null pointer as source");
     std::string input = utils::find_const_name_to_sdfg_name(this->constants_mapping_, pointer_operand);
     assert(this->builder_.subject().exists(input));
-    auto& input_type = this->builder_.subject().type(input);
-    assert(input_type.type_id() == sdfg::types::TypeID::Pointer && "LoadInst: Expected pointer type as input");
+    assert(
+        this->builder_.subject().kind(input) == sdfg::types::TypeID::Pointer &&
+        "LoadInst: Expected pointer type as input"
+    );
 
     // Define Operation
     switch (output_type.type_id()) {
@@ -798,8 +795,10 @@ sdfg::control_flow::State& Lifting::visit_StoreInst(
     assert(!utils::is_null_pointer(output_operand) && "StoreInst: Expected non-null pointer as source");
     std::string output = utils::find_const_name_to_sdfg_name(this->constants_mapping_, output_operand);
     assert(this->builder_.subject().exists(output));
-    auto& output_type = this->builder_.subject().type(output);
-    assert(output_type.type_id() == sdfg::types::TypeID::Pointer && "StoreInst: Expected pointer type as output");
+    assert(
+        this->builder_.subject().kind(output) == sdfg::types::TypeID::Pointer &&
+        "StoreInst: Expected pointer type as output"
+    );
 
     // Define Input
     auto input_operand = instruction->getValueOperand();
@@ -846,7 +845,7 @@ sdfg::control_flow::State& Lifting::visit_StoreInst(
                 input_node = &this->builder_.add_constant(current_state, input, *input_type, dbg_info);
             } else {
                 std::string input = utils::find_const_name_to_sdfg_name(this->constants_mapping_, input_operand);
-                if (builder_.subject().type(input).type_id() == sdfg::types::TypeID::Function) {
+                if (builder_.subject().kind(input) == sdfg::types::TypeID::Function) {
                     // LLVM IR provides a pointer to a function but in the SDFG its a function. Currently, we cannot
                     // handle this.
                     throw NotImplementedException(
@@ -880,22 +879,22 @@ sdfg::control_flow::State& Lifting::visit_PHINode(
 
     // Define Output
     std::string output = utils::get_name(instruction);
+    auto lifted_type = utils::get_type(
+        this->builder_,
+        this->anonymous_types_mapping_,
+        this->DL_,
+        instruction->getType(),
+        utils::get_storage_type(this->target_type_, 0)
+    );
     if (!this->builder_.subject().exists(output)) {
-        auto output_type = utils::get_type(
-            this->builder_,
-            this->anonymous_types_mapping_,
-            this->DL_,
-            instruction->getType(),
-            utils::get_storage_type(this->target_type_, 0)
-        );
         assert(
-            (output_type->type_id() == sdfg::types::TypeID::Pointer ||
-             output_type->type_id() == sdfg::types::TypeID::Scalar) &&
+            (lifted_type->type_id() == sdfg::types::TypeID::Pointer ||
+             lifted_type->type_id() == sdfg::types::TypeID::Scalar) &&
             "PHINode: Expected pointer or scalar type as output"
         );
-        this->builder_.add_container(output, *output_type);
+        this->builder_.add_container(output, *lifted_type);
     }
-    auto& output_type = this->builder_.subject().type(output);
+    auto& output_type = *lifted_type;
 
     // Determine Input
     llvm::Value* phi_value = nullptr;
@@ -1038,17 +1037,17 @@ sdfg::control_flow::State& Lifting::visit_ICmpInst_symbolic(
 
     // Define Output
     std::string output_str = utils::get_name(instruction);
+    auto lifted_type = utils::get_type(
+        this->builder_,
+        this->anonymous_types_mapping_,
+        this->DL_,
+        instruction->getType(),
+        utils::get_storage_type(this->target_type_, 0)
+    );
     if (!this->builder_.subject().exists(output_str)) {
-        auto output_type = utils::get_type(
-            this->builder_,
-            this->anonymous_types_mapping_,
-            this->DL_,
-            instruction->getType(),
-            utils::get_storage_type(this->target_type_, 0)
-        );
-        this->builder_.add_container(output_str, *output_type);
+        this->builder_.add_container(output_str, *lifted_type);
     }
-    auto& output_type = this->builder_.subject().type(output_str);
+    auto& output_type = *lifted_type;
     assert(
         output_type.type_id() == sdfg::types::TypeID::Scalar &&
         output_type.primitive_type() == sdfg::types::PrimitiveType::Bool && "ICmpInst: Expected boolean type as output"
@@ -1168,17 +1167,17 @@ sdfg::control_flow::State& Lifting::visit_ICmpInst_dataflow(
 
     // Define Output
     std::string output = utils::get_name(instruction);
+    auto lifted_type = utils::get_type(
+        this->builder_,
+        this->anonymous_types_mapping_,
+        this->DL_,
+        instruction->getType(),
+        utils::get_storage_type(this->target_type_, 0)
+    );
     if (!this->builder_.subject().exists(output)) {
-        auto output_type = utils::get_type(
-            this->builder_,
-            this->anonymous_types_mapping_,
-            this->DL_,
-            instruction->getType(),
-            utils::get_storage_type(this->target_type_, 0)
-        );
-        this->builder_.add_container(output, *output_type);
+        this->builder_.add_container(output, *lifted_type);
     }
-    auto& output_type = this->builder_.subject().type(output);
+    auto& output_type = *lifted_type;
     assert(output_type.type_id() == sdfg::types::TypeID::Scalar && "ICmpInst: Expected scalar type as output");
 
     // Define Operation
@@ -1277,17 +1276,17 @@ sdfg::control_flow::State& Lifting::visit_SelectInst(
 
     // Define Output
     std::string output = utils::get_name(instruction);
+    auto lifted_type = utils::get_type(
+        this->builder_,
+        this->anonymous_types_mapping_,
+        this->DL_,
+        instruction->getType(),
+        utils::get_storage_type(this->target_type_, 0)
+    );
     if (!this->builder_.subject().exists(output)) {
-        auto output_type = utils::get_type(
-            this->builder_,
-            this->anonymous_types_mapping_,
-            this->DL_,
-            instruction->getType(),
-            utils::get_storage_type(this->target_type_, 0)
-        );
-        this->builder_.add_container(output, *output_type);
+        this->builder_.add_container(output, *lifted_type);
     }
-    auto& output_type = this->builder_.subject().type(output);
+    auto& output_type = *lifted_type;
     assert(
         (output_type.type_id() == sdfg::types::TypeID::Scalar ||
          output_type.type_id() == sdfg::types::TypeID::Pointer) &&
@@ -1458,17 +1457,17 @@ sdfg::control_flow::State& Lifting::visit_FCmpInst(
 
     // Define Output
     std::string output = utils::get_name(instruction);
+    auto lifted_type = utils::get_type(
+        this->builder_,
+        this->anonymous_types_mapping_,
+        this->DL_,
+        instruction->getType(),
+        utils::get_storage_type(this->target_type_, 0)
+    );
     if (!this->builder_.subject().exists(output)) {
-        auto output_type = utils::get_type(
-            this->builder_,
-            this->anonymous_types_mapping_,
-            this->DL_,
-            instruction->getType(),
-            utils::get_storage_type(this->target_type_, 0)
-        );
-        this->builder_.add_container(output, *output_type);
+        this->builder_.add_container(output, *lifted_type);
     }
-    auto& output_type = this->builder_.subject().type(output);
+    auto& output_type = *lifted_type;
     assert(
         (output_type.type_id() == sdfg::types::TypeID::Scalar ||
          output_type.type_id() == sdfg::types::TypeID::Structure) &&
@@ -1673,17 +1672,17 @@ sdfg::control_flow::State& Lifting::visit_UnaryOperator(
 
     // Define Output
     std::string output = utils::get_name(instruction);
+    auto lifted_type = utils::get_type(
+        this->builder_,
+        this->anonymous_types_mapping_,
+        this->DL_,
+        instruction->getType(),
+        utils::get_storage_type(this->target_type_, 0)
+    );
     if (!this->builder_.subject().exists(output)) {
-        auto output_type = utils::get_type(
-            this->builder_,
-            this->anonymous_types_mapping_,
-            this->DL_,
-            instruction->getType(),
-            utils::get_storage_type(this->target_type_, 0)
-        );
-        this->builder_.add_container(output, *output_type);
+        this->builder_.add_container(output, *lifted_type);
     }
-    auto& output_type = this->builder_.subject().type(output);
+    auto& output_type = *lifted_type;
     assert(
         (output_type.type_id() == sdfg::types::TypeID::Scalar ||
          output_type.type_id() == sdfg::types::TypeID::Structure) &&
@@ -1777,17 +1776,17 @@ sdfg::control_flow::State& Lifting::visit_BinaryOperator(
 
     // Define Output
     std::string output = utils::get_name(instruction);
+    auto lifted_type = utils::get_type(
+        this->builder_,
+        this->anonymous_types_mapping_,
+        this->DL_,
+        instruction->getType(),
+        utils::get_storage_type(this->target_type_, 0)
+    );
     if (!this->builder_.subject().exists(output)) {
-        auto output_type = utils::get_type(
-            this->builder_,
-            this->anonymous_types_mapping_,
-            this->DL_,
-            instruction->getType(),
-            utils::get_storage_type(this->target_type_, 0)
-        );
-        this->builder_.add_container(output, *output_type);
+        this->builder_.add_container(output, *lifted_type);
     }
-    auto& output_type = this->builder_.subject().type(output);
+    auto& output_type = *lifted_type;
     assert(
         (output_type.type_id() == sdfg::types::TypeID::Scalar ||
          output_type.type_id() == sdfg::types::TypeID::Structure) &&
@@ -2024,17 +2023,17 @@ sdfg::control_flow::State& Lifting::visit_CastInst(
 
     // Define Output
     std::string output = utils::get_name(instruction);
+    auto lifted_type = utils::get_type(
+        this->builder_,
+        this->anonymous_types_mapping_,
+        this->DL_,
+        instruction->getType(),
+        utils::get_storage_type(this->target_type_, 0)
+    );
     if (!this->builder_.subject().exists(output)) {
-        auto output_type = utils::get_type(
-            this->builder_,
-            this->anonymous_types_mapping_,
-            this->DL_,
-            instruction->getType(),
-            utils::get_storage_type(this->target_type_, 0)
-        );
-        this->builder_.add_container(output, *output_type);
+        this->builder_.add_container(output, *lifted_type);
     }
-    auto& output_type = this->builder_.subject().type(output);
+    auto& output_type = *lifted_type;
     assert(
         (output_type.type_id() == sdfg::types::TypeID::Scalar ||
          output_type.type_id() == sdfg::types::TypeID::Structure ||
