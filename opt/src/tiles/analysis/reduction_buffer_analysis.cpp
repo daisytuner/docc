@@ -625,9 +625,9 @@ ReductionBufferInfo ReductionBufferAnalysis::
         }
         auto& type_analysis = analysis_manager_->get<analysis::TypeAnalysis>();
         // Once materialized, the body accesses the (possibly widened) partials instead of the container.
-        const types::IType* type = type_analysis.element_type(container, &reduction);
+        const types::IType* type = type_analysis.element_type_or_hint(container, &reduction);
         if (!type) {
-            type = type_analysis.element_type_or_hint(container);
+            type = type_analysis.element_type(container);
         }
         if (!type && materialized) {
             const auto& properties = reduction.schedule_type().properties();

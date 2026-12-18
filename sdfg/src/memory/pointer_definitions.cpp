@@ -66,7 +66,7 @@ void PointerDefinitions::visit_block(
             continue;
         }
         auto access_node = static_cast<data_flow::AccessNode*>(node);
-        if (sdfg_.type(access_node->data()).type_id() != types::TypeID::Pointer) {
+        if (sdfg_.kind(access_node->data()) != types::TypeID::Pointer) {
             continue;
         }
 
@@ -154,7 +154,7 @@ void PointerDefinitions::visit_if_else(
             if (!sdfg_.exists(sym->get_name())) {
                 continue;
             }
-            if (sdfg_.type(sym->get_name()).type_id() != types::TypeID::Pointer) {
+            if (sdfg_.kind(sym->get_name()) != types::TypeID::Pointer) {
                 continue;
             }
 

@@ -1,4 +1,5 @@
 #include "sdfg/passes/memory/scalar_replacement.h"
+#include "sdfg/analysis/type_analysis.h"
 
 #include <map>
 #include <vector>
@@ -30,20 +31,32 @@ struct Candidate {
     std::vector<data_flow::Memlet*> accesses;
 };
 
+/**
+ * @brief The scalar a replacement of pointer @p container would take: the element of its memory if every access uses
+ * that same element, else nullptr.
+ *
+ * A replacement retypes every access to the element, which would turn a same-width view (a float slot read as an
+ * int) into a value conversion.
+ */
+const types::IType* element(const analysis::TypeAnalysis& type_analysis, const std::string& container) {
+    auto& info = type_analysis.info(container);
+    return info.cls == analysis::TypeClass::Homogeneous ? info.canonical : nullptr;
+}
+
 /// Classifies the transient pointers to scalars on the events of the pointer analyzers.
 struct ReplacementPolicy {
     const StructuredSDFG& sdfg;
     analysis::AssumptionsAnalysis& assumptions;
+    const analysis::TypeAnalysis& type_analysis;
     std::map<std::string, Candidate> candidates;
 
-    /// The candidate @p container is, if it is a transient pointer to scalars.
+    /// The candidate @p container is, if it is a transient pointer to memory that every access uses as one scalar.
     Candidate* of(const std::string& container) {
         if (auto found = candidates.find(container); found != candidates.end()) {
             return &found->second;
         }
-        auto pointer = dynamic_cast<const types::Pointer*>(&sdfg.type(container));
-        if (!sdfg.is_transient(container) || !pointer || !pointer->has_pointee_type() ||
-            !dynamic_cast<const types::Scalar*>(&pointer->pointee_type())) {
+        if (!sdfg.is_transient(container) || sdfg.kind(container) != types::TypeID::Pointer ||
+            !dynamic_cast<const types::Scalar*>(element(type_analysis, container))) {
             return nullptr;
         }
         return &candidates[container];
@@ -232,16 +245,22 @@ void remove(builder::StructuredSDFGBuilder& builder, structured_control_flow::Bl
 
 bool ScalarReplacement::run_pass(builder::StructuredSDFGBuilder& builder, analysis::AnalysisManager& analysis_manager) {
     auto& sdfg = builder.subject();
-    ReplacementPolicy policy{sdfg, analysis_manager.get<analysis::AssumptionsAnalysis>(), {}};
+    auto& type_analysis = analysis_manager.get<analysis::TypeAnalysis>();
+    ReplacementPolicy policy{sdfg, analysis_manager.get<analysis::AssumptionsAnalysis>(), type_analysis, {}};
     ReplacementVisitor visitor(sdfg, policy);
     visitor.dispatch(sdfg.root());
 
-    bool applied = false;
+    // The elements point into declarations and memlets that the replacements change, so copy them first.
+    std::map<std::string, std::unique_ptr<types::IType>> elements;
     for (auto& [container, candidate] : policy.candidates) {
-        if (!candidate.replaceable || candidate.accesses.empty()) {
-            continue;
+        if (candidate.replaceable && !candidate.accesses.empty()) {
+            elements[container] = element(type_analysis, container)->clone();
         }
-        auto element = static_cast<const types::Pointer&>(sdfg.type(container)).pointee_type().clone();
+    }
+
+    bool applied = false;
+    for (auto& [container, element] : elements) {
+        auto& candidate = policy.candidates.at(container);
         for (auto& [block, node] : candidate.lifetime) {
             remove(builder, *block, *node);
         }

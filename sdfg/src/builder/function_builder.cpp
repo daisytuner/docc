@@ -214,6 +214,26 @@ void FunctionBuilder::change_type(const std::string& name, const types::IType& t
     function.containers_[name] = type.clone();
 };
 
+void FunctionBuilder::copy_container(
+    const Function& from, const std::string& name, ContainerRole role, const std::string& new_name
+) const {
+    auto& copy = new_name.empty() ? name : new_name;
+    auto& declaration = from.type(name);
+    if (role == ContainerRole::External) {
+        this->add_external(copy, declaration, from.is_external(name) ? from.linkage_type(name) : LinkageType_External);
+    } else {
+        this->add_container(copy, declaration, role == ContainerRole::Argument);
+    }
+};
+
+void FunctionBuilder::change_storage_type(const std::string& name, const types::StorageType& storage_type) const {
+    auto entry = this->function().containers_.find(name);
+    if (entry == this->function().containers_.end()) {
+        throw InvalidSDFGException("Container " + name + " does not exist");
+    }
+    entry->second->storage_type(storage_type);
+};
+
 types::StructureDefinition& FunctionBuilder::add_structure(const std::string& name, bool is_packed) const {
     if (this->function().structures_.find(name) != this->function().structures_.end()) {
         throw InvalidSDFGException("Structure " + name + " already exists");

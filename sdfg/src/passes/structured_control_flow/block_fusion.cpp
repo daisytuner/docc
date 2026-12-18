@@ -8,6 +8,15 @@
 namespace sdfg {
 namespace passes {
 
+namespace {
+
+/// Whether @p container of @p function is a symbol: a pointer, or a value whose type is one (an integer scalar).
+bool is_symbol(const Function& function, const std::string& container) {
+    return function.kind(container) == types::TypeID::Pointer || function.value_type(container).is_symbol();
+}
+
+} // namespace
+
 BlockFusion::BlockFusion(
     builder::StructuredSDFGBuilder& builder, analysis::AnalysisManager& analysis_manager, bool ignore_libnodes
 )
@@ -30,8 +39,7 @@ bool BlockFusion::can_be_applied(data_flow::DataFlowGraph& first_graph, data_flo
             }
         } else if (auto access_node = dynamic_cast<const data_flow::AccessNode*>(&node)) {
             if (first_graph.in_degree(*access_node) > 0) {
-                auto& type = builder_.subject().type(access_node->data());
-                if (type.is_symbol()) {
+                if (is_symbol(builder_.subject(), access_node->data())) {
                     first_write_symbols.insert(access_node->data());
                 }
             }
@@ -45,8 +53,7 @@ bool BlockFusion::can_be_applied(data_flow::DataFlowGraph& first_graph, data_flo
             }
         } else if (auto access_node = dynamic_cast<const data_flow::AccessNode*>(&node)) {
             if (second_graph.in_degree(*access_node) > 0) {
-                auto& type = builder_.subject().type(access_node->data());
-                if (type.is_symbol()) {
+                if (is_symbol(builder_.subject(), access_node->data())) {
                     second_write_symbols.insert(access_node->data());
                 }
             }

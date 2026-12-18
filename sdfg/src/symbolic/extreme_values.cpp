@@ -1371,6 +1371,36 @@ SymEngine::RCP<const SymEngine::Basic> find_first_max(const Expression& expr) {
     return SymEngine::null;
 }
 
+/// @brief The sign of the coefficient with which @p max_node occurs in @p diff: +1 or -1 if @p diff is the Max itself
+/// or has it as a direct addend with a constant coefficient, 0 otherwise (unknown monotonicity).
+int max_coefficient_sign(const Expression& diff, const SymEngine::RCP<const SymEngine::Basic>& max_node) {
+    auto sign_of = [&](const SymEngine::RCP<const SymEngine::Basic>& term) {
+        if (term.get() == max_node.get() || symbolic::eq(term, max_node)) {
+            return 1;
+        }
+        if (!SymEngine::is_a<SymEngine::Mul>(*term)) {
+            return 0;
+        }
+        auto& mul = static_cast<const SymEngine::Mul&>(*term);
+        auto& factors = mul.get_dict();
+        if (factors.size() != 1 || !symbolic::eq(factors.begin()->first, max_node) ||
+            !symbolic::eq(factors.begin()->second, symbolic::one())) {
+            return 0;
+        }
+        auto& coefficient = *mul.get_coef();
+        return coefficient.is_positive() ? 1 : coefficient.is_negative() ? -1 : 0;
+    };
+    if (!SymEngine::is_a<SymEngine::Add>(*diff)) {
+        return sign_of(diff);
+    }
+    for (const auto& term : diff->get_args()) {
+        if (int sign = sign_of(term)) {
+            return sign;
+        }
+    }
+    return 0;
+}
+
 constexpr int kProofDepthLimit = 4;
 
 const SymbolSet kNoParameters;
@@ -1393,22 +1423,32 @@ struct ProofCtx {
 // or `diff > 0` (when strict=true).
 bool prove_ge_zero(const Expression& diff, const ProofCtx& ctx, bool strict, int depth);
 
-// Substitute the first Max subexpression with one of its args at a time, and
-// recurse: any successful branch proves the predicate for the original expr
-// because the substitution yields a sound LOWER bound on the residue.
+/// @brief Proves `diff >= 0` (`> 0` if @p strict) by substituting the first Max subexpression with each of its args.
+///
+/// With a positive coefficient, substituting any arg yields a lower bound on @p diff, so one proven branch suffices;
+/// with a negative coefficient (`-max(a, b) = min(-a, -b)`) every branch must be proven. A Max that is neither
+/// @p diff itself nor a direct addend with a constant coefficient is not descended.
 bool descend_max(const Expression& diff, const ProofCtx& ctx, bool strict, int depth) {
     auto max_node = find_first_max(diff);
     if (max_node.is_null()) {
         return false;
     }
+    int sign = max_coefficient_sign(diff, max_node);
+    if (sign == 0) {
+        return false;
+    }
     auto max_op = SymEngine::rcp_static_cast<const SymEngine::Max>(max_node);
     for (auto& arg : max_op->get_args()) {
         Expression replaced = symbolic::simplify(symbolic::expand(symbolic::subs(diff, max_node, arg)));
-        if (prove_ge_zero(replaced, ctx, strict, depth - 1)) {
+        bool proven = prove_ge_zero(replaced, ctx, strict, depth - 1);
+        if (sign > 0 && proven) {
             return true;
         }
+        if (sign < 0 && !proven) {
+            return false;
+        }
     }
-    return false;
+    return sign < 0;
 }
 
 // AND-style Min descent: when proving `e >= 0` (or `> 0`) and `e` contains a
@@ -1870,19 +1910,30 @@ namespace {
 
 bool prove_ge_zero_ba(const Expression& diff, BoundAnalysis& ba, bool strict, int depth);
 
+/// @brief descend_max for BoundAnalysis-based proofs.
 bool descend_max_ba(const Expression& diff, BoundAnalysis& ba, bool strict, int depth) {
     auto max_node = find_first_max(diff);
     if (max_node.is_null()) {
         return false;
     }
+    // With a positive coefficient, any argument bounds the residue from below; with a negative one, every argument
+    // must prove it.
+    int sign = max_coefficient_sign(diff, max_node);
+    if (sign == 0) {
+        return false;
+    }
     auto max_op = SymEngine::rcp_static_cast<const SymEngine::Max>(max_node);
     for (auto& arg : max_op->get_args()) {
         Expression replaced = symbolic::simplify(symbolic::expand(symbolic::subs(diff, max_node, arg)));
-        if (prove_ge_zero_ba(replaced, ba, strict, depth - 1)) {
+        bool proven = prove_ge_zero_ba(replaced, ba, strict, depth - 1);
+        if (sign > 0 && proven) {
             return true;
         }
+        if (sign < 0 && !proven) {
+            return false;
+        }
     }
-    return false;
+    return sign < 0;
 }
 
 bool descend_min_and_ba(const Expression& e, BoundAnalysis& ba, bool strict, int depth) {
