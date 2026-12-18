@@ -101,7 +101,7 @@ LogicalResult translateArithCMathBinaryOp(SDFGTranslator& translator, Op* op) {
 
     auto& builder = translator.builder();
     auto lhs_container = translator.get_or_create_container(lhs);
-    auto& lhs_container_type = builder.subject().type(lhs_container);
+    auto& lhs_container_type = builder.subject().value_type(lhs_container);
     auto rhs_container = translator.get_or_create_container(rhs);
     auto result_container = translator.get_or_create_container(result);
 
@@ -114,9 +114,9 @@ LogicalResult translateArithCMathBinaryOp(SDFGTranslator& translator, Op* op) {
         ::sdfg::math::cmath::CMathNode>(block, deb_info, function, lhs_container_type.primitive_type());
     builder.add_computational_memlet(block, lhs_access, libnode, "_in1", {}, lhs_container_type, deb_info);
     builder
-        .add_computational_memlet(block, rhs_access, libnode, "_in2", {}, builder.subject().type(rhs_container), deb_info);
+        .add_computational_memlet(block, rhs_access, libnode, "_in2", {}, builder.subject().value_type(rhs_container), deb_info);
     builder.add_computational_memlet(
-        block, libnode, "_out", result_access, {}, builder.subject().type(result_container), deb_info
+        block, libnode, "_out", result_access, {}, builder.subject().value_type(result_container), deb_info
     );
 
     return success();

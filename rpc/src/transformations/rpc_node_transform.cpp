@@ -409,12 +409,12 @@ void RPCNodeTransform::
             if (builder.subject().exists(container)) {
                 continue;
             }
-            auto& type = sdfg_response->type(container);
-            if (type.type_id() == sdfg::types::TypeID::Reference) {
-                auto& reference_type = dynamic_cast<const sdfg::codegen::Reference&>(type).reference_type();
+            if (sdfg_response->kind(container) == sdfg::types::TypeID::Reference) {
+                auto& reference_type =
+                    dynamic_cast<const sdfg::codegen::Reference&>(sdfg_response->value_type(container)).reference_type();
                 builder.add_container(container, reference_type, false, false);
             } else {
-                builder.add_container(container, type, false, false);
+                builder.copy_container(*sdfg_response, container, sdfg::ContainerRole::Transient);
             }
         }
 

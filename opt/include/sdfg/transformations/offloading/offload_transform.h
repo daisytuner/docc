@@ -46,15 +46,13 @@ protected:
 
     virtual std::string copy_prefix() = 0;
 
+    /// @brief Moves the containers in @p locals, which only the offloaded loop uses, to local_device_storage_type().
     template<class Container>
     void allocate_locals_on_device_stack(
         builder::StructuredSDFGBuilder& builder, analysis::AnalysisManager& analysis_manager, Container& locals
     ) {
-        auto& sdfg = builder.subject();
-
         for (auto& local : locals) {
-            const types::IType& type = sdfg.type(local);
-            type.storage_type() = local_device_storage_type(); // TODO useless
+            builder.change_storage_type(local, local_device_storage_type());
         }
     }
 

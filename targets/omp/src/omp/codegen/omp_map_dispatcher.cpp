@@ -121,7 +121,7 @@ void OMPMapDispatcher::dispatch_node(
     auto& arguments_analysis = analysis_manager.get<analysis::ArgumentsAnalysis>();
     std::vector<std::string> copies;
     for (auto& [container, argument] : arguments_analysis.arguments(analysis_manager, node_)) {
-        auto type = sdfg_.type(container).type_id();
+        auto type = sdfg_.kind(container);
         if (container == node_.indvar()->get_name() || sdfg_.is_external(container) ||
             assigned_variables.assigned.contains(container) ||
             (type != types::TypeID::Scalar && type != types::TypeID::Pointer)) {

@@ -31,8 +31,14 @@ namespace sdfg {
 
 namespace builder {
 class FunctionBuilder;
+class SDFGBuilder;
 class StructuredSDFGBuilder;
 } // namespace builder
+
+namespace serializer {
+class JSONSerializer;
+class CutoutSerializer;
+} // namespace serializer
 
 namespace analysis {
 class TypeAnalysis;
@@ -49,10 +55,22 @@ enum class ContainerRole { Transient, Argument, External };
 
 class Function {
     friend class sdfg::builder::FunctionBuilder;
+    friend class sdfg::builder::SDFGBuilder;
     friend class sdfg::builder::StructuredSDFGBuilder;
     friend class sdfg::analysis::TypeAnalysis;
+    friend class sdfg::serializer::JSONSerializer;
+    friend class sdfg::serializer::CutoutSerializer;
 
     types::Pointer opaque_pointer_;
+
+    /**
+     * @brief The declaration of @p name as stored, without restoring its pointee.
+     *
+     * Raw access for those that store or reproduce declarations: builders, serializers and analysis::TypeAnalysis.
+     *
+     * @throws InvalidSDFGException if @p name is not declared
+     */
+    const types::IType& raw_type(const std::string& name) const;
 
     /**
      * @brief The pointee recorded with the pointer declaration of @p name, or nullptr if there is none.
@@ -129,6 +147,9 @@ public:
         return std::views::keys(this->containers_);
     };
 
+    /// @deprecated Use kind(), storage_type(), value_type() or scalar_type(), or analysis::TypeAnalysis::declaration
+    /// for a whole declaration.
+    [[deprecated("use kind/storage_type/value_type/scalar_type or analysis::TypeAnalysis::declaration")]]
     const types::IType& type(const std::string& name) const;
 
     /// @brief The kind of @p name's declaration (scalar, pointer, array, structure, function, ...).

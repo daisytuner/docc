@@ -188,7 +188,7 @@ void TenstorrentMapDispatcher::generate_movement_kernel(
 
     auto& indvar = map_.indvar();
     auto& indvar_name = indvar->get_name();
-    auto& indvar_type = sdfg_.type(indvar_name);
+    auto& indvar_type = analysis_manager_.get<analysis::TypeAnalysis>().declaration(indvar_name);
     stream << language_extension_.declaration(indvar_name, indvar_type) << ";" << std::endl;
 
     stream << std::endl;
@@ -379,7 +379,7 @@ void TenstorrentMapDispatcher::generate_combined_kernel(
     int arg_idx = selected_args.size();
 
     for (const auto& [use_as, org] : scalar_args) {
-        auto& type = sdfg_.type(org);
+        auto& type = analysis_manager_.get<analysis::TypeAnalysis>().declaration(org);
         stream << language_extension_.declaration(org, type) << " = get_arg_val<"
                << language_extension_.declaration("", type) << ">(" << arg_idx << ");" << std::endl;
         selected_args.emplace_back(LiteralArg{use_as});
@@ -443,7 +443,6 @@ void TenstorrentMapDispatcher::generate_combined_kernel(
     }
 
     auto& indvar_name = map_.indvar()->get_name();
-    auto& indvar_type = sdfg_.type(map_.indvar()->get_name());
     auto stride = map_.stride();
 
     stream << "uint32_t tt_last_unit = tt_first_unit + tt_work_units;" << std::endl;
@@ -548,13 +547,13 @@ void TenstorrentMapDispatcher::generate_combined_kernel(
 void TenstorrentMapDispatcher::
     emit_kernel_local_decls(codegen::PrettyPrinter& stream, const std::unordered_set<std::string>& locals) {
     for (auto& container : locals) {
-        auto& type = sdfg_.type(container);
+        auto& type = analysis_manager_.get<analysis::TypeAnalysis>().declaration(container);
 
         //        assert(type.storage_type().value() == StorageType_Tenstorrent_Local && "kernel-local var does not have
         //        TT type");
         // TODO types never set, also not for cuda
 
-        std::string val = this->language_extension_.declaration(container, sdfg_.type(container), false, true);
+        std::string val = this->language_extension_.declaration(container, type, false, true);
         if (!val.empty()) {
             stream << val;
             stream << ";" << std::endl;
@@ -637,7 +636,7 @@ TTKernelConfig TenstorrentMapDispatcher::generate_compute_kernel(
     int arg_idx = 0;
     for (const auto& [outer, org] : compute_args) {
         auto& meta = arg_meta.at(org);
-        auto& type = sdfg_.type(org);
+        auto& type = analysis_manager_.get<analysis::TypeAnalysis>().declaration(org);
         if (meta.is_scalar) {
             stream << language_extension_.declaration(org, type) << " = get_arg_val<"
                    << language_extension_.declaration("", type) << ">(" << arg_idx << ");" << std::endl;
@@ -671,7 +670,7 @@ TTKernelConfig TenstorrentMapDispatcher::generate_compute_kernel(
 
     auto& indvar = map_.indvar();
     auto& indvar_name = indvar->get_name();
-    auto& indvar_type = sdfg_.type(indvar_name);
+    auto& indvar_type = analysis_manager_.get<analysis::TypeAnalysis>().declaration(indvar_name);
     stream << language_extension_.declaration(indvar_name, indvar_type) << ";" << std::endl;
 
     stream << "for (uint32_t tile_idx = 0; tile_idx < " << language_extension_.expression(num_tiles)
@@ -779,10 +778,9 @@ void TenstorrentMapDispatcher::
     if (std::ranges::none_of(kernel_args, [&](const std::tuple<std::string, std::string>& arg) {
             return std::get<1>(arg) == name;
         })) {
-        auto& type = sdfg_.type(name);
         std::string use = name;
-        if (auto scalar = dynamic_cast<const types::Scalar*>(&type)) {
-            types::PrimitiveType primitiveType = scalar->primitive_type();
+        if (sdfg_.kind(name) == types::TypeID::Scalar) {
+            types::PrimitiveType primitiveType = sdfg_.scalar_type(name).primitive_type();
             if (primitiveType == types::Float) {
                 use = "reinterpret_cast<uint32_t&>(" + name + ")";
             } else if (primitiveType == types::Int32 || primitiveType == types::UInt16 ||
