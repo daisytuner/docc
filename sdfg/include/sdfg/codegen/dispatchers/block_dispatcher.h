@@ -80,6 +80,13 @@ private:
     const data_flow::DataFlowGraph& data_flow_graph_;
     const InstrumentationPlan& instrumentation_plan_;
 
+    /**
+     * @brief Emits a reference memlet: assigns the address of the source's subset to the destination.
+     *
+     * The address has the type the memlet computes, which can differ from the destination's declaration (e.g. the
+     * address of an opaque structure member assigned to a pointer declared with a pointee hint); it is then cast to
+     * the declaration (analysis::TypeAnalysis::declaration). Matching addresses are assigned as they are.
+     */
     void dispatch_ref(PrettyPrinter& stream, const data_flow::Memlet& memlet);
 
     void dispatch_deref_src(PrettyPrinter& stream, const data_flow::Memlet& memlet);
@@ -271,6 +278,11 @@ protected:
      *
      * But this also requires a per-dataflow-graph state of data-handles-by-id. But this would also be what you would
      * want to emit LLVM-IR directly
+     *
+     * @brief Writes output @p output to the destination of @p oedge.
+     *
+     * A connector assigned to a whole pointer container declared with a different pointee hint (e.g. a `void*` device
+     * buffer into a container declared `int8_t (*)[5]`) is cast to the container's analysis::TypeAnalysis::declaration.
      */
     void copy_output(CodegenOutput& out, const DispatchOutput& output, const data_flow::Memlet& oedge) const;
 };

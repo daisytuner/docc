@@ -144,6 +144,10 @@ public:
     /**
      * Validates the function.
      *
+     * Declarations must not have a pointee type (V4): pointers, also those in arrays, are declared opaque and their
+     * pointees are hints (pointee_hint). Function signatures are not checked; structure members are opaque by
+     * construction (types::StructureDefinition::add_member).
+     *
      * @throw InvalidSDFGException if the function is invalid
      */
     virtual void validate() const;

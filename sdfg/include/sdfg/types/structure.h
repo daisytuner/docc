@@ -164,6 +164,10 @@ public:
 
     /**
      * @brief Adds a member to this structure
+     *
+     * Pointer members are stored opaque (types::without_pointee, also for arrays of pointers) and their pointees are
+     * dropped: what a member points to is described by the memlets that access it, like for containers.
+     *
      * @param member_type The type of the member to add
      */
     void add_member(const IType& member_type);

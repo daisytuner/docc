@@ -48,3 +48,51 @@ TEST(StructuredSDFGTest, Metadata) {
     sdfg->remove_metadata("key");
     EXPECT_THROW(sdfg->metadata("key"), std::out_of_range);
 }
+
+namespace {
+
+/// A StructuredSDFG whose declarations are set directly, bypassing the builder's pointee stripping.
+class RawDeclarationSDFG : public StructuredSDFG {
+public:
+    RawDeclarationSDFG() : StructuredSDFG("sdfg_1", FunctionType_CPU) {
+    }
+
+    void declare(const std::string& name, const types::IType& type) {
+        this->containers_[name] = type.clone();
+    }
+};
+
+} // namespace
+
+TEST(StructuredSDFGTest, V4_TypedPointerDeclarationRejected) {
+    types::Scalar f(types::PrimitiveType::Float);
+    types::Pointer typed(f);
+
+    RawDeclarationSDFG pointer;
+    pointer.declare("p", typed);
+    EXPECT_THROW(pointer.validate(), InvalidSDFGException);
+
+    RawDeclarationSDFG array;
+    array.declare("a", types::Array(typed, symbolic::integer(4)));
+    EXPECT_THROW(array.validate(), InvalidSDFGException);
+
+    RawDeclarationSDFG opaque;
+    opaque.declare("p", types::Pointer());
+    opaque.declare("a", types::Array(types::Pointer(), symbolic::integer(4)));
+    EXPECT_NO_THROW(opaque.validate());
+}
+
+TEST(StructuredSDFGTest, V4_BuilderDeclarationsValidate) {
+    builder::StructuredSDFGBuilder builder("sdfg_1", FunctionType_CPU);
+    types::Scalar f(types::PrimitiveType::Float);
+    types::Pointer typed(f);
+    builder.add_container("p", typed, true);
+    builder.add_container("a", types::Array(typed, symbolic::integer(4)));
+    builder.add_container("g", typed, false, true);
+    // Function signatures keep their typed pointers (ABI).
+    types::Function signature(typed);
+    signature.add_param(typed);
+    builder.add_container("callee", signature, false, true);
+
+    EXPECT_NO_THROW(builder.subject().validate());
+}

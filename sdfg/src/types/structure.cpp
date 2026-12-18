@@ -1,6 +1,7 @@
 #include "sdfg/types/structure.h"
 
 #include "sdfg/types/scalar.h"
+#include "sdfg/types/utils.h"
 
 namespace sdfg {
 namespace types {
@@ -74,7 +75,8 @@ const IType& StructureDefinition::member_type(symbolic::Integer index) const {
 };
 
 void StructureDefinition::add_member(const IType& member_type) {
-    this->members_.push_back(member_type.clone());
+    std::unique_ptr<IType> dropped_pointee;
+    this->members_.push_back(without_pointee(member_type, dropped_pointee));
 };
 
 bool StructureDefinition::is_vector() const {
