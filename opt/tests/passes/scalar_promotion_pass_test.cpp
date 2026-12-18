@@ -74,7 +74,7 @@ TEST(ScalarPromotionPassTest, PromotesTheElementAReduceAccumulatesInto) {
     ASSERT_EQ(rows.root().size(), 3);
     auto& reduce = dynamic_cast<structured_control_flow::Reduce&>(rows.root().at(1));
     auto accumulator = reduce.reductions().front().container;
-    EXPECT_NE(dynamic_cast<const types::Scalar*>(&builder.subject().type(accumulator)), nullptr);
+    EXPECT_EQ(builder.subject().kind(accumulator), types::TypeID::Scalar);
 
     auto [loaded, element] = assigned(static_cast<structured_control_flow::Block&>(rows.root().at(0)), true);
     EXPECT_EQ(loaded, "c");

@@ -48,9 +48,9 @@ entry:
     sdfg::types::Scalar type_f32(sdfg::types::PrimitiveType::Float);
     sdfg::types::Pointer ptr_type;
 
-    EXPECT_EQ(sdfg->type("a"), type_i32);
-    EXPECT_EQ(sdfg->type("b"), type_f32);
-    EXPECT_EQ(sdfg->type("c"), ptr_type);
+    EXPECT_EQ(sdfg->value_type("a"), type_i32);
+    EXPECT_EQ(sdfg->value_type("b"), type_f32);
+    EXPECT_EQ(*declared_type(sdfg, "c"), ptr_type);
 }
 
 TEST(LiftingTest, VisitArguments_VarArg) {
@@ -193,8 +193,8 @@ entry:
     EXPECT_EQ(sdfg->external_object_type("__daisy_int_in_memoryIR_g"), ptr_type.pointee_type());
     EXPECT_EQ(sdfg->kind("__daisy_int_in_memoryIR_h"), sdfg::types::TypeID::Pointer);
     EXPECT_EQ(sdfg->external_object_type("__daisy_int_in_memoryIR_h"), ptr_type.pointee_type());
-    EXPECT_EQ(sdfg->type("__daisy_int_in_memoryIR_g").initializer(), "");
-    EXPECT_EQ(sdfg->type("__daisy_int_in_memoryIR_h").initializer(), "");
+    EXPECT_EQ(declared_type(sdfg, "__daisy_int_in_memoryIR_g")->initializer(), "");
+    EXPECT_EQ(declared_type(sdfg, "__daisy_int_in_memoryIR_h")->initializer(), "");
     EXPECT_EQ(sdfg->linkage_type("__daisy_int_in_memoryIR_g"), sdfg::LinkageType_External);
     EXPECT_EQ(sdfg->linkage_type("__daisy_int_in_memoryIR_h"), sdfg::LinkageType_External);
 }
@@ -245,8 +245,8 @@ entry:
     EXPECT_EQ(sdfg->external_object_type("__daisy_int_in_memoryIR_g"), ptr_type.pointee_type());
     EXPECT_EQ(sdfg->kind("__daisy_int_in_memoryIR_h"), sdfg::types::TypeID::Pointer);
     EXPECT_EQ(sdfg->external_object_type("__daisy_int_in_memoryIR_h"), ptr_type.pointee_type());
-    EXPECT_EQ(sdfg->type("__daisy_int_in_memoryIR_g").initializer(), "");
-    EXPECT_EQ(sdfg->type("__daisy_int_in_memoryIR_h").initializer(), "");
+    EXPECT_EQ(declared_type(sdfg, "__daisy_int_in_memoryIR_g")->initializer(), "");
+    EXPECT_EQ(declared_type(sdfg, "__daisy_int_in_memoryIR_h")->initializer(), "");
     EXPECT_EQ(sdfg->linkage_type("__daisy_int_in_memoryIR_g"), sdfg::LinkageType_External);
     EXPECT_EQ(sdfg->linkage_type("__daisy_int_in_memoryIR_h"), sdfg::LinkageType_External);
 }
@@ -298,8 +298,8 @@ entry:
     EXPECT_EQ(sdfg->external_object_type("__daisy_int_in_memoryIR_g"), ptr_type.pointee_type());
     EXPECT_EQ(sdfg->kind("__daisy_int_in_memoryIR_h"), sdfg::types::TypeID::Pointer);
     EXPECT_EQ(sdfg->external_object_type("__daisy_int_in_memoryIR_h"), ptr_structure_type.pointee_type());
-    EXPECT_EQ(sdfg->type("__daisy_int_in_memoryIR_g").initializer(), "");
-    EXPECT_EQ(sdfg->type("__daisy_int_in_memoryIR_h").initializer(), "");
+    EXPECT_EQ(declared_type(sdfg, "__daisy_int_in_memoryIR_g")->initializer(), "");
+    EXPECT_EQ(declared_type(sdfg, "__daisy_int_in_memoryIR_h")->initializer(), "");
     EXPECT_EQ(sdfg->linkage_type("__daisy_int_in_memoryIR_g"), sdfg::LinkageType_External);
     EXPECT_EQ(sdfg->linkage_type("__daisy_int_in_memoryIR_h"), sdfg::LinkageType_External);
 }
@@ -1935,9 +1935,9 @@ entry:
 
     sdfg::types::Scalar bool_type(sdfg::types::PrimitiveType::Bool);
     sdfg::types::Scalar int_type(sdfg::types::PrimitiveType::Int32);
-    EXPECT_EQ(sdfg->type("_0"), bool_type);
-    EXPECT_EQ(sdfg->type("i"), int_type);
-    EXPECT_EQ(sdfg->type("j"), int_type);
+    EXPECT_EQ(sdfg->value_type("_0"), bool_type);
+    EXPECT_EQ(sdfg->value_type("i"), int_type);
+    EXPECT_EQ(sdfg->value_type("j"), int_type);
 
     auto sym_0 = sdfg::symbolic::symbol("_0");
     auto sym_i = sdfg::symbolic::symbol("i");
@@ -1994,8 +1994,8 @@ entry:
 
     sdfg::types::Scalar bool_type(sdfg::types::PrimitiveType::Bool);
     sdfg::types::Scalar int_type(sdfg::types::PrimitiveType::Int32);
-    EXPECT_EQ(sdfg->type("_0"), bool_type);
-    EXPECT_EQ(sdfg->type("i"), int_type);
+    EXPECT_EQ(sdfg->value_type("_0"), bool_type);
+    EXPECT_EQ(sdfg->value_type("i"), int_type);
 
     auto sym_0 = sdfg::symbolic::symbol("_0");
     auto sym_i = sdfg::symbolic::symbol("i");
@@ -2322,9 +2322,9 @@ entry:
 
     sdfg::types::Scalar bool_type(sdfg::types::PrimitiveType::Bool);
     sdfg::types::Pointer ptr_type;
-    EXPECT_EQ(sdfg->type("_0"), bool_type);
-    EXPECT_EQ(sdfg->type("p"), ptr_type);
-    EXPECT_EQ(sdfg->type("q"), ptr_type);
+    EXPECT_EQ(sdfg->value_type("_0"), bool_type);
+    EXPECT_EQ(*declared_type(sdfg, "p"), ptr_type);
+    EXPECT_EQ(*declared_type(sdfg, "q"), ptr_type);
 
     auto sym_0 = sdfg::symbolic::symbol("_0");
     auto sym_p = sdfg::symbolic::symbol("p");
@@ -2381,8 +2381,8 @@ entry:
 
     sdfg::types::Scalar bool_type(sdfg::types::PrimitiveType::Bool);
     sdfg::types::Pointer ptr_type;
-    EXPECT_EQ(sdfg->type("_0"), bool_type);
-    EXPECT_EQ(sdfg->type("p"), ptr_type);
+    EXPECT_EQ(sdfg->value_type("_0"), bool_type);
+    EXPECT_EQ(*declared_type(sdfg, "p"), ptr_type);
 
     auto sym_0 = sdfg::symbolic::symbol("_0");
     auto sym_p = sdfg::symbolic::symbol("p");
@@ -2440,9 +2440,9 @@ entry:
 
     sdfg::types::Scalar bool_type(sdfg::types::PrimitiveType::Bool);
     sdfg::types::Pointer ptr_type;
-    EXPECT_EQ(sdfg->type("_0"), bool_type);
-    EXPECT_EQ(sdfg->type("p"), ptr_type);
-    EXPECT_EQ(sdfg->type("q"), ptr_type);
+    EXPECT_EQ(sdfg->value_type("_0"), bool_type);
+    EXPECT_EQ(*declared_type(sdfg, "p"), ptr_type);
+    EXPECT_EQ(*declared_type(sdfg, "q"), ptr_type);
 
     auto sym_0 = sdfg::symbolic::symbol("_0");
     auto sym_p = sdfg::symbolic::symbol("p");
@@ -3776,8 +3776,8 @@ entry:
 
     sdfg::types::Scalar base_type(sdfg::types::PrimitiveType::Float);
     sdfg::types::Scalar base_type_double(sdfg::types::PrimitiveType::Double);
-    EXPECT_EQ(sdfg->type("a"), base_type);
-    EXPECT_EQ(sdfg->type("_0"), base_type_double);
+    EXPECT_EQ(sdfg->value_type("a"), base_type);
+    EXPECT_EQ(sdfg->value_type("_0"), base_type_double);
 
     bool found_fpext = false;
     for (auto& state : sdfg->states()) {
@@ -3851,8 +3851,8 @@ entry:
 
     sdfg::types::Scalar base_type(sdfg::types::PrimitiveType::Double);
     sdfg::types::Scalar base_type_int32(sdfg::types::PrimitiveType::Int32);
-    EXPECT_EQ(sdfg->type("a"), base_type);
-    EXPECT_EQ(sdfg->type("_0"), base_type_int32);
+    EXPECT_EQ(sdfg->value_type("a"), base_type);
+    EXPECT_EQ(sdfg->value_type("_0"), base_type_int32);
 
     bool found_fptosi = false;
     for (auto& state : sdfg->states()) {
@@ -3927,8 +3927,8 @@ entry:
     sdfg::types::Scalar base_type(sdfg::types::PrimitiveType::Double);
     sdfg::types::Scalar base_type_int32(sdfg::types::PrimitiveType::Int32);
     sdfg::types::Scalar base_type_uint32(sdfg::types::PrimitiveType::UInt32);
-    EXPECT_EQ(sdfg->type("a"), base_type);
-    EXPECT_EQ(sdfg->type("_0"), base_type_int32);
+    EXPECT_EQ(sdfg->value_type("a"), base_type);
+    EXPECT_EQ(sdfg->value_type("_0"), base_type_int32);
 
     bool found_fptoui = false;
     for (auto& state : sdfg->states()) {
@@ -4002,8 +4002,8 @@ entry:
 
     sdfg::types::Scalar base_type(sdfg::types::PrimitiveType::Double);
     sdfg::types::Scalar base_type_float(sdfg::types::PrimitiveType::Float);
-    EXPECT_EQ(sdfg->type("a"), base_type);
-    EXPECT_EQ(sdfg->type("_0"), base_type_float);
+    EXPECT_EQ(sdfg->value_type("a"), base_type);
+    EXPECT_EQ(sdfg->value_type("_0"), base_type_float);
 
     bool found_fptrunc = false;
     for (auto& state : sdfg->states()) {
@@ -4077,8 +4077,8 @@ entry:
 
     sdfg::types::Scalar base_type(sdfg::types::PrimitiveType::Int32);
     sdfg::types::Scalar base_type_int64(sdfg::types::PrimitiveType::Int64);
-    EXPECT_EQ(sdfg->type("a"), base_type);
-    EXPECT_EQ(sdfg->type("_0"), base_type_int64);
+    EXPECT_EQ(sdfg->value_type("a"), base_type);
+    EXPECT_EQ(sdfg->value_type("_0"), base_type_int64);
 
     bool found_sext = false;
     for (auto& state : sdfg->states()) {
@@ -4152,8 +4152,8 @@ entry:
 
     sdfg::types::Scalar base_type(sdfg::types::PrimitiveType::Bool);
     sdfg::types::Scalar base_type_int32(sdfg::types::PrimitiveType::Int32);
-    EXPECT_EQ(sdfg->type("a"), base_type);
-    EXPECT_EQ(sdfg->type("_0"), base_type_int32);
+    EXPECT_EQ(sdfg->value_type("a"), base_type);
+    EXPECT_EQ(sdfg->value_type("_0"), base_type_int32);
 
     bool found_sext = false;
     for (auto& state : sdfg->states()) {
@@ -4240,8 +4240,8 @@ entry:
 
     sdfg::types::Scalar base_type(sdfg::types::PrimitiveType::Int64);
     sdfg::types::Scalar base_type_float(sdfg::types::PrimitiveType::Float);
-    EXPECT_EQ(sdfg->type("a"), base_type);
-    EXPECT_EQ(sdfg->type("_0"), base_type_float);
+    EXPECT_EQ(sdfg->value_type("a"), base_type);
+    EXPECT_EQ(sdfg->value_type("_0"), base_type_float);
 
     bool found_sitofp = false;
     for (auto& state : sdfg->states()) {
@@ -4315,8 +4315,8 @@ entry:
 
     sdfg::types::Scalar base_type(sdfg::types::PrimitiveType::Int32);
     sdfg::types::Scalar base_type_int16(sdfg::types::PrimitiveType::Int16);
-    EXPECT_EQ(sdfg->type("a"), base_type);
-    EXPECT_EQ(sdfg->type("_0"), base_type_int16);
+    EXPECT_EQ(sdfg->value_type("a"), base_type);
+    EXPECT_EQ(sdfg->value_type("_0"), base_type_int16);
 
     sdfg::types::Scalar ubase_type(sdfg::types::PrimitiveType::UInt32);
     sdfg::types::Scalar ubase_type_int16(sdfg::types::PrimitiveType::UInt16);
@@ -4394,8 +4394,8 @@ entry:
     sdfg::types::Scalar base_type(sdfg::types::PrimitiveType::Int32);
     sdfg::types::Scalar base_type_uint32(sdfg::types::PrimitiveType::UInt32);
     sdfg::types::Scalar base_type_float(sdfg::types::PrimitiveType::Float);
-    EXPECT_EQ(sdfg->type("a"), base_type);
-    EXPECT_EQ(sdfg->type("_0"), base_type_float);
+    EXPECT_EQ(sdfg->value_type("a"), base_type);
+    EXPECT_EQ(sdfg->value_type("_0"), base_type_float);
 
     bool found_uitofp = false;
     for (auto& state : sdfg->states()) {
@@ -4471,8 +4471,8 @@ entry:
     sdfg::types::Scalar base_type_int64(sdfg::types::PrimitiveType::Int64);
     sdfg::types::Scalar base_type_uint32(sdfg::types::PrimitiveType::UInt32);
     sdfg::types::Scalar base_type_uint64(sdfg::types::PrimitiveType::UInt64);
-    EXPECT_EQ(sdfg->type("a"), base_type_int32);
-    EXPECT_EQ(sdfg->type("_0"), base_type_int64);
+    EXPECT_EQ(sdfg->value_type("a"), base_type_int32);
+    EXPECT_EQ(sdfg->value_type("_0"), base_type_int64);
 
     bool found_zext = false;
     for (auto& state : sdfg->states()) {
@@ -4546,8 +4546,8 @@ entry:
 
     sdfg::types::Scalar base_type_int32(sdfg::types::PrimitiveType::Int32);
     sdfg::types::Scalar base_type_int64(sdfg::types::PrimitiveType::Int64);
-    EXPECT_EQ(sdfg->type("a"), base_type_int32);
-    EXPECT_EQ(sdfg->type("_0"), base_type_int64);
+    EXPECT_EQ(sdfg->value_type("a"), base_type_int32);
+    EXPECT_EQ(sdfg->value_type("_0"), base_type_int64);
 
     bool found_sext = false;
     for (auto& state : sdfg->states()) {
@@ -4785,8 +4785,8 @@ entry:
 
     sdfg::types::Pointer opaque_ptr;
     sdfg::types::Scalar base_type(sdfg::types::PrimitiveType::Int64);
-    EXPECT_EQ(sdfg->type("a"), opaque_ptr);
-    EXPECT_EQ(sdfg->type("_0"), base_type);
+    EXPECT_EQ(*declared_type(sdfg, "a"), opaque_ptr);
+    EXPECT_EQ(sdfg->value_type("_0"), base_type);
 
     bool found_cast = false;
     for (auto& edge : sdfg->edges()) {

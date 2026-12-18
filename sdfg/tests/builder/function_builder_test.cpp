@@ -22,7 +22,7 @@ TEST(FunctionBuilderTest, AddTransient) {
 
     EXPECT_EQ(sdfg->containers().size(), 1);
     EXPECT_EQ(sdfg->exists("i"), true);
-    EXPECT_EQ(sdfg->type("i"), types::Scalar(types::PrimitiveType::UInt64));
+    EXPECT_EQ(sdfg->value_type("i"), types::Scalar(types::PrimitiveType::UInt64));
     EXPECT_FALSE(sdfg->is_argument("i"));
     EXPECT_FALSE(sdfg->is_external("i"));
     EXPECT_TRUE(sdfg->is_transient("i"));
@@ -37,7 +37,7 @@ TEST(FunctionBuilderTest, AddArgument) {
 
     EXPECT_EQ(sdfg->containers().size(), 1);
     EXPECT_EQ(sdfg->exists("i"), true);
-    EXPECT_EQ(sdfg->type("i"), types::Scalar(types::PrimitiveType::UInt64));
+    EXPECT_EQ(sdfg->value_type("i"), types::Scalar(types::PrimitiveType::UInt64));
     EXPECT_TRUE(sdfg->is_argument("i"));
     EXPECT_FALSE(sdfg->is_external("i"));
     EXPECT_FALSE(sdfg->is_transient("i"));
@@ -52,7 +52,7 @@ TEST(FunctionBuilderTest, AddExternal) {
 
     EXPECT_EQ(sdfg->containers().size(), 1);
     EXPECT_EQ(sdfg->exists("i"), true);
-    EXPECT_EQ(sdfg->type("i"), types::Scalar(types::PrimitiveType::UInt64));
+    EXPECT_EQ(sdfg->value_type("i"), types::Scalar(types::PrimitiveType::UInt64));
     EXPECT_FALSE(sdfg->is_argument("i"));
     EXPECT_TRUE(sdfg->is_external("i"));
     EXPECT_FALSE(sdfg->is_transient("i"));
@@ -67,7 +67,7 @@ TEST(FunctionBuilderTest, AddExternal_LinkageType_External) {
 
     EXPECT_EQ(sdfg->containers().size(), 1);
     EXPECT_EQ(sdfg->exists("i"), true);
-    EXPECT_EQ(sdfg->type("i"), types::Scalar(types::PrimitiveType::UInt64));
+    EXPECT_EQ(sdfg->value_type("i"), types::Scalar(types::PrimitiveType::UInt64));
     EXPECT_FALSE(sdfg->is_argument("i"));
     EXPECT_TRUE(sdfg->is_external("i"));
     EXPECT_FALSE(sdfg->is_transient("i"));
@@ -83,7 +83,7 @@ TEST(FunctionBuilderTest, AddExternal_LinkageType_Internal) {
 
     EXPECT_EQ(sdfg->containers().size(), 1);
     EXPECT_EQ(sdfg->exists("i"), true);
-    EXPECT_EQ(sdfg->type("i"), types::Scalar(types::PrimitiveType::UInt64));
+    EXPECT_EQ(sdfg->value_type("i"), types::Scalar(types::PrimitiveType::UInt64));
     EXPECT_FALSE(sdfg->is_argument("i"));
     EXPECT_TRUE(sdfg->is_external("i"));
     EXPECT_FALSE(sdfg->is_transient("i"));
@@ -244,7 +244,7 @@ TEST(FunctionBuilderTest, DeclarationsAreStoredWithoutPointee) {
     EXPECT_EQ(*builder.declared_type("a"), pointers);
     auto sdfg = builder.move();
 
-    EXPECT_EQ(sdfg->type("p"), types::Pointer());
+    EXPECT_EQ(sdfg->kind("p"), types::TypeID::Pointer);
     EXPECT_EQ(sdfg->value_type("a"), types::Array(types::Pointer(), symbolic::integer(4)));
 }
 
