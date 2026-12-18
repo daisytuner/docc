@@ -1005,13 +1005,18 @@ void TileFusion::apply(builder::StructuredSDFGBuilder& builder, analysis::Analys
 
     for (const auto& cyc : cyclic_containers_) {
         auto& declared_type = sdfg.type(cyc.container);
-        bool is_pointer = dynamic_cast<const types::Pointer*>(&declared_type) != nullptr;
+        const auto* declared_pointer = dynamic_cast<const types::Pointer*>(&declared_type);
+        bool is_pointer = declared_pointer != nullptr;
         if (!is_pointer && dynamic_cast<const types::Array*>(&declared_type) == nullptr) {
             throw std::runtime_error("TileFusion: cyclic container '" + cyc.container + "' has unsupported type");
         }
         types::Scalar scalar_type(cyc.element);
         // Copies read the container as K1 does: a pointer through a flat index, an array by its declaration.
-        types::Pointer element_pointer(scalar_type);
+        // The pointer keeps the declaration's storage and alignment so e.g. device pointers stay typed as such.
+        types::Pointer element_pointer =
+            is_pointer
+                ? types::Pointer(declared_pointer->storage_type(), declared_pointer->alignment(), "", scalar_type)
+                : types::Pointer(scalar_type);
         const types::IType& container_type = is_pointer ? static_cast<const types::IType&>(element_pointer)
                                                         : declared_type;
 
