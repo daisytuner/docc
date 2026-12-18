@@ -5,6 +5,7 @@
 #include <cstddef>
 #include <list>
 #include <map>
+#include <queue>
 #include <set>
 #include <stdexcept>
 #include <string>
@@ -395,282 +396,79 @@ bool DataFlowGraph::is_valid_topological_order(const std::list<const DataFlowNod
     return true;
 }
 
-std::list<const DataFlowNode*> DataFlowGraph::boost_topological_sort() const {
-    auto order_vertices = graph::topological_sort(this->graph_);
-
-    std::list<const DataFlowNode*> order;
-    for (const auto& v : order_vertices) {
-        order.push_back(this->nodes_.at(v).get());
+// Total order on nodes, using the following rules: tasklets, then library nodes, then access nodes; within a kind by
+// code or data name. Element id breaks the remaining ties.
+static bool node_precedes(const DataFlowNode* a, const DataFlowNode* b) {
+    auto kind = [](const DataFlowNode* node) {
+        if (dynamic_cast<const Tasklet*>(node)) {
+            return 0;
+        }
+        if (dynamic_cast<const LibraryNode*>(node)) {
+            return 1;
+        }
+        if (dynamic_cast<const AccessNode*>(node)) {
+            return 2;
+        }
+        return 3;
+    };
+    if (kind(a) != kind(b)) {
+        return kind(a) < kind(b);
     }
-    return order;
+    if (const auto* tasklet_a = dynamic_cast<const Tasklet*>(a)) {
+        const auto* tasklet_b = static_cast<const Tasklet*>(b);
+        if (tasklet_a->code() != tasklet_b->code()) {
+            return tasklet_a->code() < tasklet_b->code();
+        }
+    } else if (const auto* libnode_a = dynamic_cast<const LibraryNode*>(a)) {
+        const auto* libnode_b = static_cast<const LibraryNode*>(b);
+        if (libnode_a->code().value() != libnode_b->code().value()) {
+            return libnode_a->code().value() < libnode_b->code().value();
+        }
+    } else if (const auto* access_a = dynamic_cast<const AccessNode*>(a)) {
+        const auto* access_b = static_cast<const AccessNode*>(b);
+        if (access_a->data() != access_b->data()) {
+            return access_a->data() < access_b->data();
+        }
+    }
+    return a->element_id() < b->element_id();
 }
 
-std::list<const DataFlowNode*> DataFlowGraph::semantic_topological_sort() const {
-    auto [num_components, components_map] = graph::weakly_connected_components(this->graph_);
-    std::vector<std::vector<graph::Vertex>> members(num_components);
-    for (auto [v, comp] : components_map) {
-        members[comp].push_back(v);
-    }
-
-    // Build deterministic topological sort for each weakly connected component
-    std::vector<std::list<const DataFlowNode*>> components(num_components);
-    for (size_t i = 0; i < num_components; i++) {
-        // Get all sinks of the current component
-        std::vector<const DataFlowNode*> sinks;
-        bool component_empty = true;
-        for (auto v : members[i]) {
-            component_empty = false;
-            if (boost::out_degree(v, this->graph_) == 0) {
-                sinks.push_back(this->nodes_.at(v).get());
-            }
-        }
-        if (sinks.size() == 0) {
-            if (component_empty) {
-                continue;
-            } else {
-                throw boost::not_a_dag();
-            }
-        }
-
-        // Create a queue with all sinks
-        std::list<const DataFlowNode*> queue;
-        queue.insert(queue.end(), sinks.begin(), sinks.end());
-
-        // Perform a reversed DFS for each element in the queue
-        std::unordered_map<const DataFlowNode*, std::list<const DataFlowNode*>> lists;
-        std::unordered_map<const DataFlowNode*, std::list<std::pair<const DataFlowNode*, long long>>> dependencies;
-        std::map<std::pair<const DataFlowNode*, long long>, const DataFlowNode*> backward_dependencies;
-        std::unordered_set<const DataFlowNode*> visited;
-        while (!queue.empty()) {
-            const auto* start = queue.front();
-            queue.pop_front();
-
-            if (visited.contains(start)) {
-                continue;
-            }
-
-            // Reversed DFS
-            lists.insert({start, {}});
-            dependencies.insert({start, {}});
-            std::stack<std::pair<const DataFlowNode*, const DataFlowNode*>> stack({{start, nullptr}});
-            while (!stack.empty()) {
-                const auto* current = stack.top().first;
-                const auto* successor = stack.top().second;
-                stack.pop();
-
-                // If multiple out edges, add to queue, add dependency, and skip
-                if (current != start && this->out_degree(*current) > 1) {
-                    queue.push_back(current);
-                    long long dependency_id = -1;
-                    if (const auto* code_node = dynamic_cast<const CodeNode*>(current)) {
-                        for (const auto& oedge : this->out_edges(*current)) {
-                            const auto* dst = &oedge.dst();
-                            if (dst == successor) {
-                                for (long long j = 0; j < code_node->outputs().size(); j++) {
-                                    if (oedge.src_conn() == code_node->output(j)) {
-                                        dependency_id = j;
-                                        break;
-                                    }
-                                }
-                                break;
-                            }
-                        }
-                    } else {
-                        std::vector<std::pair<const DataFlowNode*, size_t>> tmp_outputs;
-                        std::unordered_set<const DataFlowNode*> local_visited;
-                        for (const auto& oedge : this->out_edges(*current)) {
-                            const auto* dst = &oedge.dst();
-                            if (local_visited.contains(dst)) {
-                                continue;
-                            }
-                            local_visited.insert(dst);
-                            size_t value = 0;
-                            if (const auto* tasklet = dynamic_cast<const Tasklet*>(dst)) {
-                                value = tasklet->code();
-                            } else if (const auto* libnode = dynamic_cast<const LibraryNode*>(dst)) {
-                                value = 52;
-                                for (char c : libnode->code().value()) {
-                                    value += c;
-                                }
-                            }
-                            tmp_outputs.push_back({dst, value});
-                        }
-                        std::sort(tmp_outputs.begin(), tmp_outputs.end(), [](const auto& a, const auto& b) {
-                            return a.second > b.second ||
-                                   (a.second == b.second && a.first->element_id() < b.first->element_id());
-                        });
-                        for (long long j = 0; j < tmp_outputs.size(); j++) {
-                            if (tmp_outputs.at(j).first == successor) {
-                                dependency_id = j;
-                                break;
-                            }
-                        }
-                    }
-                    if (dependency_id == -1 || backward_dependencies.contains({current, dependency_id})) {
-                        throw std::runtime_error("Could not create dependency in topological sort");
-                    }
-                    dependencies.at(start).push_front({current, dependency_id});
-                    backward_dependencies.insert({{current, dependency_id}, start});
-                    continue;
-                }
-
-                // Put the current element in the list
-                if (visited.contains(current)) {
-                    throw boost::not_a_dag();
-                }
-                visited.insert(current);
-                lists.at(start).push_front(current);
-
-                // Put all predecessors on the stack
-                if (const auto* code_node = dynamic_cast<const CodeNode*>(current)) {
-                    std::unordered_set<const DataFlowNode*> local_visited;
-                    for (const auto& input : code_node->inputs()) {
-                        const Memlet* iedge = nullptr;
-                        for (const auto& in_edge : this->in_edges(*code_node)) {
-                            if (in_edge.dst_conn() == input) {
-                                iedge = &in_edge;
-                                break;
-                            }
-                        }
-                        if (!iedge) {
-                            continue;
-                        }
-                        const auto* src = &iedge->src();
-                        if (!local_visited.contains(src)) {
-                            local_visited.insert(src);
-                            stack.push({src, current});
-                        }
-                    }
-                } else {
-                    std::vector<std::pair<const DataFlowNode*, size_t>> tmp_inputs;
-                    std::unordered_set<const DataFlowNode*> local_visited;
-                    for (const auto& iedge : this->in_edges(*current)) {
-                        const auto* src = &iedge.src();
-                        if (local_visited.contains(src)) {
-                            continue;
-                        }
-                        local_visited.insert(src);
-                        size_t value = 0;
-                        if (const auto* tasklet = dynamic_cast<const Tasklet*>(src)) {
-                            value = tasklet->code();
-                        } else if (const auto* libnode = dynamic_cast<const LibraryNode*>(src)) {
-                            value = 52;
-                            for (char c : libnode->code().value()) {
-                                value += c;
-                            }
-                        }
-                        tmp_inputs.push_back({src, value});
-                    }
-                    std::sort(tmp_inputs.begin(), tmp_inputs.end(), [](const auto& a, const auto& b) {
-                        return a.second > b.second ||
-                               (a.second == b.second && a.first->element_id() < b.first->element_id());
-                    });
-                    for (auto& tmp_input : tmp_inputs) {
-                        stack.push({tmp_input.first, current});
-                    }
-                }
-            }
-        }
-
-        // Sort sinks if necessary
-        if (sinks.size() > 1) {
-            std::sort(sinks.begin(), sinks.end(), [](const DataFlowNode* a, const DataFlowNode* b) {
-                const auto* a_tasklet = dynamic_cast<const Tasklet*>(a);
-                const auto* b_tasklet = dynamic_cast<const Tasklet*>(b);
-                const auto* a_libnode = dynamic_cast<const LibraryNode*>(a);
-                const auto* b_libnode = dynamic_cast<const LibraryNode*>(b);
-                const auto* a_access_node = dynamic_cast<const AccessNode*>(a);
-                const auto* b_access_node = dynamic_cast<const AccessNode*>(b);
-                if (a_tasklet && b_tasklet) {
-                    return a_tasklet->code() < b_tasklet->code() || (a_tasklet->code() == b_tasklet->code() &&
-                                                                     a_tasklet->element_id() < b_tasklet->element_id());
-                } else if (a_tasklet && b_libnode) {
-                    return true;
-                } else if (a_tasklet && b_access_node) {
-                    return true;
-                } else if (a_libnode && b_libnode) {
-                    return a_libnode->code().value() < b_libnode->code().value() ||
-                           (a_libnode->code().value() == b_libnode->code().value() &&
-                            a_libnode->element_id() < b_libnode->element_id());
-                } else if (a_libnode && b_access_node) {
-                    return true;
-                } else if (a_access_node && b_access_node) {
-                    return a_access_node->data() < b_access_node->data() ||
-                           (a_access_node->data() == b_access_node->data() &&
-                            a_access_node->element_id() < b_access_node->element_id());
-                } else {
-                    return false;
-                }
-            });
-        }
-
-        // Stich together by resolving dependencies
-        visited.clear();
-        for (const auto* sink : sinks) {
-            if (visited.contains(sink)) {
-                continue;
-            }
-
-            std::stack<const DataFlowNode*> stack({sink});
-            while (!stack.empty()) {
-                const auto* current = stack.top();
-                visited.insert(current);
-
-                bool all_resolved = true;
-                for (auto [node, dependency_id] : dependencies.at(current)) {
-                    if (!visited.contains(node)) {
-                        stack.push(node);
-                        all_resolved = false;
-                        break;
-                    }
-
-                    for (long long j = 0; j < dependency_id; j++) {
-                        if (!backward_dependencies.contains({node, j})) {
-                            continue;
-                        }
-                        const auto* node2 = backward_dependencies.at({node, j});
-                        if (!visited.contains(node2)) {
-                            stack.push(node2);
-                            all_resolved = false;
-                            break;
-                        }
-                    }
-                    if (!all_resolved) {
-                        break;
-                    }
-                }
-                if (!all_resolved) {
-                    continue;
-                }
-
-                components.at(i).insert(components.at(i).end(), lists.at(current).begin(), lists.at(current).end());
-                stack.pop();
-            }
+// Kahn's algorithm using deterministic ordering dictated by `node_precedes`.
+std::list<const DataFlowNode*> DataFlowGraph::kahn_topological_sort() const {
+    std::unordered_map<const DataFlowNode*, size_t> unplaced_producers;
+    auto later = [](const DataFlowNode* a, const DataFlowNode* b) {
+        return node_precedes(b, a);
+    };
+    std::priority_queue<const DataFlowNode*, std::vector<const DataFlowNode*>, decltype(later)> ready(later);
+    for (const auto& node : this->nodes()) {
+        unplaced_producers[&node] = this->in_degree(node);
+        if (unplaced_producers[&node] == 0) {
+            ready.push(&node);
         }
     }
 
-    // Sort components
-    std::sort(components.begin(), components.end(), [](const auto& a, const auto& b) {
-        return a.size() > b.size() ||
-               (a.size() == b.size() && a.size() > 0 && a.front()->element_id() < b.front()->element_id());
-    });
-
-    // Resulting data structure
     std::list<const DataFlowNode*> order;
-    for (auto& component : components) {
-        order.insert(order.end(), component.begin(), component.end());
-    }
+    while (!ready.empty()) {
+        const auto* node = ready.top();
+        ready.pop();
+        order.push_back(node);
 
+        for (const auto& edge : this->out_edges(*node)) {
+            if (--unplaced_producers.at(&edge.dst()) == 0) {
+                ready.push(&edge.dst());
+            }
+        }
+    }
+    if (order.size() != unplaced_producers.size()) {
+        throw boost::not_a_dag();
+    }
     return order;
 }
 
 const std::list<const DataFlowNode*>& DataFlowGraph::cached_topological_order() const {
     if (!this->topological_order_) {
-        auto order = semantic_topological_sort();
-        if (!is_valid_topological_order(order)) {
-            throw std::runtime_error("Invalid topological order");
-        }
-        this->topological_order_ = std::move(order);
+        this->topological_order_ = kahn_topological_sort();
+        assert(is_valid_topological_order(*this->topological_order_) && "Topological sort produced invalid order");
     }
     return *this->topological_order_;
 }
