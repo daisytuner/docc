@@ -13,8 +13,16 @@
 
 using namespace sdfg;
 
-inline static void
-check_topo_sort(builder::StructuredSDFGBuilder& builder, const std::vector<data_flow::DataFlowNode*>& expected) {
+// `expected_kahn` replaces `expected` when the Kahn sort is active; use it where the legacy output rests on a
+// rule the Kahn sort does not apply.
+inline static void check_topo_sort(
+    builder::StructuredSDFGBuilder& builder,
+    const std::vector<data_flow::DataFlowNode*>& legacy_expected,
+    const std::vector<data_flow::DataFlowNode*>& expected_kahn = {}
+) {
+    const auto& expected = (data_flow::DataFlowGraph::use_kahn_topological_sort && !expected_kahn.empty())
+                               ? expected_kahn
+                               : legacy_expected;
     std::vector<size_t> expected_ids(expected.size());
     for (size_t i = 0; i < expected.size(); i++) {
         expected_ids[i] = expected.at(i)->element_id();
@@ -156,8 +164,13 @@ TEST(DataflowTest, DeterministicTopologicalSort) {
     builder.add_computational_memlet(block, M, tasklet8, "_in2", {});
     builder.add_computational_memlet(block, tasklet8, "_out", N, {});
 
-    check_topo_sort(builder, {&E,        &F, &tasklet2, &G, &A,        &B, &tasklet1, &C, &tasklet3, &D, &tasklet5, &H,
-                              &tasklet6, &I, &K,        &J, &tasklet4, &L, &tasklet7, &M, &tasklet8, &N});
+    check_topo_sort(
+        builder,
+        {&E, &F,        &tasklet2, &G, &A, &B,        &tasklet1, &C,        &tasklet3, &D,        &tasklet5,
+         &H, &tasklet6, &I,        &K, &J, &tasklet4, &L,        &tasklet7, &M,        &tasklet8, &N},
+        {&A,        &B, &tasklet1, &C, &tasklet3, &D,        &E,        &F, &tasklet2, &G,        &tasklet6,
+         &tasklet5, &H, &I,        &J, &K,        &tasklet7, &tasklet4, &L, &M,        &tasklet8, &N}
+    );
 }
 
 TEST(DataflowTest, DiamondGraph) {
@@ -192,7 +205,7 @@ TEST(DataflowTest, DiamondGraph) {
     builder.add_computational_memlet(block, C, T3, "_in2", {});
     builder.add_computational_memlet(block, T3, "_out", D, {});
 
-    check_topo_sort(builder, {&A, &T1, &B, &T2, &C, &T3, &D});
+    check_topo_sort(builder, {&A, &T1, &B, &T2, &C, &T3, &D}, {&A, &T1, &T2, &B, &C, &T3, &D});
 }
 
 TEST(DataflowTest, MultiEdgeGraph) {
@@ -258,7 +271,9 @@ TEST(DataflowTest, CrossedDependencies) {
     builder.add_computational_memlet(block, T2, "_out1", S2, {}, desc);
     builder.add_computational_memlet(block, T2, "_out2", S1, {}, desc);
 
-    check_topo_sort(builder, {&A, &T1, &B, &T2, &S2, &S1});
+    // The legacy sort places the consumer of a node's first output connector first (S2 before S1); the Kahn sort
+    // keeps the sink order.
+    check_topo_sort(builder, {&A, &T1, &B, &T2, &S2, &S1}, {&A, &T1, &B, &T2, &S1, &S2});
 }
 
 TEST(DataflowTest, FanOutGraph) {
@@ -297,7 +312,7 @@ TEST(DataflowTest, FanOutGraph) {
     builder.add_computational_memlet(block, C, T4, "_in", {});
     builder.add_computational_memlet(block, T4, "_out", S2, {});
 
-    check_topo_sort(builder, {&A, &T1, &B, &T2, &S1, &T3, &C, &T4, &S2});
+    check_topo_sort(builder, {&A, &T1, &B, &T2, &S1, &T3, &C, &T4, &S2}, {&A, &T1, &T3, &B, &T2, &C, &T4, &S1, &S2});
 }
 
 TEST(DataflowTest, ComplexMultiInput) {
@@ -415,7 +430,7 @@ TEST(DataflowTest, TriangleWithCrossEdge) {
     builder.add_computational_memlet(block, C, T5, "_in", {});
     builder.add_computational_memlet(block, T5, "_out", D, {});
 
-    check_topo_sort(builder, {&A, &T1, &B, &T4, &T2, &T3, &C, &T5, &D});
+    check_topo_sort(builder, {&A, &T1, &B, &T4, &T2, &T3, &C, &T5, &D}, {&A, &T1, &T2, &B, &T3, &T4, &C, &T5, &D});
 }
 
 TEST(DataflowTest, LinearChain) {
@@ -817,4 +832,56 @@ TEST(DataflowTest, ComplexDependencyResolve) {
     builder.add_computational_memlet(block, libnode3, "_out", G, {}, desc);
 
     check_topo_sort(builder, {&A, &B, &tasklet1, &C, &E, &tasklet2, &D, &F, &libnode3, &G});
+}
+
+// a0 and o0 each have several consumers, and the consumers' tie-break ranks (by tasklet code) contradict
+// the real dependency T2 -> o0 -> T6. The sort must still respect every edge.
+TEST(DataflowTest, MultiOutNodesWithConflictingConsumerRank) {
+    builder::StructuredSDFGBuilder builder("sdfg_1", FunctionType_CPU);
+    auto& root = builder.subject().root();
+    auto& block = builder.add_block(root);
+
+    types::Scalar desc(types::PrimitiveType::Double);
+    builder.add_container("a0", desc);
+    builder.add_container("o0", desc);
+    builder.add_container("o1", desc);
+    builder.add_container("o2", desc);
+
+    auto& a0 = builder.add_access(block, "a0");
+    auto& o0 = builder.add_access(block, "o0");
+    auto& o1 = builder.add_access(block, "o1");
+    auto& o2 = builder.add_access(block, "o2");
+
+    // o0 = -a0
+    auto& t2 = builder.add_tasklet(block, data_flow::TaskletCode::fp_neg, "_out", {"_in1"});
+    builder.add_computational_memlet(block, a0, t2, "_in1", {});
+    builder.add_computational_memlet(block, t2, "_out", o0, {});
+
+    // o1 = o0 - a0
+    auto& t4 = builder.add_tasklet(block, data_flow::TaskletCode::fp_sub, "_out", {"_in1", "_in2"});
+    builder.add_computational_memlet(block, o0, t4, "_in1", {});
+    builder.add_computational_memlet(block, a0, t4, "_in2", {});
+    builder.add_computational_memlet(block, t4, "_out", o1, {});
+
+    // o2 = a0 / o0
+    auto& t6 = builder.add_tasklet(block, data_flow::TaskletCode::fp_div, "_out", {"_in1", "_in2"});
+    builder.add_computational_memlet(block, a0, t6, "_in1", {});
+    builder.add_computational_memlet(block, o0, t6, "_in2", {});
+    builder.add_computational_memlet(block, t6, "_out", o2, {});
+
+    std::vector<const data_flow::DataFlowNode*> order;
+    ASSERT_NO_THROW({
+        auto list = block.dataflow().topological_sort();
+        order.assign(list.begin(), list.end());
+    });
+    ASSERT_EQ(order.size(), 7u);
+
+    std::unordered_map<const data_flow::DataFlowNode*, size_t> position;
+    for (size_t i = 0; i < order.size(); ++i) {
+        position[order[i]] = i;
+    }
+    for (auto& edge : block.dataflow().edges()) {
+        EXPECT_LT(position.at(&edge.src()), position.at(&edge.dst()))
+            << "edge " << edge.src().element_id() << " -> " << edge.dst().element_id() << " violated";
+    }
 }

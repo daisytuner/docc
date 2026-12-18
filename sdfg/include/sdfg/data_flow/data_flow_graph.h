@@ -47,6 +47,8 @@ private:
 
     std::list<const DataFlowNode*> semantic_topological_sort() const;
 
+    std::list<const DataFlowNode*> kahn_topological_sort() const;
+
     const std::list<const DataFlowNode*>& cached_topological_order() const;
 
 public:
@@ -201,6 +203,10 @@ public:
     std::unordered_set<const data_flow::DataFlowNode*> predecessors(const data_flow::DataFlowNode& node) const;
 
     std::unordered_set<const data_flow::DataFlowNode*> successors(const data_flow::DataFlowNode& node) const;
+
+    /// Selects Kahn's algorithm (true) or the legacy cut-and-stitch sort (false) for topological_sort().
+    /// Takes effect for graphs whose order is not cached yet.
+    static inline bool use_kahn_topological_sort = true;
 
     std::list<const data_flow::DataFlowNode*> topological_sort() const;
 
