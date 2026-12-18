@@ -131,8 +131,8 @@ def test_LULESH():
     verifier = SDFGVerification(
         verification={
             "sdfgs": 30,
-            "FOR": 23,
-            "SEQUENTIAL": 44,
+            "FOR": 24,
+            "SEQUENTIAL": 45,
             "WHILE": 24,
             "MAP": 21,
             "Free": 16,

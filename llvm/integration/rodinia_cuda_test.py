@@ -205,10 +205,10 @@ def test_backprop(compiler="clang-21"):
         verification={
             "sdfgs": 25,
             "FOR": 37,
-            "SEQUENTIAL": 58,
+            "SEQUENTIAL": 63,
             "WHILE": 6,
             "CUDAOffloading": 26,
-            "MAP": 36,
+            "MAP": 41,
             "CUDA_Offload": 15,
         },
     )
