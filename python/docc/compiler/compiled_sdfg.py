@@ -459,10 +459,10 @@ class CompiledSDFG:
             self.lib = ctypes.CDLL(lib_path)
             self.func = getattr(self.lib, sdfg.name)
 
-        # Optional per-artifact stream setter, emitted only by GPU (ROCm)
+        # Optional per-artifact stream setter, emitted only by GPU (CUDA/ROCm)
         # artifacts. When present, the device call path aims every kernel launch
         # and scratch alloc/free at the caller's current stream, which lets the
-        # whole region be captured into a HIP graph. Absent on host/CPU artifacts
+        # whole region be captured into a CUDA/HIP graph. Absent on host/CPU artifacts
         # and on binaries built before stream threading (those keep the default
         # stream). getattr-by-string avoids Python name-mangling of the dunder
         # symbol and returns None when the symbol is missing.

@@ -79,6 +79,7 @@ All arrays of a call must be either NumPy or CuPy arrays. If a function cannot r
 | `normalize`             | `True`              | Bring the SDFG into the target's normal form before scheduling. Disable it to schedule an SDFG optimized by hand as it is |
 | `device_residency`      | GPU targets: `True` | Allow device-resident arguments, see above                                                                         |
 | `rocm_async_alloc`      | `False`             | ROCm: allocate device scratch with stream-ordered `hipMallocAsync`/`hipFreeAsync` (graph-capturable) instead of `hipMalloc`/`hipFree`. Needs a working async allocator; broken on some GPUs (for example gfx90a) |
+| `cuda_async_alloc`      | `False`             | CUDA: allocate device scratch with stream-ordered `cudaMallocAsync` and copy with `cudaMemcpyAsync` on the caller's stream, reusing buffers across calls, so the program can be captured into a CUDA graph. Needs CUDA 11.2 or newer |
 | `instrumentation_mode`  | `""`                | `"ols"` or `"ols_tuned"` to measure each optimized loop nest, see [C/C++ instrumentation](../c-cpp/usage.md#measure-performance) |
 | `capture_args`          | `False`             | Save the inputs and outputs of each optimized region                                                              |
 | `pass_options`          | `{}`                | Options of individual compiler passes, see below                                                                  |

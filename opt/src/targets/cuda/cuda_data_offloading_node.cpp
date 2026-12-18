@@ -147,33 +147,75 @@ void CUDADataOffloadingNodeDispatcher::dispatch_code_with_edges(
 
     out.stream << "cudaError_t err;" << std::endl;
 
+    // Selected by the "cuda_async_alloc" SDFG metadata (DoccOptions.cuda_async_alloc).
+    // Default (absent / "0"): synchronous cudaMalloc/cudaMemcpy/cudaFree. "1": stream-ordered
+    // cudaMallocAsync/cudaMemcpyAsync on __daisy_stream with persistent scratch buffers (CUDA graph capturable).
+    const std::string* async_alloc_md = this->function_.metadata_if_exists("cuda_async_alloc");
+    const bool async_alloc = async_alloc_md != nullptr && *async_alloc_md == "1";
+    if (async_alloc) {
+        emit_cuda_stream_global(out.library_snippet_factory);
+    }
+
     std::string dev_ptr;
     if (offloading_node.is_alloc()) {
         auto& ptr = outputs.at(0);
         pre_allocate_output(out, ptr, offloading_node.output(0));
-        out.stream << "err = cudaMalloc(&" << *ptr.local_name << ", "
-                   << this->language_extension_.expression(offloading_node.size()) << ");" << std::endl;
-        cuda_error_checking(out.stream, this->language_extension_, "err");
+        if (async_alloc) {
+            const std::string scratch = "__daisy_scratch_" + std::to_string(offloading_node.element_id());
+            const std::string scratch_size = scratch + "_size";
+            const std::string size_str = this->language_extension_.expression(offloading_node.size());
+            out.stream << "static void *" << scratch << " = nullptr;" << std::endl
+                       << "static int64_t " << scratch_size << " = 0;" << std::endl
+                       << "if (" << scratch_size << " < " << size_str << ") {" << std::endl;
+            out.stream.changeIndent(+4);
+            out.stream << "if (" << scratch << " != nullptr) {" << std::endl;
+            out.stream.changeIndent(+4);
+            dispatch_cuda_free(out.stream, this->language_extension_, scratch, "err", true);
+            out.stream.changeIndent(-4);
+            out.stream << "}" << std::endl;
+            dispatch_cuda_malloc(out.stream, this->language_extension_, scratch, offloading_node.size(), "err", true);
+            out.stream << scratch_size << " = " << size_str << ";" << std::endl;
+            out.stream.changeIndent(-4);
+            out.stream << "}" << std::endl
+                       << *ptr.local_name << " = (decltype(" << *ptr.local_name << "))" << scratch << ";" << std::endl;
+        } else {
+            dispatch_cuda_malloc(out.stream, this->language_extension_, *ptr.local_name, offloading_node.size(), "err");
+        }
         dev_ptr = *ptr.local_name;
     } else {
         dev_ptr = inputs.at(offloading_node.dev_ptr_input_idx()).expr;
     }
 
     if (offloading_node.is_h2d()) {
-        out.stream << "err = cudaMemcpy(" << dev_ptr << ", " << inputs.at(offloading_node.host_ptr_input_idx()).expr
-                   << ", " << this->language_extension_.expression(offloading_node.size())
-                   << ", cudaMemcpyHostToDevice);" << std::endl;
-        cuda_error_checking(out.stream, this->language_extension_, "err");
+        dispatch_cuda_memcpy(
+            out.stream,
+            this->language_extension_,
+            dev_ptr,
+            inputs.at(offloading_node.host_ptr_input_idx()).expr,
+            offloading_node.size(),
+            "cudaMemcpyHostToDevice",
+            "err",
+            async_alloc
+        );
     } else if (offloading_node.is_d2h()) {
-        out.stream << "err = cudaMemcpy(" << inputs.at(offloading_node.host_ptr_input_idx()).expr << ", " << dev_ptr
-                   << ", " << this->language_extension_.expression(offloading_node.size())
-                   << ", cudaMemcpyDeviceToHost);" << std::endl;
-        cuda_error_checking(out.stream, this->language_extension_, "err");
+        dispatch_cuda_memcpy(
+            out.stream,
+            this->language_extension_,
+            inputs.at(offloading_node.host_ptr_input_idx()).expr,
+            dev_ptr,
+            offloading_node.size(),
+            "cudaMemcpyDeviceToHost",
+            "err",
+            async_alloc
+        );
     }
 
     if (offloading_node.is_free()) {
-        out.stream << "err = cudaFree(" << dev_ptr << ");" << std::endl;
-        cuda_error_checking(out.stream, this->language_extension_, "err");
+        if (async_alloc) {
+            out.stream << "// No free in graph capture mode" << std::endl;
+        } else {
+            dispatch_cuda_free(out.stream, this->language_extension_, dev_ptr, "err");
+        }
     }
 }
 
@@ -234,6 +276,68 @@ data_flow::LibraryNode& CUDADataOffloadingNodeSerializer::deserialize(
 
     return offloading::DataOffloadingNodeSerializer::deserialize_generic_offload<
         CUDADataOffloadingNode>(j, builder, parent, device_id);
+}
+
+void dispatch_cuda_malloc(
+    codegen::PrettyPrinter& stream,
+    codegen::LanguageExtension& language_extension,
+    const std::string& var_name,
+    const symbolic::Expression& size,
+    const std::string& err_var_name,
+    bool async
+) {
+    stream << err_var_name << " = cudaMalloc";
+    if (async) {
+        stream << "Async";
+    }
+    stream << "(&" << var_name << ", " << language_extension.expression(size);
+    if (async) {
+        stream << ", __daisy_stream";
+    }
+    stream << ");" << std::endl;
+    cuda_error_checking(stream, language_extension, err_var_name);
+}
+
+void dispatch_cuda_free(
+    codegen::PrettyPrinter& stream,
+    codegen::LanguageExtension& language_extension,
+    const std::string& var_name,
+    const std::string& err_var_name,
+    bool async
+) {
+    stream << err_var_name << " = cudaFree";
+    if (async) {
+        stream << "Async";
+    }
+    stream << "(" << var_name;
+    if (async) {
+        stream << ", __daisy_stream";
+    }
+    stream << ");" << std::endl;
+    cuda_error_checking(stream, language_extension, err_var_name);
+}
+
+void dispatch_cuda_memcpy(
+    codegen::PrettyPrinter& stream,
+    codegen::LanguageExtension& language_extension,
+    const std::string& dst_var_name,
+    const std::string& src_var_name,
+    const symbolic::Expression& size,
+    const std::string& direction,
+    const std::string& err_var_name,
+    bool async
+) {
+    stream << err_var_name << " = cudaMemcpy";
+    if (async) {
+        stream << "Async";
+    }
+    stream << "(" << dst_var_name << ", " << src_var_name << ", " << language_extension.expression(size) << ", "
+           << direction;
+    if (async) {
+        stream << ", __daisy_stream";
+    }
+    stream << ");" << std::endl;
+    cuda_error_checking(stream, language_extension, err_var_name);
 }
 
 } // namespace cuda

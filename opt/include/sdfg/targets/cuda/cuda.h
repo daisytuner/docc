@@ -2,6 +2,7 @@
 
 #include <string>
 
+#include "sdfg/codegen/code_snippet_factory.h"
 #include "sdfg/codegen/instrumentation/instrumentation_info.h"
 #include "sdfg/codegen/language_extension.h"
 #include "sdfg/codegen/utils.h"
@@ -79,6 +80,13 @@ bool do_cuda_error_checking();
 void check_cuda_kernel_launch_errors(
     codegen::PrettyPrinter& stream, const codegen::LanguageExtension& language_extension, bool instrumented
 );
+
+/**
+ * @brief Emits the file-scope `__daisy_stream` on which all stream-ordered CUDA work is issued, together with the
+ * `extern "C" __daisy_set_stream` setter that lets the caller (e.g. PyTorch during CUDA graph capture) redirect it.
+ * The snippet is identical for every caller, so the snippet factory deduplicates it.
+ */
+void emit_cuda_stream_global(codegen::CodeSnippetFactory& library_snippet_factory);
 
 
 } // namespace cuda

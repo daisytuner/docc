@@ -29,6 +29,7 @@ set(TEST_FILES
     cuda/cuda_kernel_test.cpp
     cuda/cuda_reduce_dispatcher_test.cpp
     cuda/cuda_offload_reduce_dispatcher_test.cpp
+    cuda/cuda_graph_capture_test.cpp
     cuda/softmax_dispatcher_test.cpp
     einsum/einsum_detection_test.cpp
     einsum/einsum_node_test.cpp

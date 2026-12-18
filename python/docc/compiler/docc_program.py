@@ -77,6 +77,7 @@ class _ResolvedDoccOptions(Protocol):
     reciprocal_math: Optional[bool]
     contraction_precision: str
     rocm_async_alloc: bool
+    cuda_async_alloc: bool
     symbolic_shapes: bool
     default_float: str
     default_int: str
@@ -146,6 +147,13 @@ class DoccOptions:
     # a working stream-ordered allocator (broken on some GPUs, e.g. gfx90a).
     # Defaults to False (synchronous).
     rocm_async_alloc: Optional[bool] = None
+
+    # CUDA only: allocate device scratch buffers with the stream-ordered
+    # cudaMallocAsync on the caller's stream, keep them alive across calls, issue
+    # copies with cudaMemcpyAsync and bind the cuBLAS handle to that stream instead
+    # of the synchronous cudaMalloc/cudaMemcpy/cudaFree. Lets the program be
+    # captured into a CUDA graph. Needs CUDA >= 11.2. Defaults to False (synchronous).
+    cuda_async_alloc: Optional[bool] = None
 
     # Frontend: parse array shapes as symbolic sizes (``_s{i}`` arguments) when
     # True, or bake in the concrete integer sizes from the example inputs when
@@ -228,6 +236,8 @@ class DoccOptions:
             )
         if self.rocm_async_alloc is None:
             self.rocm_async_alloc = False
+        if self.cuda_async_alloc is None:
+            self.cuda_async_alloc = False
         try:
             self.contraction_precision = resolve_contraction_precision(
                 self.target, self.contraction_precision
@@ -429,6 +439,7 @@ class DoccProgram(ABC):
         assert self.options.approximate_math is not None
         assert self.options.device_residency is not None
         assert self.options.rocm_async_alloc is not None
+        assert self.options.cuda_async_alloc is not None
         assert self.options.instrumentation_mode is not None
         assert self.options.debug_dump is not None
         assert self.options.debug_build is not None
@@ -508,6 +519,10 @@ class DoccProgram(ABC):
             # Read by the ROCm offloading dispatcher during code generation.
             sdfg.add_metadata(
                 "rocm_async_alloc", "1" if options.rocm_async_alloc else "0"
+            )
+            # Read by the CUDA offloading and cuBLAS dispatchers during code generation.
+            sdfg.add_metadata(
+                "cuda_async_alloc", "1" if options.cuda_async_alloc else "0"
             )
 
             sdfg.add_metadata("device_resident", "1" if self._device_resident else "0")
