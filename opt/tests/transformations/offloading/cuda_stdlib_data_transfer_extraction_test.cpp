@@ -65,6 +65,38 @@ TEST(CUDAStdlibDataTransferExtractionTest, MemsetApply) {
     EXPECT_NE(buf_node->data().find(cuda::CUDA_DEVICE_PREFIX), std::string::npos);
 }
 
+TEST(CUDAStdlibDataTransferExtractionTest, MemsetOfOpaqueBufferTransfersTheMemletType) {
+    // `buf` is declared `void*` and memset through a `float*` memlet: the transfers take the memlet type.
+    builder::StructuredSDFGBuilder builder("sdfg_memset_opaque", FunctionType_CPU);
+    auto& sdfg = builder.subject();
+
+    types::Pointer ptr_type{types::Scalar(types::PrimitiveType::Float)};
+    builder.add_container("buf", types::Pointer(), true);
+
+    auto [block, memset_node] =
+        stdlib::add_memset_block(builder, sdfg.root(), "buf", symbolic::zero(), symbolic::integer(1024), ptr_type);
+    memset_node.set_implementation_type(cuda::ImplementationType_CUDAWithTransfers);
+
+    analysis::AnalysisManager analysis_manager(sdfg);
+    cuda::CUDAStdlibDataTransferExtraction expansion(memset_node);
+    ASSERT_TRUE(expansion.can_be_applied(builder, analysis_manager));
+    expansion.apply(builder, analysis_manager);
+
+    size_t transfer_memlets = 0;
+    for (size_t index = 0; index < sdfg.root().size(); ++index) {
+        auto& transfer_block = static_cast<structured_control_flow::Block&>(sdfg.root().at(index));
+        for (auto& memlet : transfer_block.dataflow().edges()) {
+            if (dynamic_cast<const cuda::CUDADataOffloadingNode*>(&memlet.src()) == nullptr &&
+                dynamic_cast<const cuda::CUDADataOffloadingNode*>(&memlet.dst()) == nullptr) {
+                continue;
+            }
+            ++transfer_memlets;
+            EXPECT_EQ(memlet.base_type(), ptr_type);
+        }
+    }
+    EXPECT_EQ(transfer_memlets, 3u);
+}
+
 TEST(CUDAStdlibDataTransferExtractionTest, MemsetWrongImplType) {
     builder::StructuredSDFGBuilder builder("sdfg_memset", FunctionType_CPU);
     auto& sdfg = builder.subject();

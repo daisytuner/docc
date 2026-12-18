@@ -84,8 +84,9 @@ structured_control_flow::Sequence& expand_and_get_body(
     EXPECT_NO_THROW(sdfg.validate());
     dump_sdfg(sdfg, "0.before");
 
+    analysis::AnalysisManager analysis_manager(builder.subject());
     passes::expansion::NodeOutcome outcome =
-        passes::expansion::expand_single_math_node(builder, graph.block, graph.libnode);
+        passes::expansion::expand_single_math_node(builder, analysis_manager, graph.block, graph.libnode);
     EXPECT_TRUE(outcome.expanded);
     EXPECT_TRUE(outcome.block_removed);
 

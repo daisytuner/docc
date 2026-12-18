@@ -389,6 +389,20 @@ bool DataTransferMinimizationPass::eliminate_transfer_pair(
 
     const bool aliases = copy_out_device_container != copy_in_device_container;
 
+    // The alias `T = &S[0]` takes S's element from copy_out's device memlet; copy_out may be removed below.
+    std::unique_ptr<types::IType> ref_type;
+    if (aliases) {
+        auto& graph = copy_out.offload_node->get_parent();
+        for (auto& memlet : graph.out_edges(*copy_out.dev_data)) {
+            if (&memlet.dst() == copy_out.offload_node) {
+                ref_type = types::pointer_alias_base_type(memlet.base_type());
+            }
+        }
+        if (ref_type == nullptr) {
+            return false;
+        }
+    }
+
     // When the two device buffers differ we will alias `T = S` (T == copy_in's buffer, S == copy_out's). After that
     // both buffers name the same storage, so any deallocation of S and of T would free it twice. Reconcile the two
     // device frees up front: keep the one that post-dominates the other (it outlives every use of the shared storage)
@@ -449,7 +463,6 @@ bool DataTransferMinimizationPass::eliminate_transfer_pair(
 
     // Maps the device pointers if necessary
     if (aliases) {
-        auto ref_type = types::pointer_alias_base_type(builder.subject().type(copy_out_device_container));
         auto& in_access = builder.add_access(*copy_in_block, copy_out_device_container, copy_out_src_debinfo);
         auto& out_access = builder.add_access(*copy_in_block, copy_in_device_container, copy_in_dst_debinfo);
         builder.add_reference_memlet(

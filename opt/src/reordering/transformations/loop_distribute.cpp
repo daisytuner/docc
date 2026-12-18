@@ -281,7 +281,7 @@ void LoopDistribute::apply(builder::StructuredSDFGBuilder& builder, analysis::An
             builder.move_child(body, child_idx + 1, suffix_loop.root());
         }
         std::string suffix_indvar = builder.find_new_name(indvar->get_name());
-        builder.add_container(suffix_indvar, sdfg.type(indvar->get_name()));
+        builder.copy_container(sdfg, indvar->get_name(), ContainerRole::Transient, suffix_indvar);
         suffix_loop.replace(indvar, symbolic::symbol(suffix_indvar));
     }
 
@@ -294,7 +294,7 @@ void LoopDistribute::apply(builder::StructuredSDFGBuilder& builder, analysis::An
             builder.move_child(body, 0, prefix_loop.root());
         }
         std::string prefix_indvar = builder.find_new_name(indvar->get_name());
-        builder.add_container(prefix_indvar, sdfg.type(indvar->get_name()));
+        builder.copy_container(sdfg, indvar->get_name(), ContainerRole::Transient, prefix_indvar);
         prefix_loop.replace(indvar, symbolic::symbol(prefix_indvar));
     }
 

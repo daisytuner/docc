@@ -88,7 +88,7 @@ std::optional<StencilNeighborhood> ParallelPatterns::detect(structured_control_f
             }
             auto& container = source ? source->data() : destination->data();
             bool write = destination != nullptr;
-            if (sdfg_.type(container).type_id() == types::TypeID::Scalar) {
+            if (sdfg_.kind(container) == types::TypeID::Scalar) {
                 if (write && !locals.count(container)) {
                     return std::nullopt;
                 }

@@ -127,7 +127,8 @@ void expanded_matmul(builder::StructuredSDFGBuilder& builder, const math::tensor
     builder.add_computational_memlet(block, builder.add_access(block, "a"), matmul, "A", {}, input);
     builder.add_computational_memlet(block, builder.add_access(block, "b"), matmul, "B", {}, input);
     builder.add_computational_memlet(block, builder.add_access(block, "y"), matmul, "Y", {}, output);
-    passes::expansion::expand_single_math_node(builder, block, matmul);
+    analysis::AnalysisManager analysis_manager(builder.subject());
+    passes::expansion::expand_single_math_node(builder, analysis_manager, block, matmul);
 }
 
 } // namespace

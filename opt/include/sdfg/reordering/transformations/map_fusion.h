@@ -147,6 +147,8 @@ public:
      *
      * @param builder The SDFG builder
      * @param analysis_manager The analysis manager
+     * @throws InvalidTransformationException if, fusing the consumer into the producer, the producer block does not
+     * write a fusion container (can_be_applied guarantees it does)
      */
     virtual void apply(builder::StructuredSDFGBuilder& builder, analysis::AnalysisManager& analysis_manager) override;
 

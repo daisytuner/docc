@@ -222,7 +222,8 @@ TEST_P(CContractionPrecisionTest, ComputesInTheTargetsPrecision) {
     auto precision = PrecisionTestTargets::precision(target);
     auto spec = sdfg::fp_math::ContractionPrecision::parse(precision.default_contraction);
 
-    EXPECT_TRUE(sdfg::fp_math::check_precision(sdfg, precision, spec).empty());
+    sdfg::analysis::AnalysisManager analysis_manager(sdfg);
+    EXPECT_TRUE(sdfg::fp_math::check_precision(sdfg, analysis_manager, precision, spec).empty());
     if (spec.kind == sdfg::fp_math::ContractionPrecision::Kind::Native) {
         EXPECT_EQ(library_codes(sdfg).count("GEMM"), 1);
         EXPECT_EQ(containers_with(sdfg, "_oz_"), 0);

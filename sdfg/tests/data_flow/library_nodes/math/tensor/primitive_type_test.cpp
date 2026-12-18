@@ -45,7 +45,8 @@ TEST(TensorPrimitiveTypeTest, MaximumNodeInt32) {
     // Should not throw and should validate successfully
     EXPECT_NO_THROW(node.validate(sdfg));
 
-    auto outcome = passes::expansion::expand_single_math_node(builder, block, node);
+    analysis::AnalysisManager analysis_manager(builder.subject());
+    auto outcome = passes::expansion::expand_single_math_node(builder, analysis_manager, block, node);
     EXPECT_TRUE(outcome.expanded);
     EXPECT_TRUE(outcome.block_removed);
 }
@@ -78,7 +79,8 @@ TEST(TensorPrimitiveTypeTest, MaximumNodeFloat) {
 
     EXPECT_NO_THROW(node.validate(sdfg));
 
-    auto outcome = passes::expansion::expand_single_math_node(builder, block, node);
+    analysis::AnalysisManager analysis_manager(builder.subject());
+    auto outcome = passes::expansion::expand_single_math_node(builder, analysis_manager, block, node);
     EXPECT_TRUE(outcome.expanded);
     EXPECT_TRUE(outcome.block_removed);
 }
@@ -111,7 +113,8 @@ TEST(TensorPrimitiveTypeTest, MaximumNodeDouble) {
 
     EXPECT_NO_THROW(node.validate(sdfg));
 
-    auto outcome = passes::expansion::expand_single_math_node(builder, block, node);
+    analysis::AnalysisManager analysis_manager(builder.subject());
+    auto outcome = passes::expansion::expand_single_math_node(builder, analysis_manager, block, node);
     EXPECT_TRUE(outcome.expanded);
     EXPECT_TRUE(outcome.block_removed);
 }
@@ -144,7 +147,8 @@ TEST(TensorPrimitiveTypeTest, MaximumNodeUInt32) {
 
     EXPECT_NO_THROW(node.validate(sdfg));
 
-    auto outcome = passes::expansion::expand_single_math_node(builder, block, node);
+    analysis::AnalysisManager analysis_manager(builder.subject());
+    auto outcome = passes::expansion::expand_single_math_node(builder, analysis_manager, block, node);
     EXPECT_TRUE(outcome.expanded);
     EXPECT_TRUE(outcome.block_removed);
 }
@@ -237,7 +241,8 @@ TEST(TensorPrimitiveTypeTest, AbsNodeInt32) {
 
     EXPECT_NO_THROW(node.validate(sdfg));
 
-    auto outcome = passes::expansion::expand_single_math_node(builder, block, node);
+    analysis::AnalysisManager analysis_manager(builder.subject());
+    auto outcome = passes::expansion::expand_single_math_node(builder, analysis_manager, block, node);
     EXPECT_TRUE(outcome.expanded);
     EXPECT_TRUE(outcome.block_removed);
 }
@@ -270,7 +275,8 @@ TEST(TensorPrimitiveTypeTest, ReduceMaxInt64) {
 
     EXPECT_NO_THROW(node.validate(sdfg));
 
-    auto outcome = passes::expansion::expand_single_math_node(builder, block, node);
+    analysis::AnalysisManager analysis_manager(builder.subject());
+    auto outcome = passes::expansion::expand_single_math_node(builder, analysis_manager, block, node);
     EXPECT_TRUE(outcome.expanded);
     EXPECT_TRUE(outcome.block_removed);
 }
@@ -303,7 +309,8 @@ TEST(TensorPrimitiveTypeTest, ReduceSumInt32) {
 
     EXPECT_NO_THROW(node.validate(sdfg));
 
-    auto outcome = passes::expansion::expand_single_math_node(builder, block, node);
+    analysis::AnalysisManager analysis_manager(builder.subject());
+    auto outcome = passes::expansion::expand_single_math_node(builder, analysis_manager, block, node);
     EXPECT_TRUE(outcome.expanded);
     EXPECT_TRUE(outcome.block_removed);
 }
@@ -367,7 +374,8 @@ TEST(TensorPrimitiveTypeTest, AddNodeInt32GeneratesIntAddTasklet) {
     builder.add_computational_memlet(block, b_node, node, "B", {}, tensor_type, block.debug_info());
     builder.add_computational_memlet(block, c_node, node, "C", {}, tensor_type, block.debug_info());
 
-    auto outcome = passes::expansion::expand_single_math_node(builder, block, node);
+    analysis::AnalysisManager analysis_manager(builder.subject());
+    auto outcome = passes::expansion::expand_single_math_node(builder, analysis_manager, block, node);
     EXPECT_TRUE(outcome.expanded);
     EXPECT_TRUE(outcome.block_removed);
 
@@ -413,7 +421,8 @@ TEST(TensorPrimitiveTypeTest, AddNodeFloatGeneratesFpAddTasklet) {
     builder.add_computational_memlet(block, b_node, node, "B", {}, tensor_type, block.debug_info());
     builder.add_computational_memlet(block, c_node, node, "C", {}, tensor_type, block.debug_info());
 
-    auto outcome = passes::expansion::expand_single_math_node(builder, block, node);
+    analysis::AnalysisManager analysis_manager(builder.subject());
+    auto outcome = passes::expansion::expand_single_math_node(builder, analysis_manager, block, node);
     EXPECT_TRUE(outcome.expanded);
     EXPECT_TRUE(outcome.block_removed);
 
@@ -459,7 +468,8 @@ TEST(TensorPrimitiveTypeTest, DivNodeInt32GeneratesIntSdivTasklet) {
     builder.add_computational_memlet(block, b_node, node, "B", {}, tensor_type, block.debug_info());
     builder.add_computational_memlet(block, c_node, node, "C", {}, tensor_type, block.debug_info());
 
-    auto outcome = passes::expansion::expand_single_math_node(builder, block, node);
+    analysis::AnalysisManager analysis_manager(builder.subject());
+    auto outcome = passes::expansion::expand_single_math_node(builder, analysis_manager, block, node);
     EXPECT_TRUE(outcome.expanded);
     EXPECT_TRUE(outcome.block_removed);
 
@@ -505,7 +515,8 @@ TEST(TensorPrimitiveTypeTest, DivNodeUInt32GeneratesIntUdivTasklet) {
     builder.add_computational_memlet(block, b_node, node, "B", {}, tensor_type, block.debug_info());
     builder.add_computational_memlet(block, c_node, node, "C", {}, tensor_type, block.debug_info());
 
-    auto outcome = passes::expansion::expand_single_math_node(builder, block, node);
+    analysis::AnalysisManager analysis_manager(builder.subject());
+    auto outcome = passes::expansion::expand_single_math_node(builder, analysis_manager, block, node);
     EXPECT_TRUE(outcome.expanded);
     EXPECT_TRUE(outcome.block_removed);
 
@@ -550,7 +561,8 @@ TEST(TensorPrimitiveTypeTest, MaximumNodeInt32GeneratesIntSmaxTasklet) {
     builder.add_computational_memlet(block, b_node, node, "B", {}, tensor_type, block.debug_info());
     builder.add_computational_memlet(block, c_node, node, "C", {}, tensor_type, block.debug_info());
 
-    auto outcome = passes::expansion::expand_single_math_node(builder, block, node);
+    analysis::AnalysisManager analysis_manager(builder.subject());
+    auto outcome = passes::expansion::expand_single_math_node(builder, analysis_manager, block, node);
     EXPECT_TRUE(outcome.expanded);
     EXPECT_TRUE(outcome.block_removed);
 
@@ -595,7 +607,8 @@ TEST(TensorPrimitiveTypeTest, MaximumNodeFloatGeneratesFmaxfIntrinsic) {
     builder.add_computational_memlet(block, b_node, node, "B", {}, tensor_type, block.debug_info());
     builder.add_computational_memlet(block, c_node, node, "C", {}, tensor_type, block.debug_info());
 
-    auto outcome = passes::expansion::expand_single_math_node(builder, block, node);
+    analysis::AnalysisManager analysis_manager(builder.subject());
+    auto outcome = passes::expansion::expand_single_math_node(builder, analysis_manager, block, node);
     EXPECT_TRUE(outcome.expanded);
     EXPECT_TRUE(outcome.block_removed);
 
@@ -642,7 +655,8 @@ TEST(TensorPrimitiveTypeTest, MaximumNodeDoubleGeneratesFmaxIntrinsic) {
     builder.add_computational_memlet(block, b_node, node, "B", {}, tensor_type, block.debug_info());
     builder.add_computational_memlet(block, c_node, node, "C", {}, tensor_type, block.debug_info());
 
-    auto outcome = passes::expansion::expand_single_math_node(builder, block, node);
+    analysis::AnalysisManager analysis_manager(builder.subject());
+    auto outcome = passes::expansion::expand_single_math_node(builder, analysis_manager, block, node);
     EXPECT_TRUE(outcome.expanded);
     EXPECT_TRUE(outcome.block_removed);
 
@@ -687,7 +701,8 @@ TEST(TensorPrimitiveTypeTest, ExpNodeFloatGeneratesExpfIntrinsic) {
     builder.add_computational_memlet(block, a_node, node, "X", {}, tensor_type, block.debug_info());
     builder.add_computational_memlet(block, b_node, node, "Y", {}, tensor_type, block.debug_info());
 
-    auto outcome = passes::expansion::expand_single_math_node(builder, block, node);
+    analysis::AnalysisManager analysis_manager(builder.subject());
+    auto outcome = passes::expansion::expand_single_math_node(builder, analysis_manager, block, node);
     EXPECT_TRUE(outcome.expanded);
     EXPECT_TRUE(outcome.block_removed);
 
@@ -737,7 +752,8 @@ TEST(TensorPrimitiveTypeTest, CastNodeInt32ToFloat) {
 
     EXPECT_NO_THROW(node.validate(sdfg));
 
-    auto outcome = passes::expansion::expand_single_math_node(builder, block, node);
+    analysis::AnalysisManager analysis_manager(builder.subject());
+    auto outcome = passes::expansion::expand_single_math_node(builder, analysis_manager, block, node);
     EXPECT_TRUE(outcome.expanded);
     EXPECT_TRUE(outcome.block_removed);
 
@@ -794,7 +810,8 @@ TEST(TensorPrimitiveTypeTest, CastNodeFloatToInt32) {
 
     EXPECT_NO_THROW(node.validate(sdfg));
 
-    auto outcome = passes::expansion::expand_single_math_node(builder, block, node);
+    analysis::AnalysisManager analysis_manager(builder.subject());
+    auto outcome = passes::expansion::expand_single_math_node(builder, analysis_manager, block, node);
     EXPECT_TRUE(outcome.expanded);
     EXPECT_TRUE(outcome.block_removed);
 
@@ -851,7 +868,8 @@ TEST(TensorPrimitiveTypeTest, CastNodeFloatToDouble) {
 
     EXPECT_NO_THROW(node.validate(sdfg));
 
-    auto outcome = passes::expansion::expand_single_math_node(builder, block, node);
+    analysis::AnalysisManager analysis_manager(builder.subject());
+    auto outcome = passes::expansion::expand_single_math_node(builder, analysis_manager, block, node);
     EXPECT_TRUE(outcome.expanded);
     EXPECT_TRUE(outcome.block_removed);
 
@@ -908,7 +926,8 @@ TEST(TensorPrimitiveTypeTest, CastNodeUInt32ToInt64) {
 
     EXPECT_NO_THROW(node.validate(sdfg));
 
-    auto outcome = passes::expansion::expand_single_math_node(builder, block, node);
+    analysis::AnalysisManager analysis_manager(builder.subject());
+    auto outcome = passes::expansion::expand_single_math_node(builder, analysis_manager, block, node);
     EXPECT_TRUE(outcome.expanded);
     EXPECT_TRUE(outcome.block_removed);
 

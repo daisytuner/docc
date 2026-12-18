@@ -45,7 +45,7 @@ bool CUDAParallelizeNestedMap::
         auto& sdfg = builder.subject();
         auto& type_analysis = analysis_manager.get<analysis::TypeAnalysis>();
         for (auto& reduction : reduce->reductions()) {
-            if (sdfg.type(reduction.container).type_id() != types::TypeID::Pointer) {
+            if (sdfg.kind(reduction.container) != types::TypeID::Pointer) {
                 return false;
             }
             auto* scalar =

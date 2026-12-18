@@ -75,7 +75,7 @@ void copies_to_assignments(
     const Element& element,
     const std::string& buffer
 ) {
-    auto& buffer_type = builder.subject().type(buffer);
+    auto& buffer_type = builder.subject().value_type(buffer);
     for (size_t i = 0; i < parent.size(); ++i) {
         auto copy = copy_of(parent.at(i), buffer);
         if (!copy) {
@@ -114,7 +114,7 @@ bool ScalarPromotionPass::run_pass(builder::StructuredSDFGBuilder& builder, anal
         auto infos = reduce->reductions();
         for (auto& reduction : infos) {
             auto& container = reduction.container;
-            if (!dynamic_cast<const types::Pointer*>(&sdfg.type(container))) {
+            if (sdfg.kind(container) != types::TypeID::Pointer) {
                 continue;
             }
             auto element = element_of(*reduce, container);

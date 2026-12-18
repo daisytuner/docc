@@ -52,16 +52,22 @@ void TenstorrentOffloadingExpansion::expand_blas(sdfg::math::blas::BLASNode& nod
 
         auto& out_edge = *dflow.out_edges(*dotNode).begin();
         assert(out_edge.src_conn() == "__out");
-        if (report_) report_->transform_possible(name());
+        if (report_) {
+            report_->transform_possible(name());
+        }
     } else {
-        if (report_) report_->transform_impossible(name(), "Unsupported BLAS operation: " + node.code().value());
+        if (report_) {
+            report_->transform_impossible(name(), "Unsupported BLAS operation: " + node.code().value());
+        }
         return;
     }
 
     create_offloaded_memory_handling(transferred_args);
 
     node.set_implementation_type(ImplementationType_Tenstorrent_WithoutTransfers);
-    if (report_) report_->transform_applied(name());
+    if (report_) {
+        report_->transform_applied(name());
+    }
 }
 
 structured_control_flow::Sequence& TenstorrentOffloadingExpansion::require_parent_scope() {
@@ -111,7 +117,9 @@ structured_control_flow::Block& TenstorrentOffloadingExpansion::require_copy_out
     }
 }
 
-void TenstorrentOffloadingExpansion::set_report(sdfg::PassReportConsumer* report) { this->report_ = report; }
+void TenstorrentOffloadingExpansion::set_report(sdfg::PassReportConsumer* report) {
+    this->report_ = report;
+}
 
 void TenstorrentOffloadingExpansion::allocate_device_arg(
     builder::StructuredSDFGBuilder& builder,
@@ -119,6 +127,7 @@ void TenstorrentOffloadingExpansion::allocate_device_arg(
     Block& alloc_block,
     std::string host_arg_name,
     std::string device_arg_name,
+    const types::IType& device_type,
     symbolic::Expression arg_size,
     symbolic::Expression page_size
 ) {
@@ -129,8 +138,8 @@ void TenstorrentOffloadingExpansion::allocate_device_arg(
         device_arg_name,
         offloading::DataTransferDirection::NONE,
         offloading::BufferLifecycle::FREE,
-        builder.subject().type(host_arg_name),
-        builder.subject().type(device_arg_name),
+        device_type,
+        device_type,
         org.debug_info(),
         std::move(arg_size),
         force_synchronous_,
@@ -144,6 +153,7 @@ void TenstorrentOffloadingExpansion::deallocate_device_arg(
     const ControlFlowNode& org,
     Block& dealloc_block,
     std::string device_arg_name,
+    const types::IType& device_type,
     symbolic::Expression arg_size,
     symbolic::Expression page_size
 ) {
@@ -154,8 +164,8 @@ void TenstorrentOffloadingExpansion::deallocate_device_arg(
         device_arg_name,
         offloading::DataTransferDirection::NONE,
         offloading::BufferLifecycle::FREE,
-        builder.subject().type(device_arg_name),
-        builder.subject().type(device_arg_name),
+        device_type,
+        device_type,
         org.debug_info(),
         SymEngine::null,
         force_synchronous_,
@@ -169,6 +179,8 @@ void TenstorrentOffloadingExpansion::copy_to_device(
     const ControlFlowNode& org,
     const std::string host_arg_name,
     std::string device_arg_name,
+    const types::IType& host_type,
+    const types::IType& device_type,
     symbolic::Expression size,
     symbolic::Expression page_size,
     Block& copy_block
@@ -180,8 +192,8 @@ void TenstorrentOffloadingExpansion::copy_to_device(
         device_arg_name,
         offloading::DataTransferDirection::H2D,
         offloading::BufferLifecycle::NO_CHANGE,
-        builder.subject().type(host_arg_name),
-        builder.subject().type(device_arg_name),
+        host_type,
+        device_type,
         org.debug_info(),
         size,
         force_synchronous_,
@@ -195,6 +207,8 @@ void TenstorrentOffloadingExpansion::copy_to_device_with_allocation(
     const ControlFlowNode& org,
     const std::string host_arg_name,
     std::string device_arg_name,
+    const types::IType& host_type,
+    const types::IType& device_type,
     symbolic::Expression size,
     Block& block,
     symbolic::Expression page_size
@@ -206,8 +220,8 @@ void TenstorrentOffloadingExpansion::copy_to_device_with_allocation(
         device_arg_name,
         offloading::DataTransferDirection::H2D,
         offloading::BufferLifecycle::ALLOC,
-        builder.subject().type(host_arg_name),
-        builder.subject().type(device_arg_name),
+        host_type,
+        device_type,
         org.debug_info(),
         size,
         force_synchronous_,
@@ -222,6 +236,8 @@ void TenstorrentOffloadingExpansion::copy_from_device(
     Block& copy_out_block,
     const std::string host_arg_name,
     std::string device_arg_name,
+    const types::IType& host_type,
+    const types::IType& device_type,
     symbolic::Expression size,
     symbolic::Expression page_size
 ) {
@@ -232,8 +248,8 @@ void TenstorrentOffloadingExpansion::copy_from_device(
         device_arg_name,
         offloading::DataTransferDirection::D2H,
         offloading::BufferLifecycle::NO_CHANGE,
-        builder.subject().type(host_arg_name),
-        builder.subject().type(device_arg_name),
+        host_type,
+        device_type,
         org.debug_info(),
         size,
         force_synchronous_,
@@ -264,10 +280,27 @@ void TenstorrentOffloadingExpansion::create_offloaded_memory_handling(std::vecto
         auto& new_block = builder_.add_block_before(require_parent_scope(), scope_, scope_.debug_info());
         if (arg.meta.is_input) {
             copy_to_device_with_allocation(
-                builder_, scope_, arg.name, argument_device, arg.data_size, new_block, arg.page_size
+                builder_,
+                scope_,
+                arg.name,
+                argument_device,
+                builder_.subject().type(arg.name),
+                builder_.subject().type(argument_device),
+                arg.data_size,
+                new_block,
+                arg.page_size
             );
         } else {
-            allocate_device_arg(builder_, scope_, new_block, arg.name, argument_device, arg.data_size, arg.page_size);
+            allocate_device_arg(
+                builder_,
+                scope_,
+                new_block,
+                arg.name,
+                argument_device,
+                builder_.subject().type(argument_device),
+                arg.data_size,
+                arg.page_size
+            );
         }
     }
 
@@ -287,9 +320,27 @@ void TenstorrentOffloadingExpansion::create_offloaded_memory_handling(std::vecto
         auto argument_device = copy_prefix() + arg.name;
         auto& new_block = builder_.add_block_after(require_parent_scope(), scope_, scope_.debug_info());
         if (arg.meta.is_output) {
-            copy_from_device(builder_, scope_, new_block, arg.name, argument_device, arg.data_size, arg.page_size);
+            copy_from_device(
+                builder_,
+                scope_,
+                new_block,
+                arg.name,
+                argument_device,
+                builder_.subject().type(arg.name),
+                builder_.subject().type(argument_device),
+                arg.data_size,
+                arg.page_size
+            );
         } else {
-            deallocate_device_arg(builder_, scope_, new_block, argument_device, arg.data_size, arg.page_size);
+            deallocate_device_arg(
+                builder_,
+                scope_,
+                new_block,
+                argument_device,
+                builder_.subject().type(argument_device),
+                arg.data_size,
+                arg.page_size
+            );
         }
     }
 
@@ -300,6 +351,8 @@ void TenstorrentOffloadingExpansion::create_offloaded_memory_handling(std::vecto
     //    }
 }
 
-std::string TenstorrentOffloadingExpansion::name() const { return "TenstorrentMovementExpansion"; }
+std::string TenstorrentOffloadingExpansion::name() const {
+    return "TenstorrentMovementExpansion";
+}
 
 } // namespace sdfg::tenstorrent

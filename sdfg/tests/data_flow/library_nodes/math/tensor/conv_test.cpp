@@ -438,7 +438,8 @@ TEST(ConvNodeTest, Conv2D_SimpleExpansion) {
     EXPECT_NO_THROW(sdfg.validate());
 
     // Try to expand the node - expansion should now succeed for 2D convolution
-    auto outcome = passes::expansion::expand_single_math_node(builder, block, conv_node);
+    analysis::AnalysisManager analysis_manager(builder.subject());
+    auto outcome = passes::expansion::expand_single_math_node(builder, analysis_manager, block, conv_node);
     dump_sdfg(sdfg, "1.expanded");
 
     EXPECT_TRUE(outcome.expanded);
@@ -489,7 +490,8 @@ TEST(ConvNodeTest, Conv2D_ExpansionNotImplemented) {
     builder.add_computational_memlet(block, weights_node, conv_node, "W", {}, desc_tensor_weights, block.debug_info());
     builder.add_computational_memlet(block, output_node, conv_node, "Y", {}, desc_tensor_input, block.debug_info());
 
-    auto outcome = passes::expansion::expand_single_math_node(builder, block, conv_node);
+    analysis::AnalysisManager analysis_manager(builder.subject());
+    auto outcome = passes::expansion::expand_single_math_node(builder, analysis_manager, block, conv_node);
     dump_sdfg(sdfg, "1.expanded");
 
     EXPECT_TRUE(outcome.expanded);
@@ -538,7 +540,7 @@ TEST(ConvNodeTest, Conv1D_Expansion) {
     EXPECT_NO_THROW(sdfg.validate());
 
     analysis::AnalysisManager analysis_manager(sdfg);
-    auto outcome = passes::expansion::expand_single_math_node(builder, block, conv_node);
+    auto outcome = passes::expansion::expand_single_math_node(builder, analysis_manager, block, conv_node);
     dump_sdfg(sdfg, "1.expanded");
 
     EXPECT_TRUE(outcome.expanded);
@@ -599,7 +601,7 @@ TEST(ConvNodeTest, Conv3D_Expansion) {
     EXPECT_NO_THROW(sdfg.validate());
 
     analysis::AnalysisManager analysis_manager(sdfg);
-    auto outcome = passes::expansion::expand_single_math_node(builder, block, conv_node);
+    auto outcome = passes::expansion::expand_single_math_node(builder, analysis_manager, block, conv_node);
     dump_sdfg(sdfg, "1.expanded");
 
     EXPECT_TRUE(outcome.expanded);
@@ -651,7 +653,7 @@ TEST(ConvNodeTest, LinearizationTest) {
     builder.add_computational_memlet(block, output_node, conv_node, "Y", {}, desc_tensor_input, block.debug_info());
 
     analysis::AnalysisManager analysis_manager(sdfg);
-    auto outcome = passes::expansion::expand_single_math_node(builder, block, conv_node);
+    auto outcome = passes::expansion::expand_single_math_node(builder, analysis_manager, block, conv_node);
     dump_sdfg(sdfg, "1.expanded");
 
     EXPECT_TRUE(outcome.expanded);

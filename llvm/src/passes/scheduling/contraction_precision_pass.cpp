@@ -69,7 +69,7 @@ llvm::PreservedAnalyses ContractionPrecisionPass::
             if (!matmul) {
                 break;
             }
-            if (!sdfg::passes::expansion::expand_single_math_node(builder, *block, *matmul).expanded) {
+            if (!sdfg::passes::expansion::expand_single_math_node(builder, analysis_manager, *block, *matmul).expanded) {
                 throw std::runtime_error("Cannot expand an Int8 matmul produced by contraction precision lowering");
             }
             analysis_manager.invalidate_all();
