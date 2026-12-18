@@ -53,7 +53,8 @@ struct ReductionBufferInfo {
     /// Accumulation type of the partials; Half/BFloat accumulators are widened to Float
     /// when ReductionBufferAnalysis::FLOAT_ACCUMULATION is set.
     std::optional<types::PrimitiveType> primitive;
-    /// Element type of the reduced container itself.
+    /// Element type of the reduced container itself: the scalar it is accessed as inside the reduction, else its
+    /// element or declared pointee, else the element of its materialized partials.
     std::optional<types::PrimitiveType> storage_primitive;
     /// Scalar element width in bytes, rounded up from the primitive bit width.
     std::optional<int64_t> element_bytes;
@@ -93,7 +94,8 @@ struct ReductionKernelInfo {
 class ReductionBufferAnalysis : public analysis::Analysis {
     analysis::AnalysisManager* analysis_manager_ = nullptr;
 
-    /// Infer one footprint, converting unsupported geometry or storage into a diagnostic result.
+    /// Infer one footprint, converting unsupported geometry, storage or an accumulator not accessed as one scalar
+    /// into a diagnostic result.
     ReductionBufferInfo compute(structured_control_flow::Reduce& reduction, const std::string& container) const;
 
 protected:

@@ -868,7 +868,10 @@ void TenstorrentMapDispatcher::dispatch_node(
         const types::IType* type;
 
         if (meta.is_ptr) {
-            type = type_analysis.get_outer_type(name);
+            type = type_analysis.element_type_or_hint(name, &map_);
+            if (type == nullptr) {
+                throw std::runtime_error("TT Map " + instance_suffix + ": element type of " + name + " is unknown");
+            }
             is_buf = true;
             devName = name;
         }

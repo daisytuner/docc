@@ -1498,6 +1498,80 @@ TEST(LocalStorageTest, Apply_In_Array) {
     EXPECT_FALSE(block_uses(*main_block, "A"));
 }
 
+namespace {
+/// for i < 8: C = C + A[i] (read as float); D = A[i] (read as @p view). A is declared `void*`.
+struct MixedViewLoop {
+    builder::StructuredSDFGBuilder builder{"ls_mixed_view", FunctionType_CPU};
+    structured_control_flow::For* loop = nullptr;
+    data_flow::AccessNode* a_float = nullptr;
+    data_flow::Memlet* float_read = nullptr;
+    data_flow::Memlet* view_read = nullptr;
+
+    explicit MixedViewLoop(types::PrimitiveType view) {
+        types::Scalar elem(types::PrimitiveType::Float);
+        types::Scalar view_elem(view);
+        types::Pointer as_float(elem);
+        types::Pointer as_view(view_elem);
+        builder.add_container("i", types::Scalar(types::PrimitiveType::Int64));
+        builder.add_container("A", types::Pointer(), true);
+        builder.add_container("C", elem);
+        builder.add_container("D", view_elem);
+
+        auto i = symbolic::symbol("i");
+        loop = &builder.add_for(
+            builder.subject().root(),
+            i,
+            symbolic::Lt(i, symbolic::integer(8)),
+            symbolic::integer(0),
+            symbolic::add(i, symbolic::one())
+        );
+        auto& block = builder.add_block(loop->root());
+        a_float = &builder.add_access(block, "A");
+        auto& c_in = builder.add_access(block, "C");
+        auto& c_out = builder.add_access(block, "C");
+        auto& add = builder.add_tasklet(block, data_flow::TaskletCode::fp_add, "_out", {"_in1", "_in2"});
+        builder.add_computational_memlet(block, c_in, add, "_in1", {}, elem);
+        float_read = &builder.add_computational_memlet(block, *a_float, add, "_in2", {i}, as_float);
+        builder.add_computational_memlet(block, add, "_out", c_out, {}, elem);
+
+        auto& view_block = builder.add_block(loop->root());
+        auto& a_view = builder.add_access(view_block, "A");
+        auto& d_out = builder.add_access(view_block, "D");
+        auto& copy = builder.add_tasklet(view_block, data_flow::TaskletCode::assign, "_out", {"_in"});
+        view_read = &builder.add_computational_memlet(view_block, a_view, copy, "_in", {i}, as_view);
+        builder.add_computational_memlet(view_block, copy, "_out", d_out, {}, view_elem);
+    }
+};
+} // namespace
+
+/**
+ * Apply_SameWidthViews_KeepTheirScalar: A is read as float and as int32 (same width). The buffer holds the float
+ * element; the int32 read is redirected to the buffer but still reads an int32.
+ */
+TEST(LocalStorageTest, Apply_SameWidthViews_KeepTheirScalar) {
+    MixedViewLoop f(types::PrimitiveType::Int32);
+    analysis::AnalysisManager am(f.builder.subject());
+    LocalStorage xform(*f.loop, *f.a_float);
+    ASSERT_TRUE(xform.can_be_applied(f.builder, am));
+    xform.apply(f.builder, am);
+
+    auto buf = xform.local_container();
+    EXPECT_EQ(f.builder.subject().type(buf).primitive_type(), types::PrimitiveType::Float);
+    EXPECT_EQ(f.float_read->base_type().primitive_type(), types::PrimitiveType::Float);
+    EXPECT_EQ(f.view_read->base_type().primitive_type(), types::PrimitiveType::Int32);
+    EXPECT_NO_THROW(f.builder.subject().validate());
+}
+
+/**
+ * CanApply_DifferentWidthViews_Rejects: A is read as float and as int8; no single buffer element fits both.
+ */
+TEST(LocalStorageTest, CanApply_DifferentWidthViews_Rejects) {
+    MixedViewLoop f(types::PrimitiveType::Int8);
+    analysis::AnalysisManager am(f.builder.subject());
+    LocalStorage xform(*f.loop, *f.a_float);
+    EXPECT_FALSE(xform.can_be_applied(f.builder, am));
+}
+
 /**
  * Apply_Out_WriteOnly: write-only accumulator. No copy-in (container is not
  * read), just a writeback loop after.

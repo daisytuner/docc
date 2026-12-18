@@ -121,7 +121,7 @@ TEST(ReductionBufferAnalysisTest, SchedulePreviewIsLocalToTargetNest) {
 }
 
 // With reduction.float_accumulation set, Half/BFloat partials are widened to Float; without it
-// (the default), every partial keeps the container's type.
+// (the default), every partial keeps the container's type, also once the partials are materialized.
 TEST(ReductionBufferAnalysisTest, HalfPrecisionAccumulatorsWidenToFloatWhenEnabled) {
     const std::vector<std::tuple<types::PrimitiveType, types::PrimitiveType, int64_t>> cases = {
         {types::PrimitiveType::BFloat, types::PrimitiveType::Float, 4},
@@ -163,8 +163,57 @@ TEST(ReductionBufferAnalysisTest, HalfPrecisionAccumulatorsWidenToFloatWhenEnabl
             EXPECT_EQ(info.storage_primitive, storage);
             EXPECT_EQ(info.primitive, accumulation);
             EXPECT_EQ(info.element_bytes, float_accumulation ? widened_bytes : (types::bit_width(storage) + 7) / 8);
+
+            // Materialized partials have the accumulation type; the container keeps its own.
+            passes::ReductionSharedMemoryDelinearization packing;
+            ASSERT_TRUE(packing.run_pass(builder, manager));
+            const auto packed = manager.get<tiles::ReductionBufferAnalysis>().require(reduction, "acc");
+            EXPECT_TRUE(packed.materialized);
+            EXPECT_EQ(packed.storage_primitive, storage);
+            EXPECT_EQ(packed.primitive, accumulation);
         }
     }
+}
+
+// The accumulator is declared `void*` and also read as uint32 (same width): its element is the float the
+// reduction writes.
+TEST(ReductionBufferAnalysisTest, OpaqueAccumulatorTakesTheWrittenElement) {
+    builder::StructuredSDFGBuilder builder("opaque_reduction", FunctionType_CPU);
+    types::Pointer as_float{types::Scalar(types::PrimitiveType::Float)};
+    types::Pointer as_uint32{types::Scalar(types::PrimitiveType::UInt32)};
+    builder.add_container("i", types::Scalar(types::PrimitiveType::Int32));
+    builder.add_container("bits", types::Scalar(types::PrimitiveType::UInt32));
+    builder.add_container("acc", types::Pointer());
+    auto indvar = symbolic::symbol("i");
+    auto& reduction = builder.add_reduce(
+        builder.subject().root(),
+        indvar,
+        symbolic::Lt(indvar, symbolic::integer(8)),
+        symbolic::zero(),
+        symbolic::add(indvar, symbolic::one()),
+        {{structured_control_flow::ReductionOperation::Add, "acc"}},
+        gpu::ScheduleType_GPU_Offload::create<
+            cuda::ScheduleType_CUDA_Offload>(gpu::TargetLevel::X_BLOCK, symbolic::integer(8))
+    );
+    auto& block = builder.add_block(reduction.root());
+    auto& input = builder.add_access(block, "acc");
+    auto& output = builder.add_access(block, "acc");
+    auto& tasklet = builder.add_tasklet(block, data_flow::TaskletCode::fp_add, "out", {"left", "right"});
+    builder.add_computational_memlet(block, input, tasklet, "left", {symbolic::zero()}, as_float);
+    builder.add_computational_memlet(block, input, tasklet, "right", {symbolic::zero()}, as_float);
+    builder.add_computational_memlet(block, tasklet, "out", output, {symbolic::zero()}, as_float);
+
+    auto& peek = builder.add_block(builder.subject().root());
+    auto& acc = builder.add_access(peek, "acc");
+    auto& bits = builder.add_access(peek, "bits");
+    auto& copy = builder.add_tasklet(peek, data_flow::TaskletCode::assign, "out", {"in"});
+    builder.add_computational_memlet(peek, acc, copy, "in", {symbolic::zero()}, as_uint32);
+    builder.add_computational_memlet(peek, copy, "out", bits, {});
+
+    analysis::AnalysisManager manager(builder.subject());
+    const auto info = manager.get<tiles::ReductionBufferAnalysis>().require(reduction, "acc");
+    EXPECT_EQ(info.storage_primitive, types::PrimitiveType::Float);
+    EXPECT_EQ(info.element_bytes, 4);
 }
 
 TEST(ReductionBufferAnalysisTest, FootprintGrowsOneAffineAxisAtATime) {

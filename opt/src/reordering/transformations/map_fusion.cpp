@@ -36,7 +36,21 @@ written_element_type(const Function& function, const data_flow::DataFlowGraph& d
             return in_edge.result_type(function)->primitive_type();
         }
     }
-    return function.type(container).primitive_type();
+    // Without a write, the element any memlet reads; the declaration only knows it for value containers.
+    for (auto& node : dataflow.nodes()) {
+        auto* access = dynamic_cast<const data_flow::AccessNode*>(&node);
+        if (access == nullptr || access->data() != container) {
+            continue;
+        }
+        for (auto& out_edge : dataflow.out_edges(*access)) {
+            return out_edge.result_type(function)->primitive_type();
+        }
+    }
+    auto& declaration = function.type(container);
+    if (declaration.type_id() == types::TypeID::Pointer) {
+        return types::PrimitiveType::Void;
+    }
+    return declaration.primitive_type();
 }
 
 MapFusion::MapFusion(

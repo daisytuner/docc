@@ -53,11 +53,13 @@ bool OffloadTransform::can_be_applied(builder::StructuredSDFGBuilder& builder, a
         return false;
     }
     auto& arguments = arguments_analysis.arguments(analysis_manager, this->loop_);
-    auto& type_analysis = arguments_analysis.type_analysis(analysis_manager, this->loop_);
+    auto& type_analysis = analysis_manager.get<analysis::TypeAnalysis>();
 
-    // Criterion: arg Data Types must be continuous
+    // Criterion: arg Data Types must be continuous. A pointer argument's element is the one ArgumentsAnalysis sized
+    // its transfer with; a value argument is its declaration.
     for (auto& [argument, meta] : arguments) {
-        auto base_type = type_analysis.get_outer_type(argument);
+        auto base_type = meta.is_ptr ? type_analysis.element_type_or_hint(argument, &this->loop_)
+                                     : &sdfg.type(argument);
         if (base_type == nullptr) {
             if (report_) {
                 report_->transform_impossible(this, "cannot infer type");

@@ -6,6 +6,7 @@
 #include "sdfg/structured_control_flow/structured_loop.h"
 #include "sdfg/symbolic/assumptions.h"
 #include "sdfg/transformations/transformation.h"
+#include "sdfg/types/type.h"
 
 namespace sdfg {
 namespace transformations {
@@ -59,6 +60,9 @@ class TileFusion : public Transformation {
         math::tensor::TensorLayout layout{symbolic::MultiExpression{}};
 
         int buffer_size; ///< Total buffer elements: tiled_dim_buf_size * product(other_dims)
+
+        /// Element of the double buffer: the scalar every K1 read of the container accesses.
+        types::PrimitiveType element = types::PrimitiveType::Void;
     };
     std::vector<CyclicContainerInfo> cyclic_containers_;
 
@@ -73,9 +77,19 @@ public:
 
     virtual std::string name() const override;
 
+    /**
+     * @brief Whether the two tile loops can be fused.
+     *
+     * With a halo, containers K2 writes and K1 reads (cyclic containers) are double-buffered; each needs delinearizable
+     * unit-stride reads with constant offsets in the tiled dimension, all of the same scalar element.
+     */
     virtual bool
     can_be_applied(builder::StructuredSDFGBuilder& builder, analysis::AnalysisManager& analysis_manager) override;
 
+    /**
+     * @brief Fuses the tile loops; K1's reads of cyclic containers are redirected to double buffers of the element
+     * recorded by can_be_applied.
+     */
     virtual void apply(builder::StructuredSDFGBuilder& builder, analysis::AnalysisManager& analysis_manager) override;
 
     virtual void to_json(nlohmann::json& j) const override;

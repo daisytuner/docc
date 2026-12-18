@@ -4314,3 +4314,22 @@ TEST(MapFusionTest, NoFusion_Consumer) {
     reordering::transformations::MapFusion transformation(*first, *second);
     EXPECT_FALSE(transformation.can_be_applied(builder, analysis_manager));
 }
+
+// Without a write in the dataflow, the element comes from a reading memlet, not from the opaque declaration.
+TEST(MapFusionTest, WrittenElementTypeFromReadOfOpaquePointer) {
+    builder::StructuredSDFGBuilder builder("sdfg", FunctionType_CPU);
+    types::Scalar f(types::PrimitiveType::Float);
+    builder.add_container("A", types::Pointer(), true);
+    builder.add_container("x", f);
+    auto& block = builder.add_block(builder.subject().root());
+    auto& tasklet = builder.add_tasklet(block, data_flow::TaskletCode::assign, "_out", {"_in"});
+    builder.add_computational_memlet(
+        block, builder.add_access(block, "A"), tasklet, "_in", {symbolic::zero()}, types::Pointer(f)
+    );
+    builder.add_computational_memlet(block, tasklet, "_out", builder.add_access(block, "x"), {}, f);
+
+    EXPECT_EQ(
+        reordering::transformations::written_element_type(builder.subject(), block.dataflow(), "A"),
+        types::PrimitiveType::Float
+    );
+}

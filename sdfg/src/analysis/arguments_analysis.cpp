@@ -225,15 +225,6 @@ ArgumentsAnalysis::ArgumentsAnalysis(StructuredSDFG& sdfg) : Analysis(sdfg) {
 void ArgumentsAnalysis::run(analysis::AnalysisManager& analysis_manager) {
 }
 
-const TypeAnalysis& ArgumentsAnalysis::
-    type_analysis(analysis::AnalysisManager& analysis_manager, structured_control_flow::ControlFlowNode& node) {
-    auto& entry = node_type_analyses_[&node];
-    if (!entry) {
-        entry = std::make_unique<TypeAnalysis>(sdfg_, &node, analysis_manager);
-    }
-    return *entry;
-}
-
 const std::map<std::string, RegionArgument>& ArgumentsAnalysis::
     arguments(analysis::AnalysisManager& analysis_manager, structured_control_flow::ControlFlowNode& node) {
     if (node_arguments_.find(&node) != node_arguments_.end()) {
