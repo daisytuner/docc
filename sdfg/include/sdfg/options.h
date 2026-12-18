@@ -1,13 +1,14 @@
 #pragma once
 
 #include <cstdint>
+#include <functional>
+#include <sstream>
 #include <stdexcept>
 #include <string>
 #include <string_view>
 #include <type_traits>
 #include <unordered_map>
 #include <variant>
-#include <vector>
 
 namespace sdfg {
 
@@ -84,6 +85,15 @@ public:
     static const Options& empty() {
         static const Options e;
         return e;
+    }
+
+    // Generate hash key from options
+    size_t hash() const {
+        std::stringstream hash_input;
+        for (auto& value : values_) {
+            hash_input << value.first << std::hash<OptionValue>{}(value.second);
+        }
+        return std::hash<std::string>{}(hash_input.str());
     }
 
 private:
