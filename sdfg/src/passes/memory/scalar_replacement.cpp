@@ -31,6 +31,18 @@ struct Candidate {
     std::vector<data_flow::Memlet*> accesses;
 };
 
+/**
+ * @brief The scalar a replacement of pointer @p container would take: the element of its memory if every access uses
+ * that same element, else nullptr.
+ *
+ * A replacement retypes every access to the element, which would turn a same-width view (a float slot read as an
+ * int) into a value conversion.
+ */
+const types::IType* element(const analysis::TypeAnalysis& type_analysis, const std::string& container) {
+    auto& info = type_analysis.info(container);
+    return info.cls == analysis::TypeClass::Homogeneous ? info.canonical : nullptr;
+}
+
 /// Classifies the transient pointers to scalars on the events of the pointer analyzers.
 struct ReplacementPolicy {
     const StructuredSDFG& sdfg;
@@ -38,13 +50,13 @@ struct ReplacementPolicy {
     const analysis::TypeAnalysis& type_analysis;
     std::map<std::string, Candidate> candidates;
 
-    /// The candidate @p container is, if it is a transient pointer to scalars.
+    /// The candidate @p container is, if it is a transient pointer to memory that every access uses as one scalar.
     Candidate* of(const std::string& container) {
         if (auto found = candidates.find(container); found != candidates.end()) {
             return &found->second;
         }
         if (!sdfg.is_transient(container) || sdfg.kind(container) != types::TypeID::Pointer ||
-            !dynamic_cast<const types::Scalar*>(type_analysis.element_type_or_hint(container))) {
+            !dynamic_cast<const types::Scalar*>(element(type_analysis, container))) {
             return nullptr;
         }
         return &candidates[container];
@@ -242,7 +254,7 @@ bool ScalarReplacement::run_pass(builder::StructuredSDFGBuilder& builder, analys
     std::map<std::string, std::unique_ptr<types::IType>> elements;
     for (auto& [container, candidate] : policy.candidates) {
         if (candidate.replaceable && !candidate.accesses.empty()) {
-            elements[container] = type_analysis.element_type_or_hint(container)->clone();
+            elements[container] = element(type_analysis, container)->clone();
         }
     }
 
