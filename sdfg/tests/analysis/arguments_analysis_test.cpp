@@ -755,9 +755,9 @@ build_strided_tail(builder::StructuredSDFGBuilder& builder, const symbolic::Expr
 
 } // namespace
 
-// The strided accesses do not delinearize, as S may change: no tile covers them, so Y is not sized by its other
-// accesses alone but by its allocation size.
-TEST(ArgumentsAnalysisTest, Map_UndelinearizedAccess_AllocationSizeFallback) {
+// The strided accesses do not delinearize, as S is no parameter, but S holds its value throughout the map: flat tiles
+// cover them, which size W and Y by the elements accessed rather than their allocation size.
+TEST(ArgumentsAnalysisTest, Map_UndelinearizedAccess_FlatTileCoversStridedAccess) {
     builder::StructuredSDFGBuilder builder("sdfg_test", FunctionType_CPU);
     auto size = symbolic::mul(symbolic::integer(4), symbolic::mul(symbolic::symbol("N"), symbolic::symbol("S")));
     auto& loop = build_strided_tail(builder, size, true);
@@ -767,8 +767,12 @@ TEST(ArgumentsAnalysisTest, Map_UndelinearizedAccess_AllocationSizeFallback) {
 
     EXPECT_TRUE(analysis.argument_size_known(analysis_manager, loop, false));
     auto& sizes = analysis.argument_sizes(analysis_manager, loop, false);
-    EXPECT_TRUE(symbolic::eq(sizes.at("W"), size));
-    EXPECT_TRUE(symbolic::eq(sizes.at("Y"), size));
+    // N = 5, S = 7: the last element read or written is (N - 1) * S = 28.
+    symbolic::ExpressionMapping values{
+        {symbolic::symbol("N"), symbolic::integer(5)}, {symbolic::symbol("S"), symbolic::integer(7)}
+    };
+    EXPECT_TRUE(symbolic::eq(symbolic::simplify(symbolic::subs(sizes.at("W"), values)), symbolic::integer(116)));
+    EXPECT_TRUE(symbolic::eq(symbolic::simplify(symbolic::subs(sizes.at("Y"), values)), symbolic::integer(116)));
 }
 
 // Read-only scalar arguments are constant outside the loops that read them too, so the strided accesses delinearize

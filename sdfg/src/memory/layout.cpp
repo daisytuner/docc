@@ -595,8 +595,11 @@ void LayoutAnalysis::process_block(
 
                 auto result = symbolic::delinearize(linearized_expr, bounds);
                 if (!result.success) {
-                    unrecorded.insert(container_name);
-                    continue; // Delinearization failed, skip
+                    // Without a proof of the dimensions, such as for a row an index of unknown sign selects, the
+                    // access is still one element of the flat pointer: a tile of one unbounded dimension.
+                    Layout layout({symbolic::symbol("__unbounded__")});
+                    record_access(memlet, Access{container_name, {linearized_expr}, {}, layout, false});
+                    continue;
                 }
 
                 // Delinearization returns N indices but only N-1 dimensions (from stride division)
@@ -756,6 +759,37 @@ void LayoutAnalysis::merge_scope_layouts(
     for (const auto& sym : assumptions_analysis.constant_symbols(assumption_node, /*include_trivial_bounds=*/true)) {
         if (!excluded_indvars.contains(sym)) {
             parameters.insert(sym); // excluded indvars are unfolded via AA bounds, not treated as opaque
+        }
+    }
+    // Scalars the scope never writes but that are written before it hold one value throughout it, such as an index
+    // loaded before a loop that selects the row it reads: opaque like the parameters. A scope that writes one, such as
+    // a loop loading it per iteration, has no tile in it.
+    {
+        auto& users = analysis_manager.get<analysis::Users>();
+        analysis::UsersView inside(users, scope);
+        for (const auto* memlet : memlets_in_scope) {
+            for (const auto& index : accesses_.at(memlet).min_subset) {
+                for (const auto& sym : symbolic::atoms(index)) {
+                    if (parameters.contains(sym) || excluded_indvars.contains(sym) || !sdfg_.exists(sym->get_name()) ||
+                        sdfg_.type(sym->get_name()).type_id() != types::TypeID::Scalar) {
+                        continue;
+                    }
+                    auto& name = sym->get_name();
+                    if (!inside.writes(name).empty() || !inside.views(name).empty() || !inside.moves(name).empty()) {
+                        continue;
+                    }
+                    // It holds a value on entry: a write before the scope reaches every read in it.
+                    auto writes = users.writes(name);
+                    auto reads = inside.reads(name);
+                    if (!reads.empty() && std::ranges::all_of(reads, [&](auto* read) {
+                            return std::ranges::any_of(writes, [&](auto* write) {
+                                return users.dominates(*write, *read);
+                            });
+                        })) {
+                        parameters.insert(sym);
+                    }
+                }
+            }
         }
     }
 
