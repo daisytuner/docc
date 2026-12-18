@@ -35,8 +35,8 @@ struct ScheduleConfig {
 /**
  * @brief Schedules an SDFG for the target of @p options, as registered in @p context.
  *
- * Runs, in order: the target's SDFGScheduler (unless normalization is disabled), its sched-time library node mapping,
- * remote tuning and the target's loop schedulers (see docc::target::TargetScheduling).
+ * Runs, in order: the target's unrolling and SDFGScheduler (unless normalization is disabled), its sched-time library
+ * node mapping, remote tuning and the target's loop schedulers (see docc::target::TargetScheduling).
  *
  * @throws std::invalid_argument if @p context knows no such target
  * @return true if the SDFG was modified

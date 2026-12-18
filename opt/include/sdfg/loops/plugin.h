@@ -5,6 +5,7 @@
 #include "sdfg/loops/transformations/loop_skewing.h"
 #include "sdfg/loops/transformations/loop_split.h"
 #include "sdfg/loops/transformations/loop_tiling.h"
+#include "sdfg/loops/transformations/loop_unroll.h"
 #include "sdfg/loops/transformations/map_collapse.h"
 #include "sdfg/loops/transformations/map_delinearize.h"
 #include "sdfg/loops/transformations/multi_level_tiling.h"
@@ -18,6 +19,7 @@ namespace sdfg::loops {
 inline void register_loops_plugin(plugins::Context& context) {
     auto& registry = context.transformation_registry();
     registry.add<transformations::LoopTiling>("LoopTiling");
+    registry.add<transformations::LoopUnroll>("LoopUnroll");
     registry.add<transformations::MapCollapse>("MapCollapse");
     registry.add<transformations::MapDelinearize>("MapDelinearize");
     registry.add<transformations::MultiLevelTiling>("MultiLevelTiling");

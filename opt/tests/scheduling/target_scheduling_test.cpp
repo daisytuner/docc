@@ -2,6 +2,9 @@
 
 #include <gtest/gtest.h>
 
+#include "sdfg/structured_control_flow/for.h"
+#include "sdfg/types/scalar.h"
+
 #include <optional>
 #include <string>
 #include <vector>
@@ -147,6 +150,40 @@ TEST(TargetSchedulingTest, RemoteTuningNormalizesWhatTheClientDidNot) {
     EXPECT_EQ(remote_normalize("steps", false), true);
     EXPECT_EQ(remote_normalize("remote_normalizing_steps", true), true);
     EXPECT_EQ(remote_normalize("remote_normalizing_steps", false), true);
+}
+
+TEST(TargetSchedulingTest, UnrollsTheLoopsOfTheTargetsPolicyBeforeItsSDFGScheduler) {
+    auto context = plugins::Context::global_context();
+    docc::target::DoccTarget unrolling_target = step_target;
+    unrolling_target.short_name = "unrolling_steps";
+    unrolling_target.scheduling.unroll =
+        [](builder::StructuredSDFGBuilder&, analysis::AnalysisManager&, structured_control_flow::StructuredLoop& loop) {
+            return loop.indvar()->get_name() == "i";
+        };
+    unrolling_target.scheduling.max_unroll = 4;
+    context.add_target(&unrolling_target);
+    builder::StructuredSDFGBuilder builder("sdfg", FunctionType_CPU);
+    types::Scalar index(types::PrimitiveType::Int64);
+    auto& root = builder.subject().root();
+    for (auto* counter : {"i", "j"}) {
+        builder.add_container(counter, index);
+        auto indvar = symbolic::symbol(counter);
+        auto& loop = builder.add_for(
+            root,
+            indvar,
+            symbolic::Lt(indvar, symbolic::integer(2)),
+            symbolic::zero(),
+            symbolic::add(indvar, symbolic::one())
+        );
+        builder.add_block(loop.root());
+    }
+    analysis::AnalysisManager analysis_manager(builder.subject());
+
+    scheduling::schedule(context, builder, analysis_manager, {.target = "unrolling_steps"}, {.normalize = false});
+    EXPECT_EQ(root.size(), 2);
+    scheduling::schedule(context, builder, analysis_manager, {.target = "unrolling_steps"});
+    ASSERT_EQ(root.size(), 3);
+    EXPECT_NE(dynamic_cast<structured_control_flow::For*>(&root.at(2)), nullptr);
 }
 
 TEST(TargetSchedulingTest, UnknownTargetThrows) {
