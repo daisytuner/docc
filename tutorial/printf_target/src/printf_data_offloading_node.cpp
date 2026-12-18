@@ -77,7 +77,9 @@ std::unique_ptr<data_flow::DataFlowNode> PrintfDataOffloadingNode::
     );
 }
 
-symbolic::SymbolSet PrintfDataOffloadingNode::symbols() const { return offloading::DataOffloadingNode::symbols(); }
+symbolic::SymbolSet PrintfDataOffloadingNode::symbols() const {
+    return offloading::DataOffloadingNode::symbols();
+}
 
 void PrintfDataOffloadingNode::
     replace(const symbolic::Expression old_expression, const symbolic::Expression new_expression) {
@@ -108,10 +110,12 @@ bool PrintfDataOffloadingNode::is_same_target(const DataOffloadingNode& other) c
 PrintfDataOffloadingNodeDispatcher::PrintfDataOffloadingNodeDispatcher(
     codegen::LanguageExtension& language_extension,
     const Function& function,
+    analysis::AnalysisManager& analysis_manager,
     const data_flow::DataFlowGraph& data_flow_graph,
     const data_flow::LibraryNode& node
 )
-    : codegen::LibraryNodeDispatcher(language_extension, function, data_flow_graph, node) {}
+    : codegen::LibraryNodeDispatcher(language_extension, function, analysis_manager, data_flow_graph, node) {
+}
 
 void PrintfDataOffloadingNodeDispatcher::dispatch_code(
     codegen::PrettyPrinter& stream,

@@ -45,9 +45,11 @@ inline void register_tiles_plugin(plugins::Context& context) {
         data_flow::ImplementationType_NONE,
         [](codegen::LanguageExtension& language_extension,
            const Function& function,
+           analysis::AnalysisManager& analysis_manager,
            const data_flow::DataFlowGraph& data_flow_graph,
            const data_flow::LibraryNode& node) {
-            return std::make_unique<PipelineScheduleNodeDispatcher>(language_extension, function, data_flow_graph, node);
+            return std::make_unique<
+                PipelineScheduleNodeDispatcher>(language_extension, function, analysis_manager, data_flow_graph, node);
         }
     );
 
@@ -58,10 +60,11 @@ inline void register_tiles_plugin(plugins::Context& context) {
         data_flow::ImplementationType_NONE,
         [](codegen::LanguageExtension& language_extension,
            const Function& function,
+           analysis::AnalysisManager& analysis_manager,
            const data_flow::DataFlowGraph& data_flow_graph,
            const data_flow::LibraryNode& node) {
             return std::make_unique<TileCopyNodeDispatcher>(
-                language_extension, function, data_flow_graph, static_cast<const TileCopyNode&>(node)
+                language_extension, function, analysis_manager, data_flow_graph, static_cast<const TileCopyNode&>(node)
             );
         }
     );
