@@ -648,9 +648,9 @@ TEST(DotVisualizerTest, test_return) {
         << "subgraph cluster_" << escapeDotId(block2.element_id(), "block_") << " {" << std::endl;
     exp.setIndent(24);
     exp << "style=filled;shape=box;fillcolor=white;color=black;label=\"#" << block2.element_id() << " \";" << std::endl
-        << escapeDotId(input2.element_id(), "id") << " [penwidth=3.0,label=\"A\"];" << std::endl
         << escapeDotId(two_node.element_id(), "id") << " [penwidth=3.0,style=\"dashed,filled\",label=\"2.0\"];"
         << std::endl
+        << escapeDotId(input2.element_id(), "id") << " [penwidth=3.0,label=\"A\"];" << std::endl
         << escapeDotId(tasklet2.element_id(), "id") << " [shape=octagon,label=\"_out = *(_in1, _in2)\"];" << std::endl
         << escapeDotId(input2.element_id(), "id") << " -> " << escapeDotId(tasklet2.element_id(), "id")
         << " [label=\"   _in1 = A[i]   \"];" << std::endl
@@ -663,9 +663,9 @@ TEST(DotVisualizerTest, test_return) {
     exp << "}" << std::endl << "subgraph cluster_" << escapeDotId(block3.element_id(), "block_") << " {" << std::endl;
     exp.setIndent(24);
     exp << "style=filled;shape=box;fillcolor=white;color=black;label=\"#" << block3.element_id() << " \";" << std::endl
-        << escapeDotId(input3.element_id(), "id") << " [penwidth=3.0,style=\"dashed,filled\",label=\"i\"];" << std::endl
         << escapeDotId(one_node.element_id(), "id") << " [penwidth=3.0,style=\"dashed,filled\",label=\"1\"];"
         << std::endl
+        << escapeDotId(input3.element_id(), "id") << " [penwidth=3.0,style=\"dashed,filled\",label=\"i\"];" << std::endl
         << escapeDotId(tasklet3.element_id(), "id") << " [shape=octagon,label=\"_out = +(_in1, _in2)\"];" << std::endl
         << escapeDotId(input3.element_id(), "id") << " -> " << escapeDotId(tasklet3.element_id(), "id")
         << " [label=\"   _in1 = i   \"];" << std::endl
@@ -677,7 +677,7 @@ TEST(DotVisualizerTest, test_return) {
         << " [label=\"   i = _out   \"];" << std::endl;
     exp.setIndent(20);
     exp << "}" << std::endl
-        << escapeDotId(input2.element_id(), "id") << " -> " << escapeDotId(input3.element_id(), "id")
+        << escapeDotId(two_node.element_id(), "id") << " -> " << escapeDotId(one_node.element_id(), "id")
         << " [ltail=\"cluster_" << escapeDotId(block2.element_id(), "block_") << "\",lhead=\"cluster_"
         << escapeDotId(block3.element_id(), "block_") << "\",minlen=3];" << std::endl;
     exp.setIndent(16);

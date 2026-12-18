@@ -386,7 +386,7 @@ TEST(DataflowTest, ComplexBranching) {
     builder.add_computational_memlet(block, D, T4, "_in", {});
     builder.add_computational_memlet(block, T4, "_out", E, {});
 
-    check_topo_sort(builder, {&A, &T1, &B, &T2, &C, &T3, &D, &T4, &E});
+    check_topo_sort(builder, {&A, &T1, &B, &T2, &C, &T3, &D, &T4, &E}, {&A, &T1, &T2, &B, &C, &T3, &D, &T4, &E});
 }
 
 TEST(DataflowTest, TriangleWithCrossEdge) {
