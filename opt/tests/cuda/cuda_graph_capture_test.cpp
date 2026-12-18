@@ -46,7 +46,7 @@ bool has_global(const codegen::CodeSnippetFactory& factory, const std::string& n
 
 bool has_stream_setter(const codegen::CodeSnippetFactory& factory) {
     return has_global(factory, "static cudaStream_t __daisy_stream") &&
-           has_global(factory, "extern \"C\" void __daisy_set_stream(void* __s)");
+           has_global(factory, "extern \"C\" __attribute__((weak)) void __daisy_set_stream(void* __s)");
 }
 
 // Calls that allocate, free or copy outside the capturing stream, or that synchronize; any of these
