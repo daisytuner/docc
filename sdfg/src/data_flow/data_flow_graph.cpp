@@ -6,6 +6,7 @@
 #include <list>
 #include <map>
 #include <set>
+#include <sstream>
 #include <stdexcept>
 #include <string>
 #include <unordered_map>
@@ -646,11 +647,139 @@ std::list<const DataFlowNode*> DataFlowGraph::semantic_topological_sort() const 
     return order;
 }
 
+namespace {
+
+// Total order on nodes, from the legacy sink rules: tasklets, then library nodes, then access nodes; within a kind by
+// code or data name. Element id breaks the remaining ties.
+bool node_precedes(const DataFlowNode* a, const DataFlowNode* b) {
+    auto kind = [](const DataFlowNode* node) {
+        if (dynamic_cast<const Tasklet*>(node)) {
+            return 0;
+        }
+        if (dynamic_cast<const LibraryNode*>(node)) {
+            return 1;
+        }
+        if (dynamic_cast<const AccessNode*>(node)) {
+            return 2;
+        }
+        return 3;
+    };
+    if (kind(a) != kind(b)) {
+        return kind(a) < kind(b);
+    }
+    if (const auto* tasklet_a = dynamic_cast<const Tasklet*>(a)) {
+        const auto* tasklet_b = static_cast<const Tasklet*>(b);
+        if (tasklet_a->code() != tasklet_b->code()) {
+            return tasklet_a->code() < tasklet_b->code();
+        }
+    } else if (const auto* libnode_a = dynamic_cast<const LibraryNode*>(a)) {
+        const auto* libnode_b = static_cast<const LibraryNode*>(b);
+        if (libnode_a->code().value() != libnode_b->code().value()) {
+            return libnode_a->code().value() < libnode_b->code().value();
+        }
+    } else if (const auto* access_a = dynamic_cast<const AccessNode*>(a)) {
+        const auto* access_b = static_cast<const AccessNode*>(b);
+        if (access_a->data() != access_b->data()) {
+            return access_a->data() < access_b->data();
+        }
+    }
+    return a->element_id() < b->element_id();
+}
+
+} // namespace
+
+// Kahn's algorithm; among the ready nodes the one that comes first in node_precedes is placed next.
+std::list<const DataFlowNode*> DataFlowGraph::kahn_topological_sort() const {
+    std::unordered_map<const DataFlowNode*, size_t> unplaced_producers;
+    std::set<const DataFlowNode*, bool (*)(const DataFlowNode*, const DataFlowNode*)> ready(node_precedes);
+    for (const auto& node : this->nodes()) {
+        unplaced_producers[&node] = this->in_degree(node);
+        if (unplaced_producers[&node] == 0) {
+            ready.insert(&node);
+        }
+    }
+
+    std::list<const DataFlowNode*> order;
+    while (!ready.empty()) {
+        const auto* node = *ready.begin();
+        ready.erase(ready.begin());
+        order.push_back(node);
+
+        for (const auto& edge : this->out_edges(*node)) {
+            if (--unplaced_producers.at(&edge.dst()) == 0) {
+                ready.insert(&edge.dst());
+            }
+        }
+    }
+    if (order.size() != unplaced_producers.size()) {
+        throw boost::not_a_dag();
+    }
+    return order;
+}
+
+namespace {
+
+std::string describe_node(const DataFlowNode& node) {
+    std::ostringstream s;
+    s << "#" << node.element_id() << " ";
+    if (auto* constant = dynamic_cast<const ConstantNode*>(&node)) {
+        s << "const " << constant->data();
+    } else if (auto* access = dynamic_cast<const AccessNode*>(&node)) {
+        s << "access " << access->data();
+    } else if (auto* tasklet = dynamic_cast<const Tasklet*>(&node)) {
+        s << "tasklet code=" << static_cast<int>(tasklet->code());
+    } else if (auto* libnode = dynamic_cast<const LibraryNode*>(&node)) {
+        s << "libnode " << libnode->code().value();
+    } else {
+        s << "node";
+    }
+    return s.str();
+}
+
+// Lists the graph, the computed order and every edge the order violates.
+std::string describe_invalid_order(const DataFlowGraph& graph, const std::list<const DataFlowNode*>& order) {
+    std::unordered_map<const DataFlowNode*, size_t> pos;
+    size_t idx = 0;
+    for (const auto* node : order) {
+        pos[node] = idx++;
+    }
+
+    std::ostringstream s;
+    s << "Invalid topological order in dataflow graph of element #"
+      << (graph.get_parent() ? graph.get_parent()->element_id() : 0) << "\nnodes:";
+    for (const auto& node : graph.nodes()) {
+        s << "\n  " << describe_node(node) << " out_degree=" << graph.out_degree(node);
+    }
+    s << "\nedges:";
+    for (const auto& edge : graph.edges()) {
+        s << "\n  " << describe_node(edge.src()) << " [" << edge.src_conn() << "] -> " << describe_node(edge.dst())
+          << " [" << edge.dst_conn() << "]";
+    }
+    s << "\norder:";
+    for (const auto* node : order) {
+        s << "\n  " << pos.at(node) << ": " << describe_node(*node);
+    }
+    s << "\nviolations:";
+    for (const auto& edge : graph.edges()) {
+        auto src = pos.find(&edge.src());
+        auto dst = pos.find(&edge.dst());
+        if (src == pos.end() || dst == pos.end()) {
+            s << "\n  missing from order: " << describe_node(src == pos.end() ? edge.src() : edge.dst());
+        } else if (src->second >= dst->second) {
+            s << "\n  " << describe_node(edge.src()) << " (pos " << src->second << ") must precede "
+              << describe_node(edge.dst()) << " (pos " << dst->second << ")";
+        }
+    }
+    return s.str();
+}
+
+} // namespace
+
 const std::list<const DataFlowNode*>& DataFlowGraph::cached_topological_order() const {
     if (!this->topological_order_) {
-        auto order = semantic_topological_sort();
+        auto order = use_kahn_topological_sort ? kahn_topological_sort() : semantic_topological_sort();
         if (!is_valid_topological_order(order)) {
-            order = boost_topological_sort();
+            throw std::runtime_error(describe_invalid_order(*this, order));
         }
         this->topological_order_ = std::move(order);
     }
