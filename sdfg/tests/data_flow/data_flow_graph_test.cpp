@@ -843,9 +843,8 @@ TEST(DataflowTest, Reaches) {
     EXPECT_FALSE(dfg.reaches(a, c));
 }
 
-// a0 and o0 each have several consumers, and the consumers' tie-break ranks (by tasklet code) contradict
-// the real dependency T2 -> o0 -> T6. The sort must still respect every edge.
-TEST(DataflowTest, MultiOutNodesWithConflictingConsumerRank) {
+// Checks every edge, including t2 -> o0 -> t6, when data nodes have multiple consumers.
+TEST(DataflowTest, FanOutDataNodesRespectAllEdges) {
     builder::StructuredSDFGBuilder builder("sdfg_1", FunctionType_CPU);
     auto& root = builder.subject().root();
     auto& block = builder.add_block(root);
