@@ -61,7 +61,7 @@ public:
         builder_.add_container(name, types::Pointer(), arg);
     }
 
-    /// @brief Reads `c[subset]` through @p base_type into a fresh scalar; returns the read memlet.
+    /// @brief Reads `c[subset]` through @p base_type into a fresh element container; returns the read memlet.
     data_flow::Memlet& read(const std::string& c, const data_flow::Subset& subset, const types::IType& base_type) {
         auto temp = element_temp(base_type, subset);
         auto& block = this->block();
@@ -69,18 +69,18 @@ public:
         auto& dst = builder_.add_access(block, temp);
         auto& tasklet = builder_.add_tasklet(block, data_flow::TaskletCode::assign, "_out", {"_in"});
         auto& memlet = builder_.add_computational_memlet(block, src, tasklet, "_in", subset, base_type);
-        builder_.add_computational_memlet(block, tasklet, "_out", dst, {}, sdfg().value_type(temp));
+        builder_.add_computational_memlet(block, tasklet, "_out", dst, {}, *builder_.declared_type(temp));
         return memlet;
     }
 
-    /// @brief Writes a fresh scalar to `c[subset]` through @p base_type; returns the write memlet.
+    /// @brief Writes a fresh element container to `c[subset]` through @p base_type; returns the write memlet.
     data_flow::Memlet& write(const std::string& c, const data_flow::Subset& subset, const types::IType& base_type) {
         auto temp = element_temp(base_type, subset);
         auto& block = this->block();
         auto& src = builder_.add_access(block, temp);
         auto& dst = builder_.add_access(block, c);
         auto& tasklet = builder_.add_tasklet(block, data_flow::TaskletCode::assign, "_out", {"_in"});
-        builder_.add_computational_memlet(block, src, tasklet, "_in", {}, sdfg().value_type(temp));
+        builder_.add_computational_memlet(block, src, tasklet, "_in", {}, *builder_.declared_type(temp));
         return builder_.add_computational_memlet(block, tasklet, "_out", dst, subset, base_type);
     }
 

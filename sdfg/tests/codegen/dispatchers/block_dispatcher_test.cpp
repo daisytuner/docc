@@ -284,6 +284,37 @@ TEST(DataFlowDispatcherTest, DispatchDeref_Load) {
     EXPECT_EQ(main_stream.str(), "{\n    b = *((int **) a);\n}\n");
 }
 
+TEST(DataFlowDispatcherTest, DispatchDeref_Load_CastsToTheDeclaration) {
+    builder::StructuredSDFGBuilder builder("sdfg_a", FunctionType_CPU);
+    auto& root = builder.subject().root();
+
+    types::Pointer float_pointer{types::Scalar(types::PrimitiveType::Float)};
+    types::Pointer slots(static_cast<const types::IType&>(types::Pointer()));
+    builder.add_container("a", types::Pointer());
+    builder.add_container("b", float_pointer);
+
+    auto& block = builder.add_block(root);
+    auto& access_node_1 = builder.add_access(block, "a");
+    auto& access_node_2 = builder.add_access(block, "b");
+    builder.add_dereference_memlet(block, access_node_1, access_node_2, true, slots);
+
+    auto final_sdfg = builder.move();
+    analysis::AnalysisManager analysis_manager(*final_sdfg);
+
+    codegen::CLanguageExtension language_extension(*final_sdfg);
+    auto instrumentation = codegen::InstrumentationPlan::none(*final_sdfg);
+    codegen::DataFlowDispatcher
+        dispatcher(language_extension, *final_sdfg, analysis_manager, block.dataflow(), *instrumentation);
+
+    codegen::PrettyPrinter main_stream;
+    codegen::PrettyPrinter globals_printer;
+    codegen::CodeSnippetFactory snippet_factory;
+    dispatcher.dispatch(main_stream, globals_printer, snippet_factory);
+
+    // The slot holds opaque pointers; b is declared float* through its hint.
+    EXPECT_EQ(main_stream.str(), "{\n    b = (float *) *((void* *) a);\n}\n");
+}
+
 TEST(DataFlowDispatcherTest, DispatchDeref_Store) {
     builder::StructuredSDFGBuilder builder("sdfg_a", FunctionType_CPU);
     auto& sdfg = builder.subject();
@@ -315,7 +346,8 @@ TEST(DataFlowDispatcherTest, DispatchDeref_Store) {
     codegen::CodeSnippetFactory snippet_factory;
     dispatcher.dispatch(main_stream, globals_printer, snippet_factory);
 
-    EXPECT_EQ(main_stream.str(), "{\n    *((int **) b) = a;\n}\n");
+    // a is declared opaque, the slot holds int pointers.
+    EXPECT_EQ(main_stream.str(), "{\n    *((int **) b) = (int *) a;\n}\n");
 }
 
 TEST(DataFlowDispatcherTest, DispatchDeref_Store_Nullptr) {

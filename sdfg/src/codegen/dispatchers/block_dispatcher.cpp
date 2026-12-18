@@ -22,6 +22,17 @@ std::string constant_literal(LanguageExtension& lang, const std::string& literal
     return literal;
 }
 
+/// Whether a pointer of type @p value (nullptr: unknown) assigned to a location of type @p target needs a cast:
+/// @p target is a pointer with a pointee that @p value does not have.
+bool needs_pointer_cast(const types::IType& target, const types::IType* value) {
+    auto* to = dynamic_cast<const types::Pointer*>(&target);
+    if (to == nullptr || !to->has_pointee_type()) {
+        return false;
+    }
+    auto* from = dynamic_cast<const types::Pointer*>(value);
+    return !(from && from->has_pointee_type() && from->pointee_type() == to->pointee_type());
+}
+
 } // namespace
 
 BlockDispatcher::BlockDispatcher(
@@ -167,11 +178,16 @@ void DataFlowDispatcher::dispatch_deref_src(PrettyPrinter& stream, const data_fl
         // first-class values
         case types::TypeID::Scalar:
         case types::TypeID::Pointer: {
-            stream << this->language_extension_.assignment(
-                dst_name,
-                this->language_extension_
-                    .dereference("(" + this->language_extension_.type_cast(src_name, base_type) + ")")
-            );
+            std::string value = this->language_extension_
+                                    .dereference("(" + this->language_extension_.type_cast(src_name, base_type) + ")");
+            if (dst_kind == types::TypeID::Pointer && !this->function_.is_external(dst.data())) {
+                auto& declaration = this->analysis_manager_.get<analysis::TypeAnalysis>().declaration(dst.data());
+                auto* slot = base_type.has_pointee_type() ? &base_type.pointee_type() : nullptr;
+                if (needs_pointer_cast(declaration, slot)) {
+                    value = this->language_extension_.type_cast(value, declaration);
+                }
+            }
+            stream << this->language_extension_.assignment(dst_name, value);
             break;
         }
         // composite values
@@ -219,10 +235,18 @@ void DataFlowDispatcher::dispatch_deref_dst(PrettyPrinter& stream, const data_fl
         // first-class values
         case types::TypeID::Scalar:
         case types::TypeID::Pointer: {
+            std::string value = src_name;
+            if (src_kind == types::TypeID::Pointer && base_type.has_pointee_type() &&
+                !dynamic_cast<const data_flow::ConstantNode*>(&src)) {
+                auto& declaration = this->analysis_manager_.get<analysis::TypeAnalysis>().declaration(src.data());
+                if (needs_pointer_cast(base_type.pointee_type(), &declaration)) {
+                    value = this->language_extension_.type_cast(value, base_type.pointee_type());
+                }
+            }
             stream << this->language_extension_.assignment(
                 this->language_extension_
                     .dereference("(" + this->language_extension_.type_cast(dst_name, base_type) + ")"),
-                src_name
+                value
             );
             break;
         }

@@ -6,7 +6,9 @@
 #include "lifting/test_utils.h"
 
 #include <sdfg/data_flow/library_nodes/stdlib/stdlib.h>
+#include <sdfg/passes/pipeline.h>
 #include <sdfg/structured_control_flow/return.h>
+#include <sdfg/visitor/for_each.h>
 
 using namespace docc;
 
@@ -4912,4 +4914,49 @@ entry:
 
     auto libnode = *ret_node->dataflow().library_nodes().begin();
     EXPECT_EQ(libnode->code(), sdfg::stdlib::LibraryNodeType_Unreachable);
+}
+
+TEST(LiftingTest, MemletCombineTypesNestedPointers) {
+    const std::string ir = R"(
+; ModuleID = 'test'
+source_filename = "test.ll"
+target datalayout = "e-m:e-i64:64-f80:128-n8:16:32:64-S128"
+target triple = "x86_64-unknown-linux-gnu"
+
+define void @foo(ptr %pp, ptr %out) {
+entry:
+  %p = load ptr, ptr %pp, align 8
+  %v = load float, ptr %p, align 4
+  store float %v, ptr %out, align 4
+  ret void
+}
+)";
+
+    llvm::LLVMContext context;
+    auto module = loadModuleFromIR(ir, context);
+    ASSERT_NE(module, nullptr);
+    llvm::TargetLibraryInfoImpl TLIImpl(llvm::Triple(module->getTargetTriple()));
+    llvm::TargetLibraryInfo TLI(TLIImpl);
+    llvm::Function* function = module->getFunction("foo");
+    ASSERT_NE(function, nullptr);
+
+    lifting::Lifting lifting(TLI, *function, sdfg::FunctionType_CPU);
+    auto lifted = lifting.run();
+    sdfg::builder::StructuredSDFGBuilder builder(*lifted);
+    sdfg::analysis::AnalysisManager analysis_manager(builder.subject());
+    sdfg::passes::Pipeline::memlet_combine().run(builder, analysis_manager);
+
+    // LLVM loads the float* from the float** opaquely; the float load through it types the dereference.
+    sdfg::types::Pointer float_pointer{sdfg::types::Scalar(sdfg::types::PrimitiveType::Float)};
+    sdfg::types::Pointer expected(static_cast<const sdfg::types::IType&>(float_pointer));
+    size_t dereferences = 0;
+    sdfg::visitor::for_each_block(builder.subject().root(), [&](sdfg::structured_control_flow::Block& block) {
+        for (auto& memlet : block.dataflow().edges()) {
+            if (memlet.type() == sdfg::data_flow::MemletType::Dereference_Src) {
+                EXPECT_EQ(memlet.base_type(), expected);
+                dereferences++;
+            }
+        }
+    });
+    EXPECT_EQ(dereferences, 1);
 }

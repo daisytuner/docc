@@ -130,6 +130,12 @@ private:
     /// @brief Classifies memory from its evidence (see TypeClass) and picks the canonical element.
     static TypeInfo classify(std::vector<Evidence> evidence);
 
+    /**
+     * @brief @p type, whose values reside in the class of @p node, with its opaque pointers filled in (see
+     * refined_type); @p path holds the classes from the container's storage down to @p node.
+     */
+    std::unique_ptr<types::IType> refine(const types::IType& type, size_t node, std::vector<size_t>& path) const;
+
 protected:
     /// @brief Builds the alias classes and evidence of the analyzed node: the whole function, or the node given at
     /// construction.
@@ -188,6 +194,21 @@ public:
     /// @brief The size in bytes of element_type(); null if there is none.
     symbolic::Expression
     element_size(const std::string& container, const structured_control_flow::ControlFlowNode* scope = nullptr) const;
+
+    /**
+     * @brief @p type with the opaque pointers nested in it filled in from the memory classes they point to.
+     *
+     * @p type is how a memlet sees @p container: a base type of a pointer container, or the type of a value
+     * container. Every opaque pointer below its outermost level (through pointers and arrays, not structure members)
+     * whose target class is Homogeneous or PseudoHeterogeneous gets that class' canonical element, itself filled in
+     * the same way. A pointer stays opaque if its target class is Heterogeneous or Unknown, or lies on the way from
+     * the container to it (recursive data). Uses the evidence of the whole function.
+     *
+     * @return The filled-in type, or nullptr if nothing changes (also for an opaque @p type and function
+     * containers)
+     * @throws InvalidSDFGException if @p container is not declared
+     */
+    std::unique_ptr<types::IType> refined_type(const std::string& container, const types::IType& type) const;
 };
 
 } // namespace analysis

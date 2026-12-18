@@ -94,6 +94,7 @@ set(TEST_FILES
     passes/dataflow/tensor_to_pointer_conversion_test.cpp
     passes/dataflow/trivial_array_elimination_test.cpp
     passes/dataflow/trivial_reference_conversion_test.cpp
+    passes/dataflow/type_inference_pass_test.cpp
     passes/debug_info_propagation_test.cpp
     passes/expansion/expansion_pass_test.cpp
     passes/memory/buffer_forwarding_pass_test.cpp
