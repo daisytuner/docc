@@ -94,9 +94,10 @@ TEST(SoftmaxDispatcherTest, WithoutTransfers_2D_LastAxis) {
 
     std::string code = dispatch_softmax(shape, axes, ImplementationType_CUDAWithoutTransfers);
 
-    // Should contain the kernel launch
+    // Should contain the kernel launch, on the caller's stream (CUDA graph capturable)
     EXPECT_NE(code.find("softmax_kernel_"), std::string::npos);
     EXPECT_NE(code.find("<<<"), std::string::npos);
+    EXPECT_NE(code.find(", __daisy_stream>>>"), std::string::npos);
     // Should compute num_rows and row_size
     EXPECT_NE(code.find("__softmax_num_rows"), std::string::npos);
     EXPECT_NE(code.find("__softmax_row_size"), std::string::npos);

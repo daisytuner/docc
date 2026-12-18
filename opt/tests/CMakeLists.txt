@@ -29,6 +29,7 @@ set(TEST_FILES
     cuda/cuda_kernel_test.cpp
     cuda/cuda_reduce_dispatcher_test.cpp
     cuda/cuda_offload_reduce_dispatcher_test.cpp
+    cuda/cuda_graph_capture_test.cpp
     cuda/softmax_dispatcher_test.cpp
     einsum/einsum_detection_test.cpp
     einsum/einsum_node_test.cpp
@@ -127,6 +128,7 @@ set(TEST_FILES
     targets/cuda/cuda_language_extension_test.cpp
     targets/cuda/cuda_lib_dispatcher_test.cpp
     targets/gpu/gpu_static_storage_test.cpp
+    targets/gpu/gpu_stream_setter_link_test.cpp
     targets/gpu/gpu_tile_arrival_test.cpp
     targets/gpu/wave_map_test.cpp
     targets/gpu/wave_convergence_test.cpp

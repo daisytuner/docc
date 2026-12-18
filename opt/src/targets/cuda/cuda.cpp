@@ -48,6 +48,13 @@ void check_cuda_kernel_launch_errors(
     stream << "launch_err = cudaGetLastError();" << std::endl;
     cuda_error_checking(stream, language_extension, "launch_err");
 }
-
+void emit_cuda_stream_global(codegen::CodeSnippetFactory& library_snippet_factory) {
+    // The setter is weak: the C/LLVM path links several SDFG objects into one executable,
+    // and each of them emits this snippet.
+    library_snippet_factory.add_global(
+        "#include <cuda_runtime.h>\nstatic cudaStream_t __daisy_stream = (cudaStream_t)0;\nextern \"C\" "
+        "__attribute__((weak)) void __daisy_set_stream(void* __s) { __daisy_stream = (cudaStream_t)__s; }"
+    );
+}
 } // namespace cuda
 } // namespace sdfg

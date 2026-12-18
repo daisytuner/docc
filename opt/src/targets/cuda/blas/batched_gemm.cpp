@@ -2,8 +2,10 @@
 
 #include "sdfg/data_flow/library_nodes/math/blas/batched_gemm_node.h"
 #include "sdfg/data_flow/library_nodes/math/blas/blas_node.h"
+#include "sdfg/symbolic/symbolic.h"
 #include "sdfg/targets/cuda/blas/utils.h"
 #include "sdfg/targets/cuda/cuda.h"
+#include "sdfg/targets/cuda/cuda_data_offloading_node.h"
 #include "sdfg/types/type.h"
 
 namespace sdfg::cuda::blas {
@@ -35,17 +37,13 @@ void BatchedGEMMNodeDispatcher_CUBLASWithTransfers::dispatch_code_with_edges(
 
     auto batch_count_expr = this->language_extension_.expression(node.batch_count());
 
-    std::string size_A = "(" +
-                         this->language_extension_.expression(symbolic::mul(node.batch_count(), node.stride_a())) +
-                         ") * sizeof(" + type + ")";
+    const symbolic::Expression elem_size = symbolic::size_of_type(types::Scalar(prim_type));
+    const symbolic::Expression size_A = symbolic::mul(symbolic::mul(node.batch_count(), node.stride_a()), elem_size);
+    const symbolic::Expression size_B = symbolic::mul(symbolic::mul(node.batch_count(), node.stride_b()), elem_size);
+    const symbolic::Expression size_C = symbolic::mul(symbolic::mul(node.batch_count(), node.stride_c()), elem_size);
 
-    std::string size_B = "(" +
-                         this->language_extension_.expression(symbolic::mul(node.batch_count(), node.stride_b())) +
-                         ") * sizeof(" + type + ")";
-
-    std::string size_C = "(" +
-                         this->language_extension_.expression(symbolic::mul(node.batch_count(), node.stride_c())) +
-                         ") * sizeof(" + type + ")";
+    const std::string* async_alloc_md = this->function_.metadata_if_exists("cuda_async_alloc");
+    const bool async_alloc = async_alloc_md != nullptr && *async_alloc_md == "1";
 
     auto& a_expr = inputs.at(math::blas::BatchedGEMMNode::A_INPUT_IDX).expr;
     auto& b_expr = inputs.at(math::blas::BatchedGEMMNode::B_INPUT_IDX).expr;
@@ -64,21 +62,21 @@ void BatchedGEMMNodeDispatcher_CUBLASWithTransfers::dispatch_code_with_edges(
 
     out.stream << type << " *dA, *dB, *dC;" << std::endl;
 
-    out.stream << "err_cuda = cudaMalloc((void**) &dA, " << size_A << ");" << std::endl;
-    cuda_error_checking(out.stream, this->language_extension_, "err_cuda");
-    out.stream << "err_cuda = cudaMalloc((void**) &dB, " << size_B << ");" << std::endl;
-    cuda_error_checking(out.stream, this->language_extension_, "err_cuda");
-    out.stream << "err_cuda = cudaMalloc((void**) &dC, " << size_C << ");" << std::endl;
-    cuda_error_checking(out.stream, this->language_extension_, "err_cuda");
+    dispatch_cuda_malloc(out.stream, this->language_extension_, "dA", size_A, "err_cuda", async_alloc);
+    dispatch_cuda_malloc(out.stream, this->language_extension_, "dB", size_B, "err_cuda", async_alloc);
+    dispatch_cuda_malloc(out.stream, this->language_extension_, "dC", size_C, "err_cuda", async_alloc);
 
-    out.stream << "err_cuda = cudaMemcpy(dA, " << a_expr << ", " << size_A << ", cudaMemcpyHostToDevice);" << std::endl;
-    cuda_error_checking(out.stream, this->language_extension_, "err_cuda");
-    out.stream << "err_cuda = cudaMemcpy(dB, " << b_expr << ", " << size_B << ", cudaMemcpyHostToDevice);" << std::endl;
-    cuda_error_checking(out.stream, this->language_extension_, "err_cuda");
-    out.stream << "err_cuda = cudaMemcpy(dC, " << c_expr << ", " << size_C << ", cudaMemcpyHostToDevice);" << std::endl;
-    cuda_error_checking(out.stream, this->language_extension_, "err_cuda");
+    dispatch_cuda_memcpy(
+        out.stream, this->language_extension_, "dA", a_expr, size_A, "cudaMemcpyHostToDevice", "err_cuda", async_alloc
+    );
+    dispatch_cuda_memcpy(
+        out.stream, this->language_extension_, "dB", b_expr, size_B, "cudaMemcpyHostToDevice", "err_cuda", async_alloc
+    );
+    dispatch_cuda_memcpy(
+        out.stream, this->language_extension_, "dC", c_expr, size_C, "cudaMemcpyHostToDevice", "err_cuda", async_alloc
+    );
 
-    setup_blas_handle(out.library_snippet_factory, this->language_extension_);
+    setup_blas_handle(out.library_snippet_factory, this->language_extension_, async_alloc);
 
     out.stream << out.language_extension.primitive_type(prim_type) << " alpha_scalar = " << alpha_expr << ";"
                << std::endl;
@@ -89,15 +87,13 @@ void BatchedGEMMNodeDispatcher_CUBLASWithTransfers::dispatch_code_with_edges(
         out.stream, this->language_extension_, node, "dA", "dB", "dC", "&alpha_scalar", "&beta_scalar"
     );
 
-    out.stream << "err_cuda = cudaMemcpy(" << c_expr << ", dC, " << size_C << ", cudaMemcpyDeviceToHost);" << std::endl;
-    cuda_error_checking(out.stream, this->language_extension_, "err_cuda");
+    dispatch_cuda_memcpy(
+        out.stream, this->language_extension_, c_expr, "dC", size_C, "cudaMemcpyDeviceToHost", "err_cuda", async_alloc
+    );
 
-    out.stream << "err_cuda = cudaFree(dA);" << std::endl;
-    cuda_error_checking(out.stream, this->language_extension_, "err_cuda");
-    out.stream << "err_cuda = cudaFree(dB);" << std::endl;
-    cuda_error_checking(out.stream, this->language_extension_, "err_cuda");
-    out.stream << "err_cuda = cudaFree(dC);" << std::endl;
-    cuda_error_checking(out.stream, this->language_extension_, "err_cuda");
+    dispatch_cuda_free(out.stream, this->language_extension_, "dA", "err_cuda", async_alloc);
+    dispatch_cuda_free(out.stream, this->language_extension_, "dB", "err_cuda", async_alloc);
+    dispatch_cuda_free(out.stream, this->language_extension_, "dC", "err_cuda", async_alloc);
 
     out.stream.setIndent(out.stream.indent() - 4);
     out.stream << "}" << std::endl;
@@ -149,7 +145,9 @@ void BatchedGEMMNodeDispatcher_CUBLASWithoutTransfers::dispatch_code_with_edges(
                << std::endl;
     out.stream.setIndent(out.stream.indent() + 4);
 
-    setup_blas_handle(out.library_snippet_factory, this->language_extension_);
+    const std::string* async_alloc_md = this->function_.metadata_if_exists("cuda_async_alloc");
+    const bool async_alloc = async_alloc_md != nullptr && *async_alloc_md == "1";
+    setup_blas_handle(out.library_snippet_factory, this->language_extension_, async_alloc);
 
     out.stream << out.language_extension.primitive_type(prim_type) << " alpha_scalar = " << alpha_expr << ";"
                << std::endl;

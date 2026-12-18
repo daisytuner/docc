@@ -37,8 +37,8 @@ void CUDAOffloadDispatcherStrategy::dispatch_kernel_call(
     main_stream << "(int)(" << host_language_ext.expression(num_blocks_z) << ")), ";
     main_stream << "dim3((int)(" << host_language_ext.expression(block_size_x) << "), ";
     main_stream << "(int)(" << host_language_ext.expression(block_size_y) << "), ";
-    main_stream << "(int)(" << host_language_ext.expression(block_size_z) << "))";
-    main_stream << ">>>(";
+    main_stream << "(int)(" << host_language_ext.expression(block_size_z) << ")), ";
+    main_stream << "0, __daisy_stream>>>(";
     main_stream << helpers::join(arguments_device, ", ");
     main_stream << ")";
     main_stream << ";" << std::endl;
@@ -83,6 +83,7 @@ void CUDAOffloadDispatcherStrategy::emit_target_header_declarations(codegen::Pre
 void CUDAOffloadDispatcherStrategy::emit_target_global_includes(codegen::CodeSnippetFactory& library_snippet_factory) {
     library_snippet_factory.add_global("#include <cuda_fp16.h>");
     library_snippet_factory.add_global("#include <cuda_bf16.h>");
+    emit_cuda_stream_global(library_snippet_factory);
 }
 
 std::string CUDAOffloadDispatcherStrategy::

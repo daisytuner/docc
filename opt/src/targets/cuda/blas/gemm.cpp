@@ -2,8 +2,10 @@
 
 #include "sdfg/data_flow/library_nodes/math/blas/blas_node.h"
 #include "sdfg/data_flow/library_nodes/math/blas/gemm_node.h"
+#include "sdfg/symbolic/symbolic.h"
 #include "sdfg/targets/cuda/blas/utils.h"
 #include "sdfg/targets/cuda/cuda.h"
+#include "sdfg/targets/cuda/cuda_data_offloading_node.h"
 
 namespace sdfg::cuda::blas {
 
@@ -51,15 +53,14 @@ void GEMMNodeDispatcher_CUBLASWithTransfers::dispatch_code(
     }
     const types::PrimitiveType prim_type = math::blas::BLAS_Precision_to_primitive_type(gemm_node.precision());
     const std::string type = this->language_extension_.primitive_type(prim_type);
+    const symbolic::Expression elem_size = symbolic::size_of_type(types::Scalar(prim_type));
 
-    std::string size_A = "(" + this->language_extension_.expression(symbolic::mul(gemm_node.m(), gemm_node.k())) +
-                         ") * sizeof(" + type + ")";
+    const symbolic::Expression size_A = symbolic::mul(symbolic::mul(gemm_node.m(), gemm_node.k()), elem_size);
+    const symbolic::Expression size_B = symbolic::mul(symbolic::mul(gemm_node.k(), gemm_node.n()), elem_size);
+    const symbolic::Expression size_C = symbolic::mul(symbolic::mul(gemm_node.m(), gemm_node.n()), elem_size);
 
-    std::string size_B = "(" + this->language_extension_.expression(symbolic::mul(gemm_node.k(), gemm_node.n())) +
-                         ") * sizeof(" + type + ")";
-
-    std::string size_C = "(" + this->language_extension_.expression(symbolic::mul(gemm_node.m(), gemm_node.n())) +
-                         ") * sizeof(" + type + ")";
+    const std::string* async_alloc_md = this->function_.metadata_if_exists("cuda_async_alloc");
+    const bool async_alloc = async_alloc_md != nullptr && *async_alloc_md == "1";
 
     add_guard_clause(stream, this->language_extension_, gemm_node);
 
@@ -67,33 +68,31 @@ void GEMMNodeDispatcher_CUBLASWithTransfers::dispatch_code(
 
     stream << type << " *dA, *dB, *dC;" << std::endl;
 
-    stream << "err_cuda = cudaMalloc((void**) &dA, " << size_A << ");" << std::endl;
-    cuda_error_checking(stream, this->language_extension_, "err_cuda");
-    stream << "err_cuda = cudaMalloc((void**) &dB, " << size_B << ");" << std::endl;
-    cuda_error_checking(stream, this->language_extension_, "err_cuda");
-    stream << "err_cuda = cudaMalloc((void**) &dC, " << size_C << ");" << std::endl;
-    cuda_error_checking(stream, this->language_extension_, "err_cuda");
+    dispatch_cuda_malloc(stream, this->language_extension_, "dA", size_A, "err_cuda", async_alloc);
+    dispatch_cuda_malloc(stream, this->language_extension_, "dB", size_B, "err_cuda", async_alloc);
+    dispatch_cuda_malloc(stream, this->language_extension_, "dC", size_C, "err_cuda", async_alloc);
 
-    stream << "err_cuda = cudaMemcpy(dA, __A, " << size_A << ", cudaMemcpyHostToDevice);" << std::endl;
-    cuda_error_checking(stream, this->language_extension_, "err_cuda");
-    stream << "err_cuda = cudaMemcpy(dB, __B, " << size_B << ", cudaMemcpyHostToDevice);" << std::endl;
-    cuda_error_checking(stream, this->language_extension_, "err_cuda");
-    stream << "err_cuda = cudaMemcpy(dC, __C, " << size_C << ", cudaMemcpyHostToDevice);" << std::endl;
-    cuda_error_checking(stream, this->language_extension_, "err_cuda");
+    dispatch_cuda_memcpy(
+        stream, this->language_extension_, "dA", "__A", size_A, "cudaMemcpyHostToDevice", "err_cuda", async_alloc
+    );
+    dispatch_cuda_memcpy(
+        stream, this->language_extension_, "dB", "__B", size_B, "cudaMemcpyHostToDevice", "err_cuda", async_alloc
+    );
+    dispatch_cuda_memcpy(
+        stream, this->language_extension_, "dC", "__C", size_C, "cudaMemcpyHostToDevice", "err_cuda", async_alloc
+    );
 
-    setup_blas_handle(library_snippet_factory, this->language_extension_);
+    setup_blas_handle(library_snippet_factory, this->language_extension_, async_alloc);
 
     generate_kernel_gemm(stream, this->language_extension_, gemm_node);
 
-    stream << "err_cuda = cudaMemcpy(__C, dC, " << size_C << ", cudaMemcpyDeviceToHost);" << std::endl;
-    cuda_error_checking(stream, this->language_extension_, "err_cuda");
+    dispatch_cuda_memcpy(
+        stream, this->language_extension_, "__C", "dC", size_C, "cudaMemcpyDeviceToHost", "err_cuda", async_alloc
+    );
 
-    stream << "err_cuda = cudaFree(dA);" << std::endl;
-    cuda_error_checking(stream, this->language_extension_, "err_cuda");
-    stream << "err_cuda = cudaFree(dB);" << std::endl;
-    cuda_error_checking(stream, this->language_extension_, "err_cuda");
-    stream << "err_cuda = cudaFree(dC);" << std::endl;
-    cuda_error_checking(stream, this->language_extension_, "err_cuda");
+    dispatch_cuda_free(stream, this->language_extension_, "dA", "err_cuda", async_alloc);
+    dispatch_cuda_free(stream, this->language_extension_, "dB", "err_cuda", async_alloc);
+    dispatch_cuda_free(stream, this->language_extension_, "dC", "err_cuda", async_alloc);
 
     remove_guard_clause(stream);
 }
@@ -131,7 +130,9 @@ void GEMMNodeDispatcher_CUBLASWithoutTransfers::dispatch_code(
 
     add_guard_clause(stream, this->language_extension_, gemm_node);
 
-    setup_blas_handle(library_snippet_factory, this->language_extension_);
+    const std::string* async_alloc_md = this->function_.metadata_if_exists("cuda_async_alloc");
+    const bool async_alloc = async_alloc_md != nullptr && *async_alloc_md == "1";
+    setup_blas_handle(library_snippet_factory, this->language_extension_, async_alloc);
 
     generate_kernel_gemm(stream, this->language_extension_, gemm_node);
 
