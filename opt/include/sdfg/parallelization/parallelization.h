@@ -5,6 +5,7 @@
 #include <sdfg/serializer/json_serializer.h>
 
 #include "sdfg/parallelization/passes/auto_parallelization.h"
+#include "sdfg/parallelization/transformations/copy_lifting.h"
 #include "sdfg/parallelization/transformations/loop_parallelization.h"
 #include "sdfg/reordering/analysis/loop_carried_dependency_analysis.h"
 
@@ -13,6 +14,7 @@ namespace parallelization {
 
 inline void register_parallelization_plugin(plugins::Context& context) {
     context.transformation_registry().add<transformations::LoopParallelization>("LoopParallelization");
+    context.transformation_registry().add<transformations::CopyLifting>("CopyLifting");
 }
 
 /**
