@@ -287,24 +287,66 @@ void MapCollapse::apply(builder::StructuredSDFGBuilder& builder, analysis::Analy
     }
 }
 
+std::vector<structured_control_flow::Map*> MapCollapse::perfect_maps() const {
+    std::vector<structured_control_flow::Map*> maps{&loop_};
+    for (size_t i = 1; i < count_; ++i) {
+        maps.push_back(dyn_cast<structured_control_flow::Map*>(&maps.back()->root().at(0)));
+    }
+    return maps;
+}
+
+symbolic::Expression MapCollapse::iterations(structured_control_flow::Map& map) {
+    return map.is_contiguous() ? map.canonical_bound() : map.num_iterations();
+}
+
+symbolic::ExpressionMapping MapCollapse::recovery(const symbolic::Symbol& collapsed) const {
+    // For maps [0..n-1] with bounds [B0, B1, ..., B_{n-1}]:
+    //   indvar_0     = civ / (B1 * B2 * ... * B_{n-1})
+    //   indvar_k     = (civ / (B_{k+1} * ... * B_{n-1})) % B_k
+    //   indvar_{n-1} = civ % B_{n-1}
+    auto maps = perfect_maps();
+    size_t n = maps.size();
+    symbolic::ExpressionMapping recovery_map;
+    for (size_t k = 0; k < n; ++k) {
+        // Compute suffix product = B_{k+1} * ... * B_{n-1}
+        symbolic::Expression suffix = symbolic::integer(1);
+        for (size_t j = k + 1; j < n; ++j) {
+            suffix = symbolic::mul(suffix, iterations(*maps[j]));
+        }
+
+        symbolic::Expression value;
+        if (symbolic::eq(iterations(*maps[k]), symbolic::one())) {
+            // A map running once keeps its first value.
+            value = symbolic::zero();
+        } else if (n == 1) {
+            value = collapsed;
+        } else if (k == 0) {
+            value = symbolic::div(collapsed, suffix);
+        } else if (k == n - 1) {
+            value = symbolic::mod(collapsed, iterations(*maps[k]));
+        } else {
+            value = symbolic::mod(symbolic::div(collapsed, suffix), iterations(*maps[k]));
+        }
+
+        // A strided map's k-th iteration counts from its init in steps of its stride.
+        if (!maps[k]->is_contiguous()) {
+            value = symbolic::add(maps[k]->init(), symbolic::mul(maps[k]->stride(), value));
+        }
+        recovery_map[maps[k]->indvar()] = value;
+    }
+    return recovery_map;
+}
+
 void MapCollapse::apply_perfect(builder::StructuredSDFGBuilder& builder, analysis::AnalysisManager& analysis_manager) {
     auto& sdfg = builder.subject();
 
     // Step 1: Gather the maps to collapse and their bounds
-    std::vector<structured_control_flow::Map*> maps;
-    maps.push_back(&loop_);
-    auto* current = &loop_;
-    for (size_t i = 1; i < count_; ++i) {
-        auto* next = dyn_cast<structured_control_flow::Map*>(&current->root().at(0));
-        maps.push_back(next);
-        current = next;
-    }
-
+    auto maps = perfect_maps();
     std::vector<symbolic::Symbol> indvars;
     std::vector<symbolic::Expression> bounds;
     for (auto* map : maps) {
         indvars.push_back(map->indvar());
-        bounds.push_back(map->is_contiguous() ? map->canonical_bound() : map->num_iterations());
+        bounds.push_back(iterations(*map));
     }
 
     // Step 2: Compute total iteration count = product of all bounds
@@ -342,43 +384,9 @@ void MapCollapse::apply_perfect(builder::StructuredSDFGBuilder& builder, analysi
 
     // Step 8: Add indvar recovery assignments so that all induction variables are defined before the original
     // loop contents.
-    //
-    // For maps [0..n-1] with bounds [B0, B1, ..., B_{n-1}]:
-    //   indvar_0     = civ / (B1 * B2 * ... * B_{n-1})
-    //   indvar_k     = (civ / (B_{k+1} * ... * B_{n-1})) % B_k
-    //   indvar_{n-1} = civ % B_{n-1}
-    size_t n = indvars.size();
-
-    symbolic::ExpressionMapping recovery_map;
-    for (size_t k = 0; k < n; ++k) {
-        // Compute suffix product = B_{k+1} * ... * B_{n-1}
-        symbolic::Expression suffix = symbolic::integer(1);
-        for (size_t j = k + 1; j < n; ++j) {
-            suffix = symbolic::mul(suffix, bounds[j]);
-        }
-
-        symbolic::Expression value;
-        if (k == 0 && n == 1) {
-            // Single-loop degenerate case (shouldn't happen with count>=2, but safe)
-            value = civ;
-        } else if (k == 0) {
-            // Outermost: indvar_0 = civ / suffix
-            value = symbolic::div(civ, suffix);
-        } else if (k == n - 1) {
-            // Innermost: indvar_{n-1} = civ % B_{n-1}
-            value = symbolic::mod(civ, bounds[k]);
-        } else {
-            // Middle: indvar_k = (civ / suffix) % B_k
-            value = symbolic::mod(symbolic::div(civ, suffix), bounds[k]);
-        }
-
-        // A strided map's k-th iteration counts from its init in steps of its stride.
-        if (!maps[k]->is_contiguous()) {
-            value = symbolic::add(maps[k]->init(), symbolic::mul(maps[k]->stride(), value));
-        }
-
-        recovery_assignments.assignments()[indvars[k]] = value;
-        recovery_map[indvars[k]] = value;
+    auto recovery_map = recovery(civ);
+    for (auto& [indvar, value] : recovery_map) {
+        recovery_assignments.assignments()[SymEngine::rcp_static_cast<const SymEngine::Symbol>(indvar)] = value;
     }
 
     // Step 8b: Inline the recovered induction variables directly into the collapsed body.

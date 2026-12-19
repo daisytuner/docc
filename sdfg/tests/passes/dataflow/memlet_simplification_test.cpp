@@ -233,3 +233,70 @@ TEST(MemletSimplification, SimplifyCollapsedIndexing) {
     ASSERT_EQ(args_1_memlet.subset().size(), 1);
     EXPECT_TRUE(symbolic::eq(args_1_memlet.subset()[0], args_1_subset[0]));
 }
+
+namespace {
+
+// What MapCollapse leaves of counters i, j over extents (_, inner): i = c / inner, j = c % inner.
+struct Collapsed {
+    symbolic::Symbol c = symbolic::symbol("c");
+    symbolic::Expression inner;
+    explicit Collapsed(symbolic::Expression inner) : inner(inner) {
+    }
+    symbolic::Expression i() const {
+        return symbolic::div(c, inner);
+    }
+    symbolic::Expression j() const {
+        return symbolic::mod(c, inner);
+    }
+};
+
+} // namespace
+
+TEST(MemletSimplification, SimplifiesScaledAndOffsetIndices) {
+    Collapsed collapsed(symbolic::integer(64));
+    // 2 * (64 * i + j) + 1 + n, as interleaved elements at an offset
+    auto index = symbolic::add(
+        symbolic::mul(symbolic::integer(2), symbolic::add(symbolic::mul(collapsed.inner, collapsed.i()), collapsed.j())),
+        symbolic::add(symbolic::one(), symbolic::symbol("n"))
+    );
+    auto simplified = passes::MemletSimplification::simplify_index(index, collapsed.c);
+    ASSERT_TRUE(simplified);
+    EXPECT_TRUE(
+        symbolic::
+            eq(symbolic::expand(*simplified),
+               symbolic::expand(
+                   symbolic::
+                       add(symbolic::mul(symbolic::integer(2), collapsed.c),
+                           symbolic::add(symbolic::one(), symbolic::symbol("n")))
+               ))
+    );
+}
+
+TEST(MemletSimplification, SimplifiesSymbolicExtents) {
+    auto n = symbolic::symbol("N");
+    auto m = symbolic::symbol("M");
+    auto c = symbolic::symbol("c");
+    // i * N * M + j * M + k over extents (_, N, M)
+    auto i = symbolic::div(c, symbolic::mul(n, m));
+    auto j = symbolic::mod(symbolic::div(c, m), n);
+    auto k = symbolic::mod(c, m);
+    auto index = symbolic::add(symbolic::add(symbolic::mul(symbolic::mul(n, m), i), symbolic::mul(m, j)), k);
+    auto simplified = passes::MemletSimplification::simplify_index(index, c);
+    ASSERT_TRUE(simplified);
+    EXPECT_TRUE(symbolic::eq(*simplified, c));
+}
+
+TEST(MemletSimplification, KeepsIndicesThatAreNotAffineInTheBase) {
+    Collapsed collapsed(symbolic::integer(64));
+    // A row broadcast, a value per row, and a transposed access
+    for (auto& index : {
+             collapsed.j(),
+             collapsed.i(),
+             symbolic::add(symbolic::mul(symbolic::integer(8), collapsed.j()), collapsed.i()),
+             symbolic::
+                 add(symbolic::mul(symbolic::integer(64), symbolic::mod(collapsed.i(), symbolic::integer(2))),
+                     collapsed.j()),
+         }) {
+        EXPECT_FALSE(passes::MemletSimplification::simplify_index(index, collapsed.c)) << index->__str__();
+    }
+}
