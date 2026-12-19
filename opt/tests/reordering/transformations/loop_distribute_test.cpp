@@ -4,7 +4,10 @@
 
 #include "sdfg/analysis/analysis.h"
 #include "sdfg/builder/structured_sdfg_builder.h"
+#include "sdfg/data_flow/library_nodes/math/tensor/copy_node.h"
 #include "sdfg/structured_control_flow/map.h"
+#include "sdfg/types/array.h"
+#include "sdfg/types/pointer.h"
 
 using namespace sdfg;
 
@@ -82,6 +85,106 @@ TEST(LoopDistributeTest, BasicDistribution) {
     EXPECT_TRUE(second_loop != nullptr);
     EXPECT_EQ(second_loop->root().size(), 1);
     EXPECT_EQ(&second_loop->root().at(0), &block2);
+}
+
+TEST(LoopDistributeTest, KeepsTheUsesOfSwappedPointersTogether) {
+    // for t: { for n: dst[n] = src[n]; tmp = src; src = dst; dst = tmp; }
+    // Every sweep reads and writes through the pointers of its own iteration: distributing the swap away would leave
+    // all sweeps on the first pair of buffers.
+    builder::StructuredSDFGBuilder builder("sdfg_test", FunctionType_CPU);
+    auto& root = builder.subject().root();
+
+    types::Scalar element(types::PrimitiveType::Float);
+    types::Pointer pointer(element);
+    types::Scalar index(types::PrimitiveType::UInt64);
+    builder.add_container("src", pointer, true);
+    builder.add_container("dst", pointer, true);
+    builder.add_container("tmp", pointer);
+    builder.add_container("N", index, true);
+    builder.add_container("T", index, true);
+    builder.add_container("t", index);
+    builder.add_container("n", index);
+
+    auto t = symbolic::symbol("t");
+    auto& time =
+        builder
+            .add_for(root, t, symbolic::Lt(t, symbolic::symbol("T")), symbolic::zero(), symbolic::add(t, symbolic::one()));
+    auto n = symbolic::symbol("n");
+    auto& sweep = builder.add_for(
+        time.root(), n, symbolic::Lt(n, symbolic::symbol("N")), symbolic::zero(), symbolic::add(n, symbolic::one())
+    );
+    auto& copy = builder.add_block(sweep.root());
+    auto& assign = builder.add_tasklet(copy, data_flow::TaskletCode::assign, "_out", {"_in"});
+    builder.add_computational_memlet(copy, builder.add_access(copy, "src"), assign, "_in", {n}, pointer);
+    builder.add_computational_memlet(copy, assign, "_out", builder.add_access(copy, "dst"), {n}, pointer);
+
+    auto& swap = builder.add_block(time.root());
+    auto move = [&](const std::string& from, const std::string& to) {
+        builder.add_reference_memlet(
+            swap, builder.add_access(swap, from), builder.add_access(swap, to), {symbolic::zero()}, pointer
+        );
+    };
+    move("src", "tmp");
+    move("dst", "src");
+    move("tmp", "dst");
+
+    analysis::AnalysisManager analysis_manager(builder.subject());
+    reordering::transformations::LoopDistribute transformation(time);
+    EXPECT_FALSE(transformation.can_be_applied(builder, analysis_manager));
+}
+
+TEST(LoopDistributeTest, KeepsABufferEachIterationOverwritesWithItsReaders) {
+    // for i: { s = copy(a[i*M : i*M + M]); for j2: acc[j2] = acc[j2] + s[j2]; }
+    // Every iteration stages its row in s before reading it: distributed, all sums would read the last row.
+    builder::StructuredSDFGBuilder builder("sdfg_test", FunctionType_CPU);
+    auto& root = builder.subject().root();
+
+    types::Scalar element(types::PrimitiveType::Float);
+    types::Pointer pointer(element);
+    types::Scalar index(types::PrimitiveType::UInt64);
+    builder.add_container("a", pointer, true);
+    builder.add_container("acc", pointer, true);
+    types::Array row(element, symbolic::integer(64));
+    builder.add_container("s", row);
+    builder.add_container("N", index, true);
+    for (auto* name : {"i", "j2"}) {
+        builder.add_container(name, index);
+    }
+    auto M = symbolic::integer(64);
+    auto i = symbolic::symbol("i");
+    auto& loop =
+        builder
+            .add_for(root, i, symbolic::Lt(i, symbolic::symbol("N")), symbolic::zero(), symbolic::add(i, symbolic::one()));
+    auto add_map = [&](const char* name) -> structured_control_flow::Map& {
+        auto j = symbolic::symbol(name);
+        return builder.add_map(
+            loop.root(),
+            j,
+            symbolic::Lt(j, M),
+            symbolic::zero(),
+            symbolic::add(j, symbolic::one()),
+            structured_control_flow::ScheduleType_Sequential::create()
+        );
+    };
+    auto& copy = builder.add_block(loop.root());
+    math::tensor::TensorLayout from({M}, {symbolic::one()}, symbolic::mul(i, M));
+    math::tensor::TensorLayout to({M}, {symbolic::one()}, symbolic::zero());
+    auto& node = builder.add_library_node<math::tensor::TensorCopyNode>(copy, DebugInfo(), from, to);
+    builder.add_computational_memlet(copy, builder.add_access(copy, "a"), node, "X", {}, pointer);
+    // The copy writes through the pointer it is given, as Y.
+    builder.add_computational_memlet(copy, builder.add_access(copy, "s"), node, "Y", {}, pointer);
+
+    auto& sum = add_map("j2");
+    auto j2 = symbolic::symbol("j2");
+    auto& update = builder.add_block(sum.root());
+    auto& add = builder.add_tasklet(update, data_flow::TaskletCode::fp_add, "_out", {"_in1", "_in2"});
+    builder.add_computational_memlet(update, builder.add_access(update, "acc"), add, "_in1", {j2}, pointer);
+    builder.add_computational_memlet(update, builder.add_access(update, "s"), add, "_in2", {j2}, row);
+    builder.add_computational_memlet(update, add, "_out", builder.add_access(update, "acc"), {j2}, pointer);
+
+    analysis::AnalysisManager analysis_manager(builder.subject());
+    reordering::transformations::LoopDistribute transformation(loop);
+    EXPECT_FALSE(transformation.can_be_applied(builder, analysis_manager));
 }
 
 TEST(LoopDistributeTest, MapPiecesKeepSchedule) {
