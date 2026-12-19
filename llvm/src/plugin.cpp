@@ -8,6 +8,9 @@
 #include <llvm/Analysis/RegionInfo.h>
 #include <llvm/Passes/PassBuilder.h>
 #include <llvm/Passes/PassPlugin.h>
+#include <llvm/Support/CommandLine.h>
+#include <llvm/Support/Error.h>
+#include <llvm/Support/raw_ostream.h>
 #include <llvm/Transforms/IPO.h>
 #include <llvm/Transforms/IPO/DeadArgumentElimination.h>
 #include <llvm/Transforms/IPO/FunctionAttrs.h>
@@ -68,8 +71,22 @@ inline constexpr bool debug_print = false;
 inline constexpr bool debug_print = true;
 #endif
 
+#if LLVM_PLUGIN_API_VERSION >= 3
+// Receives the <arg> of each --pass-plugin-arg=DOCC,<arg> given to lld (LLVM 24+), see llvm/driver/linker.cpp
+static llvm::Error parse_plugin_arguments(llvm::ArrayRef<const char*> args) {
+    llvm::SmallVector<const char*, 0> argv = {"DOCC"};
+    llvm::append_range(argv, args);
+    std::string error;
+    llvm::raw_string_ostream error_stream(error);
+    if (!llvm::cl::ParseCommandLineOptions(argv.size(), argv.data(), "", &error_stream)) {
+        return llvm::createStringError(llvm::StringRef(error).trim());
+    }
+    return llvm::Error::success();
+}
+#endif
+
 extern "C" LLVM_ATTRIBUTE_WEAK ::llvm::PassPluginLibraryInfo llvmGetPassPluginInfo() {
-    return {
+    ::llvm::PassPluginLibraryInfo info = {
         .APIVersion = LLVM_PLUGIN_API_VERSION,
         .PluginName = "DOCC",
         .PluginVersion = "v0.0.1",
@@ -132,4 +149,8 @@ extern "C" LLVM_ATTRIBUTE_WEAK ::llvm::PassPluginLibraryInfo llvmGetPassPluginIn
             });
         }
     };
+#if LLVM_PLUGIN_API_VERSION >= 3
+    info.ParseArguments = parse_plugin_arguments;
+#endif
+    return info;
 }
