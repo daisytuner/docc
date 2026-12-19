@@ -1,6 +1,7 @@
 #pragma once
 
 #include <optional>
+#include <string>
 
 #include "sdfg/data_flow/library_node.h"
 #include "sdfg/structured_control_flow/structured_loop.h"
@@ -74,6 +75,13 @@ public:
     /// `Register -> ` a thread-private stack/register block. Replaces the
     /// `Space`-to-`StorageType` switch in `LocalStorage`.
     virtual types::StorageType storage_type(Space space) const = 0;
+
+    /// The concrete buffer that realizes the machine model's scratchpad tier @p tier (e.g. "l1", or "imc", which
+    /// a contraction unit keeps its operands in; see performance::ScratchpadMemory), for a target that places
+    /// tiles by the model rather than by the schedule's space; nullopt if it has none.
+    virtual std::optional<types::StorageType> tier_storage(const std::string& tier) const {
+        return std::nullopt;
+    }
 
     /// Whether each iteration of a map scheduled @p sched has its own instance of the containers in @p storage, the
     /// same in every map so scheduled: accesses to them in iterations of different numbers never touch the same

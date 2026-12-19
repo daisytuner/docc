@@ -530,11 +530,12 @@ bool LocalStorage::prepare(builder::StructuredSDFGBuilder& builder, analysis::An
     container_read_ = false;
     container_written_ = false;
 
-    // Container must exist and be a pointer.
+    // Container must exist and be a pointer, or an array the program allocates, as a buffer staged before.
     if (!sdfg.exists(container_)) {
         return false;
     }
-    if (sdfg.kind(container_) != types::TypeID::Pointer) {
+    if (sdfg.type(container_).type_id() != types::TypeID::Pointer &&
+        sdfg.type(container_).type_id() != types::TypeID::Array) {
         return false;
     }
 
@@ -651,7 +652,7 @@ bool LocalStorage::prepare(builder::StructuredSDFGBuilder& builder, analysis::An
                 symbolic::Expression>(shared_tile.layout.strides().begin(), shared_tile.layout.strides().end());
             tile_info_.offset = shared_tile.layout.offset();
             plan_ = topo;
-            storage_type_ = target->storage_type(tiles::Space::Shared);
+            storage_type_ = storage_.value_or(target->storage_type(tiles::Space::Shared));
             return resolve_element(analysis_manager);
         }
     }
@@ -812,6 +813,9 @@ bool LocalStorage::prepare(builder::StructuredSDFGBuilder& builder, analysis::An
             // Grid-cooperative tiles need global memory + grid-wide sync, which is
             // not yet implemented.
             return false;
+    }
+    if (storage_) {
+        storage_type_ = *storage_;
     }
     return true;
 }
@@ -1662,6 +1666,10 @@ void LocalStorage::to_json(nlohmann::json& j) const {
     j["parameters"]["swizzle_layout"] = swizzle_layout_;
     j["parameters"]["lane_contiguous"] = lane_contiguous_;
     j["parameters"]["transpose_layout"] = transpose_layout_;
+    if (storage_) {
+        j["parameters"]["storage"] = nlohmann::json::object();
+        serializer_full.storage_type_to_json(j["parameters"]["storage"], *storage_);
+    }
 
     serializer::JSONSerializer ser_flat(false);
     j["subgraph"] = nlohmann::json::object();
@@ -1732,7 +1740,12 @@ LocalStorage LocalStorage::from_json(builder::StructuredSDFGBuilder& builder, co
         transpose_layout = desc["parameters"]["transpose_layout"].get<bool>();
     }
 
-    return LocalStorage(*loop, *access_node, swizzle_layout, lane_contiguous, transpose_layout);
+    std::optional<types::StorageType> storage;
+    if (desc.contains("parameters") && desc["parameters"].contains("storage")) {
+        storage = serializer::JSONSerializer().json_to_storage_type(desc["parameters"]["storage"]);
+    }
+
+    return LocalStorage(*loop, *access_node, swizzle_layout, lane_contiguous, transpose_layout, storage);
 }
 
 } // namespace transformations

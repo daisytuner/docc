@@ -30,9 +30,10 @@ namespace transformations {
 /**
  * @brief Local-storage transformation.
  *
- * Relocates a compile-time-bounded region (a *tile*) of a large pointer container
- * into a small, densely packed, contiguous local buffer whose storage space is
- * derived from the schedule (see @ref tiles::LocalityPlan::required_space).
+ * Relocates a compile-time-bounded region (a *tile*) of a large pointer container,
+ * or of an array such as a buffer staged before, into a small, densely packed,
+ * contiguous local buffer whose storage space is derived from the schedule (see
+ * @ref tiles::LocalityPlan::required_space), in the buffer the target chooses if it does.
  *
  */
 class LocalStorage : public Transformation {
@@ -86,6 +87,7 @@ private:
     bool lane_contiguous_ = false; ///< Lay the NV_Shared tile thread-linearly (flat, no slots) for the CDNA async
     bool transpose_layout_ = false; ///< Store the (no-slot) NV_Shared tile column-major (reversed tile axes)
                                     ///< global->LDS DMA, which writes lane-contiguous from a wave-uniform base.
+    std::optional<types::StorageType> storage_; ///< The buffer the target places the tile in, if it chooses it
     std::unordered_set<const data_flow::Memlet*> group_memlets_; ///< Memlets in the selected tile group
     /// Element of the local buffer: the scalar the container's memory holds within the loop (set by prepare)
     types::PrimitiveType element_ = types::PrimitiveType::Void;
@@ -253,17 +255,21 @@ public:
      * @param transpose_layout Store a cooperative (no-slot) NV_Shared tile
      *        column-major (its tile axes reversed), so consumers read it transposed
      *        without a separate pass. A pure affine relabelling of storage.
+     * @param storage The buffer the tile is staged in, where the target places it rather than its schedule: e.g.
+     *        the tier a machine's contraction unit keeps the operand in. The schedule's space still decides whether
+     *        and how the tile is staged.
      */
     LocalStorage(
         structured_control_flow::StructuredLoop& loop,
         const data_flow::AccessNode& access_node,
         bool swizzle_layout = false,
         bool lane_contiguous = false,
-        bool transpose_layout = false
+        bool transpose_layout = false,
+        std::optional<types::StorageType> storage = std::nullopt
     )
         : loop_(loop), access_node_(access_node), container_(access_node.data()),
           storage_type_(types::StorageType::CPU_Stack()), swizzle_layout_(swizzle_layout),
-          lane_contiguous_(lane_contiguous), transpose_layout_(transpose_layout) {
+          lane_contiguous_(lane_contiguous), transpose_layout_(transpose_layout), storage_(std::move(storage)) {
     }
 
     std::string name() const override {
