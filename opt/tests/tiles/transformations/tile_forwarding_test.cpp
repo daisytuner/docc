@@ -9,6 +9,7 @@
 #include "sdfg/types/array.h"
 #include "sdfg/types/pointer.h"
 #include "sdfg/types/scalar.h"
+#include "sdfg/visitor/for_each.h"
 
 using namespace sdfg;
 
@@ -169,5 +170,225 @@ TEST(TileForwardingTest, SerializationRoundTrip) {
     EXPECT_EQ(j["transformation_type"], "TileForwarding");
     nlohmann::json again;
     transformations::TileForwarding::from_json(p.builder, j).to_json(again);
+    EXPECT_EQ(j, again);
+}
+
+namespace {
+
+/// A of 8 x 4 floats in memory; W a buffer of its 8 rows, P one of 2, and a loop over h < rows / 2.
+struct Rows {
+    builder::StructuredSDFGBuilder builder{"rows", FunctionType_CPU};
+    types::Array row{element(), symbolic::integer(4)};
+    symbolic::Symbol h = symbolic::symbol("h");
+
+    Rows() {
+        for (auto name : {"A", "C", "D"}) {
+            builder.add_container(name, pointer(), true);
+        }
+        builder.add_container("W", types::Array(row, symbolic::integer(8)));
+        builder.add_container("P", types::Array(row, symbolic::integer(2)));
+        builder.add_container("h", types::Scalar(types::PrimitiveType::Int64));
+    }
+
+    /// Copies @p rows rows of A from row @p first into or out of @p local, in @p parent.
+    structured_control_flow::Block& copy(
+        structured_control_flow::Sequence& parent,
+        const symbolic::Expression& first,
+        int64_t rows,
+        const std::string& local,
+        tiles::CopyDirection direction
+    ) {
+        auto& block = builder.add_block(parent);
+        tiles::TiledCopy plan;
+        plan.src = tiles::Layout(
+            {symbolic::integer(rows), symbolic::integer(4)},
+            {symbolic::integer(4), symbolic::one()},
+            symbolic::mul(symbolic::integer(4), first)
+        );
+        plan.dst = tiles::Layout(
+            {symbolic::integer(rows), symbolic::integer(4)}, {symbolic::integer(4), symbolic::one()}, symbolic::zero()
+        );
+        auto& node = builder.add_library_node<
+            tiles::TileCopyNode>(block, DebugInfo(), data_flow::ImplementationType{"DUMMY"}, plan, direction, 16u);
+        bool in = direction == tiles::CopyDirection::In;
+        builder
+            .add_computational_memlet(block, builder.add_access(block, in ? local : "A"), node, "_dst", {}, pointer());
+        builder
+            .add_computational_memlet(block, builder.add_access(block, in ? "A" : local), node, "_src", {}, pointer());
+        return block;
+    }
+
+    /// dst[write] = src[read], each an element of a buffer of rows or of a pointer.
+    structured_control_flow::Block& assign(
+        structured_control_flow::Sequence& parent,
+        const std::string& src,
+        data_flow::Subset read,
+        const std::string& dst,
+        data_flow::Subset write
+    ) {
+        auto& block = builder.add_block(parent);
+        auto& tasklet = builder.add_tasklet(block, data_flow::TaskletCode::assign, "_out", {"_in"});
+        auto& sdfg = builder.subject();
+        builder.add_computational_memlet(block, builder.add_access(block, src), tasklet, "_in", read, sdfg.type(src));
+        builder.add_computational_memlet(block, tasklet, "_out", builder.add_access(block, dst), write, sdfg.type(dst));
+        return block;
+    }
+
+    structured_control_flow::StructuredLoop& loop(int64_t count) {
+        return builder.add_for(
+            builder.subject().root(),
+            h,
+            symbolic::Lt(h, symbolic::integer(count)),
+            symbolic::zero(),
+            symbolic::add(h, symbolic::one())
+        );
+    }
+
+    /// The subsets the accesses of @p container in @p scope take.
+    std::vector<data_flow::Subset> subsets(structured_control_flow::ControlFlowNode& scope, const std::string& container) {
+        std::vector<data_flow::Subset> found;
+        visitor::for_each_block(scope, [&](structured_control_flow::Block& block) {
+            for (auto& memlet : block.dataflow().edges()) {
+                for (auto* end : {&memlet.src(), &memlet.dst()}) {
+                    auto* access = dynamic_cast<const data_flow::AccessNode*>(end);
+                    if (access && access->data() == container && !memlet.subset().empty()) {
+                        found.push_back(memlet.subset());
+                    }
+                }
+            }
+        });
+        return found;
+    }
+};
+
+/// The local buffer the tile copy in @p node copies, empty if it holds none.
+std::string staging_copy_of(structured_control_flow::ControlFlowNode& node) {
+    auto* block = dynamic_cast<structured_control_flow::Block*>(&node);
+    if (!block) {
+        return "";
+    }
+    for (auto* library_node : block->dataflow().library_nodes()) {
+        auto* copy = dynamic_cast<tiles::TileCopyNode*>(library_node);
+        if (!copy) {
+            continue;
+        }
+        auto connector = copy->direction() == tiles::CopyDirection::In ? "_dst" : "_src";
+        for (auto& memlet : block->dataflow().in_edges(*copy)) {
+            if (memlet.dst_conn() == connector) {
+                return static_cast<const data_flow::AccessNode&>(memlet.src()).data();
+            }
+        }
+    }
+    return "";
+}
+
+bool same_subset(const data_flow::Subset& a, const data_flow::Subset& b) {
+    if (a.size() != b.size()) {
+        return false;
+    }
+    for (size_t d = 0; d < a.size(); ++d) {
+        if (!symbolic::eq(symbolic::expand(a[d]), symbolic::expand(b[d]))) {
+            return false;
+        }
+    }
+    return true;
+}
+
+} // namespace
+
+TEST(SubtileForwardingTest, ScatterReadsTheRowsOfEachIterationInTheWholeTile) {
+    // W = A[0:8]; for h < 4: { P = A[2h:2h+2]; C[h] = P[1][2] }
+    Rows p;
+    auto& root = p.builder.subject().root();
+    auto& whole = p.copy(root, symbolic::zero(), 8, "W", tiles::CopyDirection::In);
+    auto& loop = p.loop(4);
+    auto& part = p.copy(loop.root(), symbolic::mul(symbolic::integer(2), p.h), 2, "P", tiles::CopyDirection::In);
+    p.assign(loop.root(), "P", {symbolic::one(), symbolic::integer(2)}, "C", {p.h});
+    analysis::AnalysisManager analysis_manager(p.builder.subject());
+    transformations::SubtileForwarding forwarding(whole, loop, part);
+    ASSERT_TRUE(forwarding.can_be_applied(p.builder, analysis_manager));
+    forwarding.apply(p.builder, analysis_manager);
+
+    EXPECT_EQ(loop.root().size(), 1u);
+    EXPECT_FALSE(p.builder.subject().exists("P"));
+    auto reads = p.subsets(loop, "W");
+    ASSERT_EQ(reads.size(), 1u);
+    EXPECT_TRUE(same_subset(
+        reads[0], {symbolic::add(symbolic::mul(symbolic::integer(2), p.h), symbolic::one()), symbolic::integer(2)}
+    ));
+}
+
+TEST(SubtileForwardingTest, ScatterKeepsTheCopyIfTheTileChangesBetween) {
+    // W = A[0:8]; A[5] = D[0]; for h < 4: P = A[2h:2h+2]
+    Rows p;
+    auto& root = p.builder.subject().root();
+    auto& whole = p.copy(root, symbolic::zero(), 8, "W", tiles::CopyDirection::In);
+    p.assign(root, "D", {symbolic::zero()}, "A", {symbolic::integer(5)});
+    auto& loop = p.loop(4);
+    auto& part = p.copy(loop.root(), symbolic::mul(symbolic::integer(2), p.h), 2, "P", tiles::CopyDirection::In);
+    p.assign(loop.root(), "P", {symbolic::zero(), symbolic::zero()}, "C", {p.h});
+    analysis::AnalysisManager analysis_manager(p.builder.subject());
+    EXPECT_FALSE(transformations::SubtileForwarding(whole, loop, part).can_be_applied(p.builder, analysis_manager));
+}
+
+TEST(SubtileForwardingTest, ScatterKeepsTheCopyOfRowsBeyondTheWholeTile) {
+    // W = A[0:8]; for h < 5: P = A[2h:2h+2], the last iteration's rows beyond W's
+    Rows p;
+    auto& root = p.builder.subject().root();
+    auto& whole = p.copy(root, symbolic::zero(), 8, "W", tiles::CopyDirection::In);
+    auto& loop = p.loop(5);
+    auto& part = p.copy(loop.root(), symbolic::mul(symbolic::integer(2), p.h), 2, "P", tiles::CopyDirection::In);
+    p.assign(loop.root(), "P", {symbolic::zero(), symbolic::zero()}, "C", {p.h});
+    analysis::AnalysisManager analysis_manager(p.builder.subject());
+    EXPECT_FALSE(transformations::SubtileForwarding(whole, loop, part).can_be_applied(p.builder, analysis_manager));
+}
+
+TEST(SubtileForwardingTest, GatherComputesTheRowsOfEachIterationInTheWholeTile) {
+    // for h < 4: { P[0][0] = C[h]; A[2h:2h+2] = P }; W = A[0:8]; D[0] = W[3][1]
+    Rows p;
+    auto& root = p.builder.subject().root();
+    auto& loop = p.loop(4);
+    p.assign(loop.root(), "C", {p.h}, "P", {symbolic::zero(), symbolic::zero()});
+    auto& part = p.copy(loop.root(), symbolic::mul(symbolic::integer(2), p.h), 2, "P", tiles::CopyDirection::Out);
+    auto& whole = p.copy(root, symbolic::zero(), 8, "W", tiles::CopyDirection::In);
+    p.assign(root, "W", {symbolic::integer(3), symbolic::one()}, "D", {symbolic::zero()});
+    analysis::AnalysisManager analysis_manager(p.builder.subject());
+    transformations::SubtileForwarding forwarding(whole, loop, part);
+    ASSERT_TRUE(forwarding.can_be_applied(p.builder, analysis_manager));
+    forwarding.apply(p.builder, analysis_manager);
+
+    EXPECT_EQ(root.size(), 2u);
+    EXPECT_FALSE(p.builder.subject().exists("P"));
+    auto writes = p.subsets(loop, "W");
+    ASSERT_EQ(writes.size(), 1u);
+    EXPECT_TRUE(same_subset(writes[0], {symbolic::mul(symbolic::integer(2), p.h), symbolic::zero()}));
+    // The copy out of each iteration's rows stays, from the whole buffer.
+    auto copy = staging_copy_of(loop.root().at(1));
+    EXPECT_EQ(copy, "W");
+}
+
+TEST(SubtileForwardingTest, GatherKeepsTheCopyIfTheIterationsMissRows) {
+    // for h < 3: A[2h:2h+2] = P; W = A[0:8]: rows 6 and 7 come from memory
+    Rows p;
+    auto& root = p.builder.subject().root();
+    auto& loop = p.loop(3);
+    p.assign(loop.root(), "C", {p.h}, "P", {symbolic::zero(), symbolic::zero()});
+    auto& part = p.copy(loop.root(), symbolic::mul(symbolic::integer(2), p.h), 2, "P", tiles::CopyDirection::Out);
+    auto& whole = p.copy(root, symbolic::zero(), 8, "W", tiles::CopyDirection::In);
+    analysis::AnalysisManager analysis_manager(p.builder.subject());
+    EXPECT_FALSE(transformations::SubtileForwarding(whole, loop, part).can_be_applied(p.builder, analysis_manager));
+}
+
+TEST(SubtileForwardingTest, SerializationRoundTrip) {
+    Rows p;
+    auto& root = p.builder.subject().root();
+    auto& whole = p.copy(root, symbolic::zero(), 8, "W", tiles::CopyDirection::In);
+    auto& loop = p.loop(4);
+    auto& part = p.copy(loop.root(), symbolic::mul(symbolic::integer(2), p.h), 2, "P", tiles::CopyDirection::In);
+    nlohmann::json j;
+    transformations::SubtileForwarding(whole, loop, part).to_json(j);
+    EXPECT_EQ(j["transformation_type"], "SubtileForwarding");
+    nlohmann::json again;
+    transformations::SubtileForwarding::from_json(p.builder, j).to_json(again);
     EXPECT_EQ(j, again);
 }
