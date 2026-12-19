@@ -67,6 +67,7 @@ set(TEST_FILES
     loops/transformations/unroll_transform_test.cpp
     loops/transformations/vectorize_transform_test.cpp
     code_motion/transformations/block_fission_test.cpp
+    code_motion/transformations/block_split_test.cpp
     code_motion/transformations/hoist_allocation_test.cpp
     code_motion/passes/code_motion_test.cpp
     code_motion/transformations/hoist_child_test.cpp
@@ -83,6 +84,8 @@ set(TEST_FILES
     reordering/passes/stride_minimization_test.cpp
     reordering/transformations/map_fusion_test.cpp
     reordering/transformations/loop_distribute_test.cpp
+    reordering/transformations/map_fission_test.cpp
+    reordering/transformations/scalar_expansion_test.cpp
     reordering/transformations/loop_interchange_test.cpp
     rocm/blas/rocblas_test.cpp
     rocm/rocm_language_extension_test.cpp

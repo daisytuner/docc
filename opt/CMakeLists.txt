@@ -62,6 +62,7 @@ set(SOURCE_FILES
     src/code_motion/passes/common_branch_code_motion.cpp
     src/code_motion/passes/loop_invariant_code_motion.cpp
     src/code_motion/transformations/block_fission.cpp
+    src/code_motion/transformations/block_split.cpp
     src/code_motion/transformations/hoist_allocation.cpp
     src/code_motion/transformations/hoist_child.cpp
     src/code_motion/transformations/move_child.cpp
@@ -78,6 +79,8 @@ set(SOURCE_FILES
     src/reordering/passes/stride_minimization.cpp
     src/reordering/transformations/loop_interchange.cpp
     src/reordering/transformations/loop_distribute.cpp
+    src/reordering/transformations/map_fission.cpp
+    src/reordering/transformations/scalar_expansion.cpp
     src/reordering/transformations/map_fusion.cpp
     src/tiles/analysis/tile_analysis.cpp
     src/tiles/analysis/reduction_analysis.cpp
