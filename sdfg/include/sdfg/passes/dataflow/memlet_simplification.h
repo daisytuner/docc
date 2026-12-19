@@ -68,15 +68,17 @@ public:
      */
     virtual bool accept(structured_control_flow::Map& map) override;
 
-private:
     /**
-     * @brief Attempts to simplify a mixed-radix index expression
-     * @param expr The expression to simplify
-     * @param expected_base The expected base index variable
-     * @return The simplified expression if pattern matches, nullopt otherwise
+     * @brief Simplifies a mixed-radix decomposition of @p base in @p expr to the base itself
+     *
+     * Matches `f * (sum_k d_k * ((base / d_k) % m_k)) + rest`, where the innermost digit has d = 1, each d_{k+1} =
+     * d_k * m_k, the outermost digit has no modulus, and f, d, m and rest are free of the base (symbolic or not),
+     * and returns `f * base + rest`. This is what MapCollapse's index recovery leaves in a subset that was affine in
+     * the collapsed counters with row-major coefficients. Valid for a non-negative base.
+     * @return the simplified expression, or nullopt if @p expr uses the base otherwise
      */
-    std::optional<symbolic::Expression>
-    try_simplify_mixed_radix(const symbolic::Expression& expr, const symbolic::Symbol& expected_base);
+    static std::optional<symbolic::Expression>
+    simplify_index(const symbolic::Expression& expr, const symbolic::Symbol& base);
 };
 
 typedef VisitorPass<MemletSimplification> MemletSimplificationPass;
