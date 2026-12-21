@@ -414,16 +414,6 @@ jobs:
           cd mlir/
           pytest -v -n auto --dist=worksteal integration/ -m "unmarked"
 
-      # - name: Model Zoo Tests (Nightly only)
-      #   if: github.event_name == 'schedule'
-      #   run: |
-      #     # Install additional dependencies for model zoo tests
-      #     pip install transformers pillow requests matplotlib
-
-      #     # Run fasterrcnn test (will fail if assertions don't pass)
-      #     cd mlir/benchmarks/torch/model_zoo/
-      #     python fasterrcnn_resnet50.py
-
   python-tests-linux:
     timeout-minutes: 60
     runs-on:

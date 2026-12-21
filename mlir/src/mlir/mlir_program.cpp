@@ -503,8 +503,19 @@ MLIRProgram::MLIRProgram(sdfg::plugins::Context& context, const std::string& mli
     : docc_context_(context), mlir_str_(mlir_str), options_(options) {
     char* docc_tmp_env = std::getenv("DOCC_TMP");
     if (!docc_tmp_env) {
-        char* user_name = std::getenv("USER");
-        this->base_folder_ = std::filesystem::path("/tmp") / user_name / "DOCC";
+        std::filesystem::path tmp;
+        char* tmpdir_env = std::getenv("TMPDIR");
+        if (!tmpdir_env) {
+            tmp = std::filesystem::path("/tmp");
+        } else {
+            tmp = std::filesystem::path(tmpdir_env);
+        }
+        char* user_name_env = std::getenv("USER");
+        if (!user_name_env) {
+            this->base_folder_ = tmp / "DOCC";
+        } else {
+            this->base_folder_ = tmp / user_name_env / "DOCC";
+        }
     } else {
         this->base_folder_ = std::filesystem::path(docc_tmp_env);
     }

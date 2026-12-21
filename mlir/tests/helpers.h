@@ -124,7 +124,9 @@ typedef TensorBuffer<_Float16> TensorF16;
 typedef TensorBuffer<__bf16> TensorBF16;
 typedef TensorBuffer<float> TensorF32;
 typedef TensorBuffer<double> TensorF64;
+#if defined(__linux__) && defined(__x86_64__)
 typedef TensorBuffer<__float128> TensorF128;
+#endif
 
 /* MLIR execution */
 
@@ -348,20 +350,20 @@ void compare(ScalarBuffer<Base> res, ScalarBuffer<Base> ref, double rtol, double
 template<typename Base>
 void compare(TensorBuffer<Base> res, TensorBuffer<Base> ref, double rtol, double atol);
 
-#define X(type)                                                                              \
-    template<>                                                                               \
-    void compare(ScalarBuffer<type> res, ScalarBuffer<type> ref, double rtol, double atol) { \
-        EXPECT_EQ(*res.data, *ref.data);                                                     \
-    }                                                                                        \
-    template<>                                                                               \
-    void compare(TensorBuffer<type> res, TensorBuffer<type> ref, double rtol, double atol) { \
-        ASSERT_TRUE(equal_shapes(res, ref));                                                 \
-        size_t n = res.num_elements();                                                       \
-        type* res_raw = reinterpret_cast<type*>(res.data.get());                             \
-        type* ref_raw = reinterpret_cast<type*>(ref.data.get());                             \
-        for (size_t i = 0; i < n; i++) {                                                     \
-            EXPECT_EQ(res_raw[i], ref_raw[i]);                                               \
-        }                                                                                    \
+#define X(type)                                                                                     \
+    template<>                                                                                      \
+    inline void compare(ScalarBuffer<type> res, ScalarBuffer<type> ref, double rtol, double atol) { \
+        EXPECT_EQ(*res.data, *ref.data);                                                            \
+    }                                                                                               \
+    template<>                                                                                      \
+    inline void compare(TensorBuffer<type> res, TensorBuffer<type> ref, double rtol, double atol) { \
+        ASSERT_TRUE(equal_shapes(res, ref));                                                        \
+        size_t n = res.num_elements();                                                              \
+        type* res_raw = reinterpret_cast<type*>(res.data.get());                                    \
+        type* ref_raw = reinterpret_cast<type*>(ref.data.get());                                    \
+        for (size_t i = 0; i < n; i++) {                                                            \
+            EXPECT_EQ(res_raw[i], ref_raw[i]);                                                      \
+        }                                                                                           \
     }
 X(bool)
 X(int8_t)
@@ -378,11 +380,11 @@ X(unsigned __int128)
 
 #define X(type, cast_method)                                                                                            \
     template<>                                                                                                          \
-    void compare(ScalarBuffer<type> res, ScalarBuffer<type> ref, double rtol, double atol) {                            \
+    inline void compare(ScalarBuffer<type> res, ScalarBuffer<type> ref, double rtol, double atol) {                     \
         EXPECT_LE(std::abs(cast_method(*res.data - *ref.data)), atol + rtol * std::abs(cast_method(*ref.data)));        \
     }                                                                                                                   \
     template<>                                                                                                          \
-    void compare(TensorBuffer<type> res, TensorBuffer<type> ref, double rtol, double atol) {                            \
+    inline void compare(TensorBuffer<type> res, TensorBuffer<type> ref, double rtol, double atol) {                     \
         ASSERT_TRUE(equal_shapes(res, ref));                                                                            \
         size_t n = res.num_elements();                                                                                  \
         type* res_raw = reinterpret_cast<type*>(res.data.get());                                                        \
@@ -395,7 +397,9 @@ X(_Float16, static_cast<float>)
 X(__bf16, static_cast<float>)
 X(float, )
 X(double, )
+#if defined(__linux__) && defined(__x86_64__)
 X(__float128, )
+#endif
 #undef X
 
 template<typename T1, typename T2>
