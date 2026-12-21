@@ -9,6 +9,7 @@ FetchContent_MakeAvailable(googletest)
 option(DOCC_TESTS_ENABLE_DUMP "Enable dumping intermediary files of test cases" OFF)
 
 set(TEST_FILES
+    arithmetic.cpp
     basics.cpp
     test.cpp
 )
