@@ -116,23 +116,27 @@ bool TileForwarding::can_be_applied(builder::StructuredSDFGBuilder& builder, ana
         }
     }
 
-    // The later buffer lives in the sequence from the later copy on, and neither buffer changes there.
+    // The later buffer lives in the sequence from the later copy on. There, the earlier buffer must not change, and
+    // the later one only if the earlier one is no longer used.
     auto& users = analysis_manager.get<analysis::Users>();
     analysis::UsersView in_sequence(users, *sequence);
     if (users.uses(later->local).size() != in_sequence.uses(later->local).size()) {
         return false;
     }
+    bool earlier_used_after = false;
+    for (size_t k = last + 1; k < sequence->size(); ++k) {
+        earlier_used_after |= !analysis::UsersView(users, sequence->at(k)).uses(earlier->local).empty();
+    }
+    auto changes = [](analysis::UsersView& step, const std::string& buffer) {
+        return !step.writes(buffer).empty() || !step.moves(buffer).empty() || !step.views(buffer).empty();
+    };
     for (size_t k = 0; k < sequence->size(); ++k) {
         analysis::UsersView step(users, sequence->at(k));
         if (k < last && !step.uses(later->local).empty()) {
             return false;
         }
-        if (k > last) {
-            for (auto& buffer : {earlier->local, later->local}) {
-                if (!step.writes(buffer).empty() || !step.moves(buffer).empty() || !step.views(buffer).empty()) {
-                    return false;
-                }
-            }
+        if (k > last && (changes(step, earlier->local) || (earlier_used_after && changes(step, later->local)))) {
+            return false;
         }
     }
     return true;
