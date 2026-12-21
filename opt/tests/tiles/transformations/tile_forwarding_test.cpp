@@ -37,9 +37,14 @@ struct Program {
     }
 
     /// Copies the 4 elements of @p global from @p offset into or out of @p local.
-    structured_control_flow::Block&
-    copy(const std::string& global, int64_t offset, const std::string& local, tiles::CopyDirection direction) {
-        auto& block = builder.add_block(builder.subject().root());
+    structured_control_flow::Block& copy(
+        const std::string& global,
+        int64_t offset,
+        const std::string& local,
+        tiles::CopyDirection direction,
+        structured_control_flow::Sequence* parent = nullptr
+    ) {
+        auto& block = builder.add_block(parent ? *parent : builder.subject().root());
         tiles::TiledCopy plan;
         plan.src = tiles::Layout({symbolic::integer(4)}, {symbolic::integer(1)}, symbolic::integer(offset));
         plan.dst = tiles::Layout({symbolic::integer(4)}, {symbolic::integer(1)}, symbolic::zero());
@@ -59,9 +64,10 @@ struct Program {
         const std::string& src,
         const symbolic::Expression& read,
         const std::string& dst,
-        const symbolic::Expression& write
+        const symbolic::Expression& write,
+        structured_control_flow::Sequence* parent = nullptr
     ) {
-        auto& block = builder.add_block(builder.subject().root());
+        auto& block = builder.add_block(parent ? *parent : builder.subject().root());
         auto& tasklet = builder.add_tasklet(block, data_flow::TaskletCode::assign, "_out", {"_in"});
         auto type = [&](const std::string& name) -> const types::IType& {
             return builder.subject().type(name);
@@ -69,6 +75,23 @@ struct Program {
         builder.add_computational_memlet(block, builder.add_access(block, src), tasklet, "_in", {read}, type(src));
         builder.add_computational_memlet(block, tasklet, "_out", builder.add_access(block, dst), {write}, type(dst));
         return block;
+    }
+
+    /// A loop of 4 iterations at the end of the root; its body.
+    structured_control_flow::Sequence& loop() {
+        auto i = symbolic::symbol("i");
+        if (!builder.subject().exists("i")) {
+            builder.add_container("i", types::Scalar(types::PrimitiveType::Int64));
+        }
+        return builder
+            .add_for(
+                builder.subject().root(),
+                i,
+                symbolic::Lt(i, symbolic::integer(4)),
+                symbolic::zero(),
+                symbolic::add(i, symbolic::one())
+            )
+            .root();
     }
 };
 
@@ -158,6 +181,58 @@ TEST(TileForwardingTest, LaterBufferWrittenAfterKeepsTheCopy) {
     p.assign("L1", at(0), "D", at(0));
     analysis::AnalysisManager analysis_manager(p.builder.subject());
     EXPECT_FALSE(transformations::TileForwarding(earlier, later).can_be_applied(p.builder, analysis_manager));
+}
+
+TEST(TileForwardingTest, LaterBufferWrittenAfterTakesTheEarlierOneNoLongerUsed) {
+    // L1[0] = C[0]; B[4:8] = L1; L2 = B[4:8]; L2[1] = C[0]; D[0] = L2[1]: L1 is not used again, so L2 may be L1.
+    Program p;
+    p.assign("C", at(0), "L1", at(0));
+    auto& earlier = p.copy("B", 4, "L1", tiles::CopyDirection::Out);
+    auto& later = p.copy("B", 4, "L2", tiles::CopyDirection::In);
+    p.assign("C", at(0), "L2", at(1));
+    p.assign("L2", at(1), "D", at(0));
+    analysis::AnalysisManager analysis_manager(p.builder.subject());
+    transformations::TileForwarding forwarding(earlier, later);
+    ASSERT_TRUE(forwarding.can_be_applied(p.builder, analysis_manager));
+    forwarding.apply(p.builder, analysis_manager);
+    EXPECT_FALSE(p.builder.subject().exists("L2"));
+}
+
+TEST(TileForwardingTest, LaterBufferWrittenKeepsTheCopyTheNextIterationReadsTheEarlierOne) {
+    // for i: { D[0] = L1[1]; B[4:8] = L1; L2 = B[4:8]; L2[1] = C[0] }: renamed, the next iteration would read C[0].
+    Program p;
+    auto& body = p.loop();
+    p.assign("L1", at(1), "D", at(0), &body);
+    auto& earlier = p.copy("B", 4, "L1", tiles::CopyDirection::Out, &body);
+    auto& later = p.copy("B", 4, "L2", tiles::CopyDirection::In, &body);
+    p.assign("C", at(0), "L2", at(1), &body);
+    analysis::AnalysisManager analysis_manager(p.builder.subject());
+    EXPECT_FALSE(transformations::TileForwarding(earlier, later).can_be_applied(p.builder, analysis_manager));
+}
+
+TEST(TileForwardingTest, LaterBufferWrittenKeepsTheCopyTheEarlierOneIsReadAfterTheLoop) {
+    // for i: { B[4:8] = L1; L2 = B[4:8]; L2[1] = C[0] }; D[0] = L1[1]
+    Program p;
+    auto& body = p.loop();
+    auto& earlier = p.copy("B", 4, "L1", tiles::CopyDirection::Out, &body);
+    auto& later = p.copy("B", 4, "L2", tiles::CopyDirection::In, &body);
+    p.assign("C", at(0), "L2", at(1), &body);
+    p.assign("L1", at(1), "D", at(0));
+    analysis::AnalysisManager analysis_manager(p.builder.subject());
+    EXPECT_FALSE(transformations::TileForwarding(earlier, later).can_be_applied(p.builder, analysis_manager));
+}
+
+TEST(TileForwardingTest, LaterBufferWrittenTakesTheEarlierOneEachIterationCopiesAnew) {
+    // for i: { L1 = A[4:8]; D[0] = L1[0]; L2 = A[4:8]; L2[1] = C[0]; D[1] = L2[1] }: each iteration overwrites L1.
+    Program p;
+    auto& body = p.loop();
+    auto& earlier = p.copy("A", 4, "L1", tiles::CopyDirection::In, &body);
+    p.assign("L1", at(0), "D", at(0), &body);
+    auto& later = p.copy("A", 4, "L2", tiles::CopyDirection::In, &body);
+    p.assign("C", at(0), "L2", at(1), &body);
+    p.assign("L2", at(1), "D", at(1), &body);
+    analysis::AnalysisManager analysis_manager(p.builder.subject());
+    EXPECT_TRUE(transformations::TileForwarding(earlier, later).can_be_applied(p.builder, analysis_manager));
 }
 
 TEST(TileForwardingTest, SerializationRoundTrip) {

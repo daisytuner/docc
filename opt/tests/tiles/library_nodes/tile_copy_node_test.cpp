@@ -371,6 +371,26 @@ TEST(TileCopyNodeTest, GuardSurvivesReplaceAndRoundTrip) {
     }
 }
 
+TEST(TileCopyNodeTest, OnlyAnUnguardedCopyWritesEveryElement) {
+    auto builder = make_builder();
+    auto& block = builder.add_block(builder.subject().root());
+    tiles::TileGuard guard;
+    guard.tile_sizes = {symbolic::integer(4)};
+    guard.dims.push_back({0, symbolic::symbol("i"), symbolic::integer(7)});
+    auto& unguarded = builder.add_library_node<
+        tiles::TileCopyNode>(block, DebugInfo(), ImplementationType_DUMMY, make_plan(), tiles::CopyDirection::In, 16);
+    auto& guarded = builder.add_library_node<tiles::TileCopyNode>(
+        block, DebugInfo(), ImplementationType_DUMMY, make_plan(), tiles::CopyDirection::In, 16, guard
+    );
+    auto unguarded_dst = unguarded.pointer_access_type(0);
+    EXPECT_TRUE(unguarded_dst->access_write_pattern()->every_element_accessed());
+    auto guarded_dst = guarded.pointer_access_type(0);
+    EXPECT_FALSE(guarded_dst->may_contain_reads());
+    ASSERT_NE(guarded_dst->access_write_pattern(), nullptr);
+    EXPECT_FALSE(guarded_dst->access_write_pattern()->every_element_accessed());
+    EXPECT_NE(guarded_dst->access_write_pattern()->layout(), nullptr);
+}
+
 // A column-major [k=8][n=4] tile: k is unit-stride, so it becomes the last (lane-fastest) dim.
 TEST(TileCopyNodeTest, CoalesceSweepOrderMovesUnitStrideDimLast) {
     auto s = [](int v) {
