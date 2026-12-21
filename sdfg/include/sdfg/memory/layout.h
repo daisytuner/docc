@@ -141,6 +141,10 @@ private:
     // does not delinearize). A tile of only the recorded accesses would miss those elements, so they get none.
     std::unordered_map<const structured_control_flow::ControlFlowNode*, std::unordered_set<std::string>>
         unrecorded_containers_;
+    // Per node, the containers its subtree writes, induction variables included. A scalar index symbol outside this
+    // set holds one value throughout the node, so it is opaque there like a parameter.
+    std::unordered_map<const structured_control_flow::ControlFlowNode*, std::unordered_set<std::string>>
+        data_dependent_symbols_;
     std::unordered_set<const structured_control_flow::ControlFlowNode*> computed_;
     analysis::AnalysisManager* analysis_manager_ = nullptr;
     std::map<std::pair<const structured_control_flow::ControlFlowNode*, std::string>, Access> tiles_;
