@@ -45,9 +45,76 @@ add_subdirectory(include/mlir)
 add_subdirectory(lib)
 add_subdirectory(tools)
 
+set(SOURCE_FILES
+    src/lifting/module_to_sdfg.cpp
+    src/mlir/execution_engine.cpp
+    src/mlir/mlir_program.cpp
+)
+
+add_library(docc_mlir
+    ${SOURCE_FILES}
+)
+target_include_directories(docc_mlir
+    PUBLIC
+        $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+        $<INSTALL_INTERFACE:include>
+)
+target_compile_options(docc_mlir PRIVATE ${SDFG_COMPILE_OPTS})
+
+# Sanitizers
+if(SDFG_ENABLE_SANITIZER)
+    target_compile_options(docc_mlir PUBLIC ${_SAN_COMPILE_OPTS})
+    target_link_options(docc_mlir PUBLIC ${_SAN_LINK_OPTS})
+endif()
+
+# Coverage
+if(SDFG_ENABLE_COVERAGE)
+    target_compile_options(docc_mlir PRIVATE
+        -fprofile-instr-generate
+        -fcoverage-mapping
+        -O0
+        -g
+        -fno-inline
+    )
+    target_link_options(docc_mlir PRIVATE
+        -fprofile-instr-generate
+    )
+endif()
+
+target_link_libraries(docc_mlir PUBLIC
+    # Core MLIR
+    MLIRIR
+    MLIRSupport
+    MLIRParser
+    MLIRPass
+
+    # Only the dialects we use
+    MLIRArithDialect
+    MLIRControlFlowDialect
+    MLIRFuncDialect
+    MLIRLinalgCustomDialect
+    MLIRLinalgDialect
+    MLIRMathDialect
+    MLIRTensorDialect
+
+    # Linalg passes (for convert())
+    MLIRLinalgCustomTransforms
+
+    # SDFG target and libraries
+    MLIRTargetSDFG
+    sdfg::sdfg
+    sdfg::opt
+    sdfg::rpc
+    docc::c-compile
+)
+set_target_properties(docc_mlir PROPERTIES
+    VERSION ${PROJECT_VERSION}
+    SOVERSION ${PROJECT_VERSION_MAJOR}
+)
+
 option(MLIR_BUILD_TESTS "Build tests" ON)
 if(MLIR_BUILD_TESTS)
-    # ToDo: New unit tests
+    add_subdirectory(tests)
 endif()
 
 option(MLIR_BUILD_BINDINGS "Build MLIR bindings" ON)
