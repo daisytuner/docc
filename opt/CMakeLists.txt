@@ -79,6 +79,7 @@ set(SOURCE_FILES
     src/reordering/transformations/loop_interchange.cpp
     src/reordering/transformations/loop_distribute.cpp
     src/reordering/transformations/map_fusion.cpp
+    src/scop/scop.cpp
     src/tiles/analysis/tile_analysis.cpp
     src/tiles/analysis/reduction_analysis.cpp
     src/tiles/analysis/reduction_buffer_analysis.cpp
