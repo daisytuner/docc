@@ -4,7 +4,9 @@
 #include <nlohmann/json.hpp>
 
 #include "sdfg/builder/structured_sdfg_builder.h"
+#include "sdfg/data_flow/library_nodes/math/tensor/copy_node.h"
 #include "sdfg/parallelization/passes/auto_parallelization.h"
+#include "sdfg/parallelization/transformations/copy_lifting.h"
 #include "sdfg/serializer/json_serializer.h"
 #include "sdfg/types/array.h"
 
@@ -260,3 +262,145 @@ TEST(ParallelPatternsTest, OutputBaseMustBeLoopInvariant) {
 }
 
 } // namespace
+
+namespace {
+
+structured_control_flow::Map& add_zero_based_map(
+    builder::StructuredSDFGBuilder& builder,
+    structured_control_flow::Sequence& parent,
+    const std::string& name,
+    int64_t count
+) {
+    builder.add_container(name, types::Scalar(types::PrimitiveType::Int64));
+    auto i = symbolic::symbol(name);
+    return builder.add_map(
+        parent,
+        i,
+        symbolic::Lt(i, symbolic::integer(count)),
+        symbolic::zero(),
+        symbolic::add(i, symbolic::one()),
+        structured_control_flow::ScheduleType_Sequential::create()
+    );
+}
+
+// target[write] = source[read] in its own block in @p parent.
+void add_copy(
+    builder::StructuredSDFGBuilder& builder,
+    structured_control_flow::Sequence& parent,
+    const data_flow::Subset& read,
+    const data_flow::Subset& write,
+    const std::string& source = "A",
+    const std::string& target = "B"
+) {
+    auto& block = builder.add_block(parent);
+    auto& assign = builder.add_tasklet(block, data_flow::TaskletCode::assign, "_out", {"_in"});
+    auto& source_type = builder.subject().type(source);
+    auto& target_type = builder.subject().type(target);
+    builder.add_computational_memlet(block, builder.add_access(block, source), assign, "_in", read, source_type);
+    builder.add_computational_memlet(block, assign, "_out", builder.add_access(block, target), write, target_type);
+}
+
+} // namespace
+
+TEST(ParallelPatternsTest, CopyOfARowAtAnOffsetLoadedBeforeTheNest) {
+    builder::StructuredSDFGBuilder builder("row", FunctionType_CPU);
+    add_arrays(builder);
+    builder.add_container("selected", types::Scalar(types::PrimitiveType::Int64));
+    auto& map = add_zero_based_map(builder, builder.subject().root(), "j", 64);
+    auto j = map.indvar();
+    auto selected = symbolic::symbol("selected");
+    add_copy(builder, map.root(), {symbolic::add(symbolic::mul(symbolic::integer(256), selected), j)}, {j});
+
+    analysis::AnalysisManager manager(builder.subject());
+    auto& copy = manager.get<parallelization::ParallelPatterns>().copy(map);
+    ASSERT_TRUE(copy);
+    EXPECT_EQ(copy->source, "A");
+    EXPECT_EQ(copy->target, "B");
+    EXPECT_EQ(copy->element, types::PrimitiveType::Float);
+    ASSERT_EQ(copy->source_layout.shape().size(), 1);
+    EXPECT_TRUE(symbolic::eq(copy->source_layout.shape()[0], symbolic::integer(64)));
+    EXPECT_TRUE(symbolic::eq(copy->source_layout.strides()[0], symbolic::one()));
+    EXPECT_TRUE(symbolic::eq(copy->source_layout.offset(), symbolic::mul(symbolic::integer(256), selected)));
+    EXPECT_TRUE(symbolic::eq(copy->target_layout.offset(), symbolic::zero()));
+    EXPECT_FALSE(manager.get<parallelization::ParallelPatterns>().stencil(map));
+}
+
+TEST(ParallelPatternsTest, TransposingCopyHasALayoutPerSide) {
+    builder::StructuredSDFGBuilder builder("transpose", FunctionType_CPU);
+    add_arrays(builder);
+    auto& rows = add_zero_based_map(builder, builder.subject().root(), "i", 4);
+    auto& columns = add_zero_based_map(builder, rows.root(), "j", 8);
+    auto i = rows.indvar(), j = columns.indvar();
+    add_copy(
+        builder,
+        columns.root(),
+        {symbolic::add(symbolic::mul(symbolic::integer(8), i), j)},
+        {symbolic::add(symbolic::mul(symbolic::integer(4), j), i)}
+    );
+
+    analysis::AnalysisManager manager(builder.subject());
+    auto& copy = manager.get<parallelization::ParallelPatterns>().copy(rows);
+    ASSERT_TRUE(copy);
+    EXPECT_EQ(copy->axes, (std::vector<const structured_control_flow::Map*>{&rows, &columns}));
+    EXPECT_TRUE(symbolic::eq(copy->source_layout.strides()[0], symbolic::integer(8)));
+    EXPECT_TRUE(symbolic::eq(copy->source_layout.strides()[1], symbolic::one()));
+    EXPECT_TRUE(symbolic::eq(copy->target_layout.strides()[0], symbolic::one()));
+    EXPECT_TRUE(symbolic::eq(copy->target_layout.strides()[1], symbolic::integer(4)));
+}
+
+TEST(ParallelPatternsTest, CopyRejectsComputationConversionRepeatedTargetsAndOneContainer) {
+    auto copies = [](auto build) {
+        builder::StructuredSDFGBuilder builder("rejected", FunctionType_CPU);
+        add_arrays(builder);
+        builder.add_container("I", types::Pointer(types::Scalar(types::PrimitiveType::Int32)), true);
+        auto& rows = add_zero_based_map(builder, builder.subject().root(), "i", 4);
+        auto& columns = add_zero_based_map(builder, rows.root(), "j", 8);
+        build(builder, columns.root(), rows.indvar(), columns.indvar());
+        analysis::AnalysisManager manager(builder.subject());
+        return manager.get<parallelization::ParallelPatterns>().copy(rows).has_value();
+    };
+    auto linear = [](auto i, auto j) {
+        return symbolic::add(symbolic::mul(symbolic::integer(8), i), j);
+    };
+    EXPECT_TRUE(copies([&](auto& builder, auto& body, auto i, auto j) {
+        add_copy(builder, body, {linear(i, j)}, {linear(i, j)});
+    }));
+    EXPECT_FALSE(copies([&](auto& builder, auto& body, auto i, auto j) {
+        add_body(builder, body, {{linear(i, j)}, {linear(i, j)}}, {linear(i, j)});
+    }));
+    EXPECT_FALSE(copies([&](auto& builder, auto& body, auto i, auto j) {
+        add_copy(builder, body, {linear(i, j)}, {linear(i, j)}, "I", "B");
+    }));
+    EXPECT_FALSE(copies([&](auto& builder, auto& body, auto i, auto j) {
+        add_copy(builder, body, {linear(i, j)}, {j});
+    }));
+    EXPECT_FALSE(copies([&](auto& builder, auto& body, auto i, auto j) {
+        add_copy(builder, body, {linear(i, j)}, {symbolic::add(linear(i, j), symbolic::integer(64))}, "A", "A");
+    }));
+}
+
+TEST(CopyLiftingTest, ReplacesTheNestByACopyNode) {
+    builder::StructuredSDFGBuilder builder("lift", FunctionType_CPU);
+    add_arrays(builder);
+    builder.add_container("selected", types::Scalar(types::PrimitiveType::Int64));
+    auto& root = builder.subject().root();
+    auto& map = add_zero_based_map(builder, root, "j", 64);
+    auto j = map.indvar();
+    add_copy(builder, map.root(), {j}, {symbolic::add(symbolic::symbol("selected"), j)});
+
+    analysis::AnalysisManager manager(builder.subject());
+    transformations::CopyLifting lifting(map);
+    ASSERT_TRUE(lifting.can_be_applied(builder, manager));
+    lifting.apply(builder, manager);
+
+    ASSERT_EQ(root.size(), 1);
+    auto& block = dynamic_cast<structured_control_flow::Block&>(root.at(0));
+    ASSERT_NE(lifting.copy(), nullptr);
+    EXPECT_EQ(&lifting.copy()->get_parent(), &block.dataflow());
+    EXPECT_TRUE(symbolic::eq(lifting.copy()->layout_y().offset(), symbolic::symbol("selected")));
+    std::map<std::string, std::string> operands;
+    for (auto& edge : block.dataflow().in_edges(*lifting.copy())) {
+        operands[edge.dst_conn()] = static_cast<const data_flow::AccessNode&>(edge.src()).data();
+    }
+    EXPECT_EQ(operands, (std::map<std::string, std::string>{{"X", "A"}, {"Y", "B"}}));
+}
