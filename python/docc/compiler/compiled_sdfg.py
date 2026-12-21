@@ -456,7 +456,13 @@ class CompiledSDFG:
             self.lib = None
             self.func = getattr(_load_python_module(lib_path), sdfg.name)
         else:
-            self.lib = ctypes.CDLL(lib_path)
+            mode = ctypes.DEFAULT_MODE
+            if (
+                hasattr(os, "RTLD_DEEPBIND")
+                and "asan" not in os.environ.get("LD_PRELOAD", "").lower()
+            ):
+                mode |= os.RTLD_DEEPBIND
+            self.lib = ctypes.CDLL(lib_path, mode=mode)
             self.func = getattr(self.lib, sdfg.name)
 
         # Optional per-artifact stream setter, emitted only by GPU (CUDA/ROCm)
