@@ -18,7 +18,8 @@ namespace transformations {
  * - no step between them writes what the earlier copy accesses: the global tile, its buffer or the symbols of its plan
  *   (see code_motion::may_conflict), and
  * - the later buffer is used in the sequence only, from the later copy on, and nothing from the later copy on writes
- *   either buffer, so that renaming one to the other changes no value read.
+ *   the earlier buffer, nor the later one unless the earlier one is unused from then on (e.g. a tile copied out and
+ *   back in to accumulate into), so that renaming one to the other changes no value read.
  *
  * Applied, the later copy goes and its buffer's uses become uses of the earlier buffer.
  */
