@@ -1074,6 +1074,21 @@ bool null_safe_eq(const Expression lhs, const Expression rhs) {
     }
 }
 
+std::optional<int64_t> constant(const Expression expr) {
+    if (expr.is_null()) {
+        return std::nullopt;
+    }
+    auto expanded = SymEngine::is_a<SymEngine::Integer>(*expr) ? expr : symbolic::expand(expr);
+    if (!SymEngine::is_a<SymEngine::Integer>(*expanded)) {
+        return std::nullopt;
+    }
+    auto& value = SymEngine::down_cast<const SymEngine::Integer&>(*expanded).as_integer_class();
+    if (!SymEngine::mp_fits_slong_p(value)) {
+        return std::nullopt;
+    }
+    return SymEngine::mp_get_si(value);
+}
+
 bool uses(const Expression expr, const Symbol sym) {
     return SymEngine::has_symbol(*expr, *sym);
 };

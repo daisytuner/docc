@@ -37,6 +37,8 @@
 
 #pragma once
 
+#include <optional>
+
 #include <symengine/add.h>
 #include <symengine/basic.h>
 #include <symengine/dict.h>
@@ -609,6 +611,13 @@ Expression simplify(const Expression expr);
  * e.g. a tile extent of min(32, M - i_tile) overapproximates to 32.
  */
 Expression overapproximate(const Expression expr);
+
+/**
+ * @brief The value of an expression that is a constant integer
+ * @param expr Expression to read (can be null)
+ * @return The value if @p expr expands to an integer that fits 64 bits, e.g. 2 for `2*(i + 1) - 2*i`
+ */
+std::optional<int64_t> constant(const Expression expr);
 
 /**
  * @brief Tests structural equality of two expressions
