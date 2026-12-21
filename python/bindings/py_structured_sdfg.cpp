@@ -5,11 +5,15 @@
 #include <fstream>
 #include <memory>
 #include <nlohmann/json_fwd.hpp>
+#include <optional>
 #include <set>
 #include <sstream>
 #include <unordered_set>
 
 #include <dlfcn.h>
+#if defined(__linux__)
+#include <link.h>
+#endif
 #include <unistd.h>
 
 #include <nlohmann/json.hpp>
@@ -83,6 +87,39 @@
 
 namespace fs = std::filesystem;
 using json = nlohmann::json;
+
+#if defined(__linux__)
+namespace {
+
+// If a library with SONAME libopenblas.so.0 is already loaded in the current
+// process (e.g. bundled by ARM64 PyTorch), return its path so we link against
+// it directly instead of generic -lblas. Otherwise, Ubuntu's libblas.so.3
+// wrapper (which itself has DT_NEEDED: libopenblas.so.0) would be wired by
+// ld.so into the already-loaded OpenBLAS of a different version/threading ABI.
+std::optional<std::filesystem::path> find_loaded_openblas() {
+    void* handle = dlopen("libopenblas.so.0", RTLD_NOLOAD | RTLD_LAZY);
+    if (!handle) {
+        return std::nullopt;
+    }
+
+    std::optional<std::filesystem::path> result;
+    if (dlsym(handle, "cblas_sgemm") != nullptr && dlsym(handle, "cblas_dgemm") != nullptr &&
+        dlsym(handle, "cblas_sdot") != nullptr && dlsym(handle, "cblas_ddot") != nullptr) {
+        struct link_map* lm = nullptr;
+        if (dlinfo(handle, RTLD_DI_LINKMAP, &lm) == 0 && lm && lm->l_name && lm->l_name[0] != '\0') {
+            std::filesystem::path lib_path(lm->l_name);
+            if (std::filesystem::exists(lib_path)) {
+                result = std::move(lib_path);
+            }
+        }
+    }
+
+    dlclose(handle);
+    return result;
+}
+
+} // namespace
+#endif
 
 PyStructuredSDFG::PyStructuredSDFG(sdfg::plugins::Context& ctx, std::unique_ptr<sdfg::StructuredSDFG>& sdfg)
     : docc_context_(ctx), sdfg_(std::move(sdfg)) {
@@ -667,6 +704,13 @@ std::string PyStructuredSDFG::compile(
     compile_builder.add_include_path("/opt/homebrew/include");
     compile_builder.add_library_path("/opt/homebrew/lib");
     compile_builder.add_link_option("-framework Accelerate");
+#elif defined(__linux__)
+    if (auto openblas_path = find_loaded_openblas()) {
+        compile_builder.add_library_path(openblas_path->parent_path(), /*is_rpath=*/true);
+        compile_builder.add_link_option("-l:" + openblas_path->filename().string());
+    } else {
+        compile_builder.add_link_option("-lblas");
+    }
 #else
     compile_builder.add_link_option("-lblas");
 #endif
