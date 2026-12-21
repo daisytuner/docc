@@ -615,7 +615,7 @@ void GpuMmaExpander::create_eltwise_add_block(
 
 bool GpuMmaExpander::matches_possible_mma_pattern(const math::tensor::MatMulNode& node) const {
     auto* mma_arch = arch_->mma_support();
-    if (!mma_arch) {
+    if (!mma_arch || !symbolic::is_false(node.accumulate())) {
         return false;
     }
 

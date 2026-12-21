@@ -237,11 +237,21 @@ symbolic::SymbolSet MatMulNode::symbols() const {
     layout_a_.collect_symbols(syms);
     layout_b_.collect_symbols(syms);
     layout_y_.collect_symbols(syms);
+    for (auto& symbol : symbolic::atoms(accumulate_)) {
+        syms.insert(symbol);
+    }
     return syms;
 }
 
 data_flow::PointerAccessType MatMulNode::pointer_access_type(int input_idx) const {
     if (input_idx == Y_INPUT_IDX) {
+        if (!symbolic::is_false(accumulate_)) {
+            return data_flow::PointerAccessMeta::create_generic(
+                data_flow::TensorLayoutPattern::create(layout_y_, true),
+                data_flow::TensorLayoutPattern::create(layout_y_, true),
+                true
+            );
+        }
         return data_flow::PointerAccessMeta::create_full_write_only(layout_y_.total_elements(), true, layout_y_);
     } else if (input_idx == A_INPUT_IDX) {
         return data_flow::PointerAccessMeta::create_read_only(layout_a_.total_elements(), true, layout_a_);
@@ -273,19 +283,23 @@ void MatMulNode::replace(const symbolic::Expression old_expression, const symbol
     layout_a_.replace_symbols(old_expression, new_expression);
     layout_b_.replace_symbols(old_expression, new_expression);
     layout_y_.replace_symbols(old_expression, new_expression);
+    accumulate_ = symbolic::subs(accumulate_, old_expression, new_expression);
 }
 
 void MatMulNode::replace(const symbolic::ExpressionMapping& replacements) {
     layout_a_.replace_symbols(replacements);
     layout_b_.replace_symbols(replacements);
     layout_y_.replace_symbols(replacements);
+    accumulate_ = symbolic::subs(accumulate_, replacements);
 }
 
 std::unique_ptr<data_flow::DataFlowNode> MatMulNode::
     clone(size_t element_id, const graph::Vertex vertex, data_flow::DataFlowGraph& parent) const {
-    return std::unique_ptr<data_flow::DataFlowNode>(new MatMulNode(
+    auto clone = std::unique_ptr<MatMulNode>(new MatMulNode(
         element_id, debug_info(), vertex, parent, layout_a_, layout_b_, types_, &layout_y_, implementation_type_
     ));
+    clone->accumulate_ = accumulate_;
+    return clone;
 }
 
 const ContractionTypes& MatMulNode::types() const {
@@ -379,6 +393,9 @@ std::string MatMulNode::toStr() const {
     if (!layout_y_.has_linear_accesses()) {
         ss << ", Y: " << layout_y_;
     }
+    if (!symbolic::is_false(accumulate_)) {
+        ss << ", accumulate: " << accumulate_->__str__();
+    }
     if (implementation_type_ != data_flow::ImplementationType_NONE) {
         ss << ", impl: " << implementation_type_.value();
     }
@@ -466,6 +483,9 @@ nlohmann::json MatMulNodeSerializer::serialize(const data_flow::LibraryNode& lib
                    (types.accumulator == types::PrimitiveType::Void || types.accumulator == types.output);
     j["result_quant"] = uniform ? types.output : types::PrimitiveType::Void;
     types.serialize_to_json(j);
+    if (!symbolic::is_false(matmul_node.accumulate())) {
+        j["accumulate"] = serializer::JSONSerializer::expression(matmul_node.accumulate());
+    }
 
     return j;
 }
@@ -540,8 +560,18 @@ data_flow::LibraryNode& MatMulNodeSerializer::deserialize(
 
     auto* layout_y_ptr = layout_y.has_value() ? &*layout_y : nullptr;
 
-    return builder
-        .add_library_node<MatMulNode>(parent, debug_info, layout_a.value(), layout_b.value(), types, layout_y_ptr);
+    auto& node =
+        builder
+            .add_library_node<MatMulNode>(parent, debug_info, layout_a.value(), layout_b.value(), types, layout_y_ptr);
+    if (auto accumulate = j.find("accumulate"); accumulate != j.end()) {
+        auto condition =
+            SymEngine::rcp_dynamic_cast<const SymEngine::Boolean>(symbolic::parse(accumulate->get<std::string>()));
+        if (condition.is_null()) {
+            throw InvalidSDFGException("MatMulNode: accumulate is not a condition");
+        }
+        static_cast<MatMulNode&>(node).set_accumulate(condition);
+    }
+    return node;
 }
 
 using Dir = passes::LibNodeExpander::InputUse;
@@ -667,8 +697,8 @@ passes::LibNodeExpander::ExpandOutcome MatMulNaiveExpander::handle_expand(
         return data_flow::Subset{layout.resolve_element(idx)};
     };
 
-    // ---- Initialization nest: for (batch, i, j) Y[...] = 0 ----
-    {
+    // ---- Initialization nest: for (batch, i, j) Y[...] = 0, where Y does not accumulate ----
+    if (!symbolic::is_true(node.accumulate())) {
         structured_control_flow::Sequence* scope = &new_sequence;
         symbolic::MultiExpression batch_vars;
         for (size_t i = 0; i < out_batch; ++i) {
@@ -678,7 +708,12 @@ passes::LibNodeExpander::ExpandOutcome MatMulNaiveExpander::handle_expand(
         }
         auto& i_loop = add_loop(*scope, m, "_i", true);
         auto& j_loop = add_loop(i_loop.root(), n, "_j", true);
-        auto& init_blk = builder.add_block(j_loop.root(), block.debug_info());
+        auto* init_scope = &j_loop.root();
+        if (!symbolic::is_false(node.accumulate())) {
+            auto& branch = builder.add_if_else(j_loop.root(), block.debug_info());
+            init_scope = &builder.add_case(branch, symbolic::Not(node.accumulate()), block.debug_info());
+        }
+        auto& init_blk = builder.add_block(*init_scope, block.debug_info());
 
         auto y_idx = linear(node.layout_y(), build_y_idx(batch_vars, i_loop.indvar(), j_loop.indvar()));
 
@@ -692,10 +727,12 @@ passes::LibNodeExpander::ExpandOutcome MatMulNaiveExpander::handle_expand(
 
         // Certify the nest as a pure zero init of exactly the accumulation nest's output, so it may be
         // eliminated once that nest is lowered to MMA.
-        auto& init_root = dynamic_cast<structured_control_flow::StructuredLoop&>(new_sequence.at(0));
-        auto init_schedule = init_root.schedule_type();
-        structured_control_flow::ScheduleType_ZeroInit::set(init_schedule);
-        builder.update_schedule_type(init_root, init_schedule);
+        if (symbolic::is_false(node.accumulate())) {
+            auto& init_root = dynamic_cast<structured_control_flow::StructuredLoop&>(new_sequence.at(0));
+            auto init_schedule = init_root.schedule_type();
+            structured_control_flow::ScheduleType_ZeroInit::set(init_schedule);
+            builder.update_schedule_type(init_root, init_schedule);
+        }
     }
 
     // ---- Accumulation nest: for (batch, i, j) for k: Y[...] += A[...] * B[...] ----
@@ -807,6 +844,10 @@ passes::LibNodeExpander::ExpandOutcome MatMulBlasExpander::handle_expand(
     auto& dataflow = node.get_parent();
 
     if (dataflow.in_degree(node) != 3 || dataflow.out_degree(node) != 0) {
+        return context.unable();
+    }
+
+    if (!symbolic::is_false(node.accumulate())) {
         return context.unable();
     }
 

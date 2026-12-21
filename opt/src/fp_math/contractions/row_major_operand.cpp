@@ -80,6 +80,7 @@ data_flow::LibraryNode& row_vector_result(builder::StructuredSDFGBuilder& builde
             &y,
             std::as_const(node).implementation_type()
         );
+        static_cast<MatMulNode*>(replacement)->set_accumulate(matmul->accumulate());
     }
     std::vector<data_flow::Memlet*> inputs;
     auto input_type = matmul ? matmul->input_type() : types::PrimitiveType::Void;
