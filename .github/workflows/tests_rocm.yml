@@ -79,6 +79,22 @@ jobs:
             ..
           ninja -j$(nproc)
 
+      - name: Verify ROCm arch detection
+        env:
+          # Override the job-level DOCC_ROCM_ARCH so the arch is detected from the hardware.
+          DOCC_ROCM_ARCH: ""
+          EXPECTED_ROCM_ARCH: gfx1201
+        run: |
+          rocm-smi --showproductname --json
+          python -c '
+          import os
+          from docc.sdfg import RocmArch
+          expected = os.environ["EXPECTED_ROCM_ARCH"]
+          arch = RocmArch.current_name()
+          print(f"Detected ROCm arch: {arch}")
+          assert arch == expected, f"expected {expected}, got {arch}"
+          '
+
       - name: Python Tests
         env:
           DOCC_ACCESS_TOKEN: ${{ secrets.DOCC_CI_TOKEN }}
