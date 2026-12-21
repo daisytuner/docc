@@ -4375,3 +4375,17 @@ TEST(LocalStorageTest, StagesAnArrayOfTheProgram) {
     EXPECT_EQ(copied, (std::set<std::string>{"L", stage.local_container()}));
     EXPECT_NO_THROW(sdfg.validate());
 }
+
+TEST(LocalStorageTest, StagesInTheStorageTheTargetChooses) {
+    LocalArray program;
+    analysis::AnalysisManager am(program.builder.subject());
+    types::StorageType chosen("Scratch");
+    transformations::LocalStorage stage(*program.loop, *program.read, false, false, false, chosen);
+    ASSERT_TRUE(stage.can_be_applied(program.builder, am));
+    stage.apply(program.builder, am);
+    EXPECT_EQ(program.builder.subject().type(stage.local_container()).storage_type(), chosen);
+
+    nlohmann::json description;
+    stage.to_json(description);
+    EXPECT_EQ(description["parameters"]["storage"]["value"], "Scratch");
+}
