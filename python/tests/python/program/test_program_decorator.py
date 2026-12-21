@@ -96,8 +96,8 @@ def test_arrays_record_allocation_size(symbolic_shapes):
     B_arr = np.zeros((4, 6), dtype=np.float32)[:, ::2]
     sdfg = sized_func.to_sdfg(A_arr, B_arr)
 
-    a_size = sdfg.type("A").storage_type.allocation_size
-    b_size = sdfg.type("B").storage_type.allocation_size
+    a_size = sdfg.declaration("A").storage_type.allocation_size
+    b_size = sdfg.declaration("B").storage_type.allocation_size
     assert a_size is not None and b_size is not None
     if symbolic_shapes:
         assert "_s" in a_size
