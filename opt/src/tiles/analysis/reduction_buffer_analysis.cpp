@@ -624,13 +624,17 @@ ReductionBufferInfo ReductionBufferAnalysis::
             throw InvalidSDFGException("footprint origin depends on the reduction variable");
         }
         auto& type_analysis = analysis_manager_->get<analysis::TypeAnalysis>();
-        const types::IType* type = type_analysis.get_outer_type(container);
+        // Once materialized, the body accesses the (possibly widened) partials instead of the container.
+        const types::IType* type = type_analysis.element_type_or_hint(container, &reduction);
+        if (!type) {
+            type = type_analysis.element_type(container);
+        }
         if (!type && materialized) {
             const auto& properties = reduction.schedule_type().properties();
             for (const auto& prefix : {"reduction_private.", "reduction_shared."}) {
                 auto reference = properties.find(prefix + container);
                 if (reference != properties.end() && sdfg_.exists(reference->second)) {
-                    type = type_analysis.get_outer_type(reference->second);
+                    type = type_analysis.element_type(reference->second);
                     if (type) {
                         break;
                     }
@@ -640,7 +644,7 @@ ReductionBufferInfo ReductionBufferAnalysis::
         if (!type) {
             throw InvalidSDFGException("unresolved accumulator element type");
         }
-        auto* scalar = dynamic_cast<const types::Scalar*>(&types::peel_to_innermost_element(*type));
+        auto* scalar = dynamic_cast<const types::Scalar*>(type);
         if (!scalar || scalar->primitive_type() == types::PrimitiveType::Void) {
             throw InvalidSDFGException("accumulator must have a scalar element type");
         }
@@ -686,7 +690,9 @@ ReductionBufferInfo ReductionBufferAnalysis::
                 if (name.empty() || !sdfg_.exists(name)) {
                     throw InvalidSDFGException("missing materialized partial buffer");
                 }
-                auto* array = dynamic_cast<const types::Array*>(&sdfg_.type(name));
+                auto* array = sdfg_.kind(name) == types::TypeID::Array
+                                  ? static_cast<const types::Array*>(&sdfg_.value_type(name))
+                                  : nullptr;
                 if (!array || !symbolic::eq(array->num_elements(), symbolic::integer(bytes / *result.element_bytes)) ||
                     array->element_type() != types::Scalar(*result.primitive) ||
                     (shared ? !array->storage_type().is_nv_shared() : !array->storage_type().is_cpu_stack())) {

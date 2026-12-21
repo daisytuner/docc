@@ -239,3 +239,14 @@ TEST(SameLayoutTest, Tensors) {
     EXPECT_TRUE(types::same_layout(row_major, same));
     EXPECT_FALSE(types::same_layout(row_major, column_major));
 }
+
+TEST(WithPointeeTest, RestoresTheHintOnPointers) {
+    types::Scalar element(types::PrimitiveType::Float);
+    types::Pointer opaque(types::StorageType::NV_Generic(), 16, "");
+    auto typed = types::with_pointee(opaque, &element);
+    EXPECT_EQ(*typed, types::Pointer(element));
+    EXPECT_EQ(typed->storage_type(), types::StorageType::NV_Generic());
+    EXPECT_EQ(typed->alignment(), 16);
+    EXPECT_EQ(*types::with_pointee(opaque, nullptr), opaque);
+    EXPECT_EQ(*types::with_pointee(element, &element), element);
+}

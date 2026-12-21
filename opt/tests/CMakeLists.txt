@@ -29,6 +29,7 @@ set(TEST_FILES
     cuda/cuda_kernel_test.cpp
     cuda/cuda_reduce_dispatcher_test.cpp
     cuda/cuda_offload_reduce_dispatcher_test.cpp
+    cuda/cuda_graph_capture_test.cpp
     cuda/softmax_dispatcher_test.cpp
     einsum/einsum_detection_test.cpp
     einsum/einsum_node_test.cpp
@@ -45,6 +46,7 @@ set(TEST_FILES
     fp_math/passes/reciprocal_math_test.cpp
     fp_math/transformations/fuse_fma_test.cpp
     fp_math/transformations/unfuse_fma_test.cpp
+    loops/passes/loop_branches_test.cpp
     loops/passes/loop_normal_form_test.cpp
     loops/passes/tiling_pass_test.cpp
     loops/transformations/collapse_to_depth_test.cpp
@@ -58,6 +60,7 @@ set(TEST_FILES
     loops/transformations/loop_peeling_test.cpp
     loops/transformations/loop_split_test.cpp
     loops/transformations/loop_tiling_test.cpp
+    loops/transformations/loop_unroll_test.cpp
     loops/transformations/loop_unit_stride_test.cpp
     loops/transformations/multi_level_tiling_test.cpp
     loops/transformations/trivial_loop_elimination_test.cpp
@@ -86,6 +89,7 @@ set(TEST_FILES
     rocm/rocm_library_nodes_test.cpp
     rocm/rocm_mma_test.cpp
     rocm/rocm_reduce_dispatcher_test.cpp
+    passes/expansion/conv_im2col_expander_test.cpp
     passes/expansion/matmul_naive_expansion_test.cpp
     passes/offloading/data_transfer_minimization_pass_test.cpp
     passes/offloading/device_buffer_reuse_pass_test.cpp
@@ -124,6 +128,7 @@ set(TEST_FILES
     targets/cuda/cuda_language_extension_test.cpp
     targets/cuda/cuda_lib_dispatcher_test.cpp
     targets/gpu/gpu_static_storage_test.cpp
+    targets/gpu/gpu_stream_setter_link_test.cpp
     targets/gpu/gpu_tile_arrival_test.cpp
     targets/gpu/wave_map_test.cpp
     targets/gpu/wave_convergence_test.cpp

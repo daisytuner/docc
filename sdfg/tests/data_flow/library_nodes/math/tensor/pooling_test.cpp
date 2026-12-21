@@ -221,7 +221,8 @@ TEST(PoolingNodeTest, MaxPool2D_Expand_ProducesNestedMaps) {
 
     sdfg.validate();
 
-    auto outcome = passes::expansion::expand_single_math_node(builder, block, pool);
+    analysis::AnalysisManager analysis_manager(builder.subject());
+    auto outcome = passes::expansion::expand_single_math_node(builder, analysis_manager, block, pool);
     EXPECT_TRUE(outcome.expanded);
     EXPECT_TRUE(outcome.block_removed);
 
@@ -262,7 +263,8 @@ TEST(PoolingNodeTest, SumPool2D_Expand_Succeeds) {
 
     sdfg.validate();
 
-    auto outcome = passes::expansion::expand_single_math_node(builder, block, pool);
+    analysis::AnalysisManager analysis_manager(builder.subject());
+    auto outcome = passes::expansion::expand_single_math_node(builder, analysis_manager, block, pool);
     EXPECT_TRUE(outcome.expanded);
     EXPECT_TRUE(outcome.block_removed);
 
@@ -289,7 +291,8 @@ TEST(PoolingNodeTest, AvgPool2D_Expand_Succeeds) {
 
     sdfg.validate();
 
-    auto outcome = passes::expansion::expand_single_math_node(builder, block, pool);
+    analysis::AnalysisManager analysis_manager(builder.subject());
+    auto outcome = passes::expansion::expand_single_math_node(builder, analysis_manager, block, pool);
     EXPECT_TRUE(outcome.expanded);
     EXPECT_TRUE(outcome.block_removed);
 
@@ -337,7 +340,8 @@ TEST(PoolingNodeTest, MaxPool_IntegerType_Expand_Succeeds) {
 
     sdfg.validate();
 
-    auto outcome = passes::expansion::expand_single_math_node(builder, block, pool);
+    analysis::AnalysisManager analysis_manager(builder.subject());
+    auto outcome = passes::expansion::expand_single_math_node(builder, analysis_manager, block, pool);
     EXPECT_TRUE(outcome.expanded);
     EXPECT_TRUE(outcome.block_removed);
 }
@@ -370,7 +374,8 @@ TEST(PoolingNodeTest, MaxPool2D_WithPadding_Expand_Succeeds) {
 
     sdfg.validate();
 
-    auto outcome = passes::expansion::expand_single_math_node(builder, block, pool);
+    analysis::AnalysisManager analysis_manager(builder.subject());
+    auto outcome = passes::expansion::expand_single_math_node(builder, analysis_manager, block, pool);
     EXPECT_TRUE(outcome.expanded);
     EXPECT_TRUE(outcome.block_removed);
 }
@@ -401,7 +406,8 @@ TEST(PoolingNodeTest, MaxPool2D_WithDilations_Expand_Succeeds) {
 
     sdfg.validate();
 
-    auto outcome = passes::expansion::expand_single_math_node(builder, block, pool);
+    analysis::AnalysisManager analysis_manager(builder.subject());
+    auto outcome = passes::expansion::expand_single_math_node(builder, analysis_manager, block, pool);
     EXPECT_TRUE(outcome.expanded);
     EXPECT_TRUE(outcome.block_removed);
 }
@@ -430,7 +436,8 @@ TEST(PoolingNodeTest, MaxPool2D_BatchDim_Expand_ContainsOuterMap) {
 
     sdfg.validate();
 
-    auto outcome = passes::expansion::expand_single_math_node(builder, block, pool);
+    analysis::AnalysisManager analysis_manager(builder.subject());
+    auto outcome = passes::expansion::expand_single_math_node(builder, analysis_manager, block, pool);
     EXPECT_TRUE(outcome.expanded);
     EXPECT_TRUE(outcome.block_removed);
 
@@ -480,7 +487,8 @@ TEST(PoolingNodeTest, MaxPool2D_SymbolicDims_Expand_Succeeds) {
 
     sdfg.validate();
 
-    auto outcome = passes::expansion::expand_single_math_node(builder, block, pool);
+    analysis::AnalysisManager analysis_manager(builder.subject());
+    auto outcome = passes::expansion::expand_single_math_node(builder, analysis_manager, block, pool);
     EXPECT_TRUE(outcome.expanded);
     EXPECT_TRUE(outcome.block_removed);
 }
@@ -523,7 +531,8 @@ TEST(PoolingNodeTest, MaxPool1D_Expand_Succeeds) {
 
     sdfg.validate();
 
-    auto outcome = passes::expansion::expand_single_math_node(builder, block, pool);
+    analysis::AnalysisManager analysis_manager(builder.subject());
+    auto outcome = passes::expansion::expand_single_math_node(builder, analysis_manager, block, pool);
     EXPECT_TRUE(outcome.expanded);
     EXPECT_TRUE(outcome.block_removed);
 

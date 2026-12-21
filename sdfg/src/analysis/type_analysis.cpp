@@ -12,6 +12,7 @@
 #include "sdfg/exceptions.h"
 #include "sdfg/structured_control_flow/control_flow_node.h"
 #include "sdfg/types/pointer.h"
+#include "sdfg/types/structure.h"
 #include "sdfg/types/utils.h"
 #include "sdfg/visitor/for_each.h"
 
@@ -19,6 +20,23 @@ namespace sdfg {
 namespace analysis {
 
 namespace {
+
+/// Whether a container of type @p declaration refers to memory elsewhere: a pointer, or a structure modeling one
+/// (e.g. std::shared_ptr).
+bool refers_to_memory(const types::IType& declaration) {
+    if (declaration.type_id() == types::TypeID::Pointer) {
+        return true;
+    }
+    auto structure = dynamic_cast<const types::Structure*>(&declaration);
+    return structure != nullptr && structure->is_pointer_like();
+}
+
+/// Whether @p container of @p function refers to memory elsewhere (see refers_to_memory(const types::IType&)).
+bool refers_to_memory(const Function& function, const std::string& container) {
+    auto kind = function.kind(container);
+    return kind == types::TypeID::Pointer ||
+           (kind == types::TypeID::Structure && refers_to_memory(function.value_type(container)));
+}
 
 /// The static storage width of @p type in bits, if it has one.
 std::optional<size_t> storage_bits(const types::IType& type) {
@@ -366,7 +384,7 @@ void TypeAnalysis::unite(size_t a, size_t b) {
 
 size_t TypeAnalysis::memory_of(const std::string& container) {
     auto storage = storage_.at(container);
-    if (sdfg_.type(container).type_id() == types::TypeID::Pointer) {
+    if (refers_to_memory(sdfg_, container)) {
         return pointee(storage);
     }
     return storage;
@@ -379,10 +397,10 @@ void TypeAnalysis::build(structured_control_flow::ControlFlowNode& node) {
 
     std::vector<std::pair<size_t, Evidence>> evidence;
     for (auto& container : sdfg_.containers()) {
-        auto& declaration = sdfg_.type(container);
-        if (declaration.type_id() == types::TypeID::Pointer || declaration.type_id() == types::TypeID::Function) {
+        if (refers_to_memory(sdfg_, container) || sdfg_.kind(container) == types::TypeID::Function) {
             continue;
         }
+        auto& declaration = sdfg_.value_type(container);
         auto& leaf = types::peel_to_innermost_element(declaration);
         evidence.push_back({storage_.at(container), {&declaration, &leaf, false, 0, nullptr}});
         declared_info_.insert({container, {TypeClass::Homogeneous, &leaf, storage_bits(leaf)}});
@@ -444,6 +462,11 @@ void TypeAnalysis::build(structured_control_flow::ControlFlowNode& node) {
                     continue;
                 }
                 auto& container = static_cast<const data_flow::AccessNode*>(container_side)->data();
+                // A pointer-like structure used as a whole (not as a pointer) tells nothing about its pointee.
+                if (memlet.base_type().type_id() == types::TypeID::Structure &&
+                    sdfg_.kind(container) == types::TypeID::Structure && refers_to_memory(sdfg_, container)) {
+                    continue;
+                }
 
                 auto& base_type = memlet.base_type();
                 const types::IType* accessed = &base_type;
@@ -575,8 +598,7 @@ const TypeInfo& TypeAnalysis::info(
     if (storage == storage_.end()) {
         throw InvalidSDFGException("TypeAnalysis: unknown container " + container);
     }
-    auto& declaration = sdfg_.type(container);
-    bool is_pointer = declaration.type_id() == types::TypeID::Pointer;
+    bool is_pointer = refers_to_memory(sdfg_, container);
     size_t depth = level.value_or(is_pointer ? 1 : 0);
 
     auto key = std::make_tuple(scope, container, depth);
@@ -589,7 +611,7 @@ const TypeInfo& TypeAnalysis::info(
     auto declared = declared_info_.find(container);
     if (depth == 0 && declared != declared_info_.end()) {
         result = declared->second;
-    } else if (declaration.type_id() != types::TypeID::Function) {
+    } else if (sdfg_.kind(container) != types::TypeID::Function) {
         std::optional<size_t> node = root(storage->second);
         for (size_t i = 0; i < depth && node; ++i) {
             node = pointee_[*node] ? std::optional<size_t>(root(*pointee_[*node])) : std::nullopt;
@@ -609,11 +631,8 @@ const TypeInfo& TypeAnalysis::info(
             }
         }
     }
-    if (depth == 1 && is_pointer) {
-        auto& pointer = static_cast<const types::Pointer&>(declaration);
-        if (pointer.has_pointee_type()) {
-            result.declared_hint = &pointer.pointee_type();
-        }
+    if (depth == 1) {
+        result.declared_hint = sdfg_.pointee_hint(container);
     }
     return cache_.insert({key, result}).first->second;
 }
@@ -625,6 +644,23 @@ const types::IType* TypeAnalysis::
         return container_info.canonical;
     }
     return nullptr;
+}
+
+const types::IType* TypeAnalysis::
+    element_type_or_hint(const std::string& container, const structured_control_flow::ControlFlowNode* scope) const {
+    if (auto hint = sdfg_.pointee_hint(container)) {
+        return &types::peel_to_innermost_element(*hint, 0);
+    }
+    return element_type(container, scope);
+}
+
+const types::IType& TypeAnalysis::declaration(const std::string& container) const {
+    auto entry = declarations_.find(container);
+    if (entry == declarations_.end()) {
+        auto restored = types::with_pointee(sdfg_.type(container), sdfg_.pointee_hint(container));
+        entry = declarations_.emplace(container, std::move(restored)).first;
+    }
+    return *entry->second;
 }
 
 symbolic::Expression TypeAnalysis::

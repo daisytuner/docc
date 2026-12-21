@@ -3,6 +3,7 @@
 #include <gtest/gtest.h>
 
 #include "sdfg/builder/structured_sdfg_builder.h"
+#include "sdfg/data_flow/library_nodes/math/math.h"
 #include "sdfg/symbolic/symbolic.h"
 #include "sdfg/types/pointer.h"
 #include "sdfg/types/scalar.h"
@@ -203,4 +204,40 @@ TEST(TensorToPointerConversion, Tensor3D_NonCLayout) {
     EXPECT_EQ(oedge.subset().size(), 1);
     // Linear offset for [0, 1, 2] with strides [12, 1, 3] = 0*12 + 1*1 + 2*3 = 7
     EXPECT_TRUE(symbolic::eq(oedge.subset()[0], symbolic::integer(7)));
+}
+
+// A dot node takes the whole tensors of opaque pointers: the memlets become pointers to the tensors' elements,
+// keeping the declarations' storage type.
+TEST(TensorToPointerConversion, WholeTensorOfOpaquePointer) {
+    builder::StructuredSDFGBuilder builder("sdfg", FunctionType_CPU);
+    auto& block = builder.add_block(builder.subject().root());
+
+    types::Scalar element(types::PrimitiveType::Double);
+    auto n = symbolic::integer(4);
+    types::Tensor tensor(element, {n}, {symbolic::one()}, symbolic::zero());
+    builder.add_container("x", types::Pointer(types::StorageType::NV_Generic(), 0, ""));
+    builder.add_container("y", types::Pointer());
+    builder.add_container("c", element);
+
+    auto& dot = builder.add_library_node<math::blas::DotNode>(
+        block,
+        DebugInfo(),
+        math::blas::ImplementationType_BLAS,
+        math::blas::BLAS_Precision::d,
+        n,
+        symbolic::one(),
+        symbolic::one()
+    );
+    auto& x = builder.add_computational_memlet(block, builder.add_access(block, "x"), dot, "__x", {}, tensor);
+    auto& y = builder.add_computational_memlet(block, builder.add_access(block, "y"), dot, "__y", {}, tensor);
+    builder.add_computational_memlet(block, dot, "__out", builder.add_access(block, "c"), {}, element);
+
+    analysis::AnalysisManager analysis_manager(builder.subject());
+    passes::TensorToPointerConversionPass pass;
+    EXPECT_TRUE(pass.run(builder, analysis_manager));
+
+    EXPECT_EQ(x.base_type(), types::Pointer(element));
+    EXPECT_EQ(x.base_type().storage_type(), types::StorageType::NV_Generic());
+    EXPECT_EQ(y.base_type(), types::Pointer(element));
+    EXPECT_TRUE(x.subset().empty());
 }

@@ -40,7 +40,7 @@ bool HoistAllocation::can_be_applied(builder::StructuredSDFGBuilder& builder, an
     size_t first = body.index(allocation_), last = body.index(release_);
     auto container = stdlib::MallocNode::allocated(allocation_.dataflow());
     if (first >= last || container.empty() || stdlib::FreeNode::released(release_.dataflow()) != container ||
-        !sdfg.is_transient(container) || sdfg.type(container).type_id() != types::TypeID::Pointer) {
+        !sdfg.is_transient(container) || sdfg.kind(container) != types::TypeID::Pointer) {
         return false;
     }
 

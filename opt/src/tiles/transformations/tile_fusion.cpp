@@ -553,7 +553,7 @@ bool TileFusion::can_be_applied(builder::StructuredSDFGBuilder& builder, analysi
     // fused loop runs in order.
     auto* target = tiles::TileTargetRegistry::instance().get(first_map_.schedule_type().value());
     auto iteration_private = [&](const std::string& container) {
-        auto storage = builder.subject().type(container).storage_type();
+        auto storage = builder.subject().storage_type(container);
         return target && target->iteration_private(first_map_.schedule_type(), storage) &&
                target->iteration_private(second_map_.schedule_type(), storage);
     };
@@ -735,6 +735,17 @@ bool TileFusion::can_be_applied(builder::StructuredSDFGBuilder& builder, analysi
                 return false;
             }
 
+            // The double buffer holds one element type, so every read must access the same scalar.
+            std::optional<types::PrimitiveType> element;
+            for (auto& info : read_memlets) {
+                auto accessed = info.memlet->result_type(builder.subject());
+                auto* scalar = dynamic_cast<const types::Scalar*>(accessed.get());
+                if (scalar == nullptr || (element && *element != scalar->primitive_type())) {
+                    return false;
+                }
+                element = scalar->primitive_type();
+            }
+
             auto inner_indvar = first_inner_map->indvar();
 
             int min_offset = std::numeric_limits<int>::max();
@@ -815,6 +826,7 @@ bool TileFusion::can_be_applied(builder::StructuredSDFGBuilder& builder, analysi
             cyc_info.max_offset = max_offset;
             cyc_info.tiled_dim = tiled_dim;
             cyc_info.tiled_dim_buf_size = tiled_dim_buf_size;
+            cyc_info.element = *element;
             cyc_info.layout = math::tensor::TensorLayout(layout_dimensions, layout_strides, layout_offset);
             // buffer_size is now used as a symbolic expression in apply, but store int for 1D compat
             if (SymEngine::is_a<SymEngine::Integer>(*total_buf_size)) {
@@ -877,7 +889,7 @@ void TileFusion::apply(builder::StructuredSDFGBuilder& builder, analysis::Analys
     // Use the condition from the first map (which uses first_tile_indvar)
     // We need a fresh indvar for the new tile loop
     auto new_tile_indvar_name = builder.find_new_name(tile_indvar->get_name());
-    builder.add_container(new_tile_indvar_name, sdfg.type(tile_indvar->get_name()));
+    builder.copy_container(sdfg, tile_indvar->get_name(), ContainerRole::Transient, new_tile_indvar_name);
     auto new_tile_indvar = symbolic::symbol(new_tile_indvar_name);
 
     // Substitute the old tile indvar in the condition with the new one
@@ -992,18 +1004,19 @@ void TileFusion::apply(builder::StructuredSDFGBuilder& builder, analysis::Analys
     // ==========================================================================
 
     for (const auto& cyc : cyclic_containers_) {
-        auto& container_type = sdfg.type(cyc.container);
-        // Get scalar element type from container (Pointer or Array)
-        const types::IType* scalar_type_ptr = nullptr;
-        if (auto* ptr_type = dynamic_cast<const types::Pointer*>(&container_type)) {
-            scalar_type_ptr = &ptr_type->pointee_type();
-        } else if (auto* arr_type = dynamic_cast<const types::Array*>(&container_type)) {
-            scalar_type_ptr = &arr_type->element_type();
-        } else {
+        bool is_pointer = sdfg.kind(cyc.container) == types::TypeID::Pointer;
+        if (!is_pointer && sdfg.kind(cyc.container) != types::TypeID::Array) {
             throw std::runtime_error("TileFusion: cyclic container '" + cyc.container + "' has unsupported type");
         }
-        auto& scalar_type = *scalar_type_ptr;
-        bool is_pointer = dynamic_cast<const types::Pointer*>(&container_type) != nullptr;
+        types::Scalar scalar_type(cyc.element);
+        // Copies read the container as K1 does: a pointer through a flat index, an array by its declaration.
+        // The pointer keeps the declaration's storage and alignment so e.g. device pointers stay typed as such.
+        types::Pointer element_pointer =
+            is_pointer
+                ? types::Pointer(sdfg.storage_type(cyc.container), sdfg.type(cyc.container).alignment(), "", scalar_type)
+                : types::Pointer(scalar_type);
+        const types::IType& container_type = is_pointer ? static_cast<const types::IType&>(element_pointer)
+                                                        : sdfg.value_type(cyc.container);
 
         auto radius_expr = symbolic::integer(radius_);
         auto min_offset_expr = symbolic::integer(cyc.min_offset);
@@ -1292,7 +1305,7 @@ void TileFusion::apply_aligned(builder::StructuredSDFGBuilder& builder, analysis
         second_at = symbolic::add(second_map_.init(), symbolic::mul(second_map_.stride(), counter));
     } else {
         counter = symbolic::symbol(builder.find_new_name(first_counter->get_name()));
-        builder.add_container(counter->get_name(), sdfg.type(first_counter->get_name()));
+        builder.copy_container(sdfg, first_counter->get_name(), ContainerRole::Transient, counter->get_name());
         condition = symbolic::Lt(counter, first_map_.num_iterations());
         init = symbolic::zero();
         update = symbolic::add(counter, symbolic::one());

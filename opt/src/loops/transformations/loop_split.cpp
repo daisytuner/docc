@@ -87,7 +87,7 @@ void LoopSplit::apply(builder::StructuredSDFGBuilder& builder, analysis::Analysi
 
     // Give the first loop a fresh induction variable (to avoid name collision)
     std::string new_indvar_name = builder.find_new_name(indvar->get_name());
-    builder.add_container(new_indvar_name, sdfg.type(indvar->get_name()));
+    builder.copy_container(sdfg, indvar->get_name(), ContainerRole::Transient, new_indvar_name);
     first_loop->replace(indvar, symbolic::symbol(new_indvar_name));
 
     // Update the original loop to start at split_point: for (i = split_point; i < bound; i++)

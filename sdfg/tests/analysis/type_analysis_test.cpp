@@ -638,6 +638,20 @@ TEST(TypeAnalysisClassTest, ValueContainerScalar) {
     test::expect_info(analyze(t, manager), "s", TypeClass::Homogeneous, &i32, 32);
 }
 
+TEST(TypeAnalysisClassTest, PointerLikeStructureIsAPointer) {
+    test::TypeSdfg t;
+    types::Structure shared_ptr("std::shared_ptr<float>");
+    t.builder().add_structure(shared_ptr.name(), false).add_member(types::Pointer());
+    t.builder().add_container("sp", shared_ptr, true);
+    auto f = scalar(types::PrimitiveType::Float);
+    t.read("sp", {symbolic::zero()}, pointer_to(f));
+    t.read("sp", {}, shared_ptr);
+
+    // Used as a pointer to floats; the use of the structure as a whole tells nothing about the pointee.
+    std::unique_ptr<analysis::AnalysisManager> manager;
+    test::expect_info(analyze(t, manager), "sp", TypeClass::Homogeneous, &f, 32);
+}
+
 TEST(TypeAnalysisCanonicalTest, DeterministicTieBreak) {
     auto i32 = scalar(types::PrimitiveType::Int32);
     auto f = scalar(types::PrimitiveType::Float);
@@ -701,6 +715,47 @@ TEST(TypeAnalysisApiTest, ElementTypeNullUnlessResolved) {
     EXPECT_EQ(type_analysis.element_type("heterogeneous"), nullptr);
     ASSERT_NE(type_analysis.element_type("pseudo"), nullptr);
     EXPECT_EQ(*type_analysis.element_type("pseudo"), i32);
+}
+
+TEST(TypeAnalysisApiTest, ElementTypeOrHintPrefersTheHint) {
+    test::TypeSdfg t;
+    auto f = scalar(types::PrimitiveType::Float);
+    auto d = scalar(types::PrimitiveType::Double);
+    t.builder().add_container("typed", pointer_to(types::Array(f, symbolic::integer(4))), true);
+    t.ptr("opaque", true);
+    t.ptr("unknown", true);
+    t.read("typed", {symbolic::zero()}, pointer_to(d));
+    t.read("opaque", {symbolic::zero()}, pointer_to(d));
+
+    std::unique_ptr<analysis::AnalysisManager> manager;
+    auto& type_analysis = analyze(t, manager);
+    // The hint wins over the accesses; without one, the accesses decide.
+    ASSERT_NE(type_analysis.element_type_or_hint("typed"), nullptr);
+    EXPECT_EQ(*type_analysis.element_type_or_hint("typed"), f);
+    EXPECT_EQ(*type_analysis.element_type("typed"), d);
+    ASSERT_NE(type_analysis.element_type_or_hint("opaque"), nullptr);
+    EXPECT_EQ(*type_analysis.element_type_or_hint("opaque"), d);
+    EXPECT_EQ(type_analysis.element_type_or_hint("unknown"), nullptr);
+}
+
+TEST(TypeAnalysisApiTest, DeclarationRestoresTheHint) {
+    test::TypeSdfg t;
+    auto f = scalar(types::PrimitiveType::Float);
+    types::Pointer typed(types::StorageType::NV_Generic(), 16, "", types::Array(f, symbolic::integer(4)));
+    t.builder().add_container("typed", typed, true);
+    t.ptr("opaque", true);
+    t.read("opaque", {symbolic::zero()}, pointer_to(f));
+    t.builder().add_container("value", f);
+
+    std::unique_ptr<analysis::AnalysisManager> manager;
+    auto& type_analysis = analyze(t, manager);
+    auto& declaration = type_analysis.declaration("typed");
+    EXPECT_EQ(declaration, typed);
+    EXPECT_EQ(declaration.storage_type(), types::StorageType::NV_Generic());
+    EXPECT_EQ(declaration.alignment(), 16);
+    // Without a hint a pointer stays opaque, whatever its accesses show.
+    EXPECT_EQ(type_analysis.declaration("opaque"), types::Pointer());
+    EXPECT_EQ(type_analysis.declaration("value"), f);
 }
 
 TEST(TypeAnalysisApiTest, ElementSize) {

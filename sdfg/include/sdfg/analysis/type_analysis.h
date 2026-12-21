@@ -106,6 +106,8 @@ private:
     std::unordered_map<std::string, TypeInfo> declared_info_;
     /// Results of info(), keyed by scope, container and level.
     mutable std::map<std::tuple<const structured_control_flow::ControlFlowNode*, std::string, size_t>, TypeInfo> cache_;
+    /// declaration() per container.
+    mutable std::unordered_map<std::string, std::unique_ptr<types::IType>> declarations_;
 
     size_t new_node();
     /// @brief The root of @p node's class, compressing the path; throws std::logic_error on a cycle.
@@ -159,9 +161,29 @@ public:
         std::optional<size_t> level = std::nullopt
     ) const;
 
+    /**
+     * @brief The declaration of @p container for emitting or serializing it: a pointer with its pointee hint restored.
+     *
+     * A pointer without a hint stays opaque; its accesses carry their own types.
+     *
+     * @throws InvalidSDFGException if @p container is not declared
+     */
+    const types::IType& declaration(const std::string& container) const;
+
     /// @brief The canonical element of @p container's memory; nullptr unless it is Homogeneous or Pseudo.
     const types::IType*
     element_type(const std::string& container, const structured_control_flow::ControlFlowNode* scope = nullptr) const;
+
+    /**
+     * @brief The element of @p container's memory: the innermost element of its pointee hint if the declaration has
+     * one, else element_type().
+     *
+     * The query for every site that needs the element a pointer points to as declared by its producer (allocation
+     * and transfer sizes, argument capture, device buffers, reduction accumulators).
+     */
+    const types::IType* element_type_or_hint(
+        const std::string& container, const structured_control_flow::ControlFlowNode* scope = nullptr
+    ) const;
 
     /// @brief The size in bytes of element_type(); null if there is none.
     symbolic::Expression

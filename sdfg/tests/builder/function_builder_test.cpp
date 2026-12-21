@@ -90,6 +90,84 @@ TEST(FunctionBuilderTest, AddExternal_LinkageType_Internal) {
     EXPECT_EQ(sdfg->linkage_type("i"), LinkageType_Internal);
 }
 
+TEST(FunctionBuilderTest, DeclarationAccessors) {
+    builder::SDFGBuilder builder("sdfg_1", FunctionType_CPU);
+    types::Scalar index(types::PrimitiveType::UInt64);
+    types::Scalar element(types::PrimitiveType::Float);
+    builder.add_container("i", index);
+    builder.add_container("p", types::Pointer(types::StorageType::NV_Generic(), 0, "", element), true);
+    builder.add_container("q", types::Pointer(), true);
+    builder.add_container("a", types::Array(element, symbolic::integer(4)));
+
+    auto sdfg = builder.move();
+
+    EXPECT_EQ(sdfg->kind("i"), types::TypeID::Scalar);
+    EXPECT_EQ(sdfg->kind("p"), types::TypeID::Pointer);
+    EXPECT_EQ(sdfg->kind("a"), types::TypeID::Array);
+    EXPECT_EQ(sdfg->storage_type("p"), types::StorageType::NV_Generic());
+
+    EXPECT_EQ(sdfg->scalar_type("i"), index);
+    EXPECT_THROW(sdfg->scalar_type("a"), InvalidSDFGException);
+    EXPECT_THROW(sdfg->scalar_type("p"), InvalidSDFGException);
+
+    EXPECT_EQ(sdfg->value_type("a"), types::Array(element, symbolic::integer(4)));
+    EXPECT_THROW(sdfg->value_type("p"), InvalidSDFGException);
+    EXPECT_THROW(sdfg->kind("missing"), InvalidSDFGException);
+}
+
+TEST(FunctionBuilderTest, ExternalObjectType) {
+    builder::SDFGBuilder builder("sdfg_1", FunctionType_CPU);
+    types::Scalar element(types::PrimitiveType::Double);
+    types::Function signature(element);
+    builder.add_external("g", types::Pointer(element), LinkageType_External);
+    builder.add_external("f", signature, LinkageType_External);
+    builder.add_container("p", types::Pointer(element), true);
+
+    auto sdfg = builder.move();
+
+    EXPECT_EQ(sdfg->external_object_type("g"), element);
+    EXPECT_EQ(sdfg->external_object_type("f"), signature);
+    EXPECT_THROW(sdfg->external_object_type("p"), InvalidSDFGException);
+}
+
+TEST(FunctionBuilderTest, CopyContainer) {
+    builder::SDFGBuilder source("source", FunctionType_CPU);
+    types::Pointer pointer(types::StorageType::NV_Generic(), 16, "", types::Scalar(types::PrimitiveType::Float));
+    source.add_container("p", pointer, true);
+    source.add_external("g", pointer, LinkageType_Internal);
+
+    builder::SDFGBuilder builder("sdfg_1", FunctionType_CPU);
+    builder.copy_container(source.subject(), "p", ContainerRole::Argument);
+    builder.copy_container(source.subject(), "p", ContainerRole::Transient, "p_copy");
+    builder.copy_container(source.subject(), "g", ContainerRole::External);
+    builder.copy_container(source.subject(), "p", ContainerRole::External, "p_external");
+
+    auto sdfg = builder.move();
+
+    EXPECT_EQ(sdfg->type("p"), pointer);
+    EXPECT_TRUE(sdfg->is_argument("p"));
+    EXPECT_EQ(sdfg->type("p_copy"), pointer);
+    EXPECT_EQ(sdfg->storage_type("p_copy"), types::StorageType::NV_Generic());
+    EXPECT_EQ(sdfg->type("p_copy").alignment(), 16);
+    EXPECT_TRUE(sdfg->is_transient("p_copy"));
+    EXPECT_EQ(sdfg->linkage_type("g"), LinkageType_Internal);
+    EXPECT_EQ(sdfg->linkage_type("p_external"), LinkageType_External);
+}
+
+TEST(FunctionBuilderTest, ChangeStorageType) {
+    builder::SDFGBuilder builder("sdfg_1", FunctionType_CPU);
+    types::Scalar element(types::PrimitiveType::Float);
+    builder.add_container("p", types::Pointer(types::StorageType::CPU_Heap(), 16, "", element), true);
+    builder.change_storage_type("p", types::StorageType::NV_Generic());
+    EXPECT_THROW(builder.change_storage_type("missing", types::StorageType::NV_Generic()), InvalidSDFGException);
+
+    auto sdfg = builder.move();
+
+    EXPECT_EQ(sdfg->storage_type("p"), types::StorageType::NV_Generic());
+    EXPECT_EQ(sdfg->type("p").alignment(), 16);
+    EXPECT_EQ(sdfg->type("p"), types::Pointer(element));
+}
+
 TEST(FunctionBuilderTest, RemoveTransient) {
     builder::SDFGBuilder builder("sdfg_1", FunctionType_CPU);
 

@@ -7,6 +7,7 @@
 #include <unordered_set>
 #include <vector>
 
+#include "sdfg/analysis/type_analysis.h"
 #include "sdfg/analysis/users.h"
 #include "sdfg/data_flow/access_node.h"
 #include "sdfg/data_flow/code_node.h"
@@ -19,6 +20,7 @@
 #include "sdfg/structured_control_flow/structured_loop.h"
 #include "sdfg/symbolic/symbolic.h"
 #include "sdfg/targets/offloading/data_offloading_node.h"
+#include "sdfg/types/scalar.h"
 
 namespace sdfg {
 namespace passes {
@@ -68,7 +70,6 @@ void BufferReuseMarker::add_edge(size_t a, size_t b) {
     adjacency[b].insert(a);
 }
 
-// Promote a pending allocation to a live candidate once a using kernel has been found.
 void BufferReuseMarker::assign(const std::string& container) {
     auto it = unassigned_.find(container);
     if (it == unassigned_.end()) {
@@ -79,7 +80,10 @@ void BufferReuseMarker::assign(const std::string& container) {
 
     Candidate cand;
     cand.container = container;
-    cand.dtype = sdfg_.type(container).primitive_type();
+    auto& type_analysis = analysis_manager_.get<analysis::TypeAnalysis>();
+    if (auto* scalar = dynamic_cast<const types::Scalar*>(type_analysis.element_type_or_hint(container))) {
+        cand.dtype = scalar->primitive_type();
+    }
     cand.size = rec.node->size();
     cand.alloc_block = rec.block;
     cand.alloc_node = rec.node;
@@ -265,9 +269,9 @@ bool DeviceBufferReusePass::run_pass(builder::StructuredSDFGBuilder& builder, an
         return false;
     }
 
-    // A buffer whose liveness boundaries could not be resolved is never safe to merge.
+    // A buffer whose liveness boundaries or element type could not be resolved is never safe to merge.
     for (size_t i = 0; i < candidates.size(); i++) {
-        if (!candidates[i].lifetime) {
+        if (!candidates[i].lifetime || !candidates[i].dtype) {
             for (size_t j = 0; j < candidates.size(); j++) {
                 add_edge(adjacency, i, j);
             }

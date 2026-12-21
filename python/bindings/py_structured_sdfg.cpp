@@ -412,6 +412,10 @@ void PyStructuredSDFG::simplify(const docc::target::TargetOptions& options) {
     auto map_fusion = sdfg::reordering::map_fusion(false, false);
     map_fusion.run(builder_opt, analysis_manager);
 
+    // Fusion places producers inside their consumers' loops, and its clean-up removes the temporaries between them:
+    // code that does not depend on a loop may move out of it now
+    code_motion.run(builder_opt, analysis_manager);
+
     // Fuse multiplications feeding additions into FMAs, or split all FMAs, as the user or the target chooses
     auto* target = docc_context_.get_target_handler(options.target);
     sdfg::fp_math::fuse_fmas(builder_opt, analysis_manager, options, target);

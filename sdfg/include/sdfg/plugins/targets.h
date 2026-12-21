@@ -7,6 +7,7 @@
 #include "sdfg/builder/structured_sdfg_builder.h"
 #include "sdfg/passes/scheduler/loop_scheduler.h"
 #include "sdfg/passes/scheduler/sdfg_scheduler.h"
+#include "sdfg/structured_control_flow/structured_loop.h"
 
 namespace docc::compile {
 class SrcFileCompilerBuilder;
@@ -107,6 +108,17 @@ struct TargetScheduling {
     using LoopSchedulersFactory =
         std::vector<std::shared_ptr<sdfg::passes::scheduler::LoopScheduler>> (*)(const TargetOptions&);
 
+    using UnrollPolicy = bool (*)(
+        sdfg::builder::StructuredSDFGBuilder&,
+        sdfg::analysis::AnalysisManager&,
+        sdfg::structured_control_flow::StructuredLoop&
+    );
+
+    /// Which loops of at most max_unroll iterations docc unrolls before the SDFG scheduler (see loops::LoopUnrollPass),
+    /// e.g. those whose counter the target cannot address otherwise; none if unset. Added without an API version of
+    /// its own: plugins must be built against the docc headers they are loaded into.
+    UnrollPolicy unroll = nullptr;
+    int64_t max_unroll = 0;
     /// Brings the whole SDFG into the target's normal form, before remote tuning.
     SDFGSchedulerFactory create_sdfg_scheduler = nullptr;
     /// The loop schedulers run after remote tuning, possibly none.

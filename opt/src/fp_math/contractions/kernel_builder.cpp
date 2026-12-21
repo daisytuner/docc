@@ -5,6 +5,7 @@
 #include <limits>
 #include <sstream>
 
+#include "sdfg/analysis/type_analysis.h"
 #include "sdfg/data_flow/library_nodes/stdlib/free.h"
 #include "sdfg/data_flow/library_nodes/stdlib/malloc.h"
 #include "sdfg/types/pointer.h"
@@ -31,9 +32,21 @@ std::string literal(double value, types::PrimitiveType type) {
 
 } // namespace
 
-BlockBuilder::
-    BlockBuilder(builder::StructuredSDFGBuilder& builder, structured_control_flow::Block& block, DebugInfo debug_info)
-    : builder_(builder), block_(block), debug_info_(std::move(debug_info)) {
+BlockBuilder::BlockBuilder(
+    builder::StructuredSDFGBuilder& builder,
+    analysis::AnalysisManager& analysis_manager,
+    structured_control_flow::Block& block,
+    DebugInfo debug_info
+)
+    : builder_(builder), analysis_manager_(analysis_manager), block_(block), debug_info_(std::move(debug_info)) {
+}
+
+const types::IType& BlockBuilder::base_type_of(const std::string& container) {
+    auto& sdfg = builder_.subject();
+    if (sdfg.kind(container) == types::TypeID::Pointer) {
+        return analysis_manager_.get<analysis::TypeAnalysis>().declaration(container);
+    }
+    return sdfg.value_type(container);
 }
 
 KernelValue BlockBuilder::result(types::PrimitiveType type) {
@@ -53,7 +66,7 @@ KernelValue BlockBuilder::read(data_flow::AccessNode& node, const data_flow::Sub
 
 KernelValue BlockBuilder::read(const std::string& container, const data_flow::Subset& subset) {
     auto& node = builder_.add_access(block_, container, debug_info_);
-    return read(node, subset, builder_.subject().type(container));
+    return read(node, subset, base_type_of(container));
 }
 
 KernelValue BlockBuilder::constant(double value, types::PrimitiveType type) {
@@ -106,13 +119,16 @@ void BlockBuilder::store(
 
 void BlockBuilder::store(const KernelValue& value, const std::string& container, const data_flow::Subset& subset) {
     auto& node = builder_.add_access(block_, container, debug_info_);
-    store(value, node, subset, builder_.subject().type(container));
+    store(value, node, subset, base_type_of(container));
 }
 
 KernelBuilder::KernelBuilder(
-    builder::StructuredSDFGBuilder& builder, structured_control_flow::Sequence& scope, DebugInfo debug_info
+    builder::StructuredSDFGBuilder& builder,
+    analysis::AnalysisManager& analysis_manager,
+    structured_control_flow::Sequence& scope,
+    DebugInfo debug_info
 )
-    : builder_(builder), scope_(scope), debug_info_(std::move(debug_info)) {
+    : builder_(builder), analysis_manager_(analysis_manager), scope_(scope), debug_info_(std::move(debug_info)) {
 }
 
 std::string KernelBuilder::scalar(const std::string& prefix, types::PrimitiveType type) {
@@ -180,7 +196,7 @@ structured_control_flow::StructuredLoop& KernelBuilder::reduce(
 }
 
 BlockBuilder KernelBuilder::block(structured_control_flow::Sequence& scope) {
-    return BlockBuilder(builder_, builder_.add_block(scope, {}, debug_info_), debug_info_);
+    return BlockBuilder(builder_, analysis_manager_, builder_.add_block(scope, {}, debug_info_), debug_info_);
 }
 
 void KernelBuilder::finish() {

@@ -85,6 +85,11 @@ public:
 
     void end_node(codegen::PrettyPrinter& stream, bool has_declaration) override;
 
+    /**
+     * @brief Emits the host code that sets up and launches the Tenstorrent kernels of the map, and the kernels.
+     *
+     * @throws std::runtime_error if the map nest is malformed or a buffer's element type is unknown
+     */
     void dispatch_node(
         codegen::PrettyPrinter& main_stream,
         codegen::PrettyPrinter& globals_stream,

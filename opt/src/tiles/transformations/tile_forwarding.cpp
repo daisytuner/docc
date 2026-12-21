@@ -97,7 +97,8 @@ bool TileForwarding::can_be_applied(builder::StructuredSDFGBuilder& builder, ana
         earlier->global != later->global || earlier->local == later->local || !whole(*earlier->node) ||
         !whole(*later->node) || !same_layout(earlier->node->plan().src, later->node->plan().src) ||
         !same_layout(earlier->node->plan().dst, later->node->plan().dst) ||
-        !(sdfg.type(earlier->local) == sdfg.type(later->local))) {
+        sdfg.kind(earlier->local) == types::TypeID::Pointer || sdfg.kind(later->local) == types::TypeID::Pointer ||
+        !(sdfg.value_type(earlier->local) == sdfg.value_type(later->local))) {
         return false;
     }
 

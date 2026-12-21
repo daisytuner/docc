@@ -1,4 +1,5 @@
 #include "sdfg/targets/gpu/gpu_offload_base_dispatcher.h"
+#include "sdfg/analysis/type_analysis.h"
 #include "sdfg/tiles/analysis/reduction_buffer_analysis.h"
 
 #include <set>
@@ -92,13 +93,12 @@ void GPUOffloadBaseDispatcher::dispatch_node(
     std::set<std::string> static_buffers;
 
     for (auto& argument : used_arguments) {
-        auto& type = sdfg_.type(argument.first);
-        auto storage = type.storage_type();
+        auto storage = sdfg_.storage_type(argument.first);
         if (storage.is_gpu_static()) {
             static_buffers.insert(argument.first);
             continue;
         }
-        if (type.type_id() == types::TypeID::Array) {
+        if (sdfg_.kind(argument.first) == types::TypeID::Array) {
             // Shared memory or register arrays of the kernel.
             // These arrays are not passed as kernel arguments.
             assert((storage.is_nv_shared() || storage.is_cpu_stack()) && "Array must be in shared memory or registers");
@@ -127,7 +127,7 @@ void GPUOffloadBaseDispatcher::dispatch_node(
         if (analysis_manager.get<tiles::ReductionBufferAnalysis>().is_partial_buffer(var)) {
             continue;
         }
-        if (sdfg_.type(var).storage_type().is_gpu_static()) {
+        if (sdfg_.storage_type(var).is_gpu_static()) {
             static_buffers.insert(var);
             continue;
         }
@@ -154,7 +154,7 @@ void GPUOffloadBaseDispatcher::dispatch_node(
         auto kernel_lang_ext = strategy_->create_kernel_language_extension(sdfg_, node_);
 
         for (auto& argument : arguments) {
-            auto& arg_type = sdfg_.type(argument);
+            auto& arg_type = analysis_manager_.get<analysis::TypeAnalysis>().declaration(argument);
             if (strategy_->is_device_pointer_storage(arg_type.storage_type())) {
                 std::string arg_with_cast = kernel_lang_ext->type_cast(argument, arg_type);
                 arguments_device.push_back(arg_with_cast);
@@ -168,7 +168,7 @@ void GPUOffloadBaseDispatcher::dispatch_node(
         // Arguments Declaration
         std::vector<std::string> arguments_declaration;
         for (auto& container : arguments) {
-            const auto& arg_type = sdfg_.type(container);
+            const auto& arg_type = analysis_manager_.get<analysis::TypeAnalysis>().declaration(container);
             // Distinct device buffers never alias: mark pointer params __restrict__ so clang's
             // load-store vectorizer can widen contiguous copies (it bails on possible aliasing).
             const std::string decl_name = strategy_->is_device_pointer_storage(arg_type.storage_type())
@@ -244,8 +244,11 @@ void GPUOffloadBaseDispatcher::dispatch_node(
         auto kernel_header_path = library_snippet_factory.output_path() / kernel_header_snippet.filename();
         kernel_stream << "#include " << kernel_header_path.filename() << std::endl << std::endl;
         for (auto& container : static_buffers) {
-            kernel_stream << kernel_lang_ext->declaration(container, sdfg_.type(container), false, true) << ";"
-                          << std::endl;
+            kernel_stream
+                << kernel_lang_ext->declaration(
+                       container, analysis_manager_.get<analysis::TypeAnalysis>().declaration(container), false, true
+                   )
+                << ";" << std::endl;
         }
         kernel_stream << std::endl;
         kernel_header_stream << "#include " << library_snippet_factory.header_path().filename()
@@ -269,7 +272,7 @@ void GPUOffloadBaseDispatcher::dispatch_node(
         // clang's load-store vectorizer widen contiguous copies to 128-bit
         // (LDG/STG.128); decltype keeps it agnostic to element type / constness.
         for (auto& container : arguments) {
-            if (strategy_->is_device_pointer_storage(sdfg_.type(container).storage_type())) {
+            if (strategy_->is_device_pointer_storage(sdfg_.storage_type(container))) {
                 kernel_stream << container << " = reinterpret_cast<decltype(" << container
                               << ")>(__builtin_assume_aligned(" << container << ", 16));" << std::endl;
             }

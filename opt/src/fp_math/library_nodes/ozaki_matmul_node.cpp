@@ -270,7 +270,7 @@ passes::LibNodeExpander::ExpandOutcome OzakiMatMulExpander::handle_expand(
     }
     PreparedOperands operands(*standalone, node);
     auto& sequence = standalone->replace_with_sequence();
-    KernelBuilder kb(standalone->builder(), sequence, node.debug_info());
+    KernelBuilder kb(standalone->builder(), context.analysis_manager(), sequence, node.debug_info());
     int a_slices = a_slices_;
     if (a_slices == 0 && (max_bits_ > 0 || by_operand_precision_)) {
         a_slices = OzakiContraction::slices_for_type(node.element(), max_bits_);
@@ -422,7 +422,7 @@ passes::LibNodeExpander::ExpandOutcome OzakiSliceExpander::handle_expand(
     auto type = detail::compute_type(element);
     types::Pointer pointer{types::Scalar(element)};
     auto& sequence = standalone->replace_with_sequence();
-    KernelBuilder kb(standalone->builder(), sequence, node.debug_info());
+    KernelBuilder kb(standalone->builder(), context.analysis_manager(), sequence, node.debug_info());
     auto read = [&](BlockBuilder& block,
                     const symbolic::MultiExpression& entry,
                     const symbolic::Expression& row,
@@ -464,9 +464,11 @@ bool expand_ozaki_matmuls(
     OzakiMatMulExpander expander(max_bits, min_normal, a_slices, by_operand_precision);
     OzakiSliceExpander slice_expander(min_normal);
     for (auto& [block, node] : found) {
-        bool expanded = dynamic_cast<OzakiSliceNode*>(node)
-                            ? passes::expansion::expand_single_node(builder, *block, *node, slice_expander).expanded
-                            : passes::expansion::expand_single_node(builder, *block, *node, expander).expanded;
+        bool expanded =
+            dynamic_cast<OzakiSliceNode*>(node)
+                ? passes::expansion::expand_single_node(builder, analysis_manager, *block, *node, slice_expander)
+                      .expanded
+                : passes::expansion::expand_single_node(builder, analysis_manager, *block, *node, expander).expanded;
         if (!expanded) {
             throw InvalidSDFGException(
                 node->code().value() + ": the node's operands could not be isolated from its block"

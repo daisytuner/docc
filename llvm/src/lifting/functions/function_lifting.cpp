@@ -189,7 +189,16 @@ sdfg::control_flow::State& FunctionLifting::visit_call(
         outputs.push_back("_ret");
         out_conns.insert({"_ret", output_node});
         unique_nodes_out.insert({output, output_node});
-        types.insert({"_ret", this->builder_.subject().type(output).clone()});
+        types.insert(
+            {"_ret",
+             utils::get_type(
+                 this->builder_,
+                 this->anonymous_types_mapping_,
+                 this->DL_,
+                 instruction->getType(),
+                 utils::get_storage_type(this->target_type_, 0)
+             )}
+        );
     }
 
     // Define arguments
@@ -315,7 +324,16 @@ sdfg::control_flow::State& FunctionLifting::visit_invoke(
         outputs.push_back("_ret");
         out_conns.insert({"_ret", output_node});
         unique_nodes_out.insert({output, output_node});
-        types.insert({"_ret", this->builder_.subject().type(output).clone()});
+        types.insert(
+            {"_ret",
+             utils::get_type(
+                 this->builder_,
+                 this->anonymous_types_mapping_,
+                 this->DL_,
+                 instruction->getType(),
+                 utils::get_storage_type(this->target_type_, 0)
+             )}
+        );
     }
 
     // Define arguments

@@ -46,7 +46,7 @@ public:
             if (rejected.contains(container)) {
                 continue;
             }
-            if (sdfg_.type(container).type_id() != types::TypeID::Pointer) {
+            if (sdfg_.kind(container) != types::TypeID::Pointer) {
                 continue;
             }
 
@@ -98,8 +98,7 @@ bool TensorAllocationSizeInference::
 
     bool applied = false;
     for (auto& [container, size] : collector.sizes) {
-        auto& type = sdfg.type(container);
-        auto storage = type.storage_type();
+        auto storage = sdfg.storage_type(container);
 
         auto new_size = size;
         if (!storage.allocation_size().is_null()) {
@@ -110,9 +109,8 @@ bool TensorAllocationSizeInference::
             continue;
         }
 
-        auto new_type = type.clone();
-        new_type->storage_type().allocation_size(new_size);
-        builder.change_type(container, *new_type);
+        storage.allocation_size(new_size);
+        builder.change_storage_type(container, storage);
         applied = true;
     }
 

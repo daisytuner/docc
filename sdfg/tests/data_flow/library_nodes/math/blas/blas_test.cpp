@@ -7,6 +7,7 @@
 #include "sdfg/data_flow/library_nodes/math/blas/batched_gemm_node.h"
 #include "sdfg/data_flow/library_nodes/math/blas/dot_node.h"
 #include "sdfg/data_flow/library_nodes/math/blas/gemm_node.h"
+#include "sdfg/exceptions.h"
 #include "sdfg/passes/expansion/library_node_expansion_pass.h"
 #include "sdfg_debug_dump.h"
 
@@ -44,7 +45,8 @@ TEST(BlasTest, DotNode) {
 
     EXPECT_EQ(block.dataflow().nodes().size(), 4);
 
-    auto outcome = passes::expansion::expand_single_math_node(builder, block, dot_node);
+    analysis::AnalysisManager analysis_manager(builder.subject());
+    auto outcome = passes::expansion::expand_single_math_node(builder, analysis_manager, block, dot_node);
     EXPECT_TRUE(outcome.expanded);
     EXPECT_TRUE(outcome.block_removed);
 }
@@ -106,7 +108,8 @@ TEST(BlasTest, GemmNode) {
     dump_sdfg(sdfg, "0.init");
 
     builder.subject().validate();
-    auto outcome = passes::expansion::expand_single_math_node(builder, block, gemm_node);
+    analysis::AnalysisManager analysis_manager(builder.subject());
+    auto outcome = passes::expansion::expand_single_math_node(builder, analysis_manager, block, gemm_node);
     EXPECT_TRUE(outcome.expanded);
     EXPECT_TRUE(outcome.block_removed);
 
@@ -238,7 +241,8 @@ TEST(BlasTest, GemmNode_AlphaOneBetaZero) {
     builder.add_computational_memlet(block, beta_node, gemm_node, "__beta", {}, desc);
 
     builder.subject().validate();
-    auto outcome = passes::expansion::expand_single_math_node(builder, block, gemm_node);
+    analysis::AnalysisManager analysis_manager(builder.subject());
+    auto outcome = passes::expansion::expand_single_math_node(builder, analysis_manager, block, gemm_node);
     EXPECT_TRUE(outcome.expanded);
     EXPECT_TRUE(outcome.block_removed);
     builder.subject().validate();
@@ -346,7 +350,8 @@ TEST(BlasTest, GemmNode_TN) {
     builder.add_computational_memlet(block, beta_node, gemm_node, "__beta", {}, desc);
 
     builder.subject().validate();
-    auto outcome = passes::expansion::expand_single_math_node(builder, block, gemm_node);
+    analysis::AnalysisManager analysis_manager(builder.subject());
+    auto outcome = passes::expansion::expand_single_math_node(builder, analysis_manager, block, gemm_node);
     EXPECT_TRUE(outcome.expanded);
     EXPECT_TRUE(outcome.block_removed);
     builder.subject().validate();
@@ -405,7 +410,8 @@ TEST(BlasTest, GemmNode_NT) {
     builder.add_computational_memlet(block, beta_node, gemm_node, "__beta", {}, desc);
 
     builder.subject().validate();
-    auto outcome = passes::expansion::expand_single_math_node(builder, block, gemm_node);
+    analysis::AnalysisManager analysis_manager(builder.subject());
+    auto outcome = passes::expansion::expand_single_math_node(builder, analysis_manager, block, gemm_node);
     EXPECT_TRUE(outcome.expanded);
     EXPECT_TRUE(outcome.block_removed);
     builder.subject().validate();
@@ -464,7 +470,8 @@ TEST(BlasTest, GemmNode_TT) {
     builder.add_computational_memlet(block, beta_node, gemm_node, "__beta", {}, desc);
 
     builder.subject().validate();
-    auto outcome = passes::expansion::expand_single_math_node(builder, block, gemm_node);
+    analysis::AnalysisManager analysis_manager(builder.subject());
+    auto outcome = passes::expansion::expand_single_math_node(builder, analysis_manager, block, gemm_node);
     EXPECT_TRUE(outcome.expanded);
     EXPECT_TRUE(outcome.block_removed);
     builder.subject().validate();
@@ -533,7 +540,8 @@ TEST(BlasTest, BatchedGemmNode) {
     EXPECT_EQ(block.dataflow().nodes().size(), 6);
 
     builder.subject().validate();
-    auto outcome = passes::expansion::expand_single_math_node(builder, block, gemm_node);
+    analysis::AnalysisManager analysis_manager(builder.subject());
+    auto outcome = passes::expansion::expand_single_math_node(builder, analysis_manager, block, gemm_node);
     EXPECT_TRUE(outcome.expanded);
     EXPECT_TRUE(outcome.block_removed);
     builder.subject().validate();
@@ -629,7 +637,8 @@ TEST(BlasTest, BatchedGemmNode_AlphaOneBetaZero) {
     builder.add_computational_memlet(block, beta_node, gemm_node, "__beta", {}, desc);
 
     builder.subject().validate();
-    auto outcome = passes::expansion::expand_single_math_node(builder, block, gemm_node);
+    analysis::AnalysisManager analysis_manager(builder.subject());
+    auto outcome = passes::expansion::expand_single_math_node(builder, analysis_manager, block, gemm_node);
     EXPECT_TRUE(outcome.expanded);
     EXPECT_TRUE(outcome.block_removed);
     builder.subject().validate();
@@ -743,7 +752,8 @@ TEST_P(GemmNodeIndvarTypeTest, ExpandedIndvarTypesMatchDimensionMagnitude) {
     builder.add_computational_memlet(block, beta_node, gemm_node, "__beta", {}, desc);
 
     builder.subject().validate();
-    auto outcome = passes::expansion::expand_single_math_node(builder, block, gemm_node);
+    analysis::AnalysisManager analysis_manager(builder.subject());
+    auto outcome = passes::expansion::expand_single_math_node(builder, analysis_manager, block, gemm_node);
     ASSERT_TRUE(outcome.expanded);
     dump_sdfg(builder.subject(), "1.expanded");
     ASSERT_TRUE(outcome.block_removed);
@@ -946,3 +956,46 @@ TEST(BlasTest, GemmNode_ScalarsDecideWhichOperandsAreRead) {
 }
 
 } // namespace
+
+namespace {
+
+/// Validates a single-precision GEMM node whose A operand is read through @p a_type.
+void validate_gemm_with_a(const types::IType& a_type) {
+    builder::StructuredSDFGBuilder builder("sdfg", FunctionType_CPU);
+    auto& sdfg = builder.subject();
+    types::Pointer opaque;
+    for (auto name : {"A", "B", "C"}) {
+        builder.add_container(name, opaque, true);
+    }
+    auto& block = builder.add_block(sdfg.root());
+    auto& gemm = builder.add_library_node<math::blas::GEMMNode>(
+        block,
+        DebugInfo(),
+        data_flow::ImplementationType_NONE,
+        math::blas::BLAS_Precision::s,
+        math::blas::BLAS_Layout::RowMajor,
+        math::blas::BLAS_Transpose::No,
+        math::blas::BLAS_Transpose::No,
+        symbolic::integer(4),
+        symbolic::integer(4),
+        symbolic::integer(4),
+        symbolic::integer(4),
+        symbolic::integer(4),
+        symbolic::integer(4)
+    );
+    types::Pointer floats{types::Scalar(types::PrimitiveType::Float)};
+    types::Scalar f(types::PrimitiveType::Float);
+    builder.add_computational_memlet(block, builder.add_access(block, "A"), gemm, "__A", {}, a_type);
+    builder.add_computational_memlet(block, builder.add_access(block, "B"), gemm, "__B", {}, floats);
+    builder.add_computational_memlet(block, builder.add_access(block, "C"), gemm, "__C", {}, floats);
+    builder.add_computational_memlet(block, builder.add_constant(block, "1.0", f), gemm, "__alpha", {}, f);
+    builder.add_computational_memlet(block, builder.add_constant(block, "0.0", f), gemm, "__beta", {}, f);
+    gemm.validate(sdfg);
+}
+
+} // namespace
+
+TEST(BlasTest, OperandPrecisionMismatchRejected) {
+    EXPECT_NO_THROW(validate_gemm_with_a(types::Pointer(types::Scalar(types::PrimitiveType::Float))));
+    EXPECT_THROW(validate_gemm_with_a(types::Pointer(types::Scalar(types::PrimitiveType::Double))), InvalidSDFGException);
+}

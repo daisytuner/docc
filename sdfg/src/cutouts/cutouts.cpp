@@ -95,12 +95,12 @@ void apply_cutout(builder::StructuredSDFGBuilder& builder, size_t element_id, St
         if (builder.subject().exists(container)) {
             continue;
         }
-        auto& type = cutout_sdfg.type(container);
-        if (type.type_id() == types::TypeID::Reference) {
-            auto& reference_type = dynamic_cast<const codegen::Reference&>(type).reference_type();
+        if (cutout_sdfg.kind(container) == types::TypeID::Reference) {
+            auto& reference_type =
+                dynamic_cast<const codegen::Reference&>(cutout_sdfg.value_type(container)).reference_type();
             builder.add_container(container, reference_type, false, false);
         } else {
-            builder.add_container(container, type, false, false);
+            builder.copy_container(cutout_sdfg, container, ContainerRole::Transient);
         }
     }
 

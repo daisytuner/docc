@@ -165,8 +165,7 @@ symbolic::maps::DependenceDeltas pair_deltas(
 
     // Scalar shortcut: any pair of accesses to a scalar is loop-carried but the
     // distance vector is unrepresentable.
-    auto& type = sdfg.type(previous.container());
-    if (dynamic_cast<const types::Scalar*>(&type)) {
+    if (sdfg.kind(previous.container()) == types::TypeID::Scalar) {
         return symbolic::maps::DependenceDeltas{false, "", {}};
     }
 

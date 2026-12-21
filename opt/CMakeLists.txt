@@ -34,7 +34,9 @@ set(SOURCE_FILES
     src/fp_math/transformations/fuse_fma.cpp
     src/fp_math/transformations/unfuse_fma.cpp
     src/loops/passes/collapse_pass.cpp
+    src/loops/passes/loop_branches.cpp
     src/loops/passes/loop_normal_form.cpp
+    src/loops/passes/loop_unroll_pass.cpp
     src/loops/passes/map_delinearization.cpp
     src/loops/passes/trivial_loop_elimination_pass.cpp
     src/loops/passes/tiling_pass.cpp
@@ -47,6 +49,7 @@ set(SOURCE_FILES
     src/loops/transformations/loop_skewing.cpp
     src/loops/transformations/loop_split.cpp
     src/loops/transformations/loop_tiling.cpp
+    src/loops/transformations/loop_unroll.cpp
     src/loops/transformations/loop_unit_stride.cpp
     src/loops/transformations/map_collapse.cpp
     src/loops/transformations/map_delinearize.cpp

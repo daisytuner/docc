@@ -84,12 +84,15 @@ private:
     std::unordered_map<structured_control_flow::ControlFlowNode*, std::unordered_map<std::string, symbolic::Expression>>
         argument_element_sizes_;
     std::unordered_map<structured_control_flow::ControlFlowNode*, bool> known_sizes_;
-    std::unordered_map<structured_control_flow::ControlFlowNode*, std::unique_ptr<TypeAnalysis>> node_type_analyses_;
 
+    /// @brief Splits the containers used in @p node into arguments and locals, classifies them as scalars or pointers
+    /// by their declarations, and records whether the elements of all pointer arguments within @p node are known.
     void find_arguments_and_locals(
         analysis::AnalysisManager& analysis_manager, structured_control_flow::ControlFlowNode& node
     );
 
+    /// @brief Computes the byte size and element size of every argument of @p node: from a malloc in scope, the
+    /// accessed tile, or the container's allocation size. Unknown sizes throw unless @p do_not_throw.
     void collect_arg_sizes(
         analysis::AnalysisManager& analysis_manager,
         structured_control_flow::ControlFlowNode& node,
@@ -112,11 +115,9 @@ public:
     const std::unordered_set<std::string>&
     locals(analysis::AnalysisManager& analysis_manager, structured_control_flow::ControlFlowNode& node);
 
+    /// @brief Whether the element of every pointer or array container used in @p node is known: its memory is
+    /// Homogeneous or PseudoHeterogeneous within @p node, or Unknown with a declared pointee.
     bool inferred_types(analysis::AnalysisManager& analysis_manager, structured_control_flow::ControlFlowNode& node);
-
-    /// Type analysis restricted to the uses inside node.
-    const TypeAnalysis&
-    type_analysis(analysis::AnalysisManager& analysis_manager, structured_control_flow::ControlFlowNode& node);
 
     const std::unordered_map<std::string, symbolic::Expression>& argument_sizes(
         analysis::AnalysisManager& analysis_manager,

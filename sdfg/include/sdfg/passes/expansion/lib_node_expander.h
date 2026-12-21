@@ -1,4 +1,5 @@
 #pragma once
+#include "sdfg/analysis/analysis.h"
 #include "sdfg/builder/structured_sdfg_builder.h"
 #include "sdfg/options.h"
 #include "sdfg/structured_control_flow/block.h"
@@ -157,6 +158,9 @@ public:
         /// Compile options for this run, so expanders can select variants (e.g. an
         /// online vs. multi-pass lowering) via registered option keys.
         virtual const Options& options() const = 0;
+
+        /// The analysis manager of the SDFG under expansion; it is not invalidated while the expansion runs.
+        virtual analysis::AnalysisManager& analysis_manager() = 0;
     };
 
     virtual ExpandOutcome handle_expand(

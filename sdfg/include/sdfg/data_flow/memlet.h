@@ -194,6 +194,9 @@ public:
      * - For computational memlets: connects code and access nodes correctly
      * - For computational memlets: connector names are valid
      * - For computational memlets to tasklets: result type is scalar
+     * - For computational memlets on array, structure or tensor containers: the accessed leaf element is
+     *   width-compatible with the declared one (types::width_compatible); views of other shapes are allowed, and
+     *   scalar containers are exempt because a scalar memlet of another type is a value conversion
      * - For reference memlets: destination is an access node with pointer type
      */
     void validate(const Function& function) const override;
@@ -246,9 +249,12 @@ public:
     bool is_src_address_leak() const;
 
     /**
-     * Leaks address of what src points to. Only valid for when src is a pointer-like
+     * @brief Whether this memlet leaks the address of what its source points to.
+     *
+     * @param src_pointer_like Whether the source container is pointer-like (its declaration is a pointer or
+     * types::IType::is_pointer_like())
      */
-    bool is_src_pointed_to_address_leak(const types::IType& src_type) const;
+    bool is_src_pointed_to_address_leak(bool src_pointer_like) const;
 
     /**
      * makes a memory write to dst (itself). Using dst as pointer is not a write to dst

@@ -67,8 +67,9 @@ void AssignmentDispatcher::dispatch_node(
         for (auto assign : assignments) {
             auto lhs = language_extension_.expression(assign.first);
             auto rhs = language_extension_.expression(assign.second);
-            if (auto scalar = dynamic_cast<const types::Scalar*>(&sdfg_.type(assign.first->get_name()))) {
-                main_stream << language_extension_.converting_assignment(lhs, *scalar, rhs) << std::endl;
+            if (sdfg_.kind(assign.first->get_name()) == types::TypeID::Scalar) {
+                auto& scalar = sdfg_.scalar_type(assign.first->get_name());
+                main_stream << language_extension_.converting_assignment(lhs, scalar, rhs) << std::endl;
             } else {
                 main_stream << language_extension_.assignment(lhs, rhs) << std::endl;
             }
@@ -143,12 +144,12 @@ void DataFlowDispatcher::dispatch_deref_src(PrettyPrinter& stream, const data_fl
 
     auto& src = dynamic_cast<const data_flow::AccessNode&>(memlet.src());
     auto& dst = dynamic_cast<const data_flow::AccessNode&>(memlet.dst());
-    auto& dst_type = this->function_.type(dst.data());
+    auto dst_kind = this->function_.kind(dst.data());
     auto& base_type = static_cast<const types::Pointer&>(memlet.base_type());
 
     std::string dst_name = this->language_extension_.access_node(dst);
     std::string src_name = this->language_extension_.access_node(src);
-    switch (dst_type.type_id()) {
+    switch (dst_kind) {
         // first-class values
         case types::TypeID::Scalar:
         case types::TypeID::Pointer: {
@@ -190,17 +191,17 @@ void DataFlowDispatcher::dispatch_deref_dst(PrettyPrinter& stream, const data_fl
 
     auto& src = dynamic_cast<const data_flow::AccessNode&>(memlet.src());
     auto& dst = dynamic_cast<const data_flow::AccessNode&>(memlet.dst());
-    const sdfg::types::IType* src_type;
+    types::TypeID src_kind;
     if (auto const_node = dynamic_cast<const data_flow::ConstantNode*>(&src)) {
-        src_type = &const_node->type();
+        src_kind = const_node->type().type_id();
     } else {
-        src_type = &this->function_.type(src.data());
+        src_kind = this->function_.kind(src.data());
     }
     auto& base_type = static_cast<const types::Pointer&>(memlet.base_type());
 
     std::string src_name = this->language_extension_.access_node(src);
     std::string dst_name = this->language_extension_.access_node(dst);
-    switch (src_type->type_id()) {
+    switch (src_kind) {
         // first-class values
         case types::TypeID::Scalar:
         case types::TypeID::Pointer: {

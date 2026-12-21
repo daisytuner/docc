@@ -260,6 +260,7 @@ static void dispatch_softmax_common(
 
     out.library_snippet_factory.add_global("#include <cuda.h>");
     out.library_snippet_factory.add_global("#include <math.h>");
+    emit_cuda_stream_global(out.library_snippet_factory);
 
     // Forward-declare kernel(s) in globals
     out.globals_stream << "__global__ void " << kernel_name << "(const " << type << "* __restrict__ input, " << type
@@ -298,8 +299,8 @@ static void dispatch_softmax_common(
     out.stream << "size_t __softmax_smem = __softmax_num_warps * sizeof(" << type << ");" << std::endl;
 
     auto emit_contiguous_launch = [&]() {
-        out.stream << kernel_name << "<<<__softmax_num_rows, __softmax_block_size, __softmax_smem>>>(" << input_ptr
-                   << ", " << output_ptr << ", __softmax_num_rows, __softmax_row_size);" << std::endl;
+        out.stream << kernel_name << "<<<__softmax_num_rows, __softmax_block_size, __softmax_smem, __daisy_stream>>>("
+                   << input_ptr << ", " << output_ptr << ", __softmax_num_rows, __softmax_row_size);" << std::endl;
     };
 
     if (inner_is_one) {
@@ -317,8 +318,9 @@ static void dispatch_softmax_common(
         out.stream << "int __softmax_strided_grid = (__softmax_num_rows + __softmax_strided_block - 1) / "
                       "__softmax_strided_block;"
                    << std::endl;
-        out.stream << kernel_name_strided << "<<<__softmax_strided_grid, __softmax_strided_block>>>(" << input_ptr
-                   << ", " << output_ptr << ", __softmax_num_rows, __softmax_row_size, __softmax_inner);" << std::endl;
+        out.stream << kernel_name_strided << "<<<__softmax_strided_grid, __softmax_strided_block, 0, __daisy_stream>>>("
+                   << input_ptr << ", " << output_ptr << ", __softmax_num_rows, __softmax_row_size, __softmax_inner);"
+                   << std::endl;
         out.stream.setIndent(out.stream.indent() - 4);
         out.stream << "}" << std::endl;
     }

@@ -86,14 +86,13 @@ passes::LibNodeExpander::ExpandOutcome GPUConvExpander::handle_expand_im2row(
         tmp_Y_size = symbolic::mul(tmp_Y_size, out_shape[i]);
     }
     auto tmp_Y_container = builder.find_new_name("_tmp_Y");
-    types::Scalar tmp_Y_base_type(builder.subject().type(b.access_Y->data()).primitive_type());
-    types::Pointer tmp_Y_type(tmp_Y_base_type);
+    types::Pointer tmp_Y_type(base_type);
     builder.add_container(tmp_Y_container, tmp_Y_type);
     auto [tmp_Y_malloc_block, tmp_Y_malloc_node] = stdlib::add_malloc_block(
         builder,
         new_sequence,
         tmp_Y_container,
-        symbolic::mul(tmp_Y_size, symbolic::size_of_type(tmp_Y_base_type)),
+        symbolic::mul(tmp_Y_size, symbolic::size_of_type(base_type)),
         tmp_Y_type,
         node.debug_info()
     );
@@ -335,7 +334,7 @@ passes::LibNodeExpander::ExpandOutcome GPUConvExpander::handle_expand_im2row(
     tmp_Y_shape.push_back(node.output_channels());
     tmp_Y_shape.push_back(node.shape()[0]);
     tmp_Y_shape.insert(tmp_Y_shape.end(), out_shape.begin(), out_shape.end());
-    types::Tensor tmp_Y_tensor_type(tmp_Y_base_type, tmp_Y_shape);
+    types::Tensor tmp_Y_tensor_type(base_type, tmp_Y_shape);
     data_flow::Subset Y_subset;
     Y_subset.push_back(n);
     Y_subset.push_back(l);

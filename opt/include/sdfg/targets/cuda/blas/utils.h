@@ -7,11 +7,15 @@ namespace sdfg {
 namespace cuda {
 namespace blas {
 
-void create_blas_handle(codegen::PrettyPrinter& stream, const codegen::LanguageExtension& language_extension);
+void create_blas_handle(
+    codegen::PrettyPrinter& stream, const codegen::LanguageExtension& language_extension, bool async = false
+);
 
 void destroy_blas_handle(codegen::PrettyPrinter& stream, const codegen::LanguageExtension& language_extension);
 
-void setup_blas_handle(codegen::CodeSnippetFactory& factory, const codegen::LanguageExtension& language_extension);
+void setup_blas_handle(
+    codegen::CodeSnippetFactory& factory, const codegen::LanguageExtension& language_extension, bool async = false
+);
 
 void cublas_error_checking(
     codegen::PrettyPrinter& stream,

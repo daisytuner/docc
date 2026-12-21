@@ -23,12 +23,11 @@ namespace sdfg {
 namespace rocm {
 
 std::string ROCMStdlibDataTransferExtraction::create_device_container(
-    builder::StructuredSDFGBuilder& builder, const types::Pointer& type, const symbolic::Expression& size
+    builder::StructuredSDFGBuilder& builder, const std::string& host_container, const symbolic::Expression& size
 ) {
-    auto new_type = type.clone();
-    new_type->storage_type(types::StorageType::AMD_Generic(size));
     auto device_container = builder.find_new_name(ROCM_DEVICE_PREFIX);
-    builder.add_container(device_container, *new_type);
+    builder.copy_container(builder.subject(), host_container, ContainerRole::Transient, device_container);
+    builder.change_storage_type(device_container, types::StorageType::AMD_Generic(size));
     return device_container;
 }
 
@@ -38,7 +37,7 @@ void ROCMStdlibDataTransferExtraction::create_allocate(
     structured_control_flow::Block& block,
     const std::string& device_container,
     const symbolic::Expression& size,
-    const types::Pointer& type
+    const types::IType& type
 ) {
     auto& alloc_block = builder.add_block_before(sequence, block, block.debug_info());
     offloading::add_offloading_node<ROCMDataOffloadingNode>(
@@ -61,7 +60,7 @@ void ROCMStdlibDataTransferExtraction::create_deallocate(
     structured_control_flow::Sequence& sequence,
     structured_control_flow::Block& block,
     const std::string& device_container,
-    const types::Pointer& type
+    const types::IType& type
 ) {
     auto& dealloc_block = builder.add_block_after(sequence, block, block.debug_info());
     offloading::add_offloading_node<ROCMDataOffloadingNode>(
@@ -86,7 +85,7 @@ void ROCMStdlibDataTransferExtraction::create_copy_from_device_with_deallocation
     const std::string& host_container,
     const std::string& device_container,
     const symbolic::Expression& size,
-    const types::Pointer& type
+    const types::IType& type
 ) {
     auto& copy_block = builder.add_block_after(sequence, block, block.debug_info());
     offloading::add_offloading_node<ROCMDataOffloadingNode>(
@@ -111,7 +110,7 @@ void ROCMStdlibDataTransferExtraction::create_copy_to_device_with_allocation(
     const std::string& host_container,
     const std::string& device_container,
     const symbolic::Expression& size,
-    const types::Pointer& type
+    const types::IType& type
 ) {
     auto& copy_block = builder.add_block_before(sequence, block, block.debug_info());
     offloading::add_offloading_node<ROCMDataOffloadingNode>(
@@ -195,12 +194,10 @@ void ROCMStdlibDataTransferExtraction::apply_memset(
         const_cast<data_flow::AccessNode&>(static_cast<const data_flow::AccessNode&>(ptr_edge->src()));
     auto& host_container_name = host_access_node.data();
 
-    // Use the host container's actual type to avoid type mismatches
-    auto& host_type = builder.subject().type(host_container_name);
-    auto& type = static_cast<const types::Pointer&>(host_type);
+    auto& type = ptr_edge->base_type();
 
     auto ptr_size = memset_node.num();
-    auto dPtr = this->create_device_container(builder, type, ptr_size);
+    auto dPtr = this->create_device_container(builder, host_container_name, ptr_size);
 
     // Allocate device buffer
     this->create_allocate(builder, sequence, block, dPtr, ptr_size, type);
@@ -227,9 +224,9 @@ void ROCMStdlibDataTransferExtraction::apply_memcpy(
     auto& src_access_node =
         const_cast<data_flow::AccessNode&>(static_cast<const data_flow::AccessNode&>(src_edge->src()));
     auto& src_container_name = src_access_node.data();
-    auto& src_type = static_cast<const types::Pointer&>(builder.subject().type(src_container_name));
+    auto& src_type = src_edge->base_type();
 
-    auto dSrc = this->create_device_container(builder, src_type, ptr_size);
+    auto dSrc = this->create_device_container(builder, src_container_name, ptr_size);
     this->create_copy_to_device_with_allocation(builder, sequence, block, src_container_name, dSrc, ptr_size, src_type);
     this->create_deallocate(builder, sequence, block, dSrc, src_type);
     src_access_node.data(dSrc);
@@ -239,9 +236,9 @@ void ROCMStdlibDataTransferExtraction::apply_memcpy(
     auto& dst_access_node =
         const_cast<data_flow::AccessNode&>(static_cast<const data_flow::AccessNode&>(dst_edge->src()));
     auto& dst_container_name = dst_access_node.data();
-    auto& dst_type = static_cast<const types::Pointer&>(builder.subject().type(dst_container_name));
+    auto& dst_type = dst_edge->base_type();
 
-    auto dDst = this->create_device_container(builder, dst_type, ptr_size);
+    auto dDst = this->create_device_container(builder, dst_container_name, ptr_size);
     this->create_allocate(builder, sequence, block, dDst, ptr_size, dst_type);
     this->create_copy_from_device_with_deallocation(builder, sequence, block, dst_container_name, dDst, ptr_size, dst_type);
     dst_access_node.data(dDst);

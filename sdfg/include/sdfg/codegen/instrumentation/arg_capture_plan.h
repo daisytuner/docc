@@ -39,6 +39,8 @@ private:
     std::unordered_map<const structured_control_flow::ControlFlowNode*, std::unordered_map<std::string, CaptureVarPlan>>
         nodes_;
 
+    /// @brief Adds the capture of @p var_name to @p plan with its element type within @p node and its size. Returns
+    /// false if either is unknown, so the variable is not captured.
     static bool add_capture_plan(
         StructuredSDFG& sdfg,
         analysis::AnalysisManager& analysis_manager,
@@ -92,6 +94,8 @@ public:
 
     static std::unique_ptr<ArgCapturePlan> outermost_loops_plan(StructuredSDFG& sdfg);
 
+    /// @brief The capture plan of all arguments of @p node; empty if any argument's element type or size is unknown,
+    /// or its memory is not contiguous.
     static std::unordered_map<std::string, CaptureVarPlan> create_capture_plan(
         StructuredSDFG& sdfg,
         analysis::AnalysisManager& analysis_manager,

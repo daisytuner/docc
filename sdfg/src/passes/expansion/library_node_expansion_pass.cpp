@@ -14,7 +14,11 @@ LibNodeExpander::ExpandOutcome MathNodeExpander::
 }
 
 expansion::NodeOutcome expansion::expand_single_node(
-    builder::StructuredSDFGBuilder& builder, Block& block, data_flow::LibraryNode& node, const LibNodeExpander& expander
+    builder::StructuredSDFGBuilder& builder,
+    analysis::AnalysisManager& analysis_manager,
+    Block& block,
+    data_flow::LibraryNode& node,
+    const LibNodeExpander& expander
 ) {
     auto* exp = expander.for_lib_node(node);
 
@@ -26,7 +30,7 @@ expansion::NodeOutcome expansion::expand_single_node(
 
     auto idx = seq.index(block);
 
-    LibNodeExpansionContext ctx(builder, seq, idx, block, node);
+    LibNodeExpansionContext ctx(builder, analysis_manager, seq, idx, block, node);
 
     auto outcome = exp->handle_expand(ctx, block, node);
 
@@ -38,9 +42,13 @@ expansion::NodeOutcome expansion::expand_single_node(
     return {};
 }
 
-expansion::NodeOutcome expansion::
-    expand_single_math_node(builder::StructuredSDFGBuilder& builder, Block& block, data_flow::LibraryNode& node) {
-    return expand_single_node(builder, block, node, MathNodeExpander());
+expansion::NodeOutcome expansion::expand_single_math_node(
+    builder::StructuredSDFGBuilder& builder,
+    analysis::AnalysisManager& analysis_manager,
+    Block& block,
+    data_flow::LibraryNode& node
+) {
+    return expand_single_node(builder, analysis_manager, block, node, MathNodeExpander());
 }
 
 } // namespace passes

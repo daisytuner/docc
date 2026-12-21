@@ -34,6 +34,23 @@ public:
 
     void change_type(const std::string& name, const types::IType& type) const;
 
+    /**
+     * @brief Declares @p name of @p from (with its declaration and, for externals, its linkage) in this function.
+     *
+     * @param from The function that declares @p name; may be this function
+     * @param name The container to copy
+     * @param role The role of the copy
+     * @param new_name The name of the copy; @p name if empty
+     * @throws InvalidSDFGException if @p name is not declared in @p from or the copy's name is taken
+     */
+    void copy_container(
+        const Function& from, const std::string& name, ContainerRole role, const std::string& new_name = ""
+    ) const;
+
+    /// @brief Replaces the storage type of @p name's declaration by @p storage_type, keeping everything else.
+    /// @throws InvalidSDFGException if @p name is not declared
+    void change_storage_type(const std::string& name, const types::StorageType& storage_type) const;
+
     virtual void rename_container(const std::string& old_name, const std::string& new_name) const;
 
     types::StructureDefinition& add_structure(const std::string& name, bool is_packed) const;

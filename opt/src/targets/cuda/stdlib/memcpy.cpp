@@ -68,10 +68,12 @@ void MemcpyNodeDispatcher_CUDAWithoutTransfers::dispatch_code_with_edges(
     auto& node = static_cast<const sdfg::stdlib::MemcpyNode&>(node_);
 
     out.library_snippet_factory.add_global("#include <cuda.h>");
+    emit_cuda_stream_global(out.library_snippet_factory);
 
     out.stream << "cudaError_t err_cuda;" << std::endl;
-    out.stream << "err_cuda = cudaMemcpy(" << inputs.at(0).expr << ", " << inputs.at(1).expr << ", "
-               << language_extension_.expression(node.count()) << ", cudaMemcpyDeviceToDevice);" << std::endl;
+    out.stream << "err_cuda = cudaMemcpyAsync(" << inputs.at(0).expr << ", " << inputs.at(1).expr << ", "
+               << language_extension_.expression(node.count()) << ", cudaMemcpyDeviceToDevice, __daisy_stream);"
+               << std::endl;
     cuda_error_checking(out.stream, language_extension_, "err_cuda");
 }
 

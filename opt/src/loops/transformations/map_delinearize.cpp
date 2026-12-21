@@ -196,7 +196,7 @@ void MapDelinearize::apply(builder::StructuredSDFGBuilder& builder, analysis::An
     std::vector<symbolic::Symbol> digits(count);
     for (size_t j = 0; j < count; ++j) {
         auto name = builder.find_new_name(indvar->get_name() + "_d");
-        builder.add_container(name, builder.subject().type(indvar->get_name()));
+        builder.copy_container(builder.subject(), indvar->get_name(), ContainerRole::Transient, name);
         digits[j] = symbolic::symbol(name);
     }
     structured_control_flow::Sequence* body = nullptr;

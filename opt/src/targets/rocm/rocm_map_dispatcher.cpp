@@ -1,4 +1,5 @@
 #include "sdfg/targets/rocm/rocm_map_dispatcher.h"
+#include "sdfg/analysis/type_analysis.h"
 
 #include "sdfg/targets/rocm/rocm.h"
 
@@ -64,7 +65,7 @@ void ROCMMapDispatcher::dispatch_node(
     std::vector<std::string> arguments;
 
     for (auto& argument : used_arguments) {
-        if (!sdfg_.type(argument.first).storage_type().is_nv_symbol()) {
+        if (!sdfg_.storage_type(argument.first).is_nv_symbol()) {
             arguments.push_back(argument.first);
         }
     }
@@ -72,7 +73,7 @@ void ROCMMapDispatcher::dispatch_node(
     std::sort(arguments.begin(), arguments.end());
     std::vector<std::string> arguments_device;
     for (auto& argument : arguments) {
-        auto& arg_type = sdfg_.type(argument);
+        auto& arg_type = analysis_manager_.get<analysis::TypeAnalysis>().declaration(argument);
         if (arg_type.storage_type().is_amd_generic()) {
             arguments_device.push_back(argument);
         } else if (arg_type.type_id() == types::TypeID::Scalar) {
@@ -100,7 +101,7 @@ void ROCMMapDispatcher::dispatch_node(
     // Arguments Declaration
     std::vector<std::string> arguments_declaration;
     for (auto& container : arguments) {
-        const auto& arg_type = sdfg_.type(container);
+        const auto& arg_type = analysis_manager_.get<analysis::TypeAnalysis>().declaration(container);
         // Distinct device buffers never alias: mark pointer params __restrict__ so clang's
         // load-store vectorizer can widen contiguous copies (it bails on possible aliasing).
         const std::string decl_name = arg_type.storage_type().is_amd_generic() ? "__restrict__ " + container
@@ -166,7 +167,7 @@ void ROCMMapDispatcher::dispatch_node(
         // vectorizer widen contiguous copies to 128-bit; decltype keeps it agnostic
         // to element type / constness.
         for (auto& container : arguments) {
-            if (sdfg_.type(container).storage_type().is_amd_generic()) {
+            if (sdfg_.storage_type(container).is_amd_generic()) {
                 library_stream << container << " = reinterpret_cast<decltype(" << container
                                << ")>(__builtin_assume_aligned(" << container << ", 16));" << std::endl;
             }
@@ -205,7 +206,9 @@ void ROCMMapDispatcher::dispatch_kernel_body(
             if (local.starts_with("__daisy_hip")) {
                 continue;
             }
-            std::string val = rocm_language_extension.declaration(local, sdfg_.type(local), false, true);
+            std::string val =
+                rocm_language_extension
+                    .declaration(local, analysis_manager_.get<analysis::TypeAnalysis>().declaration(local), false, true);
             if (!val.empty()) {
                 library_stream << val;
                 library_stream << ";" << std::endl;

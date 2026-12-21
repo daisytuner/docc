@@ -18,14 +18,15 @@ namespace {
 const types::Scalar FLOAT(types::PrimitiveType::Float);
 const types::Pointer POINTER(FLOAT);
 
-/// Builds `t = malloc; t[0] = x[0]; y[0] = t[0]; free(t)` step by step, so that each test varies one step.
+/// Builds `t = malloc; t[0] = x[0]; y[0] = t[0]; free(t)` step by step, so that each test varies one step. All
+/// memlets on t are typed float pointers, whatever @p t_declaration is.
 struct Program {
     builder::StructuredSDFGBuilder builder{"sdfg", FunctionType_CPU};
 
-    Program() {
+    explicit Program(const types::IType& t_declaration = POINTER) {
         builder.add_container("x", POINTER, true);
         builder.add_container("y", POINTER, true);
-        builder.add_container("t", POINTER);
+        builder.add_container("t", t_declaration);
     }
 
     StructuredSDFG& sdfg() {
@@ -138,6 +139,36 @@ TEST(ScalarReplacementTest, ReplacesAPointerAccessedAtElementZero) {
     EXPECT_TRUE(program.run());
     EXPECT_TRUE(program.replaced());
     EXPECT_EQ(program.root().size(), 2);
+}
+
+// t declared as an opaque pointer: its element comes from its float accesses.
+TEST(ScalarReplacementTest, ReplacesAnOpaquePointer) {
+    Program program{types::Pointer()};
+    program.base();
+
+    EXPECT_TRUE(program.run());
+    EXPECT_TRUE(program.replaced());
+}
+
+// t written as a float and read as an int32 of the same width: a float scalar would convert the value instead.
+TEST(ScalarReplacementTest, KeepsAPointerReadAsAnotherElementOfTheSameWidth) {
+    Program program{types::Pointer()};
+    const types::Pointer int_pointer{types::Scalar(types::PrimitiveType::Int32)};
+    program.builder.add_container("z", int_pointer, true);
+    program.allocate(program.root());
+    program.copy(program.root(), "x", "t");
+    auto& block = program.builder.add_block(program.root());
+    auto& assign = program.builder.add_tasklet(block, data_flow::TaskletCode::assign, "_out", {"_in"});
+    program.builder.add_computational_memlet(
+        block, program.builder.add_access(block, "t"), assign, "_in", {symbolic::zero()}, int_pointer
+    );
+    program.builder.add_computational_memlet(
+        block, assign, "_out", program.builder.add_access(block, "z"), {symbolic::zero()}, int_pointer
+    );
+    program.free(program.root());
+
+    EXPECT_FALSE(program.run());
+    EXPECT_EQ(program.sdfg().type("t"), types::Pointer());
 }
 
 // Its memory from the stack instead.

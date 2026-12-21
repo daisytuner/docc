@@ -31,6 +31,7 @@ void PrintfTransform::allocate_device_arg(
     structured_control_flow::Block& alloc_block,
     std::string host_arg_name,
     std::string device_arg_name,
+    const types::IType& device_type,
     symbolic::Expression arg_size,
     symbolic::Expression page_size
 ) {
@@ -57,14 +58,14 @@ void PrintfTransform::allocate_device_arg(
         offloading::BufferLifecycle::ALLOC
     );
 
-    auto& out_type = builder.subject().type(device_arg_name);
-    builder.add_computational_memlet(alloc_block, malloc_node, "_ret", access_node_out_device, {}, out_type);
+    builder.add_computational_memlet(alloc_block, malloc_node, "_ret", access_node_out_device, {}, device_type);
 }
 
 void PrintfTransform::deallocate_device_arg(
     builder::StructuredSDFGBuilder& builder,
     structured_control_flow::Block& dealloc_block,
     std::string device_arg_name,
+    const types::IType& device_type,
     symbolic::Expression arg_size,
     symbolic::Expression page_size
 ) {
@@ -79,15 +80,16 @@ void PrintfTransform::deallocate_device_arg(
         offloading::BufferLifecycle::FREE
     );
 
-    auto& free_type = builder.subject().type(device_arg_name);
-    builder.add_computational_memlet(dealloc_block, access_node_in_device, free_node, "_ptr", {}, free_type);
-    builder.add_computational_memlet(dealloc_block, free_node, "_ptr", access_node_out_device, {}, free_type);
+    builder.add_computational_memlet(dealloc_block, access_node_in_device, free_node, "_ptr", {}, device_type);
+    builder.add_computational_memlet(dealloc_block, free_node, "_ptr", access_node_out_device, {}, device_type);
 }
 
 void PrintfTransform::copy_to_device(
     builder::StructuredSDFGBuilder& builder,
     const std::string host_arg_name,
     std::string device_arg_name,
+    const types::IType& host_type,
+    const types::IType& device_type,
     symbolic::Expression size,
     symbolic::Expression page_size,
     structured_control_flow::Block& copy_block
@@ -103,17 +105,17 @@ void PrintfTransform::copy_to_device(
         offloading::BufferLifecycle::NO_CHANGE
     );
 
-    auto& in_type = builder.subject().type(host_arg_name);
-    builder.add_computational_memlet(copy_block, access_node_host, memcpy_node, "_src", {}, in_type);
+    builder.add_computational_memlet(copy_block, access_node_host, memcpy_node, "_src", {}, host_type);
 
-    auto& out_type = builder.subject().type(device_arg_name);
-    builder.add_computational_memlet(copy_block, memcpy_node, "_dst", access_node_device, {}, out_type);
+    builder.add_computational_memlet(copy_block, memcpy_node, "_dst", access_node_device, {}, device_type);
 }
 
 void PrintfTransform::copy_to_device_with_allocation(
     builder::StructuredSDFGBuilder& builder,
     const std::string host_arg_name,
     std::string device_arg_name,
+    const types::IType& host_type,
+    const types::IType& device_type,
     symbolic::Expression size,
     symbolic::Expression page_size,
     structured_control_flow::Block& copy_block
@@ -129,11 +131,9 @@ void PrintfTransform::copy_to_device_with_allocation(
         offloading::BufferLifecycle::ALLOC
     );
 
-    auto& in_type = builder.subject().type(host_arg_name);
-    builder.add_computational_memlet(copy_block, access_node_host, memcpy_node, "_src", {}, in_type);
+    builder.add_computational_memlet(copy_block, access_node_host, memcpy_node, "_src", {}, host_type);
 
-    auto& out_type = builder.subject().type(device_arg_name);
-    builder.add_computational_memlet(copy_block, memcpy_node, "_dst", access_node_device, {}, out_type);
+    builder.add_computational_memlet(copy_block, memcpy_node, "_dst", access_node_device, {}, device_type);
 }
 
 void PrintfTransform::copy_from_device(
@@ -141,6 +141,8 @@ void PrintfTransform::copy_from_device(
     structured_control_flow::Block& copy_out_block,
     const std::string host_arg_name,
     std::string device_arg_name,
+    const types::IType& host_type,
+    const types::IType& device_type,
     symbolic::Expression size,
     symbolic::Expression page_size
 ) {
@@ -155,11 +157,9 @@ void PrintfTransform::copy_from_device(
         offloading::BufferLifecycle::NO_CHANGE
     );
 
-    auto& in_type = builder.subject().type(device_arg_name);
-    builder.add_computational_memlet(copy_out_block, access_node_device, memcpy_node, "_src", {}, in_type);
+    builder.add_computational_memlet(copy_out_block, access_node_device, memcpy_node, "_src", {}, device_type);
 
-    auto& out_type = builder.subject().type(host_arg_name);
-    builder.add_computational_memlet(copy_out_block, memcpy_node, "_dst", access_node_host, {}, out_type);
+    builder.add_computational_memlet(copy_out_block, memcpy_node, "_dst", access_node_host, {}, host_type);
 }
 
 void PrintfTransform::copy_from_device_with_free(
@@ -167,6 +167,8 @@ void PrintfTransform::copy_from_device_with_free(
     structured_control_flow::Block& copy_out_block,
     const std::string host_arg_name,
     std::string device_arg_name,
+    const types::IType& host_type,
+    const types::IType& device_type,
     symbolic::Expression size,
     symbolic::Expression page_size
 ) {
@@ -181,11 +183,9 @@ void PrintfTransform::copy_from_device_with_free(
         offloading::BufferLifecycle::FREE
     );
 
-    auto& in_type = builder.subject().type(device_arg_name);
-    builder.add_computational_memlet(copy_out_block, access_node_device, memcpy_node, "_src", {}, in_type);
+    builder.add_computational_memlet(copy_out_block, access_node_device, memcpy_node, "_src", {}, device_type);
 
-    auto& out_type = builder.subject().type(host_arg_name);
-    builder.add_computational_memlet(copy_out_block, memcpy_node, "_dst", access_node_host, {}, out_type);
+    builder.add_computational_memlet(copy_out_block, memcpy_node, "_dst", access_node_host, {}, host_type);
 }
 
 void PrintfTransform::to_json(nlohmann::json& j) const {

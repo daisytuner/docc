@@ -69,10 +69,12 @@ void ROCMOffloadDispatcherStrategy::emit_target_global_includes(codegen::CodeSni
     // calls __daisy_set_stream() with the caller's current stream before each
     // invocation; during HIP-graph capture that is the capture stream, so the
     // whole region records into the graph instead of stalling the host.
+    // The setter is weak: the C/LLVM path links several SDFG objects into one
+    // executable, and each of them emits this snippet.
     library_snippet_factory.add_global(
         "#include <hip/hip_runtime.h>\n"
         "static hipStream_t __daisy_stream = (hipStream_t)0;\n"
-        "extern \"C\" void __daisy_set_stream(void* __s) { __daisy_stream = (hipStream_t)__s; }"
+        "extern \"C\" __attribute__((weak)) void __daisy_set_stream(void* __s) { __daisy_stream = (hipStream_t)__s; }"
     );
 }
 

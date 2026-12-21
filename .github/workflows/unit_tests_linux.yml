@@ -264,7 +264,7 @@ jobs:
           #     op with device=torch.device("cuda").
           #   - test_clamp_nan_min / test_clamp_nan_max: docc clamp NaN-bound
           #     codegen mismatch.
-          python -m pytest -v -n 4 pytorch/tests --target=rocm \
+          python -m pytest -v -n 4 --dist=worksteal pytorch/tests --target=rocm \
             -k "not _gpu and not test_clamp_nan_min and not test_clamp_nan_max"
 
 
@@ -412,7 +412,7 @@ jobs:
           pip install -r mlir/requirements.txt
 
           cd mlir/
-          pytest -v -n auto integration/ -m "unmarked"
+          pytest -v -n auto --dist=worksteal integration/ -m "unmarked"
 
       # - name: Model Zoo Tests (Nightly only)
       #   if: github.event_name == 'schedule'
@@ -483,15 +483,15 @@ jobs:
 
           # Use pytest-cov (not `coverage run`) so coverage is collected from
           # xdist worker subprocesses and combined.
-          pytest -v -n auto --cov=python/docc --cov-report= python/tests -m "unmarked"
-          pytest -v -n auto --cov=python/docc --cov-append --cov-report=xml python/tests -m "etsoc"
+          pytest -v -n auto --dist=worksteal --cov=python/docc --cov-report= python/tests -m "unmarked"
+          pytest -v -n auto --dist=worksteal --cov=python/docc --cov-append --cov-report=xml python/tests -m "etsoc"
 
       - name: Integration Tests
         run: |
           export LD_LIBRARY_PATH=/usr/local/lib:$LD_LIBRARY_PATH
 
-          pytest -v -n auto python/benchmarks/ -k none
-          pytest -v -n auto python/benchmarks/ -k sequential
+          pytest -v -n auto --dist=worksteal python/benchmarks/ -k none
+          pytest -v -n auto --dist=worksteal python/benchmarks/ -k sequential
 
       - name: Coveralls
         uses: coverallsapp/github-action@v2
@@ -550,8 +550,8 @@ jobs:
         run: |
           # Use pytest-cov (not `coverage run`) so coverage is collected from
           # xdist worker subprocesses and combined.
-          pytest -v -n auto --cov=pytorch/docc --cov-report=xml pytorch/tests
-          pytest -v -n auto pytorch/tests --target=sequential
+          pytest -v -n auto --dist=worksteal --cov=pytorch/docc --cov-report=xml pytorch/tests
+          pytest -v -n auto --dist=worksteal pytorch/tests --target=sequential
 
       - name: Coveralls
         if: matrix.python-version == '3.14'
@@ -618,10 +618,10 @@ jobs:
         run: |
           export LD_LIBRARY_PATH=/usr/local/lib:$LD_LIBRARY_PATH
 
-          pytest -v -n 16 python/tests -m "unmarked"
+          pytest -v -n 16 --dist=worksteal python/tests -m "unmarked"
 
-          pytest -v -n 16 python/benchmarks/ -k none
-          pytest -v -n 16 python/benchmarks/ -k sequential
+          pytest -v -n 16 --dist=worksteal python/benchmarks/ -k none
+          pytest -v -n 16 --dist=worksteal python/benchmarks/ -k sequential
 
       - name: PyTorch Tests
         env:
@@ -629,8 +629,8 @@ jobs:
         run: |
           export LD_LIBRARY_PATH=/usr/local/lib:$LD_LIBRARY_PATH
 
-          pytest -v -n 16 pytorch/tests
-          pytest -v -n 16 pytorch/tests --target=sequential
+          pytest -v -n 16 --dist=worksteal pytorch/tests
+          pytest -v -n 16 --dist=worksteal pytorch/tests --target=sequential
 
   finish:
     needs: [cpp-tests-linux, python-tests-linux, mlir-tests-linux, llvm-tests-linux, pytorch-tests-linux,]

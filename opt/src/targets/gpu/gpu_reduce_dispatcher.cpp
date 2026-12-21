@@ -1,4 +1,5 @@
 #include "sdfg/targets/gpu/gpu_reduce_dispatcher.h"
+#include "sdfg/analysis/type_analysis.h"
 
 #include <algorithm>
 #include <cstddef>
@@ -10,6 +11,7 @@
 #include <sdfg/analysis/analysis.h>
 #include <sdfg/analysis/arguments_analysis.h>
 #include <sdfg/analysis/loop_analysis.h>
+#include <sdfg/analysis/type_analysis.h>
 #include <sdfg/codegen/dispatchers/sequence_dispatcher.h>
 #include <sdfg/data_flow/access_node.h>
 #include <sdfg/data_flow/memlet.h>
@@ -97,27 +99,36 @@ std::string identity_literal(ReductionOperation op, types::PrimitiveType prim) {
     throw InvalidSDFGException("GPUReduceDispatcher: unsupported integer width for min/max reduction");
 }
 
-// Resolve the scalar element type of a reduction accumulator container.
-// The accumulator must be a device-resident pointer to a scalar (the offloaded
-// form of the host accumulator).
-types::PrimitiveType accumulator_primitive(const StructuredSDFG& sdfg, const std::string& container) {
-    auto& type = sdfg.type(container);
-    if (auto* ptr = dynamic_cast<const types::Pointer*>(&type)) {
-        if (!ptr->has_pointee_type()) {
-            throw InvalidSDFGException(
-                "GPUReduceDispatcher: reduction accumulator '" + container + "' has no pointee type"
-            );
-        }
-        if (auto* scalar = dynamic_cast<const types::Scalar*>(&ptr->pointee_type())) {
-            return scalar->primitive_type();
-        }
+/**
+ * @brief The scalar element type of a reduction accumulator.
+ *
+ * The accumulator must be a device-resident pointer (the offloaded form of the host accumulator) whose element is a
+ * scalar. CUDAParallelizeNestedMap and ROCMParallelizeNestedMap check the same.
+ *
+ * @param sdfg The function
+ * @param type_analysis The type analysis of @p sdfg
+ * @param reduce The Reduce the accumulator belongs to
+ * @param container The accumulator container
+ * @return The primitive type of the accumulator's element
+ * @throws InvalidSDFGException if the accumulator is not a pointer or its element is not a scalar
+ */
+types::PrimitiveType accumulator_primitive(
+    const StructuredSDFG& sdfg,
+    const analysis::TypeAnalysis& type_analysis,
+    const structured_control_flow::Reduce& reduce,
+    const std::string& container
+) {
+    if (sdfg.kind(container) != types::TypeID::Pointer) {
         throw InvalidSDFGException(
-            "GPUReduceDispatcher: reduction accumulator '" + container + "' must point to a scalar"
+            "GPUReduceDispatcher: reduction accumulator '" + container +
+            "' must be a device-resident pointer (offload it before scheduling)"
         );
     }
+    if (auto* scalar = dynamic_cast<const types::Scalar*>(type_analysis.element_type_or_hint(container, &reduce))) {
+        return scalar->primitive_type();
+    }
     throw InvalidSDFGException(
-        "GPUReduceDispatcher: reduction accumulator '" + container +
-        "' must be a device-resident pointer (offload it before scheduling)"
+        "GPUReduceDispatcher: reduction accumulator '" + container + "' must be accessed as a scalar"
     );
 }
 
@@ -294,7 +305,7 @@ void GPUReduceDispatcher::dispatch_node(
     // Kernel arguments (device pointers and scalars), excluding NV symbols.
     std::vector<std::string> arguments;
     for (auto& argument : used_arguments) {
-        if (!sdfg_.type(argument.first).storage_type().is_nv_symbol()) {
+        if (!sdfg_.storage_type(argument.first).is_nv_symbol()) {
             arguments.push_back(argument.first);
         }
     }
@@ -302,7 +313,7 @@ void GPUReduceDispatcher::dispatch_node(
 
     std::vector<std::string> arguments_device;
     for (auto& argument : arguments) {
-        auto& arg_type = sdfg_.type(argument);
+        auto& arg_type = analysis_manager_.get<analysis::TypeAnalysis>().declaration(argument);
         if (this->is_device_pointer_storage(arg_type.storage_type())) {
             arguments_device.push_back(argument);
         } else if (arg_type.type_id() == types::TypeID::Scalar) {
@@ -314,7 +325,7 @@ void GPUReduceDispatcher::dispatch_node(
 
     std::vector<std::string> arguments_declaration;
     for (auto& container : arguments) {
-        const auto& arg_type = sdfg_.type(container);
+        const auto& arg_type = analysis_manager_.get<analysis::TypeAnalysis>().declaration(container);
         // Distinct device buffers never alias: mark pointer params __restrict__ so clang's
         // load-store vectorizer can widen contiguous copies (it bails on possible aliasing).
         const std::string decl_name = this->is_device_pointer_storage(arg_type.storage_type())
@@ -351,7 +362,7 @@ void GPUReduceDispatcher::dispatch_node(
     // clang's load-store vectorizer widen contiguous copies to 128-bit; decltype
     // keeps it agnostic to element type / constness.
     for (auto& container : arguments) {
-        if (this->is_device_pointer_storage(sdfg_.type(container).storage_type())) {
+        if (this->is_device_pointer_storage(sdfg_.storage_type(container))) {
             library_stream << container << " = reinterpret_cast<decltype(" << container
                            << ")>(__builtin_assume_aligned(" << container << ", 16));" << std::endl;
         }
@@ -383,6 +394,7 @@ void GPUReduceDispatcher::dispatch_reduce_core(
     std::unique_ptr<codegen::LanguageExtension> device_language_extension = this->create_device_language_extension();
     codegen::LanguageExtension& language_extension = *device_language_extension;
     DimSymbols dim = dim_symbols(dimension);
+    auto& type_analysis = analysis_manager_.get<analysis::TypeAnalysis>();
 
     // <cstdint> supplies the integer identity macros (INT32_MAX, ...).
     library_snippet_factory.add_global("#include <cstdint>");
@@ -402,7 +414,7 @@ void GPUReduceDispatcher::dispatch_reduce_core(
 
     // Thread-private partials, one per reduction.
     for (auto& reduction : node_.reductions()) {
-        auto prim = accumulator_primitive(sdfg_, reduction.container);
+        auto prim = accumulator_primitive(sdfg_, type_analysis, node_, reduction.container);
         std::string ctype = language_extension.primitive_type(prim);
         library_stream << ctype << " __daisy_reduce_" << reduction.container << " = "
                        << identity_literal(reduction.operation, prim) << ";" << std::endl;
@@ -417,7 +429,7 @@ void GPUReduceDispatcher::dispatch_reduce_core(
     library_stream.setIndent(library_stream.indent() + 4);
 
     for (auto& reduction : node_.reductions()) {
-        auto prim = accumulator_primitive(sdfg_, reduction.container);
+        auto prim = accumulator_primitive(sdfg_, type_analysis, node_, reduction.container);
         std::string ctype = language_extension.primitive_type(prim);
         auto index = accumulator_index(node_.root(), reduction.container, node_.indvar());
         if (symbolic::eq(index, symbolic::zero())) {
@@ -433,7 +445,9 @@ void GPUReduceDispatcher::dispatch_reduce_core(
     // them declared by the enclosing map dispatcher).
     if (declare_scope_variables) {
         for (auto& local : scope_variables) {
-            std::string val = language_extension.declaration(local, sdfg_.type(local), false, true);
+            std::string val =
+                language_extension
+                    .declaration(local, analysis_manager_.get<analysis::TypeAnalysis>().declaration(local), false, true);
             if (!val.empty()) {
                 library_stream << val << ";" << std::endl;
             }
@@ -488,7 +502,8 @@ void GPUReduceDispatcher::dispatch_atomic_merge(
 ) {
     std::unique_ptr<codegen::LanguageExtension> device_language_extension = this->create_device_language_extension();
     codegen::LanguageExtension& language_extension = *device_language_extension;
-    auto prim = accumulator_primitive(sdfg_, reduction.container);
+    auto& type_analysis = analysis_manager_.get<analysis::TypeAnalysis>();
+    auto prim = accumulator_primitive(sdfg_, type_analysis, node_, reduction.container);
     std::string ctype = language_extension.primitive_type(prim);
 
     // Merge into the accumulator's real slot. Outside the shadow scope the

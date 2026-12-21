@@ -32,10 +32,11 @@ TensorLayout transposed() {
 struct Program {
     builder::StructuredSDFGBuilder builder{"sdfg", FunctionType_CPU};
 
-    Program() {
+    /// Memlets on t and y are typed, whatever their declarations are.
+    explicit Program(const types::IType& t_declaration = POINTER, const types::IType& y_declaration = POINTER) {
         builder.add_container("x", POINTER, true);
-        builder.add_container("y", POINTER, true);
-        builder.add_container("t", POINTER);
+        builder.add_container("y", y_declaration, true);
+        builder.add_container("t", t_declaration);
         builder.add_container("a", POINTER, true);
         builder.add_container("b", POINTER, true);
     }
@@ -94,8 +95,9 @@ struct Program {
         auto& block = builder.add_block(inner.root());
         auto element = symbolic::add(symbolic::mul(i, symbolic::integer(8)), j);
         auto& tasklet = builder.add_tasklet(block, data_flow::TaskletCode::assign, "_out", {"_in"});
-        builder.add_computational_memlet(block, builder.add_access(block, "x"), tasklet, "_in", {element});
-        return builder.add_computational_memlet(block, tasklet, "_out", builder.add_access(block, to), {element});
+        builder.add_computational_memlet(block, builder.add_access(block, "x"), tasklet, "_in", {element}, POINTER);
+        return builder
+            .add_computational_memlet(block, tasklet, "_out", builder.add_access(block, to), {element}, POINTER);
     }
 
     void copy(
@@ -282,4 +284,22 @@ TEST(BufferForwardingPassTest, WritesElementsIntoTheTransposedResult) {
     ASSERT_EQ(write->subset().size(), 1);
     EXPECT_TRUE(symbolic::eq(write->subset().at(0), symbolic::add(i, symbolic::mul(symbolic::integer(8), j))));
     EXPECT_EQ(static_cast<const data_flow::AccessNode&>(write->dst()).data(), "y");
+}
+
+// t and y are declared as opaque pointers: their float accesses type the relocated write.
+TEST(BufferForwardingPassTest, WritesElementsIntoAnOpaqueTransposedResult) {
+    Program p{types::Pointer(), types::Pointer()};
+    data_flow::Memlet* write = nullptr;
+    p.view(
+        [&] {
+            write = &p.assign("t");
+        },
+        transposed(),
+        row_major({8, 8})
+    );
+
+    EXPECT_TRUE(p.forward());
+    EXPECT_FALSE(p.builder.subject().exists("t"));
+    EXPECT_EQ(static_cast<const data_flow::AccessNode&>(write->dst()).data(), "y");
+    EXPECT_EQ(write->base_type(), POINTER);
 }

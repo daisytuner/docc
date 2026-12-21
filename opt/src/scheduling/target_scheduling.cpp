@@ -2,6 +2,7 @@
 
 #include <stdexcept>
 
+#include "sdfg/loops/passes/loop_unroll_pass.h"
 #include "sdfg/scheduling/loops/loop_scheduling_pass.h"
 #include "sdfg/scheduling/sdfg/passthrough_scheduler.h"
 
@@ -20,10 +21,15 @@ bool schedule(
         throw std::invalid_argument("Unknown target '" + options.target + "'");
     }
 
+    bool changed = false;
+    if (config.normalize && target->scheduling.unroll) {
+        changed |= ::sdfg::loops::LoopUnrollPass(target->scheduling.unroll, target->scheduling.max_unroll)
+                       .run(builder, analysis_manager);
+    }
     std::unique_ptr<passes::scheduler::SDFGScheduler> sdfg_scheduler =
         config.normalize ? target->scheduling.create_sdfg_scheduler(options)
                          : std::make_unique<sdfg::PassthroughScheduler>();
-    bool changed = sdfg_scheduler->schedule(builder, analysis_manager);
+    changed |= sdfg_scheduler->schedule(builder, analysis_manager);
     if (config.on_normal_form) {
         config.on_normal_form(builder.subject());
     }

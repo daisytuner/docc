@@ -35,7 +35,7 @@ void QuantizeContraction::apply(builder::StructuredSDFGBuilder& builder, analysi
     auto& node = rescaling_ == Rescaling::Direct && b_stored_transposed(oriented)
                      ? read_b_row_major(builder, oriented).contraction
                      : oriented;
-    detail::expand_contraction(builder, node, [&](KernelBuilder& kb, detail::ContractionOperands& operands) {
+    detail::expand_contraction(builder, analysis_manager, node, [&](KernelBuilder& kb, detail::ContractionOperands& operands) {
         auto m = operands.m, n = operands.n, k = operands.k;
         // Each matrix of a batch gets scales of its own; every buffer holds one matrix after the other.
         auto& batch = operands.batch;

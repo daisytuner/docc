@@ -205,7 +205,7 @@ structured_control_flow::StructuredLoop& LoopTiling::tile_loop(
 
     // Step 1: Define new outer loop
     auto outer_indvar_str = builder.find_new_name(indvar->get_name() + "_tile");
-    builder.add_container(outer_indvar_str, sdfg.type(loop.indvar()->get_name()));
+    builder.copy_container(sdfg, loop.indvar()->get_name(), ContainerRole::Transient, outer_indvar_str);
     auto outer_indvar = symbolic::symbol(outer_indvar_str);
     const auto geometry = tile_geometry(
         indvar,

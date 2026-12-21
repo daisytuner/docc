@@ -26,7 +26,8 @@ public:
         bool allow_dynamic_sizes = false
     )
         : OffloadTransform(loop, allow_dynamic_sizes),
-          TenstorrentOffloadingExpansion(builder, analysisManager, loop, force_synchronous, nullptr) {}
+          TenstorrentOffloadingExpansion(builder, analysisManager, loop, force_synchronous, nullptr) {
+    }
 
     std::string name() const override;
 
@@ -36,6 +37,14 @@ public:
 
     bool try_apply(builder::StructuredSDFGBuilder& builder, analysis::AnalysisManager& analysis_manager) override;
 
+    /**
+     * @brief Checks whether the loop can be offloaded to Tenstorrent and, if so, plans the transfers.
+     *
+     * Pointer arguments are typed by their element within the loop, which must be a 32-bit int or float; value
+     * arguments by their declaration, which must be a scalar.
+     *
+     * @return The plan, or nullptr if the loop cannot be offloaded
+     */
     std::unique_ptr<TransformPlan>
     try_create_transform_plan(builder::StructuredSDFGBuilder& builder, analysis::AnalysisManager& analysis_manager);
 
@@ -109,9 +118,13 @@ protected:
         throw std::runtime_error("Global memory always requires page size on Tenstorrent");
     }
 
-    ScheduleType transformed_schedule_type() override { return ScheduleType_Tenstorrent_Kernel::create(); }
+    ScheduleType transformed_schedule_type() override {
+        return ScheduleType_Tenstorrent_Kernel::create();
+    }
 
-    std::string copy_prefix() override { return TenstorrentOffloadingExpansion::copy_prefix(); }
+    std::string copy_prefix() override {
+        return TenstorrentOffloadingExpansion::copy_prefix();
+    }
 
     void setup_device(builder::StructuredSDFGBuilder& builder, Block& global_alloc_block) override;
     void teardown_device(builder::StructuredSDFGBuilder& builder, Block& global_alloc_block) override;
@@ -128,46 +141,55 @@ protected:
         Block& alloc_block,
         std::string host_arg_name,
         std::string device_arg_name,
+        const types::IType& device_type,
         symbolic::Expression arg_size,
         symbolic::Expression page_size
     ) override {
-        TenstorrentOffloadingExpansion::
-            allocate_device_arg(builder, loop_, alloc_block, host_arg_name, device_arg_name, arg_size, page_size);
+        TenstorrentOffloadingExpansion::allocate_device_arg(
+            builder, loop_, alloc_block, host_arg_name, device_arg_name, device_type, arg_size, page_size
+        );
     }
 
     void deallocate_device_arg(
         builder::StructuredSDFGBuilder& builder,
         Block& dealloc_block,
         std::string device_arg_name,
+        const types::IType& device_type,
         symbolic::Expression arg_size,
         symbolic::Expression page_size
     ) override {
         TenstorrentOffloadingExpansion::
-            deallocate_device_arg(builder, loop_, dealloc_block, device_arg_name, arg_size, page_size);
+            deallocate_device_arg(builder, loop_, dealloc_block, device_arg_name, device_type, arg_size, page_size);
     }
 
     void copy_to_device(
         builder::StructuredSDFGBuilder& builder,
         std::string host_arg_name,
         std::string device_arg_name,
+        const types::IType& host_type,
+        const types::IType& device_type,
         symbolic::Expression size,
         symbolic::Expression page_size,
         Block& copy_block
     ) override {
-        TenstorrentOffloadingExpansion::
-            copy_to_device(builder, loop_, host_arg_name, device_arg_name, size, page_size, copy_block);
+        TenstorrentOffloadingExpansion::copy_to_device(
+            builder, loop_, host_arg_name, device_arg_name, host_type, device_type, size, page_size, copy_block
+        );
     }
 
     void copy_to_device_with_allocation(
         builder::StructuredSDFGBuilder& builder,
         std::string host_arg_name,
         std::string device_arg_name,
+        const types::IType& host_type,
+        const types::IType& device_type,
         symbolic::Expression size,
         symbolic::Expression page_size,
         Block& copy_block
     ) override {
-        TenstorrentOffloadingExpansion::
-            copy_to_device_with_allocation(builder, loop_, host_arg_name, device_arg_name, size, copy_block, page_size);
+        TenstorrentOffloadingExpansion::copy_to_device_with_allocation(
+            builder, loop_, host_arg_name, device_arg_name, host_type, device_type, size, copy_block, page_size
+        );
     }
 
     void copy_from_device(
@@ -175,11 +197,14 @@ protected:
         Block& copy_out_block,
         std::string host_arg_name,
         std::string device_arg_name,
+        const types::IType& host_type,
+        const types::IType& device_type,
         symbolic::Expression size,
         symbolic::Expression page_size
     ) override {
-        TenstorrentOffloadingExpansion::
-            copy_from_device(builder, loop_, copy_out_block, host_arg_name, device_arg_name, size, page_size);
+        TenstorrentOffloadingExpansion::copy_from_device(
+            builder, loop_, copy_out_block, host_arg_name, device_arg_name, host_type, device_type, size, page_size
+        );
     }
 
     void copy_from_device_with_free(
@@ -187,11 +212,14 @@ protected:
         Block& copy_out_block,
         std::string host_arg_name,
         std::string device_arg_name,
+        const types::IType& host_type,
+        const types::IType& device_type,
         symbolic::Expression size,
         symbolic::Expression page_size
     ) override {
-        TenstorrentOffloadingExpansion::
-            copy_from_device(builder, loop_, copy_out_block, host_arg_name, device_arg_name, size, page_size);
+        TenstorrentOffloadingExpansion::copy_from_device(
+            builder, loop_, copy_out_block, host_arg_name, device_arg_name, host_type, device_type, size, page_size
+        );
     }
 };
 

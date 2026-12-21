@@ -21,26 +21,42 @@ class CUDAStdlibDataTransferExtraction : public transformations::Transformation 
 private:
     data_flow::LibraryNode& lib_node_;
 
+    /**
+     * @brief Adds a transient device copy of @p host_container's declaration holding @p size bytes.
+     * @return The name of the device container
+     */
     std::string create_device_container(
-        builder::StructuredSDFGBuilder& builder, const types::Pointer& type, const symbolic::Expression& size
+        builder::StructuredSDFGBuilder& builder, const std::string& host_container, const symbolic::Expression& size
     );
 
+    /**
+     * @brief Adds a block before @p block that allocates @p device_container.
+     * @param type Type of the offloading memlets (the stdlib node's memlet type)
+     */
     void create_allocate(
         builder::StructuredSDFGBuilder& builder,
         structured_control_flow::Sequence& sequence,
         structured_control_flow::Block& block,
         const std::string& device_container,
         const symbolic::Expression& size,
-        const types::Pointer& type
+        const types::IType& type
     );
+    /**
+     * @brief Adds a block after @p block that frees @p device_container.
+     * @param type Type of the offloading memlets (the stdlib node's memlet type)
+     */
     void create_deallocate(
         builder::StructuredSDFGBuilder& builder,
         structured_control_flow::Sequence& sequence,
         structured_control_flow::Block& block,
         const std::string& device_container,
-        const types::Pointer& type
+        const types::IType& type
     );
 
+    /**
+     * @brief Adds a block after @p block that copies @p device_container back to @p host_container and frees it.
+     * @param type Type of the offloading memlets (the stdlib node's memlet type)
+     */
     void create_copy_from_device_with_deallocation(
         builder::StructuredSDFGBuilder& builder,
         structured_control_flow::Sequence& sequence,
@@ -48,9 +64,13 @@ private:
         const std::string& host_container,
         const std::string& device_container,
         const symbolic::Expression& size,
-        const types::Pointer& type
+        const types::IType& type
     );
 
+    /**
+     * @brief Adds a block before @p block that allocates @p device_container and copies @p host_container into it.
+     * @param type Type of the offloading memlets (the stdlib node's memlet type)
+     */
     void create_copy_to_device_with_allocation(
         builder::StructuredSDFGBuilder& builder,
         structured_control_flow::Sequence& sequence,
@@ -58,9 +78,13 @@ private:
         const std::string& host_container,
         const std::string& device_container,
         const symbolic::Expression& size,
-        const types::Pointer& type
+        const types::IType& type
     );
 
+    /**
+     * @brief Redirects the memset to a new device buffer that is allocated before and copied back and freed after
+     * it; the offloading memlets take the memset's `_ptr` memlet type.
+     */
     void apply_memset(
         builder::StructuredSDFGBuilder& builder,
         analysis::AnalysisManager& analysis_manager,
@@ -69,6 +93,10 @@ private:
         structured_control_flow::Block& block
     );
 
+    /**
+     * @brief Redirects the memcpy to device copies of its source (copied in) and destination (copied back); the
+     * offloading memlets take the memcpy's `_src`/`_dst` memlet types.
+     */
     void apply_memcpy(
         builder::StructuredSDFGBuilder& builder,
         analysis::AnalysisManager& analysis_manager,

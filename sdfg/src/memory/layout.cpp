@@ -544,6 +544,10 @@ void LayoutAnalysis::process_block(
                 // For pointers, we attempt to delinearize the access pattern to infer the layout based
                 // on assumptions from loop bounds
                 auto* pointer_type = dynamic_cast<const types::Pointer*>(&memlet.base_type());
+                if (!pointer_type->has_pointee_type()) {
+                    unrecorded.insert(container_name);
+                    continue; // An opaque pointer has no element layout
+                }
 
                 // Typed pointer to a (possibly multi-dim) fixed array of scalar,
                 // e.g. `float (*A)[M]`. The pointer adds one unbounded leading

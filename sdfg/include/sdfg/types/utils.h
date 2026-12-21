@@ -140,6 +140,18 @@ bool width_compatible(const IType& a, const IType& b);
 bool same_layout(const IType& a, const IType& b);
 
 /**
+ * @brief @p declaration with @p hint as its pointee: for frontends that use the declaration of a container they
+ * created as the type of its memlets.
+ *
+ * @param declaration A container declaration
+ * @param hint The pointee to restore (see Function::pointee_hint), or nullptr
+ * @return A pointer with the storage type, alignment and initializer of @p declaration that points to @p hint; a copy
+ * of
+ * @p declaration if it is not a pointer or @p hint is nullptr
+ */
+std::unique_ptr<IType> with_pointee(const IType& declaration, const IType* hint);
+
+/**
  * @brief Returns the next element type inside an array/pointer/reference
  *
  * This function unwraps one level of array, pointer, or reference type to get

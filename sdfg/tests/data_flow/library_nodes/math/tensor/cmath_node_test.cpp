@@ -93,7 +93,8 @@ void TestCMathNode(math::cmath::CMathFunction function, std::vector<size_t> shap
 
     EXPECT_NO_THROW(sdfg.validate());
 
-    auto outcome = passes::expansion::expand_single_math_node(builder, block, tensor_node);
+    analysis::AnalysisManager analysis_manager(builder.subject());
+    auto outcome = passes::expansion::expand_single_math_node(builder, analysis_manager, block, tensor_node);
     EXPECT_TRUE(outcome.expanded);
     EXPECT_TRUE(outcome.block_removed);
 

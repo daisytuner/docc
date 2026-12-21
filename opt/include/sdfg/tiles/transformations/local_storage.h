@@ -87,6 +87,8 @@ private:
     bool transpose_layout_ = false; ///< Store the (no-slot) NV_Shared tile column-major (reversed tile axes)
                                     ///< global->LDS DMA, which writes lane-contiguous from a wave-uniform base.
     std::unordered_set<const data_flow::Memlet*> group_memlets_; ///< Memlets in the selected tile group
+    /// Element of the local buffer: the scalar the container's memory holds within the loop (set by prepare)
+    types::PrimitiveType element_ = types::PrimitiveType::Void;
     std::vector<structured_control_flow::Reduce*> reduce_retargets_; ///< non-cooperative Reduce nodes to retarget in
                                                                      ///< apply()
     std::vector<structured_control_flow::Reduce*> grid_reduce_owners_; ///< grid-parallel ancestor Reduce nodes to
@@ -96,10 +98,16 @@ private:
     bool container_written_ = false; ///< Container is written in the loop (set by can_be_applied)
 
     /// Check localization preconditions and populate the tile, access group,
-    /// storage plan, and reduction-retargeting state without modifying the SDFG.
+    /// storage plan, buffer element, and reduction-retargeting state without
+    /// modifying the SDFG. The container's memory must hold one scalar element
+    /// within the loop (accesses may differ only in signedness or same-width views).
     /// Returns false if localization is unsupported; does not preview reduction
     /// footprints (see @ref reduction_buffers_supported).
     bool prepare(builder::StructuredSDFGBuilder& builder, analysis::AnalysisManager& analysis_manager);
+
+    /// Set element_ to the scalar the container's memory holds within the loop; same-width views of it keep their own
+    /// scalar (rewrite_body). Returns false if the memory holds no single scalar there.
+    bool resolve_element(analysis::AnalysisManager& analysis_manager);
 
     /// Preview localization on a native nest copy and require exact affected reduction
     /// footprints. Rejects partial-buffer localization and materialized
@@ -204,7 +212,8 @@ private:
     );
 
     /// Redirect every container access in the loop body to the local buffer,
-    /// prefixed by the per-thread @p slot_indices.
+    /// prefixed by the per-thread @p slot_indices. An access that views the
+    /// memory as another scalar of the same width keeps its scalar.
     void rewrite_body(
         builder::StructuredSDFGBuilder& builder,
         analysis::AnalysisManager& analysis_manager,

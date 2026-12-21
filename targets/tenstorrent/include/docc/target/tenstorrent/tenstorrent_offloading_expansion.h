@@ -57,51 +57,82 @@ protected:
         return TENSTORRENT_DEVICE_VAR_PREFIX;
     }
 
+    /**
+     * @brief Adds a node to @p alloc_block that allocates @p device_arg_name on the device.
+     * @param device_type Type of the device buffer's memlets
+     */
     void allocate_device_arg(
         builder::StructuredSDFGBuilder& builder,
         const ControlFlowNode& org,
         Block& alloc_block,
         std::string host_arg_name,
         std::string device_arg_name,
+        const types::IType& device_type,
         symbolic::Expression arg_size,
         symbolic::Expression page_size
     );
 
+    /**
+     * @brief Adds a node to @p dealloc_block that frees @p device_arg_name.
+     * @param device_type Type of the device buffer's memlets
+     */
     void deallocate_device_arg(
         builder::StructuredSDFGBuilder& builder,
         const ControlFlowNode& org,
         Block& dealloc_block,
         std::string device_arg_name,
+        const types::IType& device_type,
         symbolic::Expression arg_size,
         symbolic::Expression page_size
     );
 
+    /**
+     * @brief Adds a node to @p copy_block that copies @p size bytes from @p host_arg_name to @p device_arg_name.
+     * @param host_type Type of the host buffer's memlet
+     * @param device_type Type of the device buffer's memlet
+     */
     void copy_to_device(
         builder::StructuredSDFGBuilder& builder,
         const ControlFlowNode& org,
         const std::string host_arg_name,
         std::string device_arg_name,
+        const types::IType& host_type,
+        const types::IType& device_type,
         symbolic::Expression size,
         symbolic::Expression page_size,
         Block& copy_block
     );
 
+    /**
+     * @brief Like copy_to_device, but the node also allocates @p device_arg_name.
+     * @param host_type Type of the host buffer's memlet
+     * @param device_type Type of the device buffer's memlets
+     */
     void copy_to_device_with_allocation(
         builder::StructuredSDFGBuilder& builder,
         const ControlFlowNode& org,
         const std::string host_arg_name,
         std::string device_arg_name,
+        const types::IType& host_type,
+        const types::IType& device_type,
         symbolic::Expression size,
         Block& block,
         symbolic::Expression page_size
     );
 
+    /**
+     * @brief Adds a node to @p copy_out_block that copies @p size bytes from @p device_arg_name to @p host_arg_name.
+     * @param host_type Type of the host buffer's memlet
+     * @param device_type Type of the device buffer's memlet
+     */
     void copy_from_device(
         builder::StructuredSDFGBuilder& builder,
         const ControlFlowNode& org,
         Block& copy_out_block,
         const std::string host_arg_name,
         std::string device_arg_name,
+        const types::IType& host_type,
+        const types::IType& device_type,
         symbolic::Expression size,
         symbolic::Expression page_size
     );

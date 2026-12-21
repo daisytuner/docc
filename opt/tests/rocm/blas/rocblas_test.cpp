@@ -47,7 +47,8 @@ TEST(RocBlasTest, DotNodeWithDataTransfers) {
 
     EXPECT_EQ(block.dataflow().nodes().size(), 4);
 
-    auto outcome = passes::expansion::expand_single_math_node(builder, block, dot_node);
+    analysis::AnalysisManager analysis_manager(builder.subject());
+    auto outcome = passes::expansion::expand_single_math_node(builder, analysis_manager, block, dot_node);
     EXPECT_TRUE(outcome.expanded);
     EXPECT_TRUE(outcome.block_removed);
 }
@@ -90,7 +91,8 @@ TEST(RocBlasTest, DotNodeWithoutDataTransfers) {
 
     EXPECT_EQ(block.dataflow().nodes().size(), 4);
 
-    auto outcome = passes::expansion::expand_single_math_node(builder, block, dot_node);
+    analysis::AnalysisManager analysis_manager(builder.subject());
+    auto outcome = passes::expansion::expand_single_math_node(builder, analysis_manager, block, dot_node);
     EXPECT_TRUE(outcome.expanded);
     EXPECT_TRUE(outcome.block_removed);
 }
@@ -149,7 +151,8 @@ TEST(RocBlasTest, GemmNodeWithDataTransfers) {
     EXPECT_EQ(block.dataflow().nodes().size(), 6);
 
     builder.subject().validate();
-    auto outcome = passes::expansion::expand_single_math_node(builder, block, gemm_node);
+    analysis::AnalysisManager analysis_manager(builder.subject());
+    auto outcome = passes::expansion::expand_single_math_node(builder, analysis_manager, block, gemm_node);
     EXPECT_TRUE(outcome.expanded);
     EXPECT_TRUE(outcome.block_removed);
     builder.subject().validate();
@@ -247,7 +250,8 @@ TEST(RocBlasTest, GemmNodeWithoutDataTransfers) {
     EXPECT_EQ(block.dataflow().nodes().size(), 6);
 
     builder.subject().validate();
-    auto outcome = passes::expansion::expand_single_math_node(builder, block, gemm_node);
+    analysis::AnalysisManager analysis_manager(builder.subject());
+    auto outcome = passes::expansion::expand_single_math_node(builder, analysis_manager, block, gemm_node);
     EXPECT_TRUE(outcome.expanded);
     EXPECT_TRUE(outcome.block_removed);
     builder.subject().validate();

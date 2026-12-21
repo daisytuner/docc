@@ -25,7 +25,7 @@ void replace_indvar_accesses_by_constant(
     const symbolic::Symbol& indvar,
     const std::string& value
 ) {
-    const auto& indvar_type = builder.subject().type(indvar->get_name());
+    const auto& indvar_type = builder.subject().scalar_type(indvar->get_name());
     visitor::for_each_block(body, [&](structured_control_flow::Block& block) -> void {
         for (auto* access_node : block.dataflow().data_nodes()) {
             if (is_a(access_node->type_id(), ElementType::ConstantNode)) {

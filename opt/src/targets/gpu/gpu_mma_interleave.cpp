@@ -237,7 +237,7 @@ std::optional<StepShape> analyze_step(builder::StructuredSDFGBuilder& builder, S
             long long bytes = 0;
             for (auto* f : fragments) {
                 const auto* container = connector_container(*f, f->input(GpuMmaFragmentLoadNode::PTR_INPUT_IDX));
-                if (container == nullptr || !sdfg.type(*container).storage_type().is_nv_shared()) {
+                if (container == nullptr || !sdfg.storage_type(*container).is_nv_shared()) {
                     continue;
                 }
                 long long elems = 1;

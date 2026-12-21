@@ -220,7 +220,7 @@ void GpuMmaFillDispatcher::dispatch_code_with_edges(
 }
 
 static MmaFragmentLayout get_fragment_memory_layout(const std::string& fragment_container, const Function& function) {
-    auto frag_storage = function.type(fragment_container).storage_type();
+    auto frag_storage = function.storage_type(fragment_container);
     auto& frag_args = frag_storage.args();
     if (frag_args.size() > 4) {
         auto layout_arg = frag_args.at(4);

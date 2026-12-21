@@ -34,17 +34,34 @@ class FunctionBuilder;
 class StructuredSDFGBuilder;
 } // namespace builder
 
+namespace analysis {
+class TypeAnalysis;
+} // namespace analysis
+
 typedef StringEnum FunctionType;
 inline FunctionType FunctionType_CPU{"CPU"};
 inline FunctionType FunctionType_NV_GLOBAL{"NV_GLOBAL"};
 
 enum LinkageType { LinkageType_External, LinkageType_Internal };
 
+/// @brief How a container belongs to its function.
+enum class ContainerRole { Transient, Argument, External };
+
 class Function {
     friend class sdfg::builder::FunctionBuilder;
     friend class sdfg::builder::StructuredSDFGBuilder;
+    friend class sdfg::analysis::TypeAnalysis;
 
     types::Pointer opaque_pointer_;
+
+    /**
+     * @brief The pointee recorded with the pointer declaration of @p name, or nullptr if there is none.
+     *
+     * Only a hint; callers ask analysis::TypeAnalysis.
+     *
+     * @throws InvalidSDFGException if @p name is not declared
+     */
+    const types::IType* pointee_hint(const std::string& name) const;
 
 protected:
     /**
@@ -113,6 +130,37 @@ public:
     };
 
     const types::IType& type(const std::string& name) const;
+
+    /// @brief The kind of @p name's declaration (scalar, pointer, array, structure, function, ...).
+    /// @throws InvalidSDFGException if @p name is not declared
+    types::TypeID kind(const std::string& name) const;
+
+    /// @brief The storage type of @p name's declaration: where it lives and how it is managed.
+    /// @throws InvalidSDFGException if @p name is not declared
+    types::StorageType storage_type(const std::string& name) const;
+
+    /**
+     * @brief The value @p name holds: the declaration of a value container (scalar, array, structure, ...).
+     *
+     * A pointer container holds an address, not a value; what it points to is described by the memlets that access
+     * it.
+     *
+     * @throws InvalidSDFGException if @p name is not declared or is a pointer
+     */
+    const types::IType& value_type(const std::string& name) const;
+
+    /// @brief The scalar declaration of @p name (e.g. a symbol).
+    /// @throws InvalidSDFGException if @p name is not declared or is not a scalar
+    const types::Scalar& scalar_type(const std::string& name) const;
+
+    /**
+     * @brief The object the external @p name links to: its function signature, or the type of the global variable
+     * its pointer declaration points to.
+     *
+     * @throws InvalidSDFGException if @p name is not an external with a known object type
+     */
+    const types::IType& external_object_type(const std::string& name) const;
+
 
     auto structures() const {
         return std::views::keys(this->structures_);

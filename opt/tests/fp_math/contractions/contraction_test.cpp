@@ -1453,24 +1453,32 @@ TEST(PrecisionCheckTest, FindsFloatContractionsUnlessNative) {
     add_product(builder, builder.subject().root(), PrimitiveType::Float);
     docc::target::TargetPrecision target;
     auto& sdfg = builder.subject();
-    EXPECT_TRUE(fp_math::check_precision(sdfg, target, fp_math::ContractionPrecision::parse("native")).empty());
-    EXPECT_EQ(fp_math::check_precision(sdfg, target, fp_math::ContractionPrecision::parse("ozaki")).size(), 1);
+    analysis::AnalysisManager analysis_manager(sdfg);
+    EXPECT_TRUE(
+        fp_math::check_precision(sdfg, analysis_manager, target, fp_math::ContractionPrecision::parse("native")).empty()
+    );
+    EXPECT_EQ(
+        fp_math::check_precision(sdfg, analysis_manager, target, fp_math::ContractionPrecision::parse("ozaki")).size(),
+        1
+    );
 }
 
 TEST(PrecisionCheckTest, FindsTypesTheTargetDoesNotStore) {
     builder::StructuredSDFGBuilder builder("check_types", FunctionType_CPU);
     add_product(builder, builder.subject().root(), PrimitiveType::Half);
     auto& sdfg = builder.subject();
+    analysis::AnalysisManager analysis_manager(sdfg);
     auto native = fp_math::ContractionPrecision::parse("native");
     docc::target::TargetPrecision cpu;
-    EXPECT_TRUE(fp_math::check_precision(sdfg, cpu, native).empty());
+    EXPECT_TRUE(fp_math::check_precision(sdfg, analysis_manager, cpu, native).empty());
     // Containers, memlets and the matmul's own types.
     auto low = PrecisionTestTargets::precision(PrecisionTestTargets::LOW_PRECISION);
-    EXPECT_GE(fp_math::check_precision(sdfg, low, native).size(), 5);
+    EXPECT_GE(fp_math::check_precision(sdfg, analysis_manager, low, native).size(), 5);
 
     builder::StructuredSDFGBuilder fp8("check_fp8", FunctionType_CPU);
     add_product(fp8, fp8.subject().root(), PrimitiveType::Float8E4M3);
-    EXPECT_FALSE(fp_math::check_precision(fp8.subject(), cpu, native).empty());
+    analysis::AnalysisManager fp8_analysis_manager(fp8.subject());
+    EXPECT_FALSE(fp_math::check_precision(fp8.subject(), fp8_analysis_manager, cpu, native).empty());
 }
 
 TEST(PrecisionCheckTest, LooksIntoWhileLoops) {
@@ -1478,8 +1486,12 @@ TEST(PrecisionCheckTest, LooksIntoWhileLoops) {
     auto& loop = builder.add_while(builder.subject().root());
     add_product(builder, loop.root(), PrimitiveType::Double);
     docc::target::TargetPrecision target;
+    analysis::AnalysisManager analysis_manager(builder.subject());
     EXPECT_EQ(
-        fp_math::check_precision(builder.subject(), target, fp_math::ContractionPrecision::parse("ozaki1")).size(), 1
+        fp_math::
+            check_precision(builder.subject(), analysis_manager, target, fp_math::ContractionPrecision::parse("ozaki1"))
+                .size(),
+        1
     );
 }
 

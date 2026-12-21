@@ -1076,6 +1076,39 @@ TEST(InequalityProofs, IsEq_Trivial) {
     EXPECT_FALSE(symbolic::is_eq(symbolic::integer(7), symbolic::integer(8), {}, empty, false));
 }
 
+// ----- Max descent respects the sign of the Max -----
+
+TEST(InequalityProofs, IsGe_NegatedMaxNeedsEveryArg) {
+    // i in [0, max(n, m) - n - 1]: 0 >= i needs n + 1 >= max(n, m), which fails for m > n + 1.
+    auto n = symbolic::symbol("n");
+    auto m = symbolic::symbol("m");
+    auto i = symbolic::symbol("i");
+    symbolic::Assumptions assums;
+    auto ub = symbolic::sub(symbolic::sub(symbolic::max(n, m), n), symbolic::one());
+    assums.insert({i, make_range(i, symbolic::zero(), ub)});
+
+    symbolic::SymbolSet parameters{n, m};
+    EXPECT_FALSE(symbolic::is_ge(symbolic::zero(), i, parameters, assums, false));
+    EXPECT_FALSE(symbolic::is_eq(i, symbolic::zero(), parameters, assums, false));
+    symbolic::BoundAnalysis ba(parameters, assums, false);
+    EXPECT_FALSE(symbolic::is_ge(symbolic::zero(), i, ba));
+}
+
+TEST(InequalityProofs, IsGe_NegatedMaxProvenByEveryArg) {
+    // n + 1 >= max(n, m) for n in [5, 10] and m in [0, 5]: both arguments prove it.
+    auto n = symbolic::symbol("n");
+    auto m = symbolic::symbol("m");
+    symbolic::Assumptions assums;
+    assums.insert({n, make_range(n, symbolic::integer(5), symbolic::integer(10))});
+    assums.insert({m, make_range(m, symbolic::zero(), symbolic::integer(5))});
+    auto lhs = symbolic::add(n, symbolic::one());
+
+    EXPECT_TRUE(symbolic::is_ge(lhs, symbolic::max(n, m), {}, assums, false));
+    symbolic::SymbolSet parameters;
+    symbolic::BoundAnalysis ba(parameters, assums, false);
+    EXPECT_TRUE(symbolic::is_ge(lhs, symbolic::max(n, m), ba));
+}
+
 // ----- LU-derived subscript shapes (regression coverage) -----
 // These mirror the assumption shapes seen in the blocked-LU MLA test:
 // outer i in [0, N), tile i_tile1 in [i_tile, i_tile + B - 1] but

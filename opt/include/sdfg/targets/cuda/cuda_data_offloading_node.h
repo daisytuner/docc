@@ -1,8 +1,11 @@
 #pragma once
 
 #include <cstddef>
+#include <string>
 
 #include "sdfg/codegen/dispatchers/block_dispatcher.h"
+#include "sdfg/codegen/language_extension.h"
+#include "sdfg/codegen/utils.h"
 #include "sdfg/data_flow/data_flow_graph.h"
 #include "sdfg/data_flow/data_flow_node.h"
 #include "sdfg/data_flow/library_node.h"
@@ -82,6 +85,34 @@ public:
         sdfg::structured_control_flow::Block& parent
     ) override;
 };
+
+void dispatch_cuda_malloc(
+    codegen::PrettyPrinter& stream,
+    codegen::LanguageExtension& language_extension,
+    const std::string& var_name,
+    const symbolic::Expression& size,
+    const std::string& err_var_name,
+    bool async = false
+);
+
+void dispatch_cuda_free(
+    codegen::PrettyPrinter& stream,
+    codegen::LanguageExtension& language_extension,
+    const std::string& var_name,
+    const std::string& err_var_name,
+    bool async = false
+);
+
+void dispatch_cuda_memcpy(
+    codegen::PrettyPrinter& stream,
+    codegen::LanguageExtension& language_extension,
+    const std::string& dst_var_name,
+    const std::string& src_var_name,
+    const symbolic::Expression& size,
+    const std::string& direction,
+    const std::string& err_var_name,
+    bool async = false
+);
 
 } // namespace cuda
 } // namespace sdfg

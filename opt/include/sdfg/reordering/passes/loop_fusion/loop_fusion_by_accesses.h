@@ -121,6 +121,13 @@ public:
 
 protected:
     virtual ComplexFusionResult apply_producer_into_consumer(Plan& plan);
+    /**
+     * @brief Fuses @p plan's consumer into its producer: the producer writes each fusion container into a temporary
+     * scalar (typed after the producer's write memlet), writes it back, and the consumer blocks read the temporary.
+     *
+     * @throws InvalidTransformationException if the producer block does not write a fusion container (planning
+     * guarantees it does)
+     */
     virtual ComplexFusionResult apply_consumer_into_producer(Plan& plan);
 
 public:

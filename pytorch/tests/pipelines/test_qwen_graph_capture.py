@@ -1,12 +1,14 @@
-"""Capture the compiled Qwen2 MLP into a HIP graph and replay it.
+"""Capture the compiled Qwen2 MLP into a CUDA/HIP graph and replay it.
 
 The compiled call must run entirely on the caller's stream and must not run
 synchronous allocations inside the captured region: kernels launch on the stream
 set through ``__daisy_set_stream``, device scratch uses the stream-ordered
+``cudaMallocAsync`` (``cuda_async_alloc=True``) or
 ``hipMallocAsync``/``hipFreeAsync`` (``rocm_async_alloc=True``), and the output
 is a persistent torch buffer with a stable address.
 
-Run with ``pytest --target=rocm tests/pipelines/test_qwen_graph_capture.py``.
+Run with ``pytest --target=cuda tests/pipelines/test_qwen_graph_capture.py``
+or ``pytest --target=rocm tests/pipelines/test_qwen_graph_capture.py``.
 """
 
 import ctypes
@@ -37,8 +39,14 @@ class _StaticMLP(torch.nn.Module):
         return F.linear(h, w_down)
 
 
-def _async_alloc_works() -> bool:
-    """Probe hipMallocAsync; it fails on some GPUs (for example gfx90a)."""
+def _async_alloc_works(target: str) -> bool:
+    """Probe the stream-ordered allocator.
+
+    cudaMallocAsync is available from CUDA 11.2 on; hipMallocAsync fails on some
+    GPUs (for example gfx90a).
+    """
+    if target == "cuda":
+        return True
     try:
         hip = ctypes.CDLL("libamdhip64.so")
     except OSError:
@@ -60,7 +68,7 @@ def _relative_error(out: torch.Tensor, ref: torch.Tensor) -> float:
     )
 
 
-@pytest.mark.supported_targets("rocm")
+@pytest.mark.supported_targets("cuda", "rocm")
 @pytest.mark.parametrize("tokens", [1, 16])
 @pytest.mark.parametrize(
     "dtype",
@@ -69,11 +77,9 @@ def _relative_error(out: torch.Tensor, ref: torch.Tensor) -> float:
         pytest.param(torch.float32, id="float32"),
     ],
 )
-def test_qwen2_mlp_hip_graph_capture(
-    target: str, tokens: int, dtype: torch.dtype
-) -> None:
-    if not _async_alloc_works():
-        pytest.skip("hipMallocAsync is not functional on this GPU")
+def test_qwen2_mlp_graph_capture(target: str, tokens: int, dtype: torch.dtype) -> None:
+    if not _async_alloc_works(target):
+        pytest.skip("The stream-ordered allocator is not functional on this GPU")
 
     device = torch.device("cuda")
     torch.manual_seed(0)
@@ -95,7 +101,8 @@ def test_qwen2_mlp_hip_graph_capture(
                 target=target,
                 device_residency=True,
                 symbolic_shapes=False,
-                rocm_async_alloc=True,
+                rocm_async_alloc=target == "rocm",
+                cuda_async_alloc=target == "cuda",
             ),
             name=f"qwen_mlp_graph_capture_{tokens}",
         )

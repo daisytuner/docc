@@ -18,6 +18,9 @@ namespace transformations {
  * Only applicable to loops with a provably constant (positive integer) trip
  * count, so `unroll(full)` is never emitted on a variable-trip loop (which the
  * compiler would reject).
+ *
+ * This only hints the backend compiler; the SDFG keeps the loop. LoopUnroll
+ * replaces the loop by copies of its body in the SDFG itself.
  */
 class UnrollTransform : public ::sdfg::transformations::Transformation {
     structured_control_flow::StructuredLoop& loop_;

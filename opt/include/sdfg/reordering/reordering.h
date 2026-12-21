@@ -11,6 +11,7 @@
 #include <sdfg/passes/structured_control_flow/dead_cfg_elimination.h>
 #include <sdfg/structured_sdfg.h>
 
+#include "sdfg/loops/passes/loop_branches.h"
 #include "sdfg/plugins/plugins.h"
 #include "sdfg/reordering/passes/loop_fusion/loop_fusion_pass.h"
 #include "sdfg/reordering/passes/map_fusion.h"
@@ -58,6 +59,18 @@ inline passes::Pipeline map_fusion(bool allow_init_hoist = true, bool allow_prod
 }
 
 /**
+ * Folds branches that loops' ranges decide and splits loops where branches on their position change, such as the
+ * halves of a concatenation, so that the parts are branch-free. Last, so that fused nests split rather than the parts
+ * blocking their fusion.
+ */
+inline void split_loops_at_branches(builder::StructuredSDFGBuilder& builder, analysis::AnalysisManager& analysis_manager) {
+    loops::LoopBranchFoldingPass loop_branch_folding;
+    loop_branch_folding.run(builder, analysis_manager);
+    loops::BranchLoopSplitPass branch_loop_split;
+    branch_loop_split.run(builder, analysis_manager);
+}
+
+/**
  * Normalize a StructuredSDFG in place.
  *
  * Runs the loop-normalization pipeline. When `enable_fusion` is set, also performs
@@ -67,6 +80,7 @@ inline passes::Pipeline map_fusion(bool allow_init_hoist = true, bool allow_prod
  * 1. (Optional) Initial map fusion without init-into-reduction hoisting
  * 2. Loop distribution and stride minimization
  * 3. (Optional) Final map fusion with init-into-reduction hoisting
+ * 4. Splitting loops at branches on their position (split_loops_at_branches)
  */
 inline void normalize(sdfg::StructuredSDFG& sdfg, bool enable_fusion = true) {
     ::sdfg::passes::CompileStatistics::enter_stage_if_enabled("normalize");
@@ -77,6 +91,7 @@ inline void normalize(sdfg::StructuredSDFG& sdfg, bool enable_fusion = true) {
         // Minimize strides and distribute in the sdfg to get a normal form
         auto pipeline = loop_normalization();
         pipeline.run(builder, analysis_manager);
+        split_loops_at_branches(builder, analysis_manager);
     } else {
         // Minimize strides in the sdfg and fuse to get a normal form
         auto pipeline = stride_minimization();
@@ -105,6 +120,7 @@ inline void normalize(sdfg::StructuredSDFG& sdfg, bool enable_fusion = true) {
         // Fuse maps (final run: allow init-into-reduction hoisting now that distribution is done)
         auto map_fusion_hoist = map_fusion(true, false);
         map_fusion_hoist.run(builder, analysis_manager);
+        split_loops_at_branches(builder, analysis_manager);
     }
     ::sdfg::passes::CompileStatistics::exit_stage_if_enabled();
 }
