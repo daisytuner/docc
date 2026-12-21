@@ -2990,3 +2990,34 @@ TEST(MapCollapseTest, Apply_Imperfect_InlinesRecoveredIndvars) {
     EXPECT_FALSE(symbolic::uses(guarded_subset[0], i));
     EXPECT_FALSE(symbolic::uses(guarded_subset[0], j));
 }
+
+TEST(MapCollapseTest, RecoversCountersOfMapsRunningOnceAsTheirFirstValue) {
+    builder::StructuredSDFGBuilder builder("test", FunctionType_CPU);
+    types::Scalar index(types::PrimitiveType::Int64);
+    builder.add_container("i", index);
+    builder.add_container("j", index);
+    auto i = symbolic::symbol("i");
+    auto j = symbolic::symbol("j");
+    auto& outer = builder.add_map(
+        builder.subject().root(),
+        i,
+        symbolic::Lt(i, symbolic::one()),
+        symbolic::zero(),
+        symbolic::add(i, symbolic::one()),
+        structured_control_flow::ScheduleType_Sequential::create()
+    );
+    builder.add_map(
+        outer.root(),
+        j,
+        symbolic::Lt(j, symbolic::integer(64)),
+        symbolic::zero(),
+        symbolic::add(j, symbolic::one()),
+        structured_control_flow::ScheduleType_Sequential::create()
+    );
+
+    loops::transformations::MapCollapse collapse(outer, 2);
+    auto c = symbolic::symbol("c");
+    auto recovery = collapse.recovery(c);
+    EXPECT_TRUE(symbolic::eq(recovery.at(i), symbolic::zero()));
+    EXPECT_TRUE(symbolic::eq(recovery.at(j), symbolic::mod(c, symbolic::integer(64))));
+}
