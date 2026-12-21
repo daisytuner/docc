@@ -33,6 +33,7 @@ from docc.sdfg import (
 
 from docc.pytorch.graph_parser.utils import (
     TensorName,
+    ContainerName,
     ContainerMemory,
     TensorInfo,
     ContainerInfo,
@@ -251,6 +252,61 @@ class GraphParser(GraphParserBase):
                 self.builder.add_free_block(name)
             self.metadata.dead(name)
 
+    def _add_constant(
+        self,
+        node: torch.fx.Node,
+        tensor_name: TensorName,
+        container_name: ContainerName,
+        constant: torch.Tensor,
+    ) -> None:
+        sdfg_type: Type = self.get_node_sdfg_type(node)
+        sdfg_tensor: Tensor | None = self.get_node_sdfg_tensor(node)
+        if sdfg_tensor is None:
+            raise GraphParserError(self, node, "Could not get SDFG tensor type")
+
+        self.builder.add_container(container_name, sdfg_type)
+        self.metadata.add_container(
+            container_name,
+            ContainerInfo(container_name, sdfg_type, ContainerMemory.UNMANAGED),
+        )
+        self.metadata.add_tensor(
+            tensor_name, TensorInfo(tensor_name, sdfg_tensor, container_name)
+        )
+
+        debug_info: DebugInfo = self.get_debug_info(node)
+        if constant.shape in (torch.Size([]), torch.Size([1])):
+            # A single-value constant
+            block: Block = self.builder.add_block(debug_info)
+            const_access: ConstantNode = self.builder.add_constant(
+                block, str(constant.item()), sdfg_tensor.element_type, debug_info
+            )
+            output_access: AccessNode = self.builder.add_access(
+                block, container_name, debug_info
+            )
+            tasklet: Tasklet = self.builder.add_tasklet(
+                block, TaskletCode.assign, ["_in"], ["_out"], debug_info
+            )
+            self.builder.add_memlet(
+                block, const_access, "void", tasklet, "_in", debug_info=debug_info
+            )
+            self.builder.add_memlet(
+                block,
+                tasklet,
+                "_out",
+                output_access,
+                "void",
+                subset="" if isinstance(sdfg_type, Scalar) else "0",
+                debug_info=debug_info,
+            )
+        else:
+            # Multi-value constant
+            constant_arr: np.ndarray = constant.detach().cpu().contiguous().numpy()
+            constant_raw: Buffer = constant_arr.reshape(-1).view(np.uint8)  # type: ignore
+
+            self.builder.add_load_const_op(
+                container_name, sdfg_type, constant_raw, debug_info
+            )
+
     def parse_placeholder(self, node: torch.fx.Node) -> None:
         """
         Parses a PyTorch placeholder operation by creating a tensor information, a container
@@ -311,24 +367,31 @@ class GraphParser(GraphParserBase):
             self.metadata.add_tensor(
                 tensor_name, TensorInfo(tensor_name, contiguous_tensor, container_name)
             )
+        elif isinstance(desc, torch._functorch._aot_autograd.descriptors.ParamAOTInput):
+            # Constant argument
+            if desc.target not in self.ep.state_dict:
+                raise GraphParserError(
+                    self,
+                    node,
+                    "Encountered constant argument that is not present in the state dictionary: "
+                    + desc.target,
+                )
+            from torch.fx._symbolic_trace import _ConstantAttributeType
+
+            constant: _ConstantAttributeType = self.ep.state_dict[desc.target]
+            if not isinstance(constant, torch.Tensor):
+                raise GraphParserError(
+                    self,
+                    node,
+                    "Expected constant to be torch.Tensor type but got: "
+                    + str(type(constant)),
+                )
+
+            self._add_constant(node, tensor_name, container_name, constant)
         elif isinstance(
             desc, torch._functorch._aot_autograd.descriptors.BufferAOTInput
         ):
             # Constant argument
-            sdfg_type: Type = self.get_node_sdfg_type(node)
-            sdfg_tensor: Tensor | None = self.get_node_sdfg_tensor(node)
-            if sdfg_tensor is None:
-                raise GraphParserError(self, node, "Could not get SDFG tensor type")
-
-            self.builder.add_container(container_name, sdfg_type)
-            self.metadata.add_container(
-                container_name,
-                ContainerInfo(container_name, sdfg_type, ContainerMemory.UNMANAGED),
-            )
-            self.metadata.add_tensor(
-                tensor_name, TensorInfo(tensor_name, sdfg_tensor, container_name)
-            )
-
             if desc.target not in self.ep.constants:
                 raise GraphParserError(
                     self,
@@ -347,39 +410,7 @@ class GraphParser(GraphParserBase):
                     + str(type(constant)),
                 )
 
-            debug_info: DebugInfo = self.get_debug_info(node)
-            if constant.shape in (torch.Size([]), torch.Size([1])):
-                # A single-value constant
-                block: Block = self.builder.add_block(debug_info)
-                const_access: ConstantNode = self.builder.add_constant(
-                    block, str(constant.item()), sdfg_tensor.element_type, debug_info
-                )
-                output_access: AccessNode = self.builder.add_access(
-                    block, container_name, debug_info
-                )
-                tasklet: Tasklet = self.builder.add_tasklet(
-                    block, TaskletCode.assign, ["_in"], ["_out"], debug_info
-                )
-                self.builder.add_memlet(
-                    block, const_access, "void", tasklet, "_in", debug_info=debug_info
-                )
-                self.builder.add_memlet(
-                    block,
-                    tasklet,
-                    "_out",
-                    output_access,
-                    "void",
-                    subset="" if isinstance(sdfg_type, Scalar) else "0",
-                    debug_info=debug_info,
-                )
-            else:
-                # Multi-value constant
-                constant_arr: np.ndarray = constant.detach().cpu().contiguous().numpy()
-                constant_raw: Buffer = constant_arr.reshape(-1).view(np.uint8)  # type: ignore
-
-                self.builder.add_load_const_op(
-                    container_name, sdfg_type, constant_raw, debug_info
-                )
+            self._add_constant(node, tensor_name, container_name, constant)
         else:
             raise GraphParserError(
                 self, node, "Unsupported desc metadata type: " + str(desc)

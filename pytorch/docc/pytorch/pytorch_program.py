@@ -627,6 +627,24 @@ class PyTorchProgram(DoccProgram):
         return "|".join(key_parts)
 
 
+def compile_pytorch(
+    model,
+    example_input,
+    target: str = "none",
+    category: str = "server",
+    remote_tuning: bool = False,
+    force_rebuild: bool = False,
+) -> PyTorchProgram:
+    return PyTorchProgram(
+        model,
+        example_input=example_input,
+        options=DoccOptions(
+            target=target, category=category, remote_tuning=remote_tuning
+        ),
+        force_rebuild=force_rebuild,
+    )
+
+
 def _docc_get_backend_options(
     options: None | dict[str, Any],
 ) -> tuple[DoccOptions, Optional[Callable[[dict], Any]]]:
