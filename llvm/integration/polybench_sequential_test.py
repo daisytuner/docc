@@ -373,7 +373,7 @@ def test_symm(datatype, compiler="clang-21", size="MEDIUM_DATASET"):
     )
 
     verifier = SDFGVerification(
-        verification={"sdfgs": 8, "REDUCE": 3, "MAP": 6, "SEQUENTIAL": 11, "FOR": 2}
+        verification={"sdfgs": 8, "REDUCE": 4, "MAP": 6, "SEQUENTIAL": 11, "FOR": 1}
     )
     test_case = benchmark_path / "symm.c"
     runner = TestRunner(

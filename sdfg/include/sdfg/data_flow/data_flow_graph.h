@@ -202,6 +202,8 @@ public:
 
     std::unordered_set<const data_flow::DataFlowNode*> successors(const data_flow::DataFlowNode& node) const;
 
+    bool reaches(const data_flow::DataFlowNode& from, const data_flow::DataFlowNode& to) const;
+
     std::list<const data_flow::DataFlowNode*> topological_sort() const;
 
     std::list<data_flow::DataFlowNode*> topological_sort();
