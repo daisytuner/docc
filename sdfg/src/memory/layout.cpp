@@ -529,6 +529,7 @@ void LayoutAnalysis::process_block(
                 symbolic::MultiExpression shape = {array_type->num_elements()};
                 while (array_type->element_type().type_id() == types::TypeID::Array) {
                     array_type = dynamic_cast<const types::Array*>(&array_type->element_type());
+                    shape.push_back(array_type->num_elements());
                 }
                 if (array_type->element_type().type_id() != types::TypeID::Scalar) {
                     unrecorded.insert(container_name);
