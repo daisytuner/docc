@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <functional>
+#include <map>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -90,7 +91,8 @@ public:
     // Generate hash key from options
     size_t hash() const {
         std::stringstream hash_input;
-        for (auto& value : values_) {
+        std::map<std::string, OptionValue> ordered(values_.begin(), values_.end());
+        for (auto& value : ordered) {
             hash_input << value.first << std::hash<OptionValue>{}(value.second);
         }
         return std::hash<std::string>{}(hash_input.str());

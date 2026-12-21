@@ -455,12 +455,7 @@ std::unique_ptr<ExecutionEngine> MLIRProgram::
         throw std::runtime_error("Cannot find Structured SDFG: " + sdfg_name);
     }
     sdfg::StructuredSDFG& sdfg = *this->sdfgs_.at(sdfg_name);
-    std::string lib_path;
-    if (this->lib_paths_.contains(sdfg_name)) {
-        lib_path = this->lib_paths_.at(sdfg_name);
-    } else {
-        lib_path = this->sdfg_pipe(sdfg, target_options);
-    }
+    std::string lib_path = this->sdfg_pipe(sdfg, target_options);
     return std::make_unique<ExecutionEngine>(lib_path, sdfg);
 }
 
@@ -494,9 +489,7 @@ std::string MLIRProgram::sdfg_pipe(sdfg::StructuredSDFG& sdfg, const target::Tar
     this->schedule(sdfg, target_options);
     this->dump(sdfg, output_folder, "mlir5.post_shed", true, true);
 
-    const std::string lib_path = this->compile(sdfg, output_folder, target_options.target);
-    this->lib_paths_.insert({sdfg.name(), lib_path});
-    return lib_path;
+    return this->compile(sdfg, output_folder, target_options.target);
 }
 
 MLIRProgram::MLIRProgram(sdfg::plugins::Context& context, const std::string& mlir_str, const sdfg::Options& options)

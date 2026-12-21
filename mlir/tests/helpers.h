@@ -68,7 +68,9 @@ typedef ScalarBuffer<_Float16> ScalarF16;
 typedef ScalarBuffer<__bf16> ScalarBF16;
 typedef ScalarBuffer<float> ScalarF32;
 typedef ScalarBuffer<double> ScalarF64;
+#if defined(__linux__) && defined(__x86_64__)
 typedef ScalarBuffer<__float128> ScalarF128;
+#endif
 
 template<typename Base>
 struct TensorBuffer : Buffer<Base[]> {

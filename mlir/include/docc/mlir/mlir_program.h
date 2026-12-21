@@ -28,7 +28,6 @@ private:
     std::filesystem::path base_folder_;
 
     bool sdfgs_converted_ = false;
-    std::unordered_map<std::string, std::string> lib_paths_;
 
     void einsum(sdfg::StructuredSDFG& sdfg);
 

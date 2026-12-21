@@ -1,6 +1,7 @@
 #include "docc/lifting/module_to_sdfg.h"
 
 #include <memory>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -30,6 +31,9 @@ static mlir::DialectRegistry create_dialect_registry() {
 ModuleToSDFG::ModuleToSDFG(llvm::StringRef module_str)
     : mlir_context_(create_dialect_registry()),
       module_op_(mlir::parseSourceString<mlir::ModuleOp>(module_str, &mlir_context_)) {
+    if (!this->module_op_) {
+        throw std::runtime_error("Failed to parse MLIR module");
+    }
 }
 
 ModuleToSDFG::ModuleToSDFG(const mlir::ModuleOp& module_op) : ModuleToSDFG(module_op_to_str(module_op)) {
