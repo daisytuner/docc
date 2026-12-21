@@ -212,3 +212,17 @@ TEST(SymbolicTest, OverapproximateMaxKeepsSymbolicArguments) {
     auto c = symbolic::overapproximate(symbolic::max(symbolic::integer(8), symbolic::integer(16)));
     EXPECT_TRUE(symbolic::eq(c, symbolic::integer(16)));
 }
+
+TEST(SymbolicTest, ConstantReadsConstantIntegersThatFit) {
+    EXPECT_EQ(symbolic::constant(symbolic::integer(-7)), -7);
+    EXPECT_EQ(symbolic::constant(symbolic::symbol("i")), std::nullopt);
+    EXPECT_EQ(symbolic::constant(symbolic::Expression()), std::nullopt);
+    EXPECT_EQ(symbolic::constant(symbolic::mul(symbolic::integer(2), symbolic::symbol("i"))), std::nullopt);
+    auto i = symbolic::symbol("i");
+    auto two = symbolic::
+        sub(symbolic::mul(symbolic::integer(2), symbolic::add(i, symbolic::one())),
+            symbolic::mul(symbolic::integer(2), i));
+    EXPECT_EQ(symbolic::constant(two), 2);
+    auto huge = SymEngine::pow(SymEngine::integer(2), SymEngine::integer(80));
+    EXPECT_EQ(symbolic::constant(huge), std::nullopt);
+}
