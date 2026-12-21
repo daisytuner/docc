@@ -530,11 +530,12 @@ bool LocalStorage::prepare(builder::StructuredSDFGBuilder& builder, analysis::An
     container_read_ = false;
     container_written_ = false;
 
-    // Container must exist and be a pointer.
+    // Container must exist and be a pointer or an array.
     if (!sdfg.exists(container_)) {
         return false;
     }
-    if (sdfg.kind(container_) != types::TypeID::Pointer) {
+    if (sdfg.type(container_).type_id() != types::TypeID::Pointer &&
+        sdfg.type(container_).type_id() != types::TypeID::Array) {
         return false;
     }
 
