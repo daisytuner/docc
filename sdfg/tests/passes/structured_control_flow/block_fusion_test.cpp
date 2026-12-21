@@ -568,3 +568,87 @@ TEST(BlockFusionTest, Dereference) {
     sdfg = builder_opt.move();
     EXPECT_EQ(sdfg->root().size(), 2);
 }
+
+// { flag = x < 1000 } ; { x = x / 1000 } (from u64bit_to_string in the llvm-test-suite's Obsequi). The overwrite of x
+// would no longer be ordered after the read.
+TEST(BlockFusionTest, ReadThenOverwrite_NotFused) {
+    builder::StructuredSDFGBuilder builder("sdfg_1", FunctionType_CPU);
+
+    types::Scalar desc_x(types::PrimitiveType::UInt64);
+    types::Scalar desc_flag(types::PrimitiveType::Bool);
+    builder.add_container("x", desc_x);
+    builder.add_container("flag", desc_flag);
+
+    auto& root = builder.subject().root();
+
+    // flag = x <u 1000
+    auto& block1 = builder.add_block(root);
+    auto& x_read_1 = builder.add_access(block1, "x");
+    auto& limit_1 = builder.add_constant(block1, "1000", desc_x);
+    auto& flag_node = builder.add_access(block1, "flag");
+    auto& ult = builder.add_tasklet(block1, data_flow::TaskletCode::int_ult, "_out", {"_in1", "_in2"});
+    builder.add_computational_memlet(block1, x_read_1, ult, "_in1", {});
+    builder.add_computational_memlet(block1, limit_1, ult, "_in2", {});
+    builder.add_computational_memlet(block1, ult, "_out", flag_node, {});
+
+    // x = x /u 1000
+    auto& block2 = builder.add_block(root);
+    auto& x_read_2 = builder.add_access(block2, "x");
+    auto& limit_2 = builder.add_constant(block2, "1000", desc_x);
+    auto& x_write = builder.add_access(block2, "x");
+    auto& udiv = builder.add_tasklet(block2, data_flow::TaskletCode::int_udiv, "_out", {"_in1", "_in2"});
+    builder.add_computational_memlet(block2, x_read_2, udiv, "_in1", {});
+    builder.add_computational_memlet(block2, limit_2, udiv, "_in2", {});
+    builder.add_computational_memlet(block2, udiv, "_out", x_write, {});
+
+    auto sdfg = builder.move();
+    ASSERT_EQ(sdfg->root().size(), 2);
+
+    builder::StructuredSDFGBuilder builder_opt(sdfg);
+    analysis::AnalysisManager analysis_manager(builder_opt.subject());
+    passes::BlockFusionPass fusion_pass;
+    EXPECT_FALSE(fusion_pass.run(builder_opt, analysis_manager));
+
+    sdfg = builder_opt.move();
+    EXPECT_EQ(sdfg->root().size(), 2);
+}
+
+// { A[0] = 1; A[1] = 2 } ; { b = A[0] }. The read of A would attach to only one of the two A nodes of the first
+// block, leaving the other write unordered.
+TEST(BlockFusionTest, TwoWritesThenRead_NotFused) {
+    builder::StructuredSDFGBuilder builder("sdfg_1", FunctionType_CPU);
+
+    types::Scalar desc_element(types::PrimitiveType::Int32);
+    types::Array desc_array(desc_element, symbolic::integer(2));
+    builder.add_container("A", desc_array);
+    builder.add_container("b", desc_element);
+
+    auto& root = builder.subject().root();
+
+    auto& block1 = builder.add_block(root);
+    for (int i = 0; i < 2; i++) {
+        auto& value = builder.add_constant(block1, std::to_string(i + 1), desc_element);
+        auto& write = builder.add_access(block1, "A");
+        auto& assign = builder.add_tasklet(block1, data_flow::TaskletCode::assign, "_out", {"_in"});
+        builder.add_computational_memlet(block1, value, assign, "_in", {});
+        builder.add_computational_memlet(block1, assign, "_out", write, {symbolic::integer(i)});
+    }
+
+    auto& block2 = builder.add_block(root);
+    auto& read = builder.add_access(block2, "A");
+    auto& b_node = builder.add_access(block2, "b");
+    auto& copy = builder.add_tasklet(block2, data_flow::TaskletCode::assign, "_out", {"_in"});
+    builder.add_computational_memlet(block2, read, copy, "_in", {symbolic::integer(0)});
+    builder.add_computational_memlet(block2, copy, "_out", b_node, {});
+
+    auto sdfg = builder.move();
+    ASSERT_EQ(sdfg->root().size(), 2);
+
+    builder::StructuredSDFGBuilder builder_opt(sdfg);
+    analysis::AnalysisManager analysis_manager(builder_opt.subject());
+    passes::BlockFusionPass fusion_pass;
+    EXPECT_FALSE(fusion_pass.run(builder_opt, analysis_manager));
+
+    sdfg = builder_opt.move();
+    EXPECT_EQ(sdfg->root().size(), 2);
+}

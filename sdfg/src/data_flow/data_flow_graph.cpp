@@ -361,6 +361,24 @@ std::unordered_set<const data_flow::DataFlowNode*> DataFlowGraph::successors(con
     return ss;
 };
 
+bool DataFlowGraph::reaches(const data_flow::DataFlowNode& from, const data_flow::DataFlowNode& to) const {
+    std::vector<const data_flow::DataFlowNode*> stack{&from};
+    std::unordered_set<const data_flow::DataFlowNode*> seen{&from};
+    while (!stack.empty()) {
+        const auto* current = stack.back();
+        stack.pop_back();
+        if (current == &to) {
+            return true;
+        }
+        for (const auto& edge : this->out_edges(*current)) {
+            if (seen.insert(&edge.dst()).second) {
+                stack.push_back(&edge.dst());
+            }
+        }
+    }
+    return false;
+}
+
 bool DataFlowGraph::is_valid_topological_order(const std::list<const DataFlowNode*>& order) const {
     std::unordered_map<const DataFlowNode*, size_t> pos;
     size_t idx = 0;
