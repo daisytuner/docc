@@ -1,9 +1,9 @@
-#include "sdfg/passes/offloading/rocm_library_node_transfer_extraction_pass.h"
+#include "sdfg/targets/rocm/passes/rocm_library_node_transfer_extraction_pass.h"
 
 #include "sdfg/data_flow/library_nodes/math/blas/blas_node.h"
 #include "sdfg/data_flow/library_nodes/stdlib/stdlib_node.h"
-#include "sdfg/transformations/offloading/rocblas_data_transfer_extraction.h"
-#include "sdfg/transformations/offloading/rocm_stdlib_data_transfer_extraction.h"
+#include "sdfg/targets/rocm/transformations/rocblas_data_transfer_extraction.h"
+#include "sdfg/targets/rocm/transformations/rocm_stdlib_data_transfer_extraction.h"
 
 namespace sdfg {
 namespace rocm {

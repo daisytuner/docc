@@ -1,4 +1,4 @@
-#include "sdfg/transformations/offloading/cuda_stdlib_data_transfer_extraction.h"
+#include "sdfg/targets/cuda/transformations/cuda_stdlib_data_transfer_extraction.h"
 
 #include <cassert>
 #include <string>

@@ -1,4 +1,4 @@
-#include "sdfg/transformations/offloading/rocm_transform.h"
+#include "sdfg/targets/rocm/transformations/rocm_transform.h"
 
 #include <gtest/gtest.h>
 #include "sdfg/targets/rocm/rocm.h"

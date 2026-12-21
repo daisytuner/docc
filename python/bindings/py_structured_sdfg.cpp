@@ -39,10 +39,10 @@
 #include <sdfg/passes/dot_expansion_pass.h>
 #include <sdfg/passes/memory/buffer_forwarding_pass.h>
 #include <sdfg/passes/memory/scalar_replacement.h>
-#include <sdfg/passes/offloading/cuda_library_node_rewriter_pass.h>
+#include <sdfg/targets/cuda/passes/cuda_library_node_rewriter_pass.h>
 #include <sdfg/passes/offloading/device_buffer_reuse_pass.h>
-#include <sdfg/passes/offloading/lanes_map_predication.h>
-#include <sdfg/passes/offloading/reduction_shared_memory_delinearization.h>
+#include <sdfg/targets/gpu/passes/lanes_map_predication.h>
+#include <sdfg/targets/gpu/passes/reduction_shared_memory_delinearization.h>
 #include <sdfg/passes/pipeline.h>
 #include <sdfg/passes/rpc/rpc_scheduling_pass.h>
 #include <sdfg/passes/structured_control_flow/common_assignment_elimination.h>
@@ -70,9 +70,9 @@
 #include "docc/util/docc_paths.h"
 #include "sdfg/passes/dataflow/tasklet_fusion.h"
 #include "sdfg/passes/memory/tensor_allocation_size_inference.h"
-#include "sdfg/passes/offloading/cuda_library_node_expansion_pass.h"
+#include "sdfg/targets/cuda/passes/cuda_library_node_expansion_pass.h"
 #include "sdfg/passes/offloading/data_transfer_minimization_pass.h"
-#include "sdfg/passes/offloading/rocm_library_node_expansion_pass.h"
+#include "sdfg/targets/rocm/passes/rocm_library_node_expansion_pass.h"
 #include "sdfg/passes/redundant_load_elimination_pass.h"
 #include "sdfg/passes/redundant_zero_init_elimination_pass.h"
 #include "sdfg/passes/rpc/daisytuner_rpc_context.h"

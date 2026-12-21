@@ -7,7 +7,7 @@
 #include "sdfg/function.h"
 #include "sdfg/symbolic/symbolic.h"
 #include "sdfg/targets/cuda/cuda_map_dispatcher.h"
-#include "sdfg/transformations/offloading/cuda_transform.h"
+#include "sdfg/targets/cuda/transformations/cuda_transform.h"
 
 #include "sdfg/targets/cuda/cuda.h"
 

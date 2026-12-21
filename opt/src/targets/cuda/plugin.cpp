@@ -3,7 +3,7 @@
 #include <memory>
 
 #include "sdfg/data_flow/library_nodes/barrier_local_node.h"
-#include "sdfg/passes/scheduler/cuda_offload_scheduler.h"
+#include "sdfg/targets/cuda/cuda_offload_scheduler.h"
 #include "sdfg/targets/cuda/cuda.h"
 #include "sdfg/targets/cuda/cuda_mma_fragment_dispatcher.h"
 #include "sdfg/targets/cuda/cuda_offload_dispatcher_strategy.h"
@@ -22,9 +22,9 @@
 #include "sdfg/targets/gpu/gpu_tile_target.h"
 #include "sdfg/targets/gpu/gpu_wave_barrier_node.h"
 #include "sdfg/tiles/tile_target_registry.h"
-#include "sdfg/transformations/offloading/cuda_offload_transform.h"
-#include "sdfg/transformations/offloading/cuda_parallelize_nested_map.h"
-#include "sdfg/transformations/offloading/cuda_transform.h"
+#include "sdfg/targets/cuda/transformations/cuda_offload_transform.h"
+#include "sdfg/targets/cuda/transformations/cuda_parallelize_nested_map.h"
+#include "sdfg/targets/cuda/transformations/cuda_transform.h"
 
 
 namespace sdfg::cuda {

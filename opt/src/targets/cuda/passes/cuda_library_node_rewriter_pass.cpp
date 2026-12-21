@@ -1,4 +1,4 @@
-#include "sdfg/passes/offloading/cuda_library_node_rewriter_pass.h"
+#include "sdfg/targets/cuda/passes/cuda_library_node_rewriter_pass.h"
 #include <optional>
 
 #include "sdfg/data_flow/library_node.h"

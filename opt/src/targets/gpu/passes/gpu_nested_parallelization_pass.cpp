@@ -1,10 +1,10 @@
-#include "sdfg/passes/offloading/gpu_nested_parallelization_pass.h"
+#include "sdfg/targets/gpu/passes/gpu_nested_parallelization_pass.h"
 
 #include "sdfg/analysis/loop_analysis.h"
 #include "sdfg/structured_control_flow/reduce.h"
 #include "sdfg/structured_control_flow/structured_loop.h"
-#include "sdfg/transformations/offloading/cuda_parallelize_nested_map.h"
-#include "sdfg/transformations/offloading/rocm_parallelize_nested_map.h"
+#include "sdfg/targets/cuda/transformations/cuda_parallelize_nested_map.h"
+#include "sdfg/targets/rocm/transformations/rocm_parallelize_nested_map.h"
 
 namespace sdfg {
 namespace passes {

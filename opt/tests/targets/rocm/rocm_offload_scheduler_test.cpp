@@ -1,4 +1,4 @@
-#include "sdfg/passes/scheduler/rocm_offload_scheduler.h"
+#include "sdfg/targets/rocm/rocm_offload_scheduler.h"
 
 #include "sdfg/analysis/analysis.h"
 #include "sdfg/scheduling/loops/loop_scheduling_pass.h"

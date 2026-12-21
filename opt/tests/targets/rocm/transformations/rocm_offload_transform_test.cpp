@@ -4,7 +4,7 @@
 // limits enforced per level, and static vs. dynamic argument sizes. Both the
 // accepting (positive) and rejecting (negative) cases are exercised.
 
-#include "sdfg/transformations/offloading/rocm_offload_transform.h"
+#include "sdfg/targets/rocm/transformations/rocm_offload_transform.h"
 
 #include <gtest/gtest.h>
 

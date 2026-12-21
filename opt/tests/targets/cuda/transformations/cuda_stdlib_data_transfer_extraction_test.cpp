@@ -7,7 +7,7 @@
 #include "sdfg/structured_control_flow/sequence.h"
 #include "sdfg/targets/cuda/cuda.h"
 #include "sdfg/targets/cuda/cuda_data_offloading_node.h"
-#include "sdfg/transformations/offloading/cuda_stdlib_data_transfer_extraction.h"
+#include "sdfg/targets/cuda/transformations/cuda_stdlib_data_transfer_extraction.h"
 
 using namespace sdfg;
 

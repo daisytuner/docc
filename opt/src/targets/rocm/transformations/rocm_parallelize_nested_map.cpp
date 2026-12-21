@@ -1,4 +1,4 @@
-#include "sdfg/transformations/offloading/rocm_parallelize_nested_map.h"
+#include "sdfg/targets/rocm/transformations/rocm_parallelize_nested_map.h"
 
 #include <sdfg/analysis/loop_analysis.h>
 #include <sdfg/analysis/type_analysis.h>

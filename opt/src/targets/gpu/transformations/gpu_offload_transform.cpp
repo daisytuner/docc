@@ -1,4 +1,4 @@
-#include "sdfg/transformations/offloading/gpu_offload_transform.h"
+#include "sdfg/targets/gpu/transformations/gpu_offload_transform.h"
 
 #include <unordered_set>
 

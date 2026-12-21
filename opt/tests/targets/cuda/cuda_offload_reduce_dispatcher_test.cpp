@@ -8,7 +8,7 @@
 #include "sdfg/codegen/language_extensions/c_language_extension.h"
 #include "sdfg/data_flow/library_nodes/math/cmath/cmath_node.h"
 #include "sdfg/data_flow/tasklet.h"
-#include "sdfg/passes/offloading/reduction_shared_memory_delinearization.h"
+#include "sdfg/targets/gpu/passes/reduction_shared_memory_delinearization.h"
 #include "sdfg/serializer/json_serializer.h"
 #include "sdfg/structured_control_flow/reduce.h"
 #include "sdfg/symbolic/symbolic.h"

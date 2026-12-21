@@ -1,4 +1,4 @@
-#include "sdfg/passes/scheduler/cuda_offload_scheduler.h"
+#include "sdfg/targets/cuda/cuda_offload_scheduler.h"
 
 #include "sdfg/analysis/analysis.h"
 #include "sdfg/analysis/loop_analysis.h"

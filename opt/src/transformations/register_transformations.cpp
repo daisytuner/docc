@@ -1,10 +1,10 @@
 #include "sdfg/transformations/register_transformations.h"
 
-#include <sdfg/targets/gpu/gpu_mma_einsum_transform.h>
-#include <sdfg/targets/gpu/gpu_mma_interleave.h>
-#include <sdfg/transformations/offloading/gpu_condition_propagation.h>
-#include <sdfg/transformations/offloading/gpu_loop_reordering.h>
-#include <sdfg/transformations/offloading/gpu_offload_nested_loop.h>
+#include <sdfg/targets/gpu/transformations/gpu_mma_einsum_transform.h>
+#include <sdfg/targets/gpu/transformations/gpu_mma_interleave.h>
+#include <sdfg/targets/gpu/transformations/gpu_condition_propagation.h>
+#include <sdfg/targets/gpu/transformations/gpu_loop_reordering.h>
+#include <sdfg/targets/gpu/transformations/gpu_offload_nested_loop.h>
 #include <sdfg/transformations/redundant_zero_init_elimination.h>
 #include <sdfg/transformations/stream_k.h>
 #include "sdfg/plugins/plugins.h"

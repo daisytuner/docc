@@ -2,8 +2,8 @@
 
 #include <sstream>
 
-#include <sdfg/passes/offloading/lanes_map_predication.h>
-#include <sdfg/passes/offloading/sync_condition_propagation.h>
+#include <sdfg/targets/gpu/passes/lanes_map_predication.h>
+#include <sdfg/targets/gpu/passes/sync_condition_propagation.h>
 #include <sdfg/passes/pass.h>
 #include <sdfg/passes/symbolic/symbol_promotion.h>
 #include <sdfg/passes/symbolic/symbol_propagation.h>

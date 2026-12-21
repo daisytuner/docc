@@ -1,4 +1,4 @@
-#include "sdfg/passes/offloading/lanes_map_predication.h"
+#include "sdfg/targets/gpu/passes/lanes_map_predication.h"
 
 #include <map>
 #include <set>

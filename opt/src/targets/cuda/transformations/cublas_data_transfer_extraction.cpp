@@ -1,4 +1,4 @@
-#include "sdfg/transformations/offloading/cublas_data_transfer_extraction.h"
+#include "sdfg/targets/cuda/transformations/cublas_data_transfer_extraction.h"
 
 #include <cassert>
 #include <cstddef>

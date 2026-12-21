@@ -1,4 +1,4 @@
-#include "sdfg/passes/offloading/gpu_control_flow_offload_pass.h"
+#include "sdfg/targets/gpu/passes/gpu_control_flow_offload_pass.h"
 
 #include <string>
 #include <utility>

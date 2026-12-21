@@ -8,8 +8,8 @@
 #include "sdfg/data_flow/library_nodes/math/tensor/embedding_node.h"
 #include "sdfg/passes/dataflow/tensor_to_pointer_conversion.h"
 #include "sdfg/passes/expansion/library_node_expansion_pass.h"
-#include "sdfg/passes/offloading/cuda_library_node_expansion_pass.h"
-#include "sdfg/passes/offloading/rocm_library_node_expansion_pass.h"
+#include "sdfg/targets/cuda/passes/cuda_library_node_expansion_pass.h"
+#include "sdfg/targets/rocm/passes/rocm_library_node_expansion_pass.h"
 #include "sdfg/structured_control_flow/map.h"
 
 using namespace sdfg;

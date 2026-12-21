@@ -6,7 +6,7 @@
 #include "sdfg/codegen/utils.h"
 #include "sdfg/data_flow/library_nodes/math/tensor/reduce_ops/softmax_node.h"
 #include "sdfg/passes/dataflow/tensor_to_pointer_conversion.h"
-#include "sdfg/passes/offloading/cuda_library_node_expansion_pass.h"
+#include "sdfg/targets/cuda/passes/cuda_library_node_expansion_pass.h"
 #include "sdfg/passes/pipeline.h"
 #include "sdfg/passes/schedules/expansion_pass.h"
 #include "sdfg/targets/cuda/cuda.h"

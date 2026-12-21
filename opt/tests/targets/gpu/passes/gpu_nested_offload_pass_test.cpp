@@ -1,4 +1,4 @@
-#include "sdfg/passes/offloading/gpu_nested_offload_pass.h"
+#include "sdfg/targets/gpu/passes/gpu_nested_offload_pass.h"
 
 #include <gtest/gtest.h>
 

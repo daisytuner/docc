@@ -1,4 +1,4 @@
-#include "sdfg/transformations/offloading/gpu_condition_propagation.h"
+#include "sdfg/targets/gpu/transformations/gpu_condition_propagation.h"
 #include <set>
 #include <symengine/integer.h>
 #include <vector>

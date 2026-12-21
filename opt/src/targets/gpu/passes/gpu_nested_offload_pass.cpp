@@ -1,4 +1,4 @@
-#include "sdfg/passes/offloading/gpu_nested_offload_pass.h"
+#include "sdfg/targets/gpu/passes/gpu_nested_offload_pass.h"
 
 #include <algorithm>
 #include <cstdint>
@@ -11,7 +11,7 @@
 #include "sdfg/targets/gpu/gpu_map_utils.h"
 #include "sdfg/targets/gpu/gpu_offload_schedule_type.h"
 #include "sdfg/targets/rocm/rocm.h"
-#include "sdfg/transformations/offloading/gpu_offload_nested_loop.h"
+#include "sdfg/targets/gpu/transformations/gpu_offload_nested_loop.h"
 
 namespace sdfg {
 namespace passes {

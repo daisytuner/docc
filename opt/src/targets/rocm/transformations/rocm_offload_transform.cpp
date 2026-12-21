@@ -1,4 +1,4 @@
-#include "sdfg/transformations/offloading/rocm_offload_transform.h"
+#include "sdfg/targets/rocm/transformations/rocm_offload_transform.h"
 
 #include "sdfg/builder/structured_sdfg_builder.h"
 #include "sdfg/targets/rocm/rocm.h"

@@ -1,4 +1,4 @@
-#include "sdfg/passes/offloading/gpu_control_flow_offload_pass.h"
+#include "sdfg/targets/gpu/passes/gpu_control_flow_offload_pass.h"
 
 #include <gtest/gtest.h>
 
@@ -10,8 +10,8 @@
 #include "sdfg/builder/structured_sdfg_builder.h"
 #include "sdfg/data_flow/library_nodes/stdlib/memset.h"
 #include "sdfg/data_flow/tasklet.h"
-#include "sdfg/passes/scheduler/cuda_offload_scheduler.h"
-#include "sdfg/passes/scheduler/rocm_offload_scheduler.h"
+#include "sdfg/targets/cuda/cuda_offload_scheduler.h"
+#include "sdfg/targets/rocm/rocm_offload_scheduler.h"
 #include "sdfg/scheduling/loops/loop_scheduling_pass.h"
 #include "sdfg/structured_control_flow/block.h"
 #include "sdfg/structured_control_flow/for.h"

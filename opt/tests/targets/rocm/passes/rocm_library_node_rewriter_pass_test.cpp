@@ -3,7 +3,7 @@
 #include "sdfg/analysis/analysis.h"
 #include "sdfg/builder/structured_sdfg_builder.h"
 #include "sdfg/data_flow/library_nodes/stdlib/memset.h"
-#include "sdfg/passes/offloading/rocm_library_node_rewriter_pass.h"
+#include "sdfg/targets/rocm/passes/rocm_library_node_rewriter_pass.h"
 #include "sdfg/targets/rocm/rocm.h"
 
 using namespace sdfg;

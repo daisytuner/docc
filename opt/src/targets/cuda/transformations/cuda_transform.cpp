@@ -1,4 +1,4 @@
-#include "sdfg/transformations/offloading/cuda_transform.h"
+#include "sdfg/targets/cuda/transformations/cuda_transform.h"
 
 #include <unordered_set>
 

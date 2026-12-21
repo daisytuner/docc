@@ -3,7 +3,7 @@
 #include <memory>
 
 #include "sdfg/data_flow/library_nodes/barrier_local_node.h"
-#include "sdfg/passes/scheduler/rocm_offload_scheduler.h"
+#include "sdfg/targets/rocm/rocm_offload_scheduler.h"
 #include "sdfg/targets/gpu/barrier_local_node_dispatcher.h"
 #include "sdfg/targets/gpu/gpu_mma_fill_node.h"
 #include "sdfg/targets/gpu/gpu_mma_fragment_eltwise_add_node.h"
@@ -23,9 +23,9 @@
 #include "sdfg/targets/rocm/tiles/pipeline_node.h"
 #include "sdfg/targets/rocm/tiles/tile_copy_node.h"
 #include "sdfg/tiles/tile_target_registry.h"
-#include "sdfg/transformations/offloading/rocm_offload_transform.h"
-#include "sdfg/transformations/offloading/rocm_parallelize_nested_map.h"
-#include "sdfg/transformations/offloading/rocm_transform.h"
+#include "sdfg/targets/rocm/transformations/rocm_offload_transform.h"
+#include "sdfg/targets/rocm/transformations/rocm_parallelize_nested_map.h"
+#include "sdfg/targets/rocm/transformations/rocm_transform.h"
 
 namespace sdfg::rocm {
 

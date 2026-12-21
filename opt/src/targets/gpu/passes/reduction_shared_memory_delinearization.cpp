@@ -1,4 +1,4 @@
-#include "sdfg/passes/offloading/reduction_shared_memory_delinearization.h"
+#include "sdfg/targets/gpu/passes/reduction_shared_memory_delinearization.h"
 
 #include <algorithm>
 #include <map>

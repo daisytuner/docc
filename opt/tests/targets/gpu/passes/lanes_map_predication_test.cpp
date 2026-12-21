@@ -1,4 +1,4 @@
-#include "sdfg/passes/offloading/lanes_map_predication.h"
+#include "sdfg/targets/gpu/passes/lanes_map_predication.h"
 
 #include <gtest/gtest.h>
 
@@ -6,7 +6,7 @@
 #include "sdfg/builder/structured_sdfg_builder.h"
 #include "sdfg/data_flow/library_nodes/barrier_local_node.h"
 #include "sdfg/data_flow/tasklet.h"
-#include "sdfg/passes/offloading/reduction_shared_memory_delinearization.h"
+#include "sdfg/targets/gpu/passes/reduction_shared_memory_delinearization.h"
 #include "sdfg/serializer/json_serializer.h"
 #include "sdfg/structured_control_flow/if_else.h"
 #include "sdfg/structured_control_flow/map.h"

@@ -4,8 +4,8 @@
 
 #include "sdfg/data_flow/library_node.h"
 #include "sdfg/passes/pass.h"
-#include "sdfg/transformations/offloading/cuda_offload_transform.h"
-#include "sdfg/transformations/offloading/rocm_offload_transform.h"
+#include "sdfg/targets/cuda/transformations/cuda_offload_transform.h"
+#include "sdfg/targets/rocm/transformations/rocm_offload_transform.h"
 
 namespace sdfg {
 namespace passes {

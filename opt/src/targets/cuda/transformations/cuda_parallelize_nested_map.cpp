@@ -1,4 +1,4 @@
-#include "sdfg/transformations/offloading/cuda_parallelize_nested_map.h"
+#include "sdfg/targets/cuda/transformations/cuda_parallelize_nested_map.h"
 
 #include <sdfg/analysis/loop_analysis.h>
 #include <sdfg/analysis/type_analysis.h>

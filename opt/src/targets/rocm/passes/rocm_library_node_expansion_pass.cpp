@@ -1,4 +1,4 @@
-#include "sdfg/passes/offloading/rocm_library_node_expansion_pass.h"
+#include "sdfg/targets/rocm/passes/rocm_library_node_expansion_pass.h"
 
 #include "sdfg/data_flow/library_nodes/math/tensor/concat_node.h"
 #include "sdfg/data_flow/library_nodes/math/tensor/conv_node.h"

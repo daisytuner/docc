@@ -1,12 +1,12 @@
-#include "sdfg/passes/scheduler/cuda_offload_scheduler.h"
+#include "sdfg/targets/cuda/cuda_offload_scheduler.h"
 
 #include "sdfg/loops/passes/tiling_pass.h"
 #include "sdfg/passes/dataflow/dead_data_elimination.h"
 #include "sdfg/passes/dataflow/memlet_simplification.h"
-#include "sdfg/passes/offloading/cuda_library_node_transfer_extraction_pass.h"
-#include "sdfg/passes/offloading/gpu_control_flow_offload_pass.h"
-#include "sdfg/passes/offloading/gpu_nested_offload_pass.h"
-#include "sdfg/passes/offloading/gpu_nested_parallelization_pass.h"
+#include "sdfg/targets/cuda/passes/cuda_library_node_transfer_extraction_pass.h"
+#include "sdfg/targets/gpu/passes/gpu_control_flow_offload_pass.h"
+#include "sdfg/targets/gpu/passes/gpu_nested_offload_pass.h"
+#include "sdfg/targets/gpu/passes/gpu_nested_parallelization_pass.h"
 #include "sdfg/passes/offloading/offloading_cleanup_pass.h"
 #include "sdfg/passes/scheduler/loop_scheduler.h"
 #include "sdfg/passes/structured_control_flow/dead_cfg_elimination.h"
@@ -15,7 +15,7 @@
 #include "sdfg/structured_control_flow/reduce.h"
 #include "sdfg/symbolic/symbolic.h"
 #include "sdfg/targets/gpu/gpu_map_utils.h"
-#include "sdfg/transformations/offloading/cuda_offload_transform.h"
+#include "sdfg/targets/cuda/transformations/cuda_offload_transform.h"
 
 namespace sdfg {
 namespace passes {

@@ -1,4 +1,4 @@
-#include "sdfg/transformations/offloading/rocblas_data_transfer_extraction.h"
+#include "sdfg/targets/rocm/transformations/rocblas_data_transfer_extraction.h"
 
 #include <cassert>
 #include <cstddef>

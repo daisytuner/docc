@@ -8,7 +8,7 @@
 #include "sdfg/structured_control_flow/sequence.h"
 #include "sdfg/targets/rocm/rocm.h"
 #include "sdfg/targets/rocm/rocm_data_offloading_node.h"
-#include "sdfg/transformations/offloading/rocblas_data_transfer_extraction.h"
+#include "sdfg/targets/rocm/transformations/rocblas_data_transfer_extraction.h"
 
 using namespace sdfg;
 

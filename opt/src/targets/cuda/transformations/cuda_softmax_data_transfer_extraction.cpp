@@ -1,4 +1,4 @@
-#include "sdfg/transformations/offloading/cuda_softmax_data_transfer_extraction.h"
+#include "sdfg/targets/cuda/transformations/cuda_softmax_data_transfer_extraction.h"
 
 #include <cassert>
 

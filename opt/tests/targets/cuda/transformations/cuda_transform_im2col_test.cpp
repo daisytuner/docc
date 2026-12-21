@@ -26,7 +26,7 @@
 #include "sdfg/structured_control_flow/map.h"
 #include "sdfg/symbolic/symbolic.h"
 #include "sdfg/targets/cuda/cuda.h"
-#include "sdfg/transformations/offloading/cuda_transform.h"
+#include "sdfg/targets/cuda/transformations/cuda_transform.h"
 #include "sdfg/types/pointer.h"
 #include "sdfg/types/scalar.h"
 

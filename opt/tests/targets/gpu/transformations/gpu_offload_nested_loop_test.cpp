@@ -1,4 +1,4 @@
-#include "sdfg/transformations/offloading/gpu_offload_nested_loop.h"
+#include "sdfg/targets/gpu/transformations/gpu_offload_nested_loop.h"
 #include <gtest/gtest.h>
 
 #include <vector>
@@ -6,7 +6,7 @@
 #include "sdfg/builder/structured_sdfg_builder.h"
 #include "sdfg/data_flow/tasklet.h"
 #include "sdfg/function.h"
-#include "sdfg/passes/offloading/reduction_shared_memory_delinearization.h"
+#include "sdfg/targets/gpu/passes/reduction_shared_memory_delinearization.h"
 #include "sdfg/serializer/json_serializer.h"
 #include "sdfg/structured_control_flow/map.h"
 #include "sdfg/structured_control_flow/reduce.h"

@@ -1,4 +1,4 @@
-#include "sdfg/passes/offloading/rocm_library_node_rewriter_pass.h"
+#include "sdfg/targets/rocm/passes/rocm_library_node_rewriter_pass.h"
 #include <optional>
 
 #include "sdfg/data_flow/library_nodes/math/math.h"

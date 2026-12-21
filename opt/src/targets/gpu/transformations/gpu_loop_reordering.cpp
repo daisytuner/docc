@@ -1,4 +1,4 @@
-#include "sdfg/transformations/offloading/gpu_loop_reordering.h"
+#include "sdfg/targets/gpu/transformations/gpu_loop_reordering.h"
 
 #include <sdfg/reordering/transformations/loop_interchange.h>
 #include <vector>

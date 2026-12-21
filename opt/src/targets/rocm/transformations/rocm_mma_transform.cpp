@@ -1,4 +1,4 @@
-#include "sdfg/targets/rocm/rocm_mma_transform.h"
+#include "sdfg/targets/rocm/transformations/rocm_mma_transform.h"
 #include "sdfg/targets/gpu/gpu_mma_expander.h"
 #include "sdfg/targets/rocm/rocm.h"
 

@@ -1,7 +1,7 @@
 #include <algorithm>
 #include <ranges>
 
-#include "sdfg/targets/gpu/gpu_mma_einsum_transform.h"
+#include "sdfg/targets/gpu/transformations/gpu_mma_einsum_transform.h"
 
 #include "sdfg/analysis/loop_analysis.h"
 #include "sdfg/data_flow/library_nodes/math/tensor/matmul_node.h"

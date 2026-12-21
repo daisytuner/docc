@@ -1,7 +1,7 @@
 #pragma once
 
 #include <vector>
-#include "sdfg/passes/offloading/gpu_nested_parallelization_pass.h"
+#include "sdfg/targets/gpu/passes/gpu_nested_parallelization_pass.h"
 #include "sdfg/passes/pass.h"
 #include "sdfg/structured_control_flow/structured_loop.h"
 

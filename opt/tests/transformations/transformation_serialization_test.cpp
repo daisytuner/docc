@@ -29,12 +29,12 @@
 #include <sdfg/transformations/transformation_schema.h>
 #include <sdfg/types/type.h>
 
-#include <sdfg/transformations/offloading/cuda_parallelize_nested_map.h>
-#include <sdfg/transformations/offloading/cuda_transform.h>
-#include <sdfg/transformations/offloading/gpu_condition_propagation.h>
-#include <sdfg/transformations/offloading/gpu_loop_reordering.h>
+#include <sdfg/targets/cuda/transformations/cuda_parallelize_nested_map.h>
+#include <sdfg/targets/cuda/transformations/cuda_transform.h>
+#include <sdfg/targets/gpu/transformations/gpu_condition_propagation.h>
+#include <sdfg/targets/gpu/transformations/gpu_loop_reordering.h>
 
-#include <sdfg/targets/gpu/gpu_mma_einsum_transform.h>
+#include <sdfg/targets/gpu/transformations/gpu_mma_einsum_transform.h>
 #include <sdfg/targets/gpu/gpu_mma_fragment.h>
 #include <sdfg/targets/rocm/rocm_arch.h>
 

@@ -1,10 +1,10 @@
-#include "sdfg/passes/offloading/sync_condition_propagation.h"
+#include "sdfg/targets/gpu/passes/sync_condition_propagation.h"
 
 #include "sdfg/analysis/loop_analysis.h"
 #include "sdfg/targets/cuda/cuda.h"
 #include "sdfg/targets/gpu/gpu_map_utils.h"
 #include "sdfg/targets/gpu/gpu_schedule_type.h"
-#include "sdfg/transformations/offloading/gpu_condition_propagation.h"
+#include "sdfg/targets/gpu/transformations/gpu_condition_propagation.h"
 namespace sdfg::passes {
 
 bool SyncConditionPropagation::

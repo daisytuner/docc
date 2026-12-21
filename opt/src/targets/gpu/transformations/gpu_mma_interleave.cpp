@@ -1,4 +1,4 @@
-#include "sdfg/targets/gpu/gpu_mma_interleave.h"
+#include "sdfg/targets/gpu/transformations/gpu_mma_interleave.h"
 
 #include <algorithm>
 #include <functional>

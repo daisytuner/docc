@@ -1,4 +1,4 @@
-#include "sdfg/transformations/offloading/cuda_offload_transform.h"
+#include "sdfg/targets/cuda/transformations/cuda_offload_transform.h"
 
 #include "sdfg/builder/structured_sdfg_builder.h"
 #include "sdfg/symbolic/symbolic.h"

@@ -17,7 +17,7 @@
 #include "sdfg/function.h"
 #include "sdfg/loops/transformations/loop_tiling.h"
 #include "sdfg/memory/layout.h"
-#include "sdfg/passes/offloading/reduction_shared_memory_delinearization.h"
+#include "sdfg/targets/gpu/passes/reduction_shared_memory_delinearization.h"
 #include "sdfg/serializer/json_serializer.h"
 #include "sdfg/structured_control_flow/block.h"
 #include "sdfg/structured_control_flow/for.h"

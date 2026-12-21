@@ -1,7 +1,7 @@
 #include "sdfg/tiles/analysis/reduction_analysis.h"
 #include "sdfg/loops/transformations/loop_tiling.h"
 #include "sdfg/loops/transformations/multi_level_tiling.h"
-#include "sdfg/passes/offloading/reduction_shared_memory_delinearization.h"
+#include "sdfg/targets/gpu/passes/reduction_shared_memory_delinearization.h"
 #include "sdfg/reordering/transformations/loop_interchange.h"
 #include "sdfg/serializer/json_serializer.h"
 #include "sdfg/tiles/analysis/reduction_buffer_analysis.h"
