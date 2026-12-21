@@ -10,6 +10,7 @@ set(SOURCE_FILES
     src/util/docc_paths.cpp
     src/util/offloading_instrumentation_plan.cpp
     src/util/offloading_type_collector.cpp
+    src/util/rocm_query_arch.cpp
 )
 add_library(docc-c-compile
     ${SOURCE_FILES}

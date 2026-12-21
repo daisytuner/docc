@@ -135,6 +135,7 @@ set(TEST_FILES
     targets/gpu/gpu_tile_arrival_test.cpp
     targets/gpu/wave_map_test.cpp
     targets/gpu/wave_convergence_test.cpp
+    targets/rocm/rocm_device_query_test.cpp
     transformations/nest_annotations_test.cpp
     transformations/redundant_zero_init_elimination_test.cpp
     transformations/stream_k_test.cpp
