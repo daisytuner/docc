@@ -125,6 +125,7 @@ public:
 
     static TensorLayout deserialize_from_json(const nlohmann::json& j);
 
+    /// Whether @p strides are the row-major strides of @p shape, ignoring dimensions of extent 1.
     static bool has_linear_accesses(symbolic::MultiExpression shape, symbolic::MultiExpression strides);
 
     static bool has_linear_accesses_no_padding(
