@@ -593,7 +593,7 @@ TEST(MatMulTest, MatMul_InputTypeMismatch_Throws) {
     EXPECT_THROW(sdfg.validate(), InvalidSDFGException);
 }
 
-TEST(MatMulTest, MatMul_WiderAccumulator_NotExpandedInPlace) {
+TEST(MatMulTest, MatMul_WiderAccumulator_SumsInABufferOfItsType) {
     builder::StructuredSDFGBuilder builder("sdfg_matmul_wide_acc", FunctionType_CPU);
     auto& sdfg = builder.subject();
     auto& matmul = add_typed_matmul(
@@ -609,7 +609,65 @@ TEST(MatMulTest, MatMul_WiderAccumulator_NotExpandedInPlace) {
     analysis::AnalysisManager analysis_manager(builder.subject());
     auto naive = passes::expansion::
         expand_single_node(builder, analysis_manager, block_of(matmul), matmul, math::tensor::MatMulNaiveExpander());
-    EXPECT_FALSE(naive.expanded);
+    EXPECT_TRUE(naive.expanded);
+    EXPECT_NO_THROW(sdfg.validate());
+}
+
+TEST(MatMulTest, MatMul_Int8SummedInInt32IntoFloat_ConvertsTheBuffer) {
+    builder::StructuredSDFGBuilder builder("sdfg_matmul_int8_float", FunctionType_CPU);
+    auto& sdfg = builder.subject();
+    auto& matmul = add_typed_matmul(
+        builder,
+        types::PrimitiveType::Int8,
+        types::PrimitiveType::Float,
+        {types::PrimitiveType::Int8, types::PrimitiveType::Int32, types::PrimitiveType::Float}
+    );
+    EXPECT_NO_THROW(sdfg.validate());
+
+    analysis::AnalysisManager analysis_manager(builder.subject());
+    auto naive = passes::expansion::
+        expand_single_node(builder, analysis_manager, block_of(matmul), matmul, math::tensor::MatMulNaiveExpander());
+    ASSERT_TRUE(naive.expanded);
+    EXPECT_NO_THROW(sdfg.validate());
+    EXPECT_TRUE(has_tasklet(sdfg.root(), data_flow::TaskletCode::int_mul));
+    EXPECT_TRUE(has_tasklet(sdfg.root(), data_flow::TaskletCode::int_add));
+
+    // Malloc, init, accumulate, convert into Y, free: the products sum in an Int32 buffer.
+    structured_control_flow::Sequence* expansion = nullptr;
+    for (size_t i = 0; i < sdfg.root().size(); i++) {
+        expansion = expansion ? expansion : dynamic_cast<structured_control_flow::Sequence*>(&sdfg.root().at(i));
+    }
+    ASSERT_NE(expansion, nullptr);
+    ASSERT_EQ(expansion->size(), 5);
+    auto library_code = [&](size_t index) {
+        auto& block = dynamic_cast<structured_control_flow::Block&>(expansion->at(index));
+        return (*block.dataflow().library_nodes().begin())->code().value();
+    };
+    EXPECT_EQ(library_code(0), "Malloc");
+    EXPECT_EQ(library_code(4), "Free");
+    std::string buffer;
+    for (auto& name : sdfg.containers()) {
+        if (name.starts_with("_acc")) {
+            buffer = name;
+        }
+    }
+    ASSERT_FALSE(buffer.empty());
+    EXPECT_EQ(sdfg.type(buffer).primitive_type(), types::PrimitiveType::Int32);
+    auto& conversion = dynamic_cast<structured_control_flow::Map&>(expansion->at(3));
+    auto& inner = dynamic_cast<structured_control_flow::Map&>(conversion.root().at(0));
+    auto& block = dynamic_cast<structured_control_flow::Block&>(inner.root().at(0));
+    std::set<std::string> read, written;
+    for (auto& memlet : block.dataflow().edges()) {
+        if (auto* src = dynamic_cast<const data_flow::AccessNode*>(&memlet.src())) {
+            read.insert(src->data());
+        }
+        if (auto* dst = dynamic_cast<const data_flow::AccessNode*>(&memlet.dst())) {
+            written.insert(dst->data());
+        }
+    }
+    EXPECT_EQ(read, std::set<std::string>{buffer});
+    EXPECT_EQ(written.size(), 1);
+    EXPECT_FALSE(written.contains(buffer));
 }
 
 TEST(MatMulTest, MatMul_Types_SerializationRoundTrip) {
@@ -884,4 +942,41 @@ TEST(MatMulTest, MatMul_Accumulate_AlwaysSkipsTheInit) {
     );
     auto& sequence = dyn_cast<structured_control_flow::Sequence&>(sdfg.root().at(0));
     EXPECT_EQ(sequence.size(), 1);
+}
+
+TEST(MatMulTest, MatMul_Accumulate_WiderAccumulatorStartsFromY) {
+    builder::StructuredSDFGBuilder builder("sdfg_matmul_accumulate_wide", FunctionType_CPU);
+    auto& sdfg = builder.subject();
+    auto& matmul = add_typed_matmul(
+        builder,
+        types::PrimitiveType::Int8,
+        types::PrimitiveType::Float,
+        {types::PrimitiveType::Int8, types::PrimitiveType::Int32, types::PrimitiveType::Float}
+    );
+    matmul.set_accumulate(symbolic::__true__());
+
+    analysis::AnalysisManager analysis_manager(sdfg);
+    ASSERT_TRUE(
+        passes::expansion::
+            expand_single_node(builder, analysis_manager, block_of(matmul), matmul, math::tensor::MatMulNaiveExpander())
+                .expanded
+    );
+    EXPECT_NO_THROW(sdfg.validate());
+
+    // Malloc, init, accumulate, convert, free: the init copies Y into the buffer unconditionally.
+    std::vector<structured_control_flow::IfElse*> branches;
+    collect_branches(sdfg.root(), branches);
+    EXPECT_TRUE(branches.empty());
+    auto& sequence = dyn_cast<structured_control_flow::Sequence&>(sdfg.root().at(0));
+    ASSERT_EQ(sequence.size(), 5);
+    auto& init_i = dyn_cast<structured_control_flow::StructuredLoop&>(sequence.at(1));
+    auto& init_j = dyn_cast<structured_control_flow::StructuredLoop&>(init_i.root().at(0));
+    auto& init = dyn_cast<structured_control_flow::Block&>(init_j.root().at(0));
+    std::set<std::string> read;
+    for (auto& memlet : init.dataflow().edges()) {
+        if (auto* src = dynamic_cast<const data_flow::AccessNode*>(&memlet.src())) {
+            read.insert(src->data());
+        }
+    }
+    EXPECT_EQ(read, std::set<std::string>{"y"});
 }
