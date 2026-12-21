@@ -30,9 +30,9 @@ namespace transformations {
 /**
  * @brief Local-storage transformation.
  *
- * Relocates a compile-time-bounded region (a *tile*) of a large pointer container
- * into a small, densely packed, contiguous local buffer whose storage space is
- * derived from the schedule (see @ref tiles::LocalityPlan::required_space).
+ * Relocates a compile-time-bounded region (a *tile*) of a large pointer or array
+ * container into a small, densely packed, contiguous local buffer whose storage
+ * space is derived from the schedule (see @ref tiles::LocalityPlan::required_space).
  *
  */
 class LocalStorage : public Transformation {

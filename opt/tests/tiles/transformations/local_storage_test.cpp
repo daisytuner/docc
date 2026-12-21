@@ -2,6 +2,8 @@
 
 #include <gtest/gtest.h>
 
+#include <set>
+
 #include "sdfg/memory/pointer.h"
 
 #include "sdfg/analysis/analysis.h"
@@ -4305,4 +4307,71 @@ TEST(LocalStorageTest, Apply_GEMMTransposedOperand_Packed) {
     EXPECT_TRUE(symbolic::eq(outer->num_elements(), symbolic::integer(k)));
 
     ASSERT_NO_THROW(builder.subject().validate());
+}
+
+namespace {
+
+/// for i < 4: for j < 16: for k < 8: out[128 * i + 8 * j + k] = L[j][k], L a 16 x 8 array of the program.
+struct LocalArray {
+    builder::StructuredSDFGBuilder builder{"ls_local_array", FunctionType_CPU};
+    types::Scalar element{types::PrimitiveType::Int8};
+    types::Array local{types::Array(element, symbolic::integer(8)), symbolic::integer(16)};
+    structured_control_flow::StructuredLoop* loop = nullptr;
+    data_flow::AccessNode* read = nullptr;
+
+    LocalArray() {
+        types::Scalar counter(types::PrimitiveType::Int64);
+        types::Pointer pointer(element);
+        for (auto* name : {"i", "j", "k"}) {
+            builder.add_container(name, counter);
+        }
+        builder.add_container("L", local);
+        builder.add_container("out", pointer, true);
+        auto i = symbolic::symbol("i");
+        auto j = symbolic::symbol("j");
+        auto k = symbolic::symbol("k");
+        auto add_loop = [&](structured_control_flow::Sequence& parent,
+                            symbolic::Symbol counter,
+                            int count) -> structured_control_flow::For& {
+            return builder.add_for(
+                parent,
+                counter,
+                symbolic::Lt(counter, symbolic::integer(count)),
+                symbolic::zero(),
+                symbolic::add(counter, symbolic::one())
+            );
+        };
+        auto& outer = add_loop(builder.subject().root(), i, 4);
+        auto& rows = add_loop(outer.root(), j, 16);
+        auto& columns = add_loop(rows.root(), k, 8);
+        loop = &outer;
+        auto& block = builder.add_block(columns.root());
+        read = &builder.add_access(block, "L");
+        auto& assign = builder.add_tasklet(block, data_flow::TaskletCode::assign, "_out", {"_in"});
+        builder.add_computational_memlet(block, *read, assign, "_in", {j, k}, local);
+        auto index = symbolic::
+            add(symbolic::add(symbolic::mul(symbolic::integer(128), i), symbolic::mul(symbolic::integer(8), j)), k);
+        builder.add_computational_memlet(block, assign, "_out", builder.add_access(block, "out"), {index}, pointer);
+    }
+};
+
+} // namespace
+
+TEST(LocalStorageTest, StagesAnArrayOfTheProgram) {
+    LocalArray program;
+    analysis::AnalysisManager am(program.builder.subject());
+    transformations::LocalStorage stage(*program.loop, *program.read);
+    ASSERT_TRUE(stage.can_be_applied(program.builder, am));
+    stage.apply(program.builder, am);
+
+    auto& sdfg = program.builder.subject();
+    EXPECT_EQ(sdfg.type(stage.local_container()).print(), program.local.print());
+    // The copy into the buffer runs before the loop.
+    auto& copy = dynamic_cast<structured_control_flow::Block&>(sdfg.root().at(0));
+    std::set<std::string> copied;
+    for (auto* access : copy.dataflow().data_nodes()) {
+        copied.insert(access->data());
+    }
+    EXPECT_EQ(copied, (std::set<std::string>{"L", stage.local_container()}));
+    EXPECT_NO_THROW(sdfg.validate());
 }
