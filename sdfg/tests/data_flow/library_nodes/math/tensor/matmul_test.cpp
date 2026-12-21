@@ -782,3 +782,106 @@ TEST(MatMulTest, MatMul_LayoutYSymbols_CollectedAndReplaced) {
     matmul.replace(symbolic::ExpressionMapping{{q, p}});
     EXPECT_TRUE(symbolic::eq(matmul.layout_y().offset(), symbolic::mul(p, symbolic::integer(24))));
 }
+
+namespace {
+
+/// The IfElse nodes under @p node, outermost first.
+void collect_branches(structured_control_flow::ControlFlowNode& node, std::vector<structured_control_flow::IfElse*>& out) {
+    if (auto* branches = dynamic_cast<structured_control_flow::IfElse*>(&node)) {
+        out.push_back(branches);
+        for (size_t i = 0; i < branches->size(); i++) {
+            collect_branches(branches->at(i).first, out);
+        }
+    } else if (auto* sequence = dynamic_cast<structured_control_flow::Sequence*>(&node)) {
+        for (size_t i = 0; i < sequence->size(); i++) {
+            collect_branches(sequence->at(i), out);
+        }
+    } else if (auto* loop = dynamic_cast<structured_control_flow::StructuredLoop*>(&node)) {
+        collect_branches(loop->root(), out);
+    }
+}
+
+} // namespace
+
+TEST(MatMulTest, MatMul_Accumulate_SerializationRoundTripAndReplace) {
+    builder::StructuredSDFGBuilder builder("sdfg_matmul_accumulate", FunctionType_CPU);
+    builder.add_container("p", types::Scalar(types::PrimitiveType::Int64));
+    auto& matmul = add_typed_matmul(
+        builder,
+        types::PrimitiveType::Float,
+        types::PrimitiveType::Float,
+        math::tensor::ContractionTypes::uniform(types::PrimitiveType::Float)
+    );
+    auto p = symbolic::symbol("p");
+    matmul.set_accumulate(symbolic::Lt(symbolic::zero(), p));
+    EXPECT_TRUE(matmul.symbols().contains(p));
+
+    serializer::JSONSerializer serializer;
+    auto j = serializer.serialize(builder.subject());
+    auto restored = serializer.deserialize(j);
+    auto* copy = find_matmul(restored->root());
+    ASSERT_NE(copy, nullptr);
+    EXPECT_TRUE(symbolic::eq(copy->accumulate(), symbolic::Lt(symbolic::zero(), p)));
+
+    auto q = symbolic::symbol("q");
+    matmul.replace(p, q);
+    EXPECT_TRUE(symbolic::eq(matmul.accumulate(), symbolic::Lt(symbolic::zero(), q)));
+}
+
+TEST(MatMulTest, MatMul_Accumulate_NaiveInitializesOnlyWhereItOverwrites) {
+    builder::StructuredSDFGBuilder builder("sdfg_matmul_accumulate_naive", FunctionType_CPU);
+    auto& sdfg = builder.subject();
+    builder.add_container("p", types::Scalar(types::PrimitiveType::Int64), true);
+    auto& matmul = add_typed_matmul(
+        builder,
+        types::PrimitiveType::Float,
+        types::PrimitiveType::Float,
+        math::tensor::ContractionTypes::uniform(types::PrimitiveType::Float)
+    );
+    auto accumulate = symbolic::Lt(symbolic::zero(), symbolic::symbol("p"));
+    matmul.set_accumulate(accumulate);
+    EXPECT_NE(matmul.pointer_access_type(math::tensor::MatMulNode::Y_INPUT_IDX), nullptr);
+
+    analysis::AnalysisManager analysis_manager(sdfg);
+    auto& block = block_of(matmul);
+    EXPECT_FALSE(
+        passes::expansion::expand_single_node(builder, analysis_manager, block, matmul, math::tensor::MatMulBlasExpander())
+            .expanded
+    );
+    ASSERT_TRUE(
+        passes::expansion::expand_single_node(builder, analysis_manager, block, matmul, math::tensor::MatMulNaiveExpander())
+            .expanded
+    );
+    EXPECT_NO_THROW(sdfg.validate());
+
+    // The zero init is guarded by !accumulate and no longer certified as ZeroInit.
+    std::vector<structured_control_flow::IfElse*> branches;
+    collect_branches(sdfg.root(), branches);
+    ASSERT_EQ(branches.size(), 1);
+    ASSERT_EQ(branches[0]->size(), 1);
+    EXPECT_TRUE(symbolic::eq(branches[0]->at(0).second, symbolic::Not(accumulate)));
+    auto& sequence = dyn_cast<structured_control_flow::Sequence&>(sdfg.root().at(0));
+    auto& init = dyn_cast<structured_control_flow::StructuredLoop&>(sequence.at(0));
+    EXPECT_FALSE(structured_control_flow::ScheduleType_ZeroInit::is_set(init.schedule_type()));
+}
+
+TEST(MatMulTest, MatMul_Accumulate_AlwaysSkipsTheInit) {
+    builder::StructuredSDFGBuilder builder("sdfg_matmul_accumulate_always", FunctionType_CPU);
+    auto& sdfg = builder.subject();
+    auto& matmul = add_typed_matmul(
+        builder,
+        types::PrimitiveType::Float,
+        types::PrimitiveType::Float,
+        math::tensor::ContractionTypes::uniform(types::PrimitiveType::Float)
+    );
+    matmul.set_accumulate(symbolic::__true__());
+
+    analysis::AnalysisManager analysis_manager(sdfg);
+    ASSERT_TRUE(
+        passes::expansion::
+            expand_single_node(builder, analysis_manager, block_of(matmul), matmul, math::tensor::MatMulNaiveExpander())
+                .expanded
+    );
+    auto& sequence = dyn_cast<structured_control_flow::Sequence&>(sdfg.root().at(0));
+    EXPECT_EQ(sequence.size(), 1);
+}
