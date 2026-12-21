@@ -1074,6 +1074,30 @@ bool null_safe_eq(const Expression lhs, const Expression rhs) {
     }
 }
 
+std::optional<int64_t> constant(const Expression expr) {
+    if (expr.is_null()) {
+        return std::nullopt;
+    }
+    auto expanded = SymEngine::is_a<SymEngine::Integer>(*expr) ? expr : symbolic::expand(expr);
+    if (!SymEngine::is_a<SymEngine::Integer>(*expanded)) {
+        return std::nullopt;
+    }
+    auto& value = SymEngine::down_cast<const SymEngine::Integer&>(*expanded).as_integer_class();
+    // SymEngine reads only C longs, 32 bits on LLP64: split the value into high * 2^32 + low, low in [0, 2^32). It
+    // fits 64 bits exactly if high fits 32.
+    SymEngine::integer_class radix, high, low;
+    SymEngine::mp_pow_ui(radix, SymEngine::integer_class(2), 32);
+    SymEngine::mp_fdiv_qr(high, low, value, radix);
+    SymEngine::integer_class lowest(std::numeric_limits<int32_t>::min());
+    SymEngine::integer_class highest(std::numeric_limits<int32_t>::max());
+    if (high < lowest || high > highest) {
+        return std::nullopt;
+    }
+    auto bits = (static_cast<uint64_t>(static_cast<int64_t>(SymEngine::mp_get_si(high))) << 32) |
+                static_cast<uint64_t>(SymEngine::mp_get_ui(low));
+    return static_cast<int64_t>(bits);
+}
+
 bool uses(const Expression expr, const Symbol sym) {
     return SymEngine::has_symbol(*expr, *sym);
 };

@@ -2,6 +2,8 @@
 
 #include <gtest/gtest.h>
 
+#include <limits>
+
 using namespace sdfg;
 
 TEST(SymbolicTest, Symbols) {
@@ -211,4 +213,31 @@ TEST(SymbolicTest, OverapproximateMaxKeepsSymbolicArguments) {
     // With every argument constant, the largest one bounds the max.
     auto c = symbolic::overapproximate(symbolic::max(symbolic::integer(8), symbolic::integer(16)));
     EXPECT_TRUE(symbolic::eq(c, symbolic::integer(16)));
+}
+
+TEST(SymbolicTest, ConstantReadsConstantIntegersThatFit) {
+    EXPECT_EQ(symbolic::constant(symbolic::integer(-7)), -7);
+    EXPECT_EQ(symbolic::constant(symbolic::symbol("i")), std::nullopt);
+    EXPECT_EQ(symbolic::constant(symbolic::Expression()), std::nullopt);
+    EXPECT_EQ(symbolic::constant(symbolic::mul(symbolic::integer(2), symbolic::symbol("i"))), std::nullopt);
+    auto i = symbolic::symbol("i");
+    auto two = symbolic::
+        sub(symbolic::mul(symbolic::integer(2), symbolic::add(i, symbolic::one())),
+            symbolic::mul(symbolic::integer(2), i));
+    EXPECT_EQ(symbolic::constant(two), 2);
+    auto huge = SymEngine::pow(SymEngine::integer(2), SymEngine::integer(80));
+    EXPECT_EQ(symbolic::constant(huge), std::nullopt);
+}
+
+TEST(SymbolicTest, ConstantReadsEvery64BitInteger) {
+    // Built from strings, so that no step depends on the width of a C long (32 bits on LLP64).
+    auto literal = [](const std::string& digits) {
+        return SymEngine::integer(SymEngine::integer_class(digits));
+    };
+    EXPECT_EQ(symbolic::constant(literal("5000000000")), int64_t{5000000000});
+    EXPECT_EQ(symbolic::constant(literal("-5000000001")), int64_t{-5000000001});
+    EXPECT_EQ(symbolic::constant(literal("9223372036854775807")), std::numeric_limits<int64_t>::max());
+    EXPECT_EQ(symbolic::constant(literal("-9223372036854775808")), std::numeric_limits<int64_t>::min());
+    EXPECT_EQ(symbolic::constant(literal("9223372036854775808")), std::nullopt);
+    EXPECT_EQ(symbolic::constant(literal("-9223372036854775809")), std::nullopt);
 }
