@@ -232,6 +232,7 @@ TYPED_TEST(GPUOffloadSweepTest, LocalsMoveToLocalDeviceStorage) {
     types::Scalar f32(types::PrimitiveType::Float);
     builder.add_container("i", types::Scalar(types::PrimitiveType::Int64));
     builder.add_container("t", f32);
+    builder.add_container("s", types::Scalar(types::StorageType::NV_Shared(), 0, "", types::PrimitiveType::Float));
     builder.add_container("A", types::Pointer(f32), /*is_argument=*/true);
 
     auto i = symbolic::symbol("i");
@@ -248,6 +249,10 @@ TYPED_TEST(GPUOffloadSweepTest, LocalsMoveToLocalDeviceStorage) {
     auto& set = builder.add_tasklet(init, data_flow::TaskletCode::assign, "out_", {"in_"});
     builder.add_computational_memlet(init, zero, set, "in_", {}, f32);
     builder.add_computational_memlet(init, set, "out_", builder.add_access(init, "t"), {}, f32);
+    auto& shared = builder.add_block(map.root());
+    auto& stage = builder.add_tasklet(shared, data_flow::TaskletCode::assign, "out_", {"in_"});
+    builder.add_computational_memlet(shared, builder.add_access(shared, "t"), stage, "in_", {}, f32);
+    builder.add_computational_memlet(shared, stage, "out_", builder.add_access(shared, "s"), {}, f32);
     auto& store = builder.add_block(map.root());
     auto& copy = builder.add_tasklet(store, data_flow::TaskletCode::assign, "out_", {"in_"});
     builder.add_computational_memlet(store, builder.add_access(store, "t"), copy, "in_", {}, f32);
@@ -261,6 +266,8 @@ TYPED_TEST(GPUOffloadSweepTest, LocalsMoveToLocalDeviceStorage) {
     auto expected = std::is_same_v<TypeParam, CUDAOffloadTransform> ? types::StorageType::NV_Generic()
                                                                     : types::StorageType::AMD_Generic();
     EXPECT_EQ(builder.subject().storage_type("t"), expected);
+    // Locals already in device storage keep their placement.
+    EXPECT_EQ(builder.subject().storage_type("s"), types::StorageType::NV_Shared());
 }
 
 // --- Grid target levels: positive (within limit) ---------------------------
