@@ -244,6 +244,10 @@ std::unique_ptr<Scop> ScopBuilder::build(analysis::AnalysisManager& analysis_man
                 if (meta && meta->invalidated_after()) {
                     continue;
                 }
+                if (auto access = dynamic_cast<const data_flow::AccessNode*>(&memlet.src());
+                    access && fills(*node, memlet, access->data())) {
+                    continue;
+                }
                 if (auto access = dynamic_cast<const data_flow::AccessNode*>(&memlet.src())) {
                     this->linear_containers_.insert(access->data());
                 }
@@ -556,8 +560,16 @@ void ScopBuilder::add_footprints(
         );
         return;
     }
-    // Releasing the memory orders the node after every access to it, like a write of all its elements.
+    // Releasing the memory orders the node after every access to it, like a write of all its elements; so does
+    // filling a transient, which may reach any of its elements, whatever shape the others address it in.
     bool exact = false;
+    if (fills(node, memlet, data)) {
+        auto* access = add_access(statement, AccessType::WRITE, footprint(nullptr, exact), data, &memlet, false);
+        if (access) {
+            this->whole_container_accesses_.insert(access);
+        }
+        return;
+    }
     if (meta->invalidated_after()) {
         auto* access = add_access(statement, AccessType::WRITE, footprint(nullptr, exact), data, &memlet, true);
         if (access) {
@@ -581,6 +593,12 @@ void ScopBuilder::add_footprints(
             add_access(statement, AccessType::WRITE, relation, data, &memlet, must);
         }
     }
+}
+
+bool ScopBuilder::fills(const data_flow::LibraryNode& node, const data_flow::Memlet& memlet, const std::string& data) const {
+    auto meta = node.pointer_access_type(memlet);
+    return meta && !meta->invalidated_after() && !meta->may_contain_reads() && meta->may_contain_writes() &&
+           sdfg_.is_transient(data);
 }
 
 std::string ScopBuilder::parameter_prefix() const {
