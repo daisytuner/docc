@@ -8,6 +8,7 @@ FetchContent_MakeAvailable(googletest)
 
 set(TEST_FILES
     passes/rpc/rpc_loop_opt_test.cpp
+    scheduling/remote_sdfg_scheduler_test.cpp
     transformations/rpc_node_transform_test.cpp
     test.cpp
 )
