@@ -90,6 +90,8 @@ set(TEST_FILES
     passes/redundant_load_elimination_pass_test.cpp
     passes/redundant_zero_init_elimination_pass_test.cpp
     passes/scalar_promotion_pass_test.cpp
+    scheduling/machine_model_test.cpp
+    scheduling/sdfg_schedule_test.cpp
     scheduling/target_scheduling_test.cpp
     targets/cuda/blas/cublas_test.cpp
     targets/cuda/cuda_graph_capture_test.cpp
