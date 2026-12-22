@@ -633,6 +633,14 @@ int64_t integer_coefficient(const Expression term);
 bool has_integer_coefficients(const Expression expr);
 
 /**
+ * @brief Folds the `idiv(a, c)` and `imod(a, c)` with a positive literal `c` that need no symbol's value
+ *
+ * Folds them where every term of the expanded `a` is a multiple of `c`, or `a` is a literal, e.g.
+ * `idiv(32*t + 32, 32)` to `t + 1` and `imod(64*t, 32)` to 0; `idiv(t, 32)` stays.
+ */
+Expression fold_integer_divisions(Expression expr);
+
+/**
  * @brief Tests structural equality of two expressions
  * @param lhs First expression
  * @param rhs Second expression

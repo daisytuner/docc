@@ -448,3 +448,29 @@ TEST(IntegerDivisionTest, IslEncodingMatchesC) {
     }
     isl_ctx_free(ctx);
 }
+
+TEST(IntegerDivisionTest, FoldsDivisionsOfExactMultiplesAndLiterals) {
+    auto t = symbolic::symbol("t");
+    auto c = symbolic::integer(32);
+    auto plus_one = symbolic::add(symbolic::mul(c, t), c);
+    EXPECT_TRUE(
+        symbolic::eq(symbolic::fold_integer_divisions(symbolic::div(plus_one, c)), symbolic::add(t, symbolic::one()))
+    );
+    EXPECT_TRUE(
+        symbolic::
+            eq(symbolic::fold_integer_divisions(symbolic::mod(symbolic::mul(symbolic::integer(64), t), c)),
+               symbolic::zero())
+    );
+    // A literal folds as C does; a dividend that is no multiple stays.
+    auto literal = SymEngine::function_symbol("imod", {symbolic::integer(3), symbolic::integer(2)});
+    EXPECT_TRUE(symbolic::eq(symbolic::fold_integer_divisions(literal), symbolic::one()));
+    auto inexact = symbolic::div(t, c);
+    EXPECT_TRUE(symbolic::eq(symbolic::fold_integer_divisions(inexact), inexact));
+    // Folding reaches divisions nested in a larger expression.
+    auto nested = symbolic::add(symbolic::symbol("u"), symbolic::div(plus_one, c));
+    EXPECT_TRUE(
+        symbolic::
+            eq(symbolic::fold_integer_divisions(nested),
+               symbolic::expand(symbolic::add(symbolic::symbol("u"), symbolic::add(t, symbolic::one()))))
+    );
+}
