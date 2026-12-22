@@ -53,7 +53,8 @@ TTDataOffloadingNode::TTDataOffloadingNode(
           allocation_handling,
           size
       ),
-      blocking_(blocking), page_size_(page_size), cq_no_(cq_no), device_handle_(device_handle) {}
+      blocking_(blocking), page_size_(page_size), cq_no_(cq_no), device_handle_(device_handle) {
+}
 
 void TTDataOffloadingNode::validate(const Function& function) const {
     // Prevent copy-in and free
@@ -67,13 +68,21 @@ void TTDataOffloadingNode::validate(const Function& function) const {
     }
 }
 
-bool TTDataOffloadingNode::blocking() const { return this->blocking_; }
+bool TTDataOffloadingNode::blocking() const {
+    return this->blocking_;
+}
 
-const symbolic::Expression TTDataOffloadingNode::page_size() const { return this->page_size_; }
+const symbolic::Expression TTDataOffloadingNode::page_size() const {
+    return this->page_size_;
+}
 
-int TTDataOffloadingNode::cq_no() const { return this->cq_no_; }
+int TTDataOffloadingNode::cq_no() const {
+    return this->cq_no_;
+}
 
-std::string TTDataOffloadingNode::device_handle() const { return this->device_handle_; }
+std::string TTDataOffloadingNode::device_handle() const {
+    return this->device_handle_;
+}
 
 const symbolic::Expression TTDataOffloadingNode::alloc_size() const {
     auto size = this->size();
@@ -159,10 +168,12 @@ bool TTDataOffloadingNode::is_same_target(const offloading::DataOffloadingNode& 
 TTDataOffloadingNodeDispatcher::TTDataOffloadingNodeDispatcher(
     codegen::LanguageExtension& language_extension,
     const Function& function,
+    analysis::AnalysisManager& analysis_manager,
     const data_flow::DataFlowGraph& data_flow_graph,
     const data_flow::LibraryNode& node
 )
-    : codegen::LibraryNodeDispatcher(language_extension, function, data_flow_graph, node) {}
+    : codegen::LibraryNodeDispatcher(language_extension, function, analysis_manager, data_flow_graph, node) {
+}
 
 void TTDataOffloadingNodeDispatcher::dispatch_enqueue_read_safe(
     codegen::LanguageExtension& language_extension,

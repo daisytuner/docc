@@ -250,10 +250,12 @@ std::vector<const data_flow::AccessNode*> static find_gemm_access_nodes(
 GEMMNodeDispatcher_ETSOC_WithTransfers::GEMMNodeDispatcher_ETSOC_WithTransfers(
     codegen::LanguageExtension& language_extension,
     const Function& function,
+    analysis::AnalysisManager& analysis_manager,
     const data_flow::DataFlowGraph& data_flow_graph,
     const math::blas::GEMMNode& node
 )
-    : LibraryNodeDispatcherBase(language_extension, function, data_flow_graph, node) {}
+    : LibraryNodeDispatcherBase(language_extension, function, analysis_manager, data_flow_graph, node) {
+}
 
 void GEMMNodeDispatcher_ETSOC_WithTransfers::dispatch(
     codegen::PrettyPrinter& stream,

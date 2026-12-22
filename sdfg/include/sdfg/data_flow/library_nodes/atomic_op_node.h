@@ -225,6 +225,7 @@ protected:
     AtomicScalarOpNodeDispatcher(
         codegen::LanguageExtension& language_extension,
         const Function& function,
+        analysis::AnalysisManager& analysis_manager,
         const data_flow::DataFlowGraph& data_flow_graph,
         const data_flow::AtomicScalarOpNode& node
     );
@@ -235,10 +236,11 @@ public:
     AtomicScalarOpCPUNodeDispatcher(
         codegen::LanguageExtension& language_extension,
         const Function& function,
+        analysis::AnalysisManager& analysis_manager,
         const data_flow::DataFlowGraph& data_flow_graph,
         const data_flow::AtomicScalarOpNode& node
     )
-        : AtomicScalarOpNodeDispatcher(language_extension, function, data_flow_graph, node) {
+        : AtomicScalarOpNodeDispatcher(language_extension, function, analysis_manager, data_flow_graph, node) {
     }
 
     void dispatch_code_with_edges(
@@ -253,10 +255,11 @@ public:
     AtomicScalarOpGPUNodeDispatcher(
         codegen::LanguageExtension& language_extension,
         const Function& function,
+        analysis::AnalysisManager& analysis_manager,
         const data_flow::DataFlowGraph& data_flow_graph,
         const data_flow::AtomicScalarOpNode& node
     )
-        : AtomicScalarOpNodeDispatcher(language_extension, function, data_flow_graph, node) {
+        : AtomicScalarOpNodeDispatcher(language_extension, function, analysis_manager, data_flow_graph, node) {
     }
 
 public:

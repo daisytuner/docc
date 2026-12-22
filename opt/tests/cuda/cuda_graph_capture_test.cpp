@@ -8,6 +8,7 @@
 #include <unordered_set>
 #include <vector>
 
+#include "sdfg/analysis/analysis.h"
 #include "sdfg/builder/structured_sdfg_builder.h"
 #include "sdfg/codegen/code_snippet_factory.h"
 #include "sdfg/codegen/language_extensions/c_language_extension.h"
@@ -96,9 +97,11 @@ void dispatch_offload(
     );
 
     codegen::CLanguageExtension language_extension(builder.subject());
+    analysis::AnalysisManager analysis_manager(builder.subject());
     codegen::PrettyPrinter stream;
     codegen::PrettyPrinter globals;
-    CUDADataOffloadingNodeDispatcher dispatcher(language_extension, builder.subject(), block.dataflow(), node);
+    CUDADataOffloadingNodeDispatcher
+        dispatcher(language_extension, builder.subject(), analysis_manager, block.dataflow(), node);
     dispatcher.dispatch(stream, globals, out.factory);
     out.code = stream.str();
 }
@@ -159,7 +162,8 @@ void dispatch_gemm(Generated& out, const data_flow::ImplementationType& impl, bo
     ASSERT_NE(dispatcher_fn, nullptr);
 
     codegen::CLanguageExtension language_extension(sdfg);
-    auto dispatcher = dispatcher_fn(language_extension, sdfg, block.dataflow(), gemm_node);
+    analysis::AnalysisManager analysis_manager(sdfg);
+    auto dispatcher = dispatcher_fn(language_extension, sdfg, analysis_manager, block.dataflow(), gemm_node);
     codegen::PrettyPrinter stream;
     codegen::PrettyPrinter globals;
     ASSERT_NO_THROW(dispatcher->dispatch(stream, globals, out.factory));
