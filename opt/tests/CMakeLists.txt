@@ -67,6 +67,7 @@ set(TEST_FILES
     loops/transformations/unroll_transform_test.cpp
     loops/transformations/vectorize_transform_test.cpp
     code_motion/transformations/block_fission_test.cpp
+    code_motion/transformations/block_split_test.cpp
     code_motion/transformations/hoist_allocation_test.cpp
     code_motion/passes/code_motion_test.cpp
     code_motion/transformations/hoist_child_test.cpp
