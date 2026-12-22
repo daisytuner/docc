@@ -2,12 +2,12 @@
 
 #include <sstream>
 
-#include <sdfg/targets/gpu/passes/lanes_map_predication.h>
-#include <sdfg/targets/gpu/passes/sync_condition_propagation.h>
 #include <sdfg/passes/pass.h>
 #include <sdfg/passes/symbolic/symbol_promotion.h>
 #include <sdfg/passes/symbolic/symbol_propagation.h>
 #include <sdfg/scheduling/loops/loop_scheduling_pass.h>
+#include <sdfg/targets/gpu/passes/lanes_map_predication.h>
+#include <sdfg/targets/gpu/passes/sync_condition_propagation.h>
 #include <sdfg/tiles/transformations/tile_guard_normalization.h>
 #include <sdfg/transformations/recorder.h>
 

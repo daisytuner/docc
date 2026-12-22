@@ -13,9 +13,7 @@ class ROCMLanguageExtension : public sdfg::codegen::CStyleLanguageExtension {
     const rocm::RocmArch* arch_;
 
 public:
-    ROCMLanguageExtension(
-        sdfg::Function& function, const rocm::RocmArch* arch, const std::string& external_prefix = ""
-    )
+    ROCMLanguageExtension(sdfg::Function& function, const rocm::RocmArch* arch, const std::string& external_prefix = "")
         : CStyleLanguageExtension(function, external_prefix), arch_(arch) {
     }
 

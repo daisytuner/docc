@@ -97,5 +97,5 @@ bool CudaConcatExpander::expand_concat_separately(
     return true;
 }
 
-} // namespace offloading
+} // namespace cuda
 } // namespace sdfg

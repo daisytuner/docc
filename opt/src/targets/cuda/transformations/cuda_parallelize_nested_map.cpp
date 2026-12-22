@@ -170,7 +170,8 @@ CUDAParallelizeNestedMap CUDAParallelizeNestedMap::
     size_t block_size = j.at("parameters").at("block_size").get<size_t>();
     auto loop = dynamic_cast<structured_control_flow::StructuredLoop*>(builder.find_element_by_id(loop_id));
     if (!loop) {
-        throw transformations::InvalidTransformationDescriptionException("Element with ID " + std::to_string(loop_id) + " is not a loop.");
+        throw transformations::
+            InvalidTransformationDescriptionException("Element with ID " + std::to_string(loop_id) + " is not a loop.");
     }
     return CUDAParallelizeNestedMap(*loop, block_size);
 }

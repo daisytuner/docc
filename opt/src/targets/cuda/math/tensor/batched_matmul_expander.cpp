@@ -184,5 +184,5 @@ bool CudaBatchedMatMulExpander::
     return true;
 }
 
-} // namespace offloading
+} // namespace cuda
 } // namespace sdfg

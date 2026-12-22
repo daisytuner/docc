@@ -59,7 +59,10 @@ public:
 
     /// The raw MFMA register layouts documented above.
     std::optional<std::pair<std::string, std::string>> fragment_element_coords(
-        gpu::MmaFragmentType frag_type, const gpu::MmaBlockSize& block_size, const std::string& idx, std::string& condition
+        gpu::MmaFragmentType frag_type,
+        const gpu::MmaBlockSize& block_size,
+        const std::string& idx,
+        std::string& condition
     ) const override {
         const std::string lane = "(threadIdx.x % 64)";
         const std::string lo = "(" + lane + " % 32)";

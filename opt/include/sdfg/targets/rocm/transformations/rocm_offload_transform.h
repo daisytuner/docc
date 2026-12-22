@@ -2,8 +2,8 @@
 
 #include "sdfg/symbolic/symbolic.h"
 #include "sdfg/targets/gpu/gpu_offload_schedule_type.h"
-#include "sdfg/targets/rocm/rocm_data_offloading_node.h"
 #include "sdfg/targets/gpu/transformations/gpu_offload_transform.h"
+#include "sdfg/targets/rocm/rocm_data_offloading_node.h"
 
 namespace sdfg {
 namespace rocm {

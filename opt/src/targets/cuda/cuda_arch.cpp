@@ -389,4 +389,4 @@ CudaArch CUDA_ARCH_SM107{107, true, true, true};
 CudaArch CUDA_ARCH_SM110{111, true, true, false};
 CudaArch CUDA_ARCH_SM120{120, true, false, false};
 
-} // namespace sdfg::gpu::cuda
+} // namespace sdfg::cuda

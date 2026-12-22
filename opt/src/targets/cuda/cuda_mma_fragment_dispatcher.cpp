@@ -90,4 +90,4 @@ void CudaMmaFragmentStrategy::emit_eltwise(
     out.stream << "}" << std::endl;
 }
 
-} // namespace sdfg::gpu::cuda
+} // namespace sdfg::cuda

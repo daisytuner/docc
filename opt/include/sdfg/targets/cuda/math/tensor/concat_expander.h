@@ -26,5 +26,5 @@ public:
     );
 };
 
-} // namespace offloading
+} // namespace cuda
 } // namespace sdfg

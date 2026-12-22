@@ -10,8 +10,8 @@
 #include "sdfg/targets/cuda/cuda.h"
 #include "sdfg/targets/gpu/gpu_map_utils.h"
 #include "sdfg/targets/gpu/gpu_offload_schedule_type.h"
-#include "sdfg/targets/rocm/rocm.h"
 #include "sdfg/targets/gpu/transformations/gpu_offload_nested_loop.h"
+#include "sdfg/targets/rocm/rocm.h"
 
 namespace sdfg {
 namespace gpu {
@@ -49,15 +49,13 @@ bool apply_offload(
 ) {
     bool applied = false;
     if (target == GPUTarget::CUDA) {
-        gpu::GPUOffloadNestedLoop<cuda::ScheduleType_CUDA_Offload>
-            transform(loop, target_level, parallel_size);
+        gpu::GPUOffloadNestedLoop<cuda::ScheduleType_CUDA_Offload> transform(loop, target_level, parallel_size);
         if (transform.can_be_applied(builder, analysis_manager)) {
             transform.apply(builder, analysis_manager);
             applied = true;
         }
     } else {
-        gpu::GPUOffloadNestedLoop<rocm::ScheduleType_ROCM_Offload>
-            transform(loop, target_level, parallel_size);
+        gpu::GPUOffloadNestedLoop<rocm::ScheduleType_ROCM_Offload> transform(loop, target_level, parallel_size);
         if (transform.can_be_applied(builder, analysis_manager)) {
             transform.apply(builder, analysis_manager);
             applied = true;
