@@ -1,3 +1,12 @@
+option(DOCC_BUILD_TARGET_CUDA "Build CUDA backend" ON)
+if(DOCC_BUILD_TARGET_CUDA)
+    add_subdirectory(cuda)
+endif()
+
+option(DOCC_BUILD_TARGET_ROCM "Build ROCm backend" ON)
+if(DOCC_BUILD_TARGET_ROCM)
+    add_subdirectory(rocm)
+endif()
 
 option(DOCC_BUILD_TARGET_ET "Build ETSOC backend" OFF)
 if(DOCC_BUILD_TARGET_ET)
