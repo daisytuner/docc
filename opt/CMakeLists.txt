@@ -127,6 +127,9 @@ set(SOURCE_FILES
     src/scheduling/sdfg/a_priori_loop_nest_normalization.cpp
     src/scheduling/sdfg/gpu_normalization.cpp
     src/scheduling/sdfg/passthrough_scheduler.cpp
+    src/scheduling/sdfg/sdfg_schedule.cpp
+    src/scheduling/machine_model/contraction_unit.cpp
+    src/scheduling/machine_model/machine_model.cpp
     src/scheduling/target_scheduling.cpp
     src/targets/cuda/blas/batched_gemm.cpp
     src/targets/cuda/blas/dot.cpp
