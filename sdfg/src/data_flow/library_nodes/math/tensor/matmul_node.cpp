@@ -236,6 +236,7 @@ symbolic::SymbolSet MatMulNode::symbols() const {
     symbolic::SymbolSet syms;
     layout_a_.collect_symbols(syms);
     layout_b_.collect_symbols(syms);
+    layout_y_.collect_symbols(syms);
     return syms;
 }
 
@@ -271,11 +272,13 @@ bool MatMulNode::can_relocalize_operand(int input_idx, const TensorLayout&) cons
 void MatMulNode::replace(const symbolic::Expression old_expression, const symbolic::Expression new_expression) {
     layout_a_.replace_symbols(old_expression, new_expression);
     layout_b_.replace_symbols(old_expression, new_expression);
+    layout_y_.replace_symbols(old_expression, new_expression);
 }
 
 void MatMulNode::replace(const symbolic::ExpressionMapping& replacements) {
     layout_a_.replace_symbols(replacements);
     layout_b_.replace_symbols(replacements);
+    layout_y_.replace_symbols(replacements);
 }
 
 std::unique_ptr<data_flow::DataFlowNode> MatMulNode::

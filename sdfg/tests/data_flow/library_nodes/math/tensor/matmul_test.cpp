@@ -748,3 +748,37 @@ TEST(MatMulTest, MatMul_Naive_OuterLoopsExcludedFromFusion) {
         EXPECT_FALSE(structured_control_flow::ScheduleType_ZeroInit::is_set(i_map->schedule_type()));
     }
 }
+
+TEST(MatMulTest, MatMul_LayoutYSymbols_CollectedAndReplaced) {
+    builder::StructuredSDFGBuilder builder("sdfg_matmul_layout_y_symbols", FunctionType_CPU);
+    types::Pointer desc_ptr{types::Scalar(types::PrimitiveType::Float)};
+    builder.add_container("a", desc_ptr, true);
+    builder.add_container("b", desc_ptr, true);
+    builder.add_container("y", desc_ptr, true);
+    auto& block = builder.add_block(builder.subject().root());
+
+    auto p = symbolic::symbol("p");
+    auto q = symbolic::symbol("q");
+    math::tensor::TensorLayout layout_a({symbolic::integer(4), symbolic::integer(8)});
+    math::tensor::TensorLayout layout_b({symbolic::integer(8), symbolic::integer(6)});
+    math::tensor::TensorLayout layout_y(
+        {symbolic::integer(4), symbolic::integer(6)},
+        {symbolic::integer(6), symbolic::one()},
+        symbolic::mul(p, symbolic::integer(24))
+    );
+    auto& matmul = static_cast<math::tensor::MatMulNode&>(builder.add_library_node<math::tensor::MatMulNode>(
+        block,
+        DebugInfo(),
+        layout_a,
+        layout_b,
+        math::tensor::ContractionTypes::uniform(types::PrimitiveType::Float),
+        &layout_y
+    ));
+    EXPECT_TRUE(matmul.symbols().contains(p));
+
+    matmul.replace(p, q);
+    EXPECT_TRUE(symbolic::eq(matmul.layout_y().offset(), symbolic::mul(q, symbolic::integer(24))));
+
+    matmul.replace(symbolic::ExpressionMapping{{q, p}});
+    EXPECT_TRUE(symbolic::eq(matmul.layout_y().offset(), symbolic::mul(p, symbolic::integer(24))));
+}
