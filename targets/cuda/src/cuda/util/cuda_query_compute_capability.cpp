@@ -1,4 +1,4 @@
-#include "docc/util/cuda_query_compute_capability.h"
+#include "docc/target/cuda/util/cuda_query_compute_capability.h"
 
 #include <algorithm>
 #include <array>

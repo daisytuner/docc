@@ -31,6 +31,7 @@ set(SOURCE_FILES
     src/rocm/transformations/rocm_parallelize_nested_map.cpp
     src/rocm/transformations/rocm_stdlib_data_transfer_extraction.cpp
     src/rocm/transformations/rocm_transform.cpp
+    src/rocm/util/rocm_query_arch.cpp
 )
 
 add_library(docc-target-rocm
@@ -118,4 +119,4 @@ if(SDFG_BUILD_TESTS)
     add_subdirectory(tests)
 endif()
 
-#add_subdirectory(rt)
+#add_subdirectory(util)

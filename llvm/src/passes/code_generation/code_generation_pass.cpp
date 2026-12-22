@@ -35,8 +35,8 @@
 
 #include "docc/analysis/attributes.h"
 #include "docc/cmd_args.h"
+#include "docc/target/cuda/util/cuda_query_compute_capability.h"
 #include "docc/target/tenstorrent/tenstorrent_offloading_node.h"
-#include "docc/util/cuda_query_compute_capability.h"
 #include "docc/util/docc_paths.h"
 #include "docc/utils.h"
 #include "sdfg/builder/structured_sdfg_builder.h"

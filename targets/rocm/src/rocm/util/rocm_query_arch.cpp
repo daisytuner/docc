@@ -1,4 +1,4 @@
-#include "docc/util/rocm_query_arch.h"
+#include "docc/target/rocm/util/rocm_query_arch.h"
 
 #include <cstdlib>
 #include <iostream>

@@ -6,9 +6,7 @@
 #include "sdfg/loops/plugin.h"
 #include "sdfg/parallelization/parallelization.h"
 #include "sdfg/reordering/reordering.h"
-#include "sdfg/targets/cuda/plugin.h"
 #include "sdfg/targets/memory/plugin.h"
-#include "sdfg/targets/rocm/plugin.h"
 #include "sdfg/tiles/plugin.h"
 #include "sdfg/transformations/register_transformations.h"
 
@@ -23,8 +21,6 @@ void register_opt_plugins(plugins::Context& context) {
     parallelization::register_parallelization_plugin(context);
     reordering::register_reordering_plugin(context);
     tiles::register_tiles_plugin(context);
-    cuda::register_cuda_plugin(context);
-    rocm::register_rocm_plugin(context);
     offloading::register_external_data_transfers_plugin(context);
 }
 

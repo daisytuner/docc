@@ -5,7 +5,7 @@
 #include "docc/target/rocm/plugin.h"
 #include "docc/target/rocm/rocm_offload_dispatcher_strategy.h"
 #include "docc/target/rocm/rocm_offload_scheduler.h"
-#include "docc/util/rocm_query_arch.h"
+#include "docc/target/rocm/util/rocm_query_arch.h"
 #include "sdfg/data_flow/library_nodes/math/tensor/matmul_node.h"
 #include "sdfg/passes/expansion/conv_im2col_expander.h"
 #include "sdfg/passes/expansion/library_node_expansion_pass.h"

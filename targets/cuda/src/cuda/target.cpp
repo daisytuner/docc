@@ -5,7 +5,7 @@
 #include "docc/target/cuda/passes/cuda_library_node_expansion_pass.h"
 #include "docc/target/cuda/passes/cuda_library_node_rewriter_pass.h"
 #include "docc/target/cuda/plugin.h"
-#include "docc/util/cuda_query_compute_capability.h"
+#include "docc/target/cuda/util/cuda_query_compute_capability.h"
 #include "sdfg/data_flow/library_nodes/math/tensor/matmul_node.h"
 #include "sdfg/passes/expansion/conv_im2col_expander.h"
 #include "sdfg/passes/expansion/library_node_expansion_pass.h"

@@ -32,6 +32,7 @@ set(SOURCE_FILES
     src/cuda/transformations/cuda_softmax_data_transfer_extraction.cpp
     src/cuda/transformations/cuda_stdlib_data_transfer_extraction.cpp
     src/cuda/transformations/cuda_transform.cpp
+    src/cuda/util/cuda_query_compute_capability.cpp
 )
 
 add_library(docc-target-cuda
@@ -119,4 +120,4 @@ if(SDFG_BUILD_TESTS)
     add_subdirectory(tests)
 endif()
 
-#add_subdirectory(rt)
+#add_subdirectory(util)
