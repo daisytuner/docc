@@ -84,6 +84,7 @@ set(TEST_FILES
     reordering/passes/stride_minimization_test.cpp
     reordering/transformations/map_fusion_test.cpp
     reordering/transformations/loop_distribute_test.cpp
+    reordering/transformations/map_fission_test.cpp
     reordering/transformations/scalar_expansion_test.cpp
     reordering/transformations/loop_interchange_test.cpp
     rocm/blas/rocblas_test.cpp
