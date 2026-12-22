@@ -1,5 +1,6 @@
 
 set(SOURCE_FILES
+    src/rocm/target.cpp
     src/rocm/blas/batched_gemm.cpp
     src/rocm/blas/dot.cpp
     src/rocm/blas/gemm.cpp

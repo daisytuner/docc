@@ -31,6 +31,7 @@
 #include "sdfg/targets/gpu/passes/gpu_nested_parallelization_pass.h"
 #include "sdfg/targets/gpu/transformations/gpu_offload_nested_loop.h"
 #include "sdfg/tiles/tile_target_registry.h"
+#include "sdfg/util/offloading_type_collector.h"
 
 
 namespace sdfg::cuda {
@@ -66,6 +67,12 @@ void register_cuda_plugin(plugins::Context& context) {
         [](structured_control_flow::StructuredLoop& loop, gpu::TargetLevel level, symbolic::Integer parallel_size) {
             return std::make_unique<gpu::GPUOffloadNestedLoop<ScheduleType_CUDA_Offload>>(loop, level, parallel_size);
         }
+    );
+    sdfg::auto_util::OffloadingTypeCollector::register_implementation_type(
+        ImplementationType_CUDAWithTransfers.value(), ScheduleType_CUDA::create()
+    );
+    sdfg::auto_util::OffloadingTypeCollector::register_implementation_type(
+        ImplementationType_CUDAWithoutTransfers.value(), ScheduleType_CUDA::create()
     );
     auto& libNodeDispatcherRegistry = context.get_library_node_dispatcher_registry();
     auto& mapDispatcherRegistry = context.get_map_dispatcher_registry();

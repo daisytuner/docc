@@ -1,5 +1,6 @@
 
 set(SOURCE_FILES
+    src/cuda/target.cpp
     src/cuda/blas/batched_gemm.cpp
     src/cuda/blas/dot.cpp
     src/cuda/blas/gemm.cpp
