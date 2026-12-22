@@ -4,6 +4,7 @@
 
 #include "sdfg/data_flow/library_nodes/barrier_local_node.h"
 #include "sdfg/targets/gpu/barrier_local_node_dispatcher.h"
+#include "sdfg/targets/gpu/gpu_map_utils.h"
 #include "sdfg/targets/gpu/gpu_mma_fill_node.h"
 #include "sdfg/targets/gpu/gpu_mma_fragment_eltwise_add_node.h"
 #include "sdfg/targets/gpu/gpu_mma_fragment_load_node.h"
@@ -38,6 +39,13 @@ void register_rocm_plugin(plugins::Context& context) {
     auto& mapDispatcherRegistry = context.get_map_dispatcher_registry();
     auto& reduceDispatcherRegistry = context.get_reduce_dispatcher_registry();
     auto& libNodeSerRegistry = context.get_library_node_serializer_registry();
+
+    gpu::register_gpu_warp_size(ScheduleType_ROCM::value(), []() -> int64_t {
+        return rocm_wavefront_size();
+    });
+    gpu::register_gpu_warp_size(ScheduleType_ROCM_Offload::value(), []() -> int64_t {
+        return rocm_wavefront_size();
+    });
 
     // The tile algebra's view of ROCm: 64-wide wavefront + level/storage mapping,
     // shared under both the legacy and the offload schedule value. CDNA global_load_lds

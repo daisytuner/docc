@@ -131,6 +131,7 @@ set(SOURCE_FILES
     src/targets/cuda/math/tensor/batched_matmul_expander.cpp
     src/targets/cuda/math/tensor/concat_expander.cpp
     src/targets/cuda/math/tensor/softmax.cpp
+    src/targets/cuda/passes/cuda_control_flow_offload_pass.cpp
     src/targets/cuda/passes/cuda_library_node_expansion_pass.cpp
     src/targets/cuda/passes/cuda_library_node_rewriter_pass.cpp
     src/targets/cuda/passes/cuda_library_node_transfer_extraction_pass.cpp
@@ -164,7 +165,6 @@ set(SOURCE_FILES
     src/targets/gpu/gpu_tile_arrival_node.cpp
     src/targets/gpu/gpu_wave_barrier_node.cpp
     src/targets/gpu/math/tensor/conv_expander.cpp
-    src/targets/gpu/passes/gpu_control_flow_offload_pass.cpp
     src/targets/gpu/passes/gpu_nested_offload_pass.cpp
     src/targets/gpu/passes/gpu_nested_parallelization_pass.cpp
     src/targets/gpu/passes/lanes_map_predication.cpp
@@ -174,8 +174,6 @@ set(SOURCE_FILES
     src/targets/gpu/transformations/gpu_loop_reordering.cpp
     src/targets/gpu/transformations/gpu_mma_einsum_transform.cpp
     src/targets/gpu/transformations/gpu_mma_interleave.cpp
-    src/targets/gpu/transformations/gpu_offload_nested_loop.cpp
-    src/targets/gpu/transformations/gpu_offload_transform.cpp
     src/targets/rocm/blas/batched_gemm.cpp
     src/targets/rocm/blas/dot.cpp
     src/targets/rocm/blas/gemm.cpp
@@ -183,6 +181,7 @@ set(SOURCE_FILES
     src/targets/rocm/codegen/rocm_language_extension.cpp
     src/targets/rocm/math/tensor/batched_matmul_expander.cpp
     src/targets/rocm/math/tensor/concat_expander.cpp
+    src/targets/rocm/passes/rocm_control_flow_offload_pass.cpp
     src/targets/rocm/passes/rocm_library_node_expansion_pass.cpp
     src/targets/rocm/passes/rocm_library_node_rewriter_pass.cpp
     src/targets/rocm/passes/rocm_library_node_transfer_extraction_pass.cpp

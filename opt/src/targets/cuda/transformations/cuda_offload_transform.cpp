@@ -3,6 +3,7 @@
 #include "sdfg/builder/structured_sdfg_builder.h"
 #include "sdfg/symbolic/symbolic.h"
 #include "sdfg/targets/cuda/cuda.h"
+#include "sdfg/targets/gpu/transformations/gpu_offload_transform_impl.h"
 #include "sdfg/transformations/transformation.h"
 #include "symengine/symengine_rcp.h"
 
@@ -50,4 +51,66 @@ std::string CUDAOffloadTransform::copy_prefix() {
 }
 
 } // namespace cuda
+
+namespace gpu {
+
+template bool GPUOffloadTransform<
+    cuda::CUDADataOffloadingNode>::can_be_applied(builder::StructuredSDFGBuilder&, analysis::AnalysisManager&);
+template void GPUOffloadTransform<cuda::CUDADataOffloadingNode>::
+    add_device_buffer(builder::StructuredSDFGBuilder&, std::string, std::string, symbolic::Expression);
+template void GPUOffloadTransform<cuda::CUDADataOffloadingNode>::allocate_device_arg(
+    builder::StructuredSDFGBuilder&,
+    Block&,
+    std::string,
+    std::string,
+    const types::IType&,
+    symbolic::Expression,
+    symbolic::Expression
+);
+template void GPUOffloadTransform<cuda::CUDADataOffloadingNode>::deallocate_device_arg(
+    builder::StructuredSDFGBuilder&, Block&, std::string, const types::IType&, symbolic::Expression, symbolic::Expression
+);
+template void GPUOffloadTransform<cuda::CUDADataOffloadingNode>::copy_to_device(
+    builder::StructuredSDFGBuilder&,
+    std::string,
+    std::string,
+    const types::IType&,
+    const types::IType&,
+    symbolic::Expression,
+    symbolic::Expression,
+    Block&
+);
+template void GPUOffloadTransform<cuda::CUDADataOffloadingNode>::copy_to_device_with_allocation(
+    builder::StructuredSDFGBuilder&,
+    std::string,
+    std::string,
+    const types::IType&,
+    const types::IType&,
+    symbolic::Expression,
+    symbolic::Expression,
+    Block&
+);
+template void GPUOffloadTransform<cuda::CUDADataOffloadingNode>::copy_from_device(
+    builder::StructuredSDFGBuilder&,
+    Block&,
+    std::string,
+    std::string,
+    const types::IType&,
+    const types::IType&,
+    symbolic::Expression,
+    symbolic::Expression
+);
+template void GPUOffloadTransform<cuda::CUDADataOffloadingNode>::copy_from_device_with_free(
+    builder::StructuredSDFGBuilder&,
+    Block&,
+    std::string,
+    std::string,
+    const types::IType&,
+    const types::IType&,
+    symbolic::Expression,
+    symbolic::Expression
+);
+template void GPUOffloadTransform<cuda::CUDADataOffloadingNode>::to_json(nlohmann::json&) const;
+
+} // namespace gpu
 } // namespace sdfg

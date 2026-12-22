@@ -1,3 +1,5 @@
+#pragma once
+
 #include "sdfg/targets/gpu/transformations/gpu_offload_nested_loop.h"
 
 #include <algorithm>
@@ -14,9 +16,7 @@
 #include "sdfg/structured_control_flow/reduce.h"
 #include "sdfg/structured_control_flow/sequence.h"
 #include "sdfg/symbolic/symbolic.h"
-#include "sdfg/targets/cuda/cuda.h"
 #include "sdfg/targets/gpu/gpu_map_utils.h"
-#include "sdfg/targets/rocm/rocm.h"
 #include "sdfg/tiles/analysis/reduction_buffer_analysis.h"
 #include "symengine/symengine_rcp.h"
 
@@ -438,10 +438,6 @@ GPUOffloadNestedLoop<GPUType> GPUOffloadNestedLoop<
     const int64_t lanes = parameters.contains("lanes") ? parameters["lanes"].get<int64_t>() : 1;
     return GPUOffloadNestedLoop<GPUType>(*loop, target_level, parallel_size, lanes);
 }
-
-// Explicit template instantiations for the supported GPU targets.
-template class GPUOffloadNestedLoop<cuda::ScheduleType_CUDA_Offload>;
-template class GPUOffloadNestedLoop<rocm::ScheduleType_ROCM_Offload>;
 
 } // namespace gpu
 } // namespace sdfg

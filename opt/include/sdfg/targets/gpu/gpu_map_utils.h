@@ -1,5 +1,6 @@
 #pragma once
 
+#include <functional>
 #include <unordered_map>
 #include <vector>
 
@@ -97,6 +98,9 @@ template<>
 int64_t gpu_warp_size<sdfg::cuda::ScheduleType_CUDA_Offload>();
 template<>
 int64_t gpu_warp_size<sdfg::rocm::ScheduleType_ROCM_Offload>();
+
+// Register a runtime warp/wavefront size provider for a GPU schedule type value.
+void register_gpu_warp_size(const std::string& schedule_value, std::function<int64_t()> provider);
 
 // Runtime variant dispatching on an offload schedule's target (defaults to the
 // CUDA warp size for any non-ROCm schedule).
