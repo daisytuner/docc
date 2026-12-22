@@ -196,3 +196,61 @@ TEST(Einsum2MatMulTest, ClusterPassKeepsWidenedLoops) {
     einsum::EinsumClusterDetectionPass pass;
     EXPECT_FALSE(pass.run(builder, analysis_manager));
 }
+
+namespace {
+
+/// Analyzes the single-row matmul clusters Einsum2MatMul leaves to its subclasses.
+class SingleRowMatMul : public einsum::Einsum2MatMul {
+public:
+    bool single_rows() const override {
+        return true;
+    }
+};
+
+} // namespace
+
+TEST(Einsum2MatMulTest, VectorTimesMatrixIsASingleRowForUnitsOfRows) {
+    // C[j] += A[k] * B[k, j] for j < 128, k < 64, as a MatMul of one row of A.
+    builder::StructuredSDFGBuilder builder("sdfg_vecmat", FunctionType_CPU);
+    auto& root = builder.subject().root();
+    types::Scalar index(types::PrimitiveType::Int64);
+    builder.add_container("j", index);
+    builder.add_container("k", index);
+    types::Scalar element(types::PrimitiveType::Float);
+    builder.add_container("A", types::Array(element, symbolic::integer(64)), true);
+    builder.add_container("B", types::Array(types::Array(element, symbolic::integer(128)), symbolic::integer(64)), true);
+    builder.add_container("C", types::Array(element, symbolic::integer(128)), true);
+    auto j = symbolic::symbol("j");
+    auto k = symbolic::symbol("k");
+    auto& map_j = builder.add_map(
+        root,
+        j,
+        symbolic::Lt(j, symbolic::integer(128)),
+        symbolic::zero(),
+        symbolic::add(j, symbolic::one()),
+        ScheduleType_Sequential::create()
+    );
+    auto& for_k = builder.add_for(
+        map_j.root(), k, symbolic::Lt(k, symbolic::integer(64)), symbolic::zero(), symbolic::add(k, symbolic::one())
+    );
+    auto& block = builder.add_block(for_k.root());
+    auto& tasklet = builder.add_tasklet(block, data_flow::TaskletCode::fp_fma, "_out", {"_in1", "_in2", "_in3"});
+    builder.add_computational_memlet(block, builder.add_access(block, "A"), tasklet, "_in1", {k});
+    builder.add_computational_memlet(block, builder.add_access(block, "B"), tasklet, "_in2", {k, j});
+    builder.add_computational_memlet(block, builder.add_access(block, "C"), tasklet, "_in3", {j});
+    builder.add_computational_memlet(block, tasklet, "_out", builder.add_access(block, "C"), {j});
+
+    einsum::EinsumDetection detection;
+    ASSERT_EQ(detection.run(root), 1);
+    auto& cluster = *detection.einsums().at(0);
+    EXPECT_FALSE(einsum::Einsum2MatMul().can_be_applied(cluster));
+
+    einsum::Einsum2MatMul::MatMulAnalysis analysis;
+    ASSERT_TRUE(SingleRowMatMul().analyze(cluster, analysis));
+    EXPECT_TRUE(symbolic::eq(analysis.m, symbolic::one()));
+    EXPECT_TRUE(symbolic::eq(analysis.n, symbolic::integer(128)));
+    EXPECT_TRUE(symbolic::eq(analysis.k, symbolic::integer(64)));
+    EXPECT_EQ(analysis.layout_a->toStr(), "TLayout(shape=[1,64,], strides=[64,1,])");
+    EXPECT_EQ(analysis.layout_b->toStr(), "TLayout(shape=[64,128,], strides=[128,1,])");
+    EXPECT_EQ(analysis.layout_y->toStr(), "TLayout(shape=[1,128,], strides=[128,1,])");
+}

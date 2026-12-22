@@ -59,11 +59,12 @@ math::tensor::TensorLayout Einsum2MatMul::build_tensor_layout(
 }
 
 bool Einsum2MatMul::analyze(const EinsumCluster& cluster, MatMulAnalysis& analysis) const {
-    // Three loop dimensions (M, N, K), all zero-initialized reductions.
-    if (cluster.dims.size() != 3) {
+    // Three loop dimensions (M, N, K), all zero-initialized reductions; or two (N, K) for a single row (M = 1).
+    const bool single_row = cluster.dims.size() == 2 && single_rows();
+    if (cluster.dims.size() != 3 && !single_row) {
         return false;
     }
-    for (int d = 0; d < 3; ++d) {
+    for (int d = 0; d < static_cast<int>(cluster.dims.size()); ++d) {
         auto& dim = cluster.dims.at(d);
         // Prevent triangular access: initial values must not depend on the outer loopvars (technically, should be
         // constant inside the entire loop stack of EinsumCluster)
@@ -79,12 +80,42 @@ bool Einsum2MatMul::analyze(const EinsumCluster& cluster, MatMulAnalysis& analys
 
     auto& out_indices = cluster.get_output_indexing();
 
+    if (single_row) {
+        // Output is a row C[outer2], reduced over the other dimension.
+        if (out_indices.contributions.size() != 1) {
+            return false;
+        }
+        size_t outer = symbolic::eq(out_indices.contributions.at(0).indvar, cluster.dims.at(0).indvar) ? 0 : 1;
+        if (!symbolic::eq(out_indices.contributions.at(0).indvar, cluster.dims.at(outer).indvar)) {
+            return false;
+        }
+        auto& inner_dim = cluster.dims.at(1 - outer);
+        auto& outer_dim = cluster.dims.at(outer);
+        analysis.indvar_outer_2 = outer_dim.indvar;
+        analysis.indvar_inner = inner_dim.indvar;
+        analysis.m = symbolic::one();
+        analysis.n = symbolic::sub(outer_dim.bound, outer_dim.init);
+        analysis.k = symbolic::sub(inner_dim.bound, inner_dim.init);
+        analysis.m_init = symbolic::zero();
+        analysis.n_init = outer_dim.init;
+        analysis.k_init = inner_dim.init;
+        for (auto& dim : cluster.dims) {
+            if (symbolic::uses(dim.bound, analysis.indvar_outer_2) ||
+                symbolic::uses(dim.bound, analysis.indvar_inner)) {
+                return false;
+            }
+        }
+    }
+
     // Output is a 2D matrix C[outer1, outer2].
-    if (out_indices.contributions.size() != 2) {
+    if (!single_row && out_indices.contributions.size() != 2) {
         return false;
     }
     std::array<size_t, 3> permutation = {0, 1, 2};
     do {
+        if (single_row) {
+            break;
+        }
         if (symbolic::eq(out_indices.contributions.at(0).indvar, cluster.dims.at(permutation[0]).indvar) &&
             symbolic::eq(out_indices.contributions.at(1).indvar, cluster.dims.at(permutation[1]).indvar)) {
             analysis.indvar_outer_1 = cluster.dims.at(permutation[0]).indvar;
@@ -100,12 +131,13 @@ bool Einsum2MatMul::analyze(const EinsumCluster& cluster, MatMulAnalysis& analys
             break;
         }
     } while (std::next_permutation(permutation.begin(), permutation.end()));
-    if (analysis.indvar_outer_1.is_null() || analysis.indvar_outer_2.is_null() || analysis.indvar_inner.is_null()) {
+    if ((!single_row && analysis.indvar_outer_1.is_null()) || analysis.indvar_outer_2.is_null() ||
+        analysis.indvar_inner.is_null()) {
         return false;
     }
 
     // Prevent triangular access: bounds must not depend on the loop indvars.
-    for (int d = 0; d < 3; ++d) {
+    for (int d = 0; d < 3 && !single_row; ++d) {
         const auto& dim = cluster.dims.at(d);
 
         if (symbolic::uses(dim.bound, analysis.indvar_outer_1) || symbolic::uses(dim.bound, analysis.indvar_outer_2) ||
@@ -124,10 +156,17 @@ bool Einsum2MatMul::analyze(const EinsumCluster& cluster, MatMulAnalysis& analys
     bool a_swapped = false, b_swapped = false;
     for (size_t i = 0; i < input_indices.size(); ++i) {
         const auto& indices = input_indices.at(i);
+        // A single row of A runs along the reduction only.
+        if (single_row && indices.contributions.size() == 1 &&
+            symbolic::eq(indices.contributions.at(0).indvar, analysis.indvar_inner)) {
+            analysis.a_idx = static_cast<int>(i);
+            continue;
+        }
         if (indices.contributions.size() != 2) {
             return false;
         }
-        if (auto a_use = uses_indices(indices, analysis.indvar_outer_1, analysis.indvar_inner)) {
+        if (!single_row && uses_indices(indices, analysis.indvar_outer_1, analysis.indvar_inner)) {
+            auto a_use = uses_indices(indices, analysis.indvar_outer_1, analysis.indvar_inner);
             analysis.a_idx = static_cast<int>(i);
             a_swapped = a_use == 2;
         } else if (auto b_use = uses_indices(indices, analysis.indvar_inner, analysis.indvar_outer_2)) {
@@ -162,15 +201,35 @@ bool Einsum2MatMul::analyze(const EinsumCluster& cluster, MatMulAnalysis& analys
     }
 
 
-    analysis.layout_a = build_tensor_layout(
-        input_indices.at(analysis.a_idx),
-        a_swapped,
-        analysis.m,
-        analysis.k,
-        analysis.m_init,
-        analysis.k_init,
-        cluster.get_linearized_outer_offset(analysis.a_idx)
-    );
+    // A row runs along its only index, the rows before and after it a whole row apart.
+    auto row = [](const EinsumIndexing& indexing,
+                  const symbolic::Expression& extent,
+                  const symbolic::Expression& init,
+                  const symbolic::Expression& external_offset) {
+        auto stride = indexing.get_strides(indexing.contributions, {extent}).at(0);
+        return math::tensor::TensorLayout(
+            {symbolic::one(), extent},
+            {symbolic::mul(extent, stride), stride},
+            symbolic::add(external_offset, symbolic::mul(init, stride))
+        );
+    };
+    if (single_row) {
+        analysis.layout_a =
+            row(input_indices.at(analysis.a_idx),
+                analysis.k,
+                analysis.k_init,
+                cluster.get_linearized_outer_offset(analysis.a_idx));
+    } else {
+        analysis.layout_a = build_tensor_layout(
+            input_indices.at(analysis.a_idx),
+            a_swapped,
+            analysis.m,
+            analysis.k,
+            analysis.m_init,
+            analysis.k_init,
+            cluster.get_linearized_outer_offset(analysis.a_idx)
+        );
+    }
     analysis.layout_b = build_tensor_layout(
         input_indices.at(analysis.b_idx),
         b_swapped,
@@ -180,15 +239,19 @@ bool Einsum2MatMul::analyze(const EinsumCluster& cluster, MatMulAnalysis& analys
         analysis.n_init,
         cluster.get_linearized_outer_offset(analysis.b_idx)
     );
-    analysis.layout_y = build_tensor_layout(
-        out_indices,
-        false,
-        analysis.m,
-        analysis.n,
-        analysis.m_init,
-        analysis.n_init,
-        cluster.get_linearized_outer_offset(-1)
-    );
+    if (single_row) {
+        analysis.layout_y = row(out_indices, analysis.n, analysis.n_init, cluster.get_linearized_outer_offset(-1));
+    } else {
+        analysis.layout_y = build_tensor_layout(
+            out_indices,
+            false,
+            analysis.m,
+            analysis.n,
+            analysis.m_init,
+            analysis.n_init,
+            cluster.get_linearized_outer_offset(-1)
+        );
+    }
 
     return true;
 }
