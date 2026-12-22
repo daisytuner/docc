@@ -226,3 +226,31 @@ TEST(SymbolicTest, ConstantReadsConstantIntegersThatFit) {
     auto huge = SymEngine::pow(SymEngine::integer(2), SymEngine::integer(80));
     EXPECT_EQ(symbolic::constant(huge), std::nullopt);
 }
+
+TEST(SymbolicTest, SummandsAndTheirIntegerCoefficients) {
+    auto i = symbolic::symbol("i");
+    auto j = symbolic::symbol("j");
+    auto expr = symbolic::add(symbolic::mul(symbolic::integer(32), i), symbolic::add(j, symbolic::integer(4)));
+    auto terms = symbolic::summands(expr);
+    ASSERT_EQ(terms.size(), 3u);
+    int64_t sum = 0;
+    for (auto& term : terms) {
+        sum += symbolic::integer_coefficient(term);
+    }
+    EXPECT_EQ(sum, 32 + 1 + 4);
+    ASSERT_EQ(symbolic::summands(i).size(), 1u);
+    EXPECT_EQ(symbolic::integer_coefficient(SymEngine::div(i, symbolic::integer(2))), 1);
+}
+
+TEST(SymbolicTest, IntegerCoefficientsAllowTermsThatAreNotAffine) {
+    auto i = symbolic::symbol("i");
+    auto n = symbolic::symbol("N");
+    EXPECT_TRUE(
+        symbolic::has_integer_coefficients(symbolic::add(symbolic::mul(n, i), symbolic::div(i, symbolic::integer(3))))
+    );
+    EXPECT_FALSE(
+        symbolic::has_integer_coefficients(
+            symbolic::expand(symbolic::add(SymEngine::div(i, symbolic::integer(2)), symbolic::one()))
+        )
+    );
+}

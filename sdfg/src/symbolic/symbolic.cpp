@@ -1089,6 +1089,39 @@ std::optional<int64_t> constant(const Expression expr) {
     return SymEngine::mp_get_si(value);
 }
 
+MultiExpression summands(const Expression expr) {
+    if (SymEngine::is_a<SymEngine::Add>(*expr)) {
+        auto args = expr->get_args();
+        return MultiExpression(args.begin(), args.end());
+    }
+    return {expr};
+}
+
+int64_t integer_coefficient(const Expression term) {
+    if (auto value = constant(term)) {
+        return *value;
+    }
+    if (SymEngine::is_a<SymEngine::Mul>(*term)) {
+        if (auto factor = constant(SymEngine::down_cast<const SymEngine::Mul&>(*term).get_coef())) {
+            return *factor;
+        }
+    }
+    return 1;
+}
+
+bool has_integer_coefficients(const Expression expr) {
+    for (auto& term : summands(expr)) {
+        Expression factor = term;
+        if (SymEngine::is_a<SymEngine::Mul>(*term)) {
+            factor = SymEngine::down_cast<const SymEngine::Mul&>(*term).get_coef();
+        }
+        if (SymEngine::is_a_Number(*factor) && !SymEngine::is_a<SymEngine::Integer>(*factor)) {
+            return false;
+        }
+    }
+    return true;
+}
+
 bool uses(const Expression expr, const Symbol sym) {
     return SymEngine::has_symbol(*expr, *sym);
 };
