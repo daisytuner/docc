@@ -692,9 +692,20 @@ TEST(EinsumNodeTest, ExpandMean) {
     auto* block_before = dyn_cast<structured_control_flow::Block*>(&root.at(0));
     ASSERT_TRUE(block_before);
     auto& dfg_before = block_before->dataflow();
-    EXPECT_EQ(dfg_before.tasklets().size(), 1);
-    ASSERT_GE(dfg_before.tasklets().size(), 1);
-    auto* tasklet_before = *dfg_before.tasklets().begin();
+    // The m_tmp = m tasklet does not depend on the einsum node, so it may be placed on either side of it.
+    auto find_tasklet_writing = [](data_flow::DataFlowGraph& dfg, const std::string& container) {
+        data_flow::Tasklet* found = nullptr;
+        for (auto* tasklet : dfg.tasklets()) {
+            for (auto& oedge : dfg.out_edges(*tasklet)) {
+                auto* access_node = dynamic_cast<data_flow::AccessNode*>(&oedge.dst());
+                if (access_node && access_node->data() == container) {
+                    found = tasklet;
+                }
+            }
+        }
+        return found;
+    };
+    auto* tasklet_before = find_tasklet_writing(dfg_before, "y");
     ASSERT_TRUE(tasklet_before);
     EXPECT_EQ(tasklet_before->code(), data_flow::TaskletCode::assign);
     EXPECT_EQ(tasklet_before->output(), "_out");
@@ -760,31 +771,18 @@ TEST(EinsumNodeTest, ExpandMean) {
     auto* block_after = dyn_cast<structured_control_flow::Block*>(&root.at(2));
     ASSERT_TRUE(block_after);
     auto& dfg_after = block_after->dataflow();
-    EXPECT_EQ(dfg_after.tasklets().size(), 2);
-    ASSERT_GE(dfg_after.tasklets().size(), 2);
-    data_flow::Tasklet *tasklet_after_1 = nullptr, *tasklet_after_2 = nullptr;
-    {
-        auto* tasklet1 = *dfg_after.tasklets().begin();
-        auto& oedge1 = *dfg_after.out_edges(*tasklet1).begin();
-        auto* access1 = dynamic_cast<data_flow::AccessNode*>(&oedge1.dst());
-        if (access1 && access1->data() == "m_tmp") {
-            tasklet_after_1 = tasklet1;
-        } else if (access1 && access1->data() == "y") {
-            tasklet_after_2 = tasklet1;
-        }
-        auto* tasklet2 = *std::next(dfg_after.tasklets().begin());
-        auto& oedge2 = *dfg_after.out_edges(*tasklet2).begin();
-        auto* access2 = dynamic_cast<data_flow::AccessNode*>(&oedge2.dst());
-        if (access2 && access2->data() == "m_tmp") {
-            tasklet_after_1 = tasklet2;
-        } else if (access2 && access2->data() == "y") {
-            tasklet_after_2 = tasklet2;
-        }
+    auto* tasklet_after_2 = find_tasklet_writing(dfg_after, "y");
+    auto* tasklet_after_1 = find_tasklet_writing(dfg_before, "m_tmp");
+    auto* dfg_after_1 = &dfg_before;
+    if (!tasklet_after_1) {
+        tasklet_after_1 = find_tasklet_writing(dfg_after, "m_tmp");
+        dfg_after_1 = &dfg_after;
     }
+    EXPECT_EQ(dfg_before.tasklets().size() + dfg_after.tasklets().size(), 3);
     ASSERT_TRUE(tasklet_after_1);
     EXPECT_EQ(tasklet_after_1->code(), data_flow::TaskletCode::assign);
     EXPECT_EQ(tasklet_after_1->output(), "_out");
-    for (auto& oedge : dfg_after.out_edges(*tasklet_after_1)) {
+    for (auto& oedge : dfg_after_1->out_edges(*tasklet_after_1)) {
         auto* access_node = dynamic_cast<data_flow::AccessNode*>(&oedge.dst());
         ASSERT_TRUE(access_node);
         EXPECT_EQ(oedge.src_conn(), "_out");
@@ -792,7 +790,7 @@ TEST(EinsumNodeTest, ExpandMean) {
         EXPECT_EQ(access_node->data(), "m_tmp");
     }
     EXPECT_EQ(tasklet_after_1->inputs(), std::vector<std::string>({"_in"}));
-    for (auto& iedge : dfg_after.in_edges(*tasklet_after_1)) {
+    for (auto& iedge : dfg_after_1->in_edges(*tasklet_after_1)) {
         auto* access_node = dynamic_cast<data_flow::AccessNode*>(&iedge.src());
         ASSERT_TRUE(access_node);
         EXPECT_EQ(iedge.dst_conn(), "_in");

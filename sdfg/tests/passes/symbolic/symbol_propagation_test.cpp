@@ -814,6 +814,108 @@ TEST(SymbolPropagationTest, ComplexMemletPropagation) {
     EXPECT_TRUE(SymEngine::eq(*edge.subset().at(0), *symbolic::integer(15)));
 }
 
+// Whether a consumer of a source node of some container is unordered with a write of that container in the same graph.
+static bool has_read_write_hazard(const data_flow::DataFlowGraph& graph) {
+    for (auto& source : graph.data_nodes()) {
+        if (graph.in_degree(*source) != 0) {
+            continue;
+        }
+        for (auto& write : graph.data_nodes()) {
+            if (write == source || write->data() != source->data() || graph.in_degree(*write) == 0) {
+                continue;
+            }
+            for (auto& edge : graph.out_edges(*source)) {
+                bool produces = false;
+                for (auto& in_edge : graph.in_edges(*write)) {
+                    produces |= &in_edge.src() == &edge.dst();
+                }
+                if (!produces && !graph.reaches(edge.dst(), *write)) {
+                    return true;
+                }
+            }
+        }
+    }
+    return false;
+}
+
+// x_copy = x; { x = x_copy / 1000; flag = x_copy < 1000 }: renaming the shared read of x_copy to x would leave the
+// comparison unordered with the overwrite of x.
+TEST(SymbolPropagationTest, Negative_RenameCreatesReadAfterWriteHazard) {
+    builder::StructuredSDFGBuilder builder("sdfg", FunctionType_CPU);
+
+    types::Scalar desc(types::PrimitiveType::UInt64);
+    types::Scalar desc_flag(types::PrimitiveType::Bool);
+    builder.add_container("x", desc, true);
+    builder.add_container("x_copy", desc);
+    builder.add_container("flag", desc_flag);
+
+    auto& root = builder.subject().root();
+    builder.add_assignments(root, {{symbolic::symbol("x_copy"), symbolic::symbol("x")}});
+
+    auto& block = builder.add_block(root);
+    auto& x_copy = builder.add_access(block, "x_copy");
+    auto& limit_1 = builder.add_constant(block, "1000", desc);
+    auto& limit_2 = builder.add_constant(block, "1000", desc);
+    auto& x_write = builder.add_access(block, "x");
+    auto& flag_write = builder.add_access(block, "flag");
+    auto& udiv = builder.add_tasklet(block, data_flow::TaskletCode::int_udiv, "_out", {"_in1", "_in2"});
+    builder.add_computational_memlet(block, x_copy, udiv, "_in1", {});
+    builder.add_computational_memlet(block, limit_1, udiv, "_in2", {});
+    builder.add_computational_memlet(block, udiv, "_out", x_write, {});
+    auto& ult = builder.add_tasklet(block, data_flow::TaskletCode::int_ult, "_out", {"_in1", "_in2"});
+    builder.add_computational_memlet(block, x_copy, ult, "_in1", {});
+    builder.add_computational_memlet(block, limit_2, ult, "_in2", {});
+    builder.add_computational_memlet(block, ult, "_out", flag_write, {});
+
+    auto sdfg = builder.move();
+
+    builder::StructuredSDFGBuilder builder_opt(sdfg);
+    analysis::AnalysisManager analysis_manager(builder_opt.subject());
+    passes::SymbolPropagation pass;
+    pass.run(builder_opt, analysis_manager);
+    sdfg = builder_opt.move();
+
+    auto* result = dyn_cast<Block*>(&sdfg->root().at(1));
+    ASSERT_TRUE(result);
+    EXPECT_FALSE(has_read_write_hazard(result->dataflow()));
+}
+
+// x_copy = x; x = x_copy / 1000: the only reader produces the write, so the rename is safe.
+TEST(SymbolPropagationTest, RenameInPlaceUpdate) {
+    builder::StructuredSDFGBuilder builder("sdfg", FunctionType_CPU);
+
+    types::Scalar desc(types::PrimitiveType::UInt64);
+    builder.add_container("x", desc, true);
+    builder.add_container("x_copy", desc);
+
+    auto& root = builder.subject().root();
+    builder.add_assignments(root, {{symbolic::symbol("x_copy"), symbolic::symbol("x")}});
+
+    auto& block = builder.add_block(root);
+    auto& x_copy = builder.add_access(block, "x_copy");
+    auto& limit = builder.add_constant(block, "1000", desc);
+    auto& x_write = builder.add_access(block, "x");
+    auto& udiv = builder.add_tasklet(block, data_flow::TaskletCode::int_udiv, "_out", {"_in1", "_in2"});
+    builder.add_computational_memlet(block, x_copy, udiv, "_in1", {});
+    builder.add_computational_memlet(block, limit, udiv, "_in2", {});
+    builder.add_computational_memlet(block, udiv, "_out", x_write, {});
+
+    auto sdfg = builder.move();
+
+    builder::StructuredSDFGBuilder builder_opt(sdfg);
+    analysis::AnalysisManager analysis_manager(builder_opt.subject());
+    passes::SymbolPropagation pass;
+    EXPECT_TRUE(pass.run(builder_opt, analysis_manager));
+    sdfg = builder_opt.move();
+
+    auto* result = dyn_cast<Block*>(&sdfg->root().at(1));
+    ASSERT_TRUE(result);
+    for (auto& node : result->dataflow().data_nodes()) {
+        EXPECT_NE(node->data(), "x_copy");
+    }
+    EXPECT_FALSE(has_read_write_hazard(result->dataflow()));
+}
+
 /**
  * @brief Test pass name method.
  *
