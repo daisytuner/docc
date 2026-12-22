@@ -2,6 +2,8 @@
 
 #include <gtest/gtest.h>
 
+#include "sdfg/types/array.h"
+#include "sdfg/types/pointer.h"
 #include "sdfg/types/scalar.h"
 
 using namespace sdfg;
@@ -77,4 +79,21 @@ TEST(StructureTest, StructureDefinition_Clone) {
     EXPECT_TRUE(dynamic_cast<const types::Scalar*>(&member_2_));
     EXPECT_EQ(member_1, member_1_);
     EXPECT_EQ(member_2, member_2_);
+}
+
+TEST(StructureTest, MemberPointersAreOpaque) {
+    types::StructureDefinition s("test", false);
+    types::Scalar f(types::PrimitiveType::Float);
+    types::Pointer typed(types::StorageType::CPU_Heap(), 16, "", f);
+    s.add_member(f);
+    s.add_member(typed);
+    s.add_member(types::Array(typed, symbolic::integer(4)));
+
+    // Pointees of members are dropped; everything else, including storage and alignment, is kept.
+    EXPECT_EQ(s.member_type(symbolic::integer(0)), f);
+    EXPECT_EQ(s.member_type(symbolic::integer(1)), types::Pointer(types::StorageType::CPU_Heap(), 16, ""));
+    EXPECT_EQ(
+        s.member_type(symbolic::integer(2)),
+        types::Array(types::Pointer(types::StorageType::CPU_Heap(), 16, ""), symbolic::integer(4))
+    );
 }
