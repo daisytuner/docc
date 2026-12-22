@@ -30,6 +30,7 @@
 
 #include "docc/mlir/mlir_program.h"
 #include "sdfg/plugins/plugins.h"
+#include "sdfg/plugins/targets.h"
 
 /* Buffer */
 
@@ -262,28 +263,32 @@ void compute_ref(
 
 /* SDFG execution */
 
+inline docc::target::TargetOptions resolve_target_options() {
+    return {
+        .target = "none",
+        .category = "",
+        .remote_tuning = false,
+        .fuse_fma = std::nullopt,
+        .reciprocal_math = std::nullopt
+    };
+}
+
 template<typename Base, typename... Args>
 void compute_res(const std::string& mlir_str, const std::string& func_name, ScalarBuffer<Base>& out_buffer, Args... args) {
     auto ctx = sdfg::plugins::Context::global_context();
     docc::mlir::MLIRProgram mlir_program(ctx, mlir_str);
-    mlir_program.call<Base*, Args...>(
-        "__docc_" + func_name,
-        {.target = "none", .category = "", .remote_tuning = false, .fuse_fma = std::nullopt},
-        out_buffer.data.get(),
-        std::forward<Args>(args)...
-    );
+    mlir_program.call<
+        Base*,
+        Args...>("__docc_" + func_name, resolve_target_options(), out_buffer.data.get(), std::forward<Args>(args)...);
 }
 
 template<typename Base, typename... Args>
 void compute_res(const std::string& mlir_str, const std::string& func_name, TensorBuffer<Base>& out_buffer, Args... args) {
     auto ctx = sdfg::plugins::Context::global_context();
     docc::mlir::MLIRProgram mlir_program(ctx, mlir_str);
-    mlir_program.call<Base*, Args...>(
-        "__docc_" + func_name,
-        {.target = "none", .category = "", .remote_tuning = false, .fuse_fma = std::nullopt},
-        out_buffer.data.get(),
-        std::forward<Args>(args)...
-    );
+    mlir_program.call<
+        Base*,
+        Args...>("__docc_" + func_name, resolve_target_options(), out_buffer.data.get(), std::forward<Args>(args)...);
 }
 
 template<typename T1, typename T2, typename... Args>
@@ -297,7 +302,7 @@ void compute_res(
     docc::mlir::MLIRProgram mlir_program(ctx, mlir_str);
     mlir_program.call<std::pair<T1*, T2*>, Args...>(
         "__docc_" + func_name,
-        {.target = "none", .category = "", .remote_tuning = false, .fuse_fma = std::nullopt},
+        resolve_target_options(),
         {out_buffer.first.data.get(), out_buffer.second.data.get()},
         std::forward<Args>(args)...
     );
@@ -311,12 +316,8 @@ void compute_res(
     Result result{};
     auto ctx = sdfg::plugins::Context::global_context();
     docc::mlir::MLIRProgram mlir_program(ctx, mlir_str);
-    mlir_program.call<Result*, Args...>(
-        "__docc_" + func_name,
-        {.target = "none", .category = "", .remote_tuning = false, .fuse_fma = std::nullopt},
-        &result,
-        std::forward<Args>(args)...
-    );
+    mlir_program
+        .call<Result*, Args...>("__docc_" + func_name, resolve_target_options(), &result, std::forward<Args>(args)...);
     std::apply(
         [&out_buffer](auto&... result_values) {
             std::apply(
@@ -380,27 +381,29 @@ X(uint64_t)
 X(unsigned __int128)
 #undef X
 
-#define X(type, cast_method)                                                                                            \
-    template<>                                                                                                          \
-    inline void compare(ScalarBuffer<type> res, ScalarBuffer<type> ref, double rtol, double atol) {                     \
-        EXPECT_LE(std::abs(cast_method(*res.data - *ref.data)), atol + rtol * std::abs(cast_method(*ref.data)));        \
-    }                                                                                                                   \
-    template<>                                                                                                          \
-    inline void compare(TensorBuffer<type> res, TensorBuffer<type> ref, double rtol, double atol) {                     \
-        ASSERT_TRUE(equal_shapes(res, ref));                                                                            \
-        size_t n = res.num_elements();                                                                                  \
-        type* res_raw = reinterpret_cast<type*>(res.data.get());                                                        \
-        type* ref_raw = reinterpret_cast<type*>(ref.data.get());                                                        \
-        for (size_t i = 0; i < n; i++) {                                                                                \
-            EXPECT_LE(std::abs(cast_method(res_raw[i] - ref_raw[i])), atol + rtol * std::abs(cast_method(ref_raw[i]))); \
-        }                                                                                                               \
+#define X(type, cast_method)                                                                                           \
+    template<>                                                                                                         \
+    inline void compare(ScalarBuffer<type> res, ScalarBuffer<type> ref, double rtol, double atol) {                    \
+        EXPECT_LE(std::abs(cast_method(*res.data - *ref.data)), atol + rtol * std::abs(cast_method(*ref.data)))        \
+            << "Expected " << cast_method(*ref.data) << ", but got " << cast_method(*res.data);                        \
+    }                                                                                                                  \
+    template<>                                                                                                         \
+    inline void compare(TensorBuffer<type> res, TensorBuffer<type> ref, double rtol, double atol) {                    \
+        ASSERT_TRUE(equal_shapes(res, ref));                                                                           \
+        size_t n = res.num_elements();                                                                                 \
+        type* res_raw = reinterpret_cast<type*>(res.data.get());                                                       \
+        type* ref_raw = reinterpret_cast<type*>(ref.data.get());                                                       \
+        for (size_t i = 0; i < n; i++) {                                                                               \
+            EXPECT_LE(std::abs(cast_method(res_raw[i] - ref_raw[i])), atol + rtol * std::abs(cast_method(ref_raw[i]))) \
+                << "(" << i << ") Expected " << cast_method(ref_raw[i]) << ", but got " << cast_method(res_raw[i]);    \
+        }                                                                                                              \
     }
 X(_Float16, static_cast<float>)
 X(__bf16, static_cast<float>)
 X(float, )
 X(double, )
 #if defined(__linux__) && defined(__x86_64__)
-X(__float128, )
+X(__float128, static_cast<double>)
 #endif
 #undef X
 
