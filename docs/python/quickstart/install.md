@@ -12,7 +12,7 @@ The docc Python package compiles Python functions that work on NumPy arrays into
 | Component         | Requirement                                                                            |
 | ----------------- | -------------------------------------------------------------------------------------- |
 | Python            | 3.11 – 3.14                                                                            |
-| Operating system  | Linux (x86-64, arm64, glibc ≥ 2.28), macOS ≥ 14 (Apple silicon)                        |
+| Operating system  | Linux (x86-64, arm64, glibc ≥ 2.28), macOS ≥ 15 (Apple silicon)                        |
 | C++ compiler      | Linux: `clang++-21` from the [official LLVM repository](https://apt.llvm.org/); macOS: Xcode Command Line Tools |
 | OpenMP on macOS   | `brew install libomp`                                                                  |
 | NVIDIA GPUs       | CUDA toolkit in `/usr/local/cuda` and [CuPy](https://cupy.dev/) (`cupy-cuda12x`), only for `target="cuda"` |
