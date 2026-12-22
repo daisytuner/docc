@@ -393,7 +393,7 @@ TEST_F(RPCNodeTransformTest, ApplyUnwrapsReferenceTypedContainersFromResponse) {
     // The Reference-typed container must have been added with the inner (Float) type, not
     // wrapped as Reference. Before the fix, this assertion would fail.
     ASSERT_TRUE(builder.subject().exists("ref_tmp"));
-    auto& added_type = builder.subject().type("ref_tmp");
+    auto& added_type = builder.subject().value_type("ref_tmp");
     EXPECT_EQ(added_type.type_id(), sdfg::types::TypeID::Scalar);
     EXPECT_EQ(added_type.primitive_type(), sdfg::types::PrimitiveType::Float);
 }
