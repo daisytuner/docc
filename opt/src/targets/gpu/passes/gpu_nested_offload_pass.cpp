@@ -2,16 +2,15 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <stdexcept>
+#include <unordered_map>
 #include <vector>
 
 #include "sdfg/analysis/loop_analysis.h"
 #include "sdfg/structured_control_flow/structured_loop.h"
 #include "sdfg/symbolic/symbolic.h"
-#include "sdfg/targets/cuda/cuda.h"
 #include "sdfg/targets/gpu/gpu_map_utils.h"
 #include "sdfg/targets/gpu/gpu_offload_schedule_type.h"
-#include "sdfg/targets/gpu/transformations/gpu_offload_nested_loop.h"
-#include "sdfg/targets/rocm/rocm.h"
 
 namespace sdfg {
 namespace gpu {
@@ -38,6 +37,11 @@ symbolic::Integer parallel_size_for(structured_control_flow::StructuredLoop* loo
     return symbolic::integer(default_size);
 }
 
+std::unordered_map<GPUTarget, GPUNestedOffloadPass::TransformFactory>& nested_offload_factories() {
+    static std::unordered_map<GPUTarget, GPUNestedOffloadPass::TransformFactory> factories;
+    return factories;
+}
+
 // Applies GPUOffloadNestedLoop to a nested loop for the given target, if possible.
 bool apply_offload(
     builder::StructuredSDFGBuilder& builder,
@@ -47,21 +51,17 @@ bool apply_offload(
     gpu::TargetLevel target_level,
     symbolic::Integer parallel_size
 ) {
-    bool applied = false;
-    if (target == GPUTarget::CUDA) {
-        gpu::GPUOffloadNestedLoop<cuda::ScheduleType_CUDA_Offload> transform(loop, target_level, parallel_size);
-        if (transform.can_be_applied(builder, analysis_manager)) {
-            transform.apply(builder, analysis_manager);
-            applied = true;
-        }
-    } else {
-        gpu::GPUOffloadNestedLoop<rocm::ScheduleType_ROCM_Offload> transform(loop, target_level, parallel_size);
-        if (transform.can_be_applied(builder, analysis_manager)) {
-            transform.apply(builder, analysis_manager);
-            applied = true;
-        }
+    auto& factories = nested_offload_factories();
+    auto it = factories.find(target);
+    if (it == factories.end()) {
+        throw std::runtime_error("No nested offload transform registered for requested GPU target");
     }
-    return applied;
+    auto transform = it->second(loop, target_level, parallel_size);
+    if (transform->can_be_applied(builder, analysis_manager)) {
+        transform->apply(builder, analysis_manager);
+        return true;
+    }
+    return false;
 }
 
 // Returns the single nested loop directly below `node`, or nullptr if there is not
@@ -88,6 +88,10 @@ struct PlannedOffload {
 };
 
 } // namespace
+
+void GPUNestedOffloadPass::register_transform_factory(GPUTarget target, TransformFactory factory) {
+    nested_offload_factories()[target] = std::move(factory);
+}
 
 GPUNestedOffloadPass::
     GPUNestedOffloadPass(const std::vector<structured_control_flow::StructuredLoop*>& loops, GPUTarget target)

@@ -1,10 +1,9 @@
 #include "sdfg/targets/gpu/gpu_arch.h"
 
+#include <unordered_map>
+#include <vector>
+
 #include "sdfg/structured_control_flow/structured_loop.h"
-#include "sdfg/targets/cuda/cuda.h"
-#include "sdfg/targets/cuda/cuda_arch.h"
-#include "sdfg/targets/rocm/rocm.h"
-#include "sdfg/targets/rocm/rocm_arch.h"
 
 namespace sdfg::gpu {
 
@@ -41,23 +40,41 @@ int GpuMmaSupport::get_ceil_block_count(const symbolic::Expression& size, uint16
     return 0;
 }
 
+namespace {
+
+struct ArchProvider {
+    GpuArch::FromScheduleFn from_schedule;
+    GpuArch::ParseNameFn parse_name;
+};
+
+std::unordered_map<std::string, ArchProvider>& arch_providers() {
+    static std::unordered_map<std::string, ArchProvider> providers;
+    return providers;
+}
+
+} // namespace
+
+void GpuArch::register_provider(const std::string& schedule_value, FromScheduleFn from_schedule, ParseNameFn parse_name) {
+    arch_providers()[schedule_value] = ArchProvider{std::move(from_schedule), std::move(parse_name)};
+}
+
 const GpuArch* GpuArch::get_from_schedule_type(const structured_control_flow::ScheduleType& schedule) {
-    if (schedule.value() == ::sdfg::cuda::ScheduleType_CUDA_Offload::value()) {
-        return cuda::cuda_arch_from_schedule_type(schedule);
-    } else if (schedule.value() == ::sdfg::rocm::ScheduleType_ROCM_Offload::value()) {
-        return rocm::rocm_arch_from_schedule_type(schedule);
+    auto& providers = arch_providers();
+    if (auto it = providers.find(schedule.value()); it != providers.end() && it->second.from_schedule) {
+        return it->second.from_schedule(schedule);
     }
     return nullptr;
 }
 
 const GpuArch* GpuArch::parse_from_name(const std::string& raw_name) {
-    if (auto* carch = cuda::cuda_arch_parse(raw_name)) {
-        return carch;
-    } else if (auto* rarch = rocm::rocm_arch_parse(raw_name)) {
-        return rarch;
-    } else {
-        return nullptr;
+    for (const auto& [_, provider] : arch_providers()) {
+        if (provider.parse_name) {
+            if (auto* arch = provider.parse_name(raw_name)) {
+                return arch;
+            }
+        }
     }
+    return nullptr;
 }
 
 namespace util {

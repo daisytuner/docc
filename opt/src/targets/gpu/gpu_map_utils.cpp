@@ -13,6 +13,7 @@
 #include "sdfg/symbolic/symbolic.h"
 #include "sdfg/targets/gpu/gpu_arch.h"
 #include "sdfg/targets/gpu/gpu_offload_schedule_type.h"
+#include "sdfg/targets/gpu/transformations/gpu_offload_nested_loop.h"
 
 namespace sdfg {
 namespace gpu {
@@ -640,14 +641,34 @@ bool is_gpu_schedule(const structured_control_flow::ScheduleType& schedule) {
            schedule.value() == "ROCM";
 }
 
-
 namespace {
 std::unordered_map<std::string, std::function<int64_t()>>& warp_size_registry() {
     static std::unordered_map<std::string, std::function<int64_t()>> reg;
     return reg;
 }
+
+std::unordered_map<std::string, GPUOffloadNestedLoopFactory>& gpu_offload_nested_loop_factories() {
+    static std::unordered_map<std::string, GPUOffloadNestedLoopFactory> reg;
+    return reg;
+}
 } // namespace
 
+void register_gpu_offload_nested_loop_factory(const std::string& gpu_type, GPUOffloadNestedLoopFactory factory) {
+    gpu_offload_nested_loop_factories()[gpu_type] = std::move(factory);
+}
+
+std::unique_ptr<transformations::Transformation> create_gpu_offload_nested_loop(
+    const std::string& gpu_type, builder::StructuredSDFGBuilder& builder, const nlohmann::json& desc
+) {
+    auto& factories = gpu_offload_nested_loop_factories();
+    auto it = factories.find(gpu_type);
+    if (it == factories.end()) {
+        throw transformations::InvalidTransformationDescriptionException(
+            "No GPUOffloadNestedLoop factory registered for gpu_type: " + gpu_type
+        );
+    }
+    return it->second(builder, desc);
+}
 void register_gpu_warp_size(const std::string& schedule_value, std::function<int64_t()> provider) {
     warp_size_registry()[schedule_value] = std::move(provider);
 }

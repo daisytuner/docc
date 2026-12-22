@@ -1,5 +1,7 @@
 #pragma once
 
+#include <string>
+
 #include <sdfg/data_flow/library_nodes/math/blas/blas_node.h>
 #include <sdfg/data_flow/library_nodes/math/math_node.h>
 #include <sdfg/structured_control_flow/map.h>
@@ -23,6 +25,8 @@ private:
     ScheduleType schedule_type_;
 
 public:
+    static void register_implementation_type(const std::string& impl_type_value, const ScheduleType& sched_type);
+
     OffloadingTypeCollector(
         sdfg::builder::StructuredSDFGBuilder& builder,
         sdfg::analysis::AnalysisManager& analysis_manager,
