@@ -17,6 +17,7 @@
 #include <sdfg/structured_control_flow/while.h>
 #include <sdfg/targets/offloading/data_offloading_node.h>
 #include <stack>
+#include <unordered_map>
 #include <vector>
 
 #include "py_structured_sdfg.h"
@@ -35,12 +36,24 @@ private:
     sdfg::plugins::Context& docc_context_;
     sdfg::builder::StructuredSDFGBuilder builder_;
     std::vector<Scope> scope_stack;
+    /// The type each container was declared with (see add_container).
+    std::unordered_map<std::string, std::unique_ptr<sdfg::types::IType>> declared_types_;
 
     sdfg::structured_control_flow::Sequence& current_sequence();
+
+    /**
+     * @brief The type @p name was declared with, including the element of a pointer.
+     *
+     * The frontend's own record of what it declared (through add_container, or the declarations of the SDFG this
+     * builder was created for); memlets whose type the caller omits are typed from it.
+     * @throws std::runtime_error if @p name was not declared
+     */
+    const sdfg::types::IType& declared_type(const std::string& name) const;
 
 public:
     PyStructuredSDFGBuilder(sdfg::plugins::Context& ctx, const std::string& name);
     PyStructuredSDFGBuilder(sdfg::plugins::Context& ctx, const std::string& name, const sdfg::types::IType& return_type);
+    /// @brief A builder for @p sdfg; its containers are recorded with their TypeAnalysis::declaration.
     PyStructuredSDFGBuilder(PyStructuredSDFG& sdfg);
 
     sdfg::builder::StructuredSDFGBuilder& builder() {
@@ -67,6 +80,7 @@ public:
 
     /***** Containers *****/
 
+    /// @brief Declares @p name with @p type and records @p type for declared_type().
     void add_container(const std::string& name, const sdfg::types::IType& type, bool is_argument);
 
     void add_structure(const std::string& name, const std::vector<const sdfg::types::IType*>& member_types);

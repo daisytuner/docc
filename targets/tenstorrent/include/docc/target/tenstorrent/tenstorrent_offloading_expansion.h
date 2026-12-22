@@ -145,6 +145,12 @@ protected:
 
     structured_control_flow::Block& require_allocate_block();
 
+    /**
+     * @brief Stages each of @p transfer_args through a device buffer: allocates (and copies in) before the scope and
+     * copies out (or frees) after it, and renames the scope's accesses to the device buffers.
+     *
+     * The host memlets point to TransferArg::type; the device buffers' memlets have their declared structure type.
+     */
     void create_offloaded_memory_handling(std::vector<TransferArg>& transfer_args);
 };
 

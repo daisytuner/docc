@@ -41,6 +41,16 @@ void register_types(py::module& m) {
         .value("Float8E5M2", PrimitiveType::Float8E5M2)
         .export_values();
 
+    // TypeID (no export_values: its names are the type classes')
+    py::enum_<TypeID>(m, "TypeID")
+        .value("Scalar", TypeID::Scalar)
+        .value("Array", TypeID::Array)
+        .value("Structure", TypeID::Structure)
+        .value("Pointer", TypeID::Pointer)
+        .value("Reference", TypeID::Reference)
+        .value("Function", TypeID::Function)
+        .value("Tensor", TypeID::Tensor);
+
     // StorageType
     py::class_<StorageType>(m, "StorageType")
         .def(py::init<const std::string&>(), py::arg("value"))

@@ -56,9 +56,9 @@ nlohmann::json CutoutSerializer::serialize(
 
         if ((arguments.find(container) != arguments.end()) && (arguments.at(container).is_scalar) &&
             (arguments.at(container).is_output)) {
-            type_to_json(desc, sdfg::codegen::Reference(sdfg.type(container)));
+            type_to_json(desc, sdfg::codegen::Reference(sdfg.raw_type(container)));
         } else {
-            type_to_json(desc, sdfg.type(container));
+            type_to_json(desc, sdfg.raw_type(container));
         }
         j["containers"][container] = desc;
         cutout_containers.insert(container);
