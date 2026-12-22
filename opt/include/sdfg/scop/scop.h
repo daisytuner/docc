@@ -398,6 +398,10 @@ private:
     );
 
     /// `[parameters] -> ` for the relations and sets the builder parses.
+    /// Whether @p node only writes the transient @p data through the pointer operand of @p memlet, filling it: its
+    /// footprint is then a may-write of the whole container rather than a flat range.
+    bool fills(const data_flow::LibraryNode& node, const data_flow::Memlet& memlet, const std::string& data) const;
+
     std::string parameter_prefix() const;
 
     /// Adds the symbols of @p expr that are no enclosing loop counters to the parameters.
