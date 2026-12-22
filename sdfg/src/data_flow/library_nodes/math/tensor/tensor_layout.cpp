@@ -149,12 +149,18 @@ symbolic::Expression TensorLayout::resolve_element(const symbolic::MultiExpressi
 }
 
 std::optional<symbolic::MultiExpression> TensorLayout::partition_offset_into_dimensions() const {
-    size_t n = shape_.size();
+    return partition_offset_into_dimensions(offset_, strides_);
+}
+
+std::optional<symbolic::MultiExpression> TensorLayout::partition_offset_into_dimensions(
+    const symbolic::Expression& offset_expr, const symbolic::MultiExpression& strides
+) {
+    size_t n = strides.size();
 
     // Only attempt this if every stride is an integer immediate.
     std::vector<int64_t> stride_vals(n);
     for (size_t d = 0; d < n; d++) {
-        auto stride = symbolic::constant(strides_.at(d));
+        auto stride = symbolic::constant(strides.at(d));
         if (!stride) {
             return std::nullopt;
         }
@@ -167,14 +173,10 @@ std::optional<symbolic::MultiExpression> TensorLayout::partition_offset_into_dim
     symbolic::MultiExpression dim_offsets(n, symbolic::zero());
 
     // Split the offset into its additive summands (a lone term or 0 are handled too).
-    auto offset = symbolic::expand(offset_);
+    auto offset = symbolic::expand(offset_expr);
     symbolic::MultiExpression summands;
-    if (SymEngine::is_a<SymEngine::Add>(*offset)) {
-        for (auto& term : offset->get_args()) {
-            summands.push_back(term);
-        }
-    } else if (!symbolic::eq(offset, symbolic::zero())) {
-        summands.push_back(offset);
+    if (!symbolic::eq(offset, symbolic::zero())) {
+        summands = symbolic::summands(offset);
     }
 
     for (auto& term : summands) {

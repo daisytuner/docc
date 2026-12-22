@@ -158,3 +158,12 @@ TEST(TensorLayoutTest, PartitionSpreadsConstantsOverPositiveStrides) {
     EXPECT_TRUE(symbolic::eq(fallback->at(0), i(0)));
     EXPECT_TRUE(symbolic::eq(fallback->at(1), i(2)));
 }
+
+TEST(TensorLayoutTest, PartitionTakesAnyOffsetAndStrides) {
+    // Strides that are not all positive keep the constant whole in the largest stride dividing it.
+    auto result = math::tensor::TensorLayout::
+        partition_offset_into_dimensions(symbolic::integer(70), {symbolic::integer(-64), symbolic::integer(1)});
+    ASSERT_TRUE(result.has_value());
+    EXPECT_TRUE(symbolic::eq(result->at(0), symbolic::zero()));
+    EXPECT_TRUE(symbolic::eq(result->at(1), symbolic::integer(70)));
+}
