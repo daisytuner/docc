@@ -89,8 +89,20 @@ private:
      */
     void dispatch_ref(PrettyPrinter& stream, const data_flow::Memlet& memlet);
 
+    /**
+     * @brief Emits a pointer load or value copy `dst = *src` through the memlet's base type.
+     *
+     * A loaded pointer is cast to the destination's declaration (analysis::TypeAnalysis::declaration) when that has
+     * a pointee the base type's slot element does not have.
+     */
     void dispatch_deref_src(PrettyPrinter& stream, const data_flow::Memlet& memlet);
 
+    /**
+     * @brief Emits a pointer store or value copy `*dst = src` through the memlet's base type.
+     *
+     * A stored pointer is cast to the base type's slot element when that has a pointee the source's declaration
+     * (analysis::TypeAnalysis::declaration) does not have, e.g. after passes::TypeInferencePass typed the slot.
+     */
     void dispatch_deref_dst(PrettyPrinter& stream, const data_flow::Memlet& memlet);
 
     void dispatch_tasklet(PrettyPrinter& stream, const data_flow::Tasklet& tasklet);

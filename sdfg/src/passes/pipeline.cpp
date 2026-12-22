@@ -148,6 +148,7 @@ Pipeline Pipeline::memlet_combine() {
     p.register_pass<DeadReferenceElimination>();
     p.register_pass<ByteReferenceElimination>();
     p.register_pass<TrivialReferenceConversionPass>();
+    p.register_pass<TypeInferencePass>();
 
     return p;
 };

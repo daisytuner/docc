@@ -6,6 +6,7 @@
 #include "sdfg/passes/dataflow/dead_reference_elimination.h"
 #include "sdfg/passes/dataflow/reference_propagation.h"
 #include "sdfg/passes/dataflow/trivial_array_elimination.h"
+#include "sdfg/passes/dataflow/type_inference.h"
 #include "sdfg/passes/debug_info_propagation.h"
 #include "sdfg/passes/pass.h"
 #include "sdfg/passes/structured_control_flow/block_fusion.h"
@@ -51,6 +52,10 @@ public:
 
     static Pipeline expression_combine();
 
+    /**
+     * @brief Combines reference chains into the memlets that use them (reference propagation and elimination), then
+     * fills opaque pointers nested in memlet base types (TypeInferencePass).
+     */
     static Pipeline memlet_combine();
 
     static Pipeline controlflow_simplification();

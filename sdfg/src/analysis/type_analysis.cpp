@@ -402,5 +402,60 @@ symbolic::Expression TypeAnalysis::
     return types::get_type_size(*element, true);
 }
 
+std::unique_ptr<types::IType> TypeAnalysis::refine(const types::IType& type, size_t node, std::vector<size_t>& path) const {
+    if (auto* array = dynamic_cast<const types::Array*>(&type)) {
+        return std::make_unique<types::Array>(
+            array->storage_type(),
+            array->alignment(),
+            array->initializer(),
+            *refine(array->element_type(), node, path),
+            array->num_elements()
+        );
+    }
+    auto* pointer = dynamic_cast<const types::Pointer*>(&type);
+    auto next = pointer ? pointee_[node] : std::nullopt;
+    if (!next) {
+        return type.clone();
+    }
+    auto target = root(*next);
+    if (std::find(path.begin(), path.end(), target) != path.end()) {
+        return type.clone();
+    }
+
+    path.push_back(target);
+    std::unique_ptr<types::IType> pointee;
+    if (pointer->has_pointee_type()) {
+        pointee = refine(pointer->pointee_type(), target, path);
+    } else {
+        auto info = classify_class(target, nullptr);
+        if (info.cls == TypeClass::Homogeneous || info.cls == TypeClass::PseudoHeterogeneous) {
+            pointee = refine(*info.canonical, target, path);
+        }
+    }
+    path.pop_back();
+    if (!pointee) {
+        return type.clone();
+    }
+    return std::make_unique<
+        types::Pointer>(pointer->storage_type(), pointer->alignment(), pointer->initializer(), *pointee);
+}
+
+std::unique_ptr<types::IType> TypeAnalysis::refined_type(const std::string& container, const types::IType& type) const {
+    auto storage = storage_.find(container);
+    if (storage == storage_.end()) {
+        throw InvalidSDFGException("TypeAnalysis: unknown container " + container);
+    }
+    auto* pointer = dynamic_cast<const types::Pointer*>(&type);
+    if ((pointer && !pointer->has_pointee_type()) || sdfg_.kind(container) == types::TypeID::Function) {
+        return nullptr;
+    }
+    std::vector<size_t> path = {root(storage->second)};
+    auto refined = refine(type, path.front(), path);
+    if (*refined == type) {
+        return nullptr;
+    }
+    return refined;
+}
+
 } // namespace analysis
 } // namespace sdfg
