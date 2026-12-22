@@ -125,3 +125,22 @@ TEST(PolynomialsTest, PolynomialDiv_OrderIndependent) {
     EXPECT_TRUE(symbolic::eq(q2_at, symbolic::integer(83))) << "q2 at (a=2,b=11): " << *q2_at;
     EXPECT_TRUE(symbolic::eq(symbolic::simplify(r2), symbolic::zero())) << "remainder: " << *r2;
 }
+
+TEST(PolynomialsTest, AffineDecompositionOfAnExpressionNotUsingTheSymbol) {
+    auto i = symbolic::symbol("i");
+    auto j = symbolic::symbol("j");
+    auto stays = symbolic::add(symbolic::mul(symbolic::integer(4), j), symbolic::integer(3));
+    EXPECT_FALSE(symbolic::affine_decomposition(stays, i).success);
+    auto decomposed = symbolic::affine_decomposition(stays, i, true);
+    ASSERT_TRUE(decomposed.success);
+    EXPECT_TRUE(symbolic::eq(decomposed.coeff, symbolic::zero()));
+    EXPECT_TRUE(symbolic::eq(decomposed.offset, stays));
+
+    auto moving = symbolic::add(symbolic::mul(symbolic::integer(64), i), j);
+    decomposed = symbolic::affine_decomposition(moving, i, true);
+    ASSERT_TRUE(decomposed.success);
+    EXPECT_TRUE(symbolic::eq(decomposed.coeff, symbolic::integer(64)));
+    EXPECT_TRUE(symbolic::eq(decomposed.offset, j));
+    // Quadratic stays undecomposed.
+    EXPECT_FALSE(symbolic::affine_decomposition(symbolic::mul(i, i), i, true).success);
+}

@@ -116,7 +116,7 @@ Expression affine_inverse(AffineCoeffs coeffs, Symbol symbol);
  */
 struct AffineDecomposition {
     bool success; ///< True if the expression is affine in the symbol
-    Expression coeff; ///< Coefficient of the symbol (must be non-zero integer for success)
+    Expression coeff; ///< Coefficient of the symbol (an integer, non-zero unless allow_zero)
     Expression offset; ///< Constant offset (terms not involving the symbol)
 
     static AffineDecomposition failure() {
@@ -128,10 +128,12 @@ struct AffineDecomposition {
  * @brief Decomposes an expression into affine form w.r.t. a single symbol
  * @param expr The expression to decompose
  * @param symbol The symbol to decompose with respect to
+ * @param allow_zero Also decompose expressions that do not use @p symbol, with coefficient 0
  * @return AffineDecomposition containing coefficient and offset, or failure
  *
- * Given an expression, checks if it is affine (degree <= 1) in the given symbol.
- * If so, returns the coefficient and offset such that expr = coeff * symbol + offset.
+ * Given an expression, checks if it is affine (degree <= 1) in the given symbol with an integer coefficient.
+ * If so, returns the coefficient and offset such that expr = coeff * symbol + offset; the offset may use other
+ * symbols.
  *
  * @code
  * auto result = affine_decomposition(parse("-2 + _s0"), symbol("_s0"));
@@ -141,7 +143,7 @@ struct AffineDecomposition {
  * // result2.success = false (quadratic, not affine)
  * @endcode
  */
-AffineDecomposition affine_decomposition(const Expression& expr, const Symbol& symbol);
+AffineDecomposition affine_decomposition(const Expression& expr, const Symbol& symbol, bool allow_zero = false);
 
 /**
  * @brief Solves for a symbol's bound given an inequality constraint
