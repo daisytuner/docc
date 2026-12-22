@@ -153,7 +153,7 @@ extern RocmArch ROCM_ARCH_GFX1201;
 extern RocmArch ROCM_ARCH_GFX90A;
 extern RocmArch ROCM_ARCH_GFX942;
 
-/// A ROCm/HIP GPU device as reported by `rocminfo`: its LLVM/ROCm ISA (gfx) name
+/// A ROCm/HIP GPU device as reported by `rocm-smi`/`rocminfo`: its LLVM/ROCm ISA (gfx) name
 /// together with the marketing name(s) of the device(s) that report it and the
 /// wavefront size. This is the AMD analogue of @ref cuda::CudaComputeCapability.
 struct RocmDeviceInfo {
@@ -165,16 +165,25 @@ struct RocmDeviceInfo {
     int wavefront_size = 0;
 };
 
-/// Queries the ROCm GPUs available on this machine via `rocminfo`.
+/// Queries the ROCm GPUs available on this machine.
 ///
-/// Internally this invokes `rocminfo` and parses its per-agent report, keeping
+/// Internally this invokes `rocm-smi --showproductname --json` (the AMD analogue of
+/// `nvidia-smi`) and parses the `GFX Version` of every card. If `rocm-smi` is
+/// unavailable or reports no GFX version, it falls back to `rocminfo`, keeping
 /// only GPU agents and matching their `gfx…` ISA name. The list is uniqued by
 /// gfx name (marketing names sharing a target are collected together).
 ///
-/// The result is cached on first call, so `rocminfo` is spawned at most once per
+/// The result is cached on first call, so the tools are spawned at most once per
 /// process. Returns an empty list if no ROCm device could be queried (e.g.
-/// `rocminfo` is not available).
+/// neither `rocm-smi` nor `rocminfo` is available).
 const std::vector<RocmDeviceInfo>& query_rocm_devices();
+
+namespace detail {
+/// Parses a `rocminfo` report (exposed for testing; use query_rocm_devices()).
+std::vector<RocmDeviceInfo> parse_rocminfo(const std::string& report);
+/// Parses a `rocm-smi --showproductname --json` report (exposed for testing; use query_rocm_devices()).
+std::vector<RocmDeviceInfo> parse_rocm_smi(const std::string& report);
+} // namespace detail
 
 /// Resolves a queried device to a @ref RocmArch. Prefers a curated arch (with
 /// correct MMA capabilities) when the gfx target is recognised; otherwise

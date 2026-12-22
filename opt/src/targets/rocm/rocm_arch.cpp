@@ -10,6 +10,8 @@
 #include <string>
 #include <vector>
 
+#include <nlohmann/json.hpp>
+
 #include "sdfg/targets/gpu/gpu_arch.h"
 #include "sdfg/targets/rocm/rocm.h"
 #include "sdfg/targets/rocm/rocm_mma_bare_dispatcher.h"
@@ -65,6 +67,10 @@ int parse_leading_int(const std::string& value) {
         return 0;
     }
 }
+
+} // namespace
+
+namespace detail {
 
 /// Parses a full `rocminfo` report into the list of GPU devices.
 ///
@@ -139,23 +145,77 @@ std::vector<RocmDeviceInfo> parse_rocminfo(const std::string& report) {
     return result;
 }
 
-std::string rocminfo_command() {
-    if (const char* rocm_env = std::getenv("ROCM_PATH"); rocm_env != nullptr && *rocm_env != '\0') {
-        std::error_code ec;
-        const std::filesystem::path rocminfo = std::filesystem::path(rocm_env) / "bin" / "rocminfo";
-        if (std::filesystem::exists(rocminfo, ec)) {
-            return rocminfo.string() + " 2>/dev/null";
+/// Parses the output of `rocm-smi --showproductname --json` into the list of GPU devices.
+///
+/// The report maps each card to its product info, e.g.
+/// `{"card0": {"Card Series": "AMD Instinct MI210", "GFX Version": "gfx90a", ...}, ...}`.
+std::vector<RocmDeviceInfo> parse_rocm_smi(const std::string& report) {
+    const auto json = nlohmann::json::parse(report, nullptr, /*allow_exceptions=*/false);
+    if (!json.is_object()) {
+        return {};
+    }
+
+    std::map<std::string, RocmDeviceInfo> devices; // keyed + ordered by gfx name, like parse_rocminfo
+    for (const auto& [card, fields] : json.items()) {
+        if (!fields.is_object()) {
+            continue;
+        }
+        const std::string gfx = fields.value("GFX Version", "");
+        if (gfx.rfind("gfx", 0) != 0) {
+            continue; // missing or "N/A"
+        }
+        std::string name = fields.value("Card Series", "");
+        if (name.empty() || name == "N/A") {
+            name = gfx;
+        }
+
+        auto& info = devices[gfx];
+        info.gfx_name = gfx;
+        // rocm-smi does not report the wavefront size: gfx9 (GCN/CDNA) uses wave64, gfx10+ (RDNA) wave32.
+        info.wavefront_size = gfx.rfind("gfx9", 0) == 0 ? 64 : 32;
+        if (std::find(info.device_names.begin(), info.device_names.end(), name) == info.device_names.end()) {
+            info.device_names.push_back(name);
         }
     }
-    return "rocminfo 2>/dev/null";
+
+    std::vector<RocmDeviceInfo> result;
+    result.reserve(devices.size());
+    for (auto& [gfx, info] : devices) {
+        result.push_back(std::move(info));
+    }
+    return result;
+}
+
+} // namespace detail
+
+namespace {
+
+/// Builds the command line for a ROCm tool, preferring the one under $ROCM_PATH/bin.
+std::string rocm_tool_command(const std::string& tool, const std::string& args) {
+    std::string exe = tool;
+    if (const char* rocm_env = std::getenv("ROCM_PATH"); rocm_env != nullptr && *rocm_env != '\0') {
+        std::error_code ec;
+        const std::filesystem::path path = std::filesystem::path(rocm_env) / "bin" / tool;
+        if (std::filesystem::exists(path, ec)) {
+            exe = path.string();
+        }
+    }
+    return exe + args + " 2>/dev/null";
 }
 
 std::vector<RocmDeviceInfo> query_rocm_devices_impl() {
-    const auto output = gpu::util::run_and_capture(rocminfo_command());
-    if (!output) {
-        return {};
+    // Prefer rocm-smi (analogous to nvidia-smi for CUDA); fall back to rocminfo when it is
+    // unavailable or reports no GFX version (older releases).
+    if (const auto output = gpu::util::run_and_capture(rocm_tool_command("rocm-smi", " --showproductname --json"))) {
+        auto devices = detail::parse_rocm_smi(*output);
+        if (!devices.empty()) {
+            return devices;
+        }
     }
-    return parse_rocminfo(*output);
+    if (const auto output = gpu::util::run_and_capture(rocm_tool_command("rocminfo", ""))) {
+        return detail::parse_rocminfo(*output);
+    }
+    return {};
 }
 
 } // namespace

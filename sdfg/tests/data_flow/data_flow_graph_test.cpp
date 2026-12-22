@@ -818,3 +818,27 @@ TEST(DataflowTest, ComplexDependencyResolve) {
 
     check_topo_sort(builder, {&A, &B, &tasklet1, &C, &E, &tasklet2, &D, &F, &libnode3, &G});
 }
+
+TEST(DataflowTest, Reaches) {
+    builder::StructuredSDFGBuilder builder("sdfg_1", FunctionType_CPU);
+    auto& block = builder.add_block(builder.subject().root());
+
+    types::Scalar desc(types::PrimitiveType::Double);
+    builder.add_container("a", desc);
+    builder.add_container("b", desc);
+    builder.add_container("c", desc);
+
+    auto& a = builder.add_access(block, "a");
+    auto& b = builder.add_access(block, "b");
+    auto& c = builder.add_access(block, "c");
+    auto& t = builder.add_tasklet(block, data_flow::TaskletCode::assign, "_out", {"_in"});
+    builder.add_computational_memlet(block, a, t, "_in", {});
+    builder.add_computational_memlet(block, t, "_out", b, {});
+
+    auto& dfg = block.dataflow();
+    EXPECT_TRUE(dfg.reaches(a, b));
+    EXPECT_TRUE(dfg.reaches(a, t));
+    EXPECT_TRUE(dfg.reaches(a, a));
+    EXPECT_FALSE(dfg.reaches(b, a));
+    EXPECT_FALSE(dfg.reaches(a, c));
+}

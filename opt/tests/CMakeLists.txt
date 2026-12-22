@@ -89,6 +89,9 @@ set(TEST_FILES
     rocm/rocm_library_nodes_test.cpp
     rocm/rocm_mma_test.cpp
     rocm/rocm_reduce_dispatcher_test.cpp
+    scop/scop_test.cpp
+    scop/scop_builder_test.cpp
+    scop/scop_kernels_test.cpp
     passes/expansion/conv_im2col_expander_test.cpp
     passes/expansion/matmul_naive_expansion_test.cpp
     passes/offloading/data_transfer_minimization_pass_test.cpp
@@ -132,6 +135,7 @@ set(TEST_FILES
     targets/gpu/gpu_tile_arrival_test.cpp
     targets/gpu/wave_map_test.cpp
     targets/gpu/wave_convergence_test.cpp
+    targets/rocm/rocm_device_query_test.cpp
     transformations/nest_annotations_test.cpp
     transformations/redundant_zero_init_elimination_test.cpp
     transformations/stream_k_test.cpp

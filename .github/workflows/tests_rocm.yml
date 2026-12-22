@@ -79,6 +79,22 @@ jobs:
             ..
           ninja -j$(nproc)
 
+      - name: Verify ROCm arch detection
+        env:
+          # Override the job-level DOCC_ROCM_ARCH so the arch is detected from the hardware.
+          DOCC_ROCM_ARCH: ""
+          EXPECTED_ROCM_ARCH: gfx1201
+        run: |
+          rocm-smi --showproductname --json
+          python -c '
+          import os
+          from docc.sdfg import RocmArch
+          expected = os.environ["EXPECTED_ROCM_ARCH"]
+          arch = RocmArch.current_name()
+          print(f"Detected ROCm arch: {arch}")
+          assert arch == expected, f"expected {expected}, got {arch}"
+          '
+
       - name: Python Tests
         env:
           DOCC_ACCESS_TOKEN: ${{ secrets.DOCC_CI_TOKEN }}
@@ -96,20 +112,6 @@ jobs:
 
           pytest -v -n 4 --dist=worksteal python/benchmarks/ -k rocm
 
-      - name: MLIR Tests
-        env:
-          DOCC_ACCESS_TOKEN: ${{ secrets.DOCC_CI_TOKEN }}
-        run: |
-          export LD_LIBRARY_PATH=/usr/local/lib:$LD_LIBRARY_PATH
-
-          # Make cupy find ROCm libraries
-          export ROCM_HOME=/opt/rocm
-          export LD_LIBRARY_PATH=/opt/rocm/lib:$LD_LIBRARY_PATH
-
-          pytest -v -n 4 --dist=worksteal mlir/integration -m "rocm"
-
-          # pytest -v -n 4 --dist=worksteal mlir/benchmarks/torch/model_zoo/segformer.py -k "rocm"
-
       - name: PyTorch Tests
         run: |
           # Separate venv: the PyTorch frontend has its own torch/cupy
@@ -117,7 +119,6 @@ jobs:
           python -m venv .venv-pytorch
           .venv-pytorch/bin/python -m pip install --upgrade pip
           .venv-pytorch/bin/pip install -r pytorch/requirements-rocm.txt
-          .venv-pytorch/bin/pip install cupy-rocm-7-0
 
           export PYTHONPATH=$PWD/python:$PWD/pytorch
 

@@ -66,6 +66,12 @@ class MapCollapse : public ::sdfg::transformations::Transformation {
     /// induction variable).
     bool is_collapsible_inner_map(structured_control_flow::Map& map, const symbolic::Symbol& outer_indvar);
 
+    /// @brief The `count_` perfectly-nested maps, outermost first.
+    std::vector<structured_control_flow::Map*> perfect_maps() const;
+
+    /// @brief The iterations of @p map in the collapsed iteration space.
+    static symbolic::Expression iterations(structured_control_flow::Map& map);
+
     /// @brief Apply the perfectly-nested collapse (product iteration space).
     void apply_perfect(builder::StructuredSDFGBuilder& builder, analysis::AnalysisManager& analysis_manager);
 
@@ -116,6 +122,13 @@ public:
      * @return The deserialized transformation
      */
     static MapCollapse from_json(builder::StructuredSDFGBuilder& builder, const nlohmann::json& j);
+
+    /**
+     * @brief The counters of a perfect nest in terms of the collapsed counter @p collapsed, as apply() substitutes
+     *        them into the body; for checking what the body's accesses become before collapsing.
+     * @note Only for perfect nests that can be collapsed
+     */
+    symbolic::ExpressionMapping recovery(const symbolic::Symbol& collapsed) const;
 
     /**
      * @brief Get the resulting collapsed map after the transformation has been applied

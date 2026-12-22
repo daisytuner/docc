@@ -67,6 +67,7 @@ set(SOURCE_FILES
     src/code_motion/transformations/move_child.cpp
     src/parallelization/analysis/parallel_patterns.cpp
     src/parallelization/passes/auto_parallelization.cpp
+    src/parallelization/transformations/copy_lifting.cpp
     src/parallelization/transformations/loop_parallelization.cpp
     src/reordering/analysis/loop_carried_dependency_analysis.cpp
     src/reordering/passes/loop_fusion/loop_fusion_by_access.cpp
@@ -78,6 +79,7 @@ set(SOURCE_FILES
     src/reordering/transformations/loop_interchange.cpp
     src/reordering/transformations/loop_distribute.cpp
     src/reordering/transformations/map_fusion.cpp
+    src/scop/scop.cpp
     src/tiles/analysis/tile_analysis.cpp
     src/tiles/analysis/reduction_analysis.cpp
     src/tiles/analysis/reduction_buffer_analysis.cpp

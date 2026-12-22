@@ -5,6 +5,7 @@
 
 #include "docc/compile/src_file_compiler_builder.h"
 #include "docc/util/cuda_query_compute_capability.h"
+#include "docc/util/rocm_query_arch.h"
 #include "sdfg/data_flow/library_nodes/math/tensor/matmul_node.h"
 #include "sdfg/passes/expansion/conv_im2col_expander.h"
 #include "sdfg/passes/expansion/library_node_expansion_pass.h"
@@ -106,26 +107,14 @@ static DoccTarget rocm_target = {
         // Enable the synchronizing warp builtins (e.g. __shfl_xor_sync).
         builder.add_compile_option("-DHIP_ENABLE_WARP_SYNC_BUILTINS");
 
-        std::string arch_str;
-        const char* arch_name = std::getenv("DOCC_ROCM_ARCH");
-        if (arch_name) {
-            arch_str = arch_name;
-        } else {
-            auto devs = sdfg::gpu::rocm::query_rocm_devices();
-            if (!devs.empty()) {
-                auto& first = devs.front();
-                std::cerr << "[DOCC] Compiling ROCM for " << first.gfx_name << " of "
-                          << ((first.device_names.empty()) ? "unidentified GPU" : first.device_names.front())
-                          << std::endl;
-                arch_str = first.gfx_name;
-            } else {
-                throw std::runtime_error(
-                    "Could not determine ROCm architecture. Please set the DOCC_ROCM_ARCH environment variable."
-                );
-            }
+        auto arch = util::rocm_select_offload_arch();
+        if (!arch) {
+            throw std::runtime_error(
+                "Could not determine ROCm architecture. Please set the DOCC_ROCM_ARCH environment variable."
+            );
         }
 
-        builder.add_compile_option("--offload-arch=" + arch_str);
+        builder.add_compile_option("--offload-arch=" + *arch);
         const char* rocm_env = std::getenv("ROCM_PATH");
         std::filesystem::path rocm_path = (rocm_env && *rocm_env) ? rocm_env : "/opt/rocm";
         builder.add_compile_option("--offload-host-only");
