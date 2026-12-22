@@ -8,7 +8,7 @@ namespace sdfg {
 namespace offloading {
 
 bool RocmConcatExpander::expand(builder::StructuredSDFGBuilder& builder, analysis::AnalysisManager& analysis_manager) {
-    return CudaConcatExpander::expand_concat_separately(builder, analysis_manager, this->node_);
+    return cuda::CudaConcatExpander::expand_concat_separately(builder, analysis_manager, this->node_);
 }
 
 } // namespace offloading

@@ -1,7 +1,9 @@
 #include "sdfg/targets/cuda/cuda_mma_fragment_dispatcher.h"
 
 
-namespace sdfg::gpu::cuda {
+namespace sdfg::cuda {
+
+using namespace sdfg::gpu;
 
 void CudaMmaFragmentStrategy::emit_needed_declarations(codegen::CodegenOutput& out) const {
     out.library_snippet_factory.require_dependency(CudaWmmaLibDependency::instance());

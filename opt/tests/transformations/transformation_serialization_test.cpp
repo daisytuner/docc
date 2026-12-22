@@ -34,8 +34,8 @@
 #include <sdfg/targets/gpu/transformations/gpu_condition_propagation.h>
 #include <sdfg/targets/gpu/transformations/gpu_loop_reordering.h>
 
-#include <sdfg/targets/gpu/transformations/gpu_mma_einsum_transform.h>
 #include <sdfg/targets/gpu/gpu_mma_fragment.h>
+#include <sdfg/targets/gpu/transformations/gpu_mma_einsum_transform.h>
 #include <sdfg/targets/rocm/rocm_arch.h>
 
 #ifdef DOCC_HAS_TARGET_TENSTORRENT
@@ -245,11 +245,11 @@ TEST(TransformationSerializationTest, OffloadingAndGPUTransformationsShape) {
     ASSERT_EQ(cuda_t2.name(), cuda_t.name());
 
     // CUDAParallelizeNestedMap
-    transformations::CUDAParallelizeNestedMap nested(*f.inner_map, 32);
+    cuda::CUDAParallelizeNestedMap nested(*f.inner_map, 32);
     nlohmann::json jn;
     nested.to_json(jn);
     ValidateSerialization(jn, 1);
-    auto nested2 = transformations::CUDAParallelizeNestedMap::from_json(f.builder, jn);
+    auto nested2 = cuda::CUDAParallelizeNestedMap::from_json(f.builder, jn);
     ASSERT_EQ(nested2.name(), nested.name());
 
     // GPULoopReordering

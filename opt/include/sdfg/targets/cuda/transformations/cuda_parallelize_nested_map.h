@@ -6,7 +6,7 @@
 #include "sdfg/transformations/transformation.h"
 
 namespace sdfg {
-namespace transformations {
+namespace cuda {
 
 /**
  * @brief Assigns a nested sequential map to the next available CUDA grid dimension.
@@ -20,7 +20,7 @@ namespace transformations {
  * Y and Z dimensions are limited to 65535 blocks. If the grid would exceed this
  * limit, the transformation is rejected (can_be_applied returns false).
  */
-class CUDAParallelizeNestedMap : public Transformation {
+class CUDAParallelizeNestedMap : public transformations::Transformation {
     structured_control_flow::StructuredLoop& loop_;
     size_t block_size_;
 
@@ -46,5 +46,5 @@ public:
 };
 
 
-} // namespace transformations
+} // namespace cuda
 } // namespace sdfg

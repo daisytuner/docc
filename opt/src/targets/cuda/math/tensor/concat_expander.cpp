@@ -17,7 +17,7 @@
 #include "sdfg/types/utils.h"
 
 namespace sdfg {
-namespace offloading {
+namespace cuda {
 
 bool CudaConcatExpander::expand(builder::StructuredSDFGBuilder& builder, analysis::AnalysisManager& analysis_manager) {
     return CudaConcatExpander::expand_concat_separately(builder, analysis_manager, this->node_);

@@ -12,7 +12,7 @@
 #include "sdfg/types/scalar.h"
 
 namespace sdfg {
-namespace offloading {
+namespace cuda {
 
 bool CudaBatchedMatMulExpander::
     expand(builder::StructuredSDFGBuilder& builder, analysis::AnalysisManager& analysis_manager) {

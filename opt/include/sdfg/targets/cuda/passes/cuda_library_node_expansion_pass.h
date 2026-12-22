@@ -5,7 +5,7 @@
 #include "sdfg/visitor/structured_sdfg_visitor.h"
 
 namespace sdfg {
-namespace passes {
+namespace cuda {
 
 class CudaExpansion : public visitor::NonStoppingStructuredSDFGVisitor {
     PassReportConsumer* report_ = nullptr;
@@ -29,7 +29,7 @@ public:
     bool accept(structured_control_flow::Block& node) override;
 };
 
-typedef VisitorPass<CudaExpansion> CudaExpansionPass;
+typedef passes::VisitorPass<CudaExpansion> CudaExpansionPass;
 
-} // namespace passes
+} // namespace cuda
 } // namespace sdfg

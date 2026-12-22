@@ -12,8 +12,8 @@
 
 using namespace sdfg;
 
-static passes::scheduler::CUDAOffloadScheduler* get_cuda_sched() {
-    static passes::scheduler::CUDAOffloadScheduler instance;
+static cuda::CUDAOffloadScheduler* get_cuda_sched() {
+    static cuda::CUDAOffloadScheduler instance;
     return &instance;
 }
 
@@ -348,7 +348,7 @@ TEST(CUDAOffloadSchedulerTest, PostScheduleRunsTransferExtractionWithoutGpuMaps)
     builder.add_computational_memlet(block, x_node, softmax_node, "X", {}, tensor_type);
 
     analysis::AnalysisManager analysis_manager(sdfg);
-    passes::scheduler::CUDAOffloadScheduler scheduler;
+    cuda::CUDAOffloadScheduler scheduler;
     std::vector<structured_control_flow::StructuredLoop*> scheduled_loops;
 
     EXPECT_TRUE(scheduler.post_schedule(builder, analysis_manager, scheduled_loops));

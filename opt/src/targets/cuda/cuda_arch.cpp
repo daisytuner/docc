@@ -12,7 +12,9 @@
 #include "sdfg/targets/cuda/cuda.h"
 #include "sdfg/targets/gpu/gpu_arch.h"
 
-namespace sdfg::gpu::cuda {
+namespace sdfg::cuda {
+
+using namespace sdfg::gpu;
 
 namespace {
 

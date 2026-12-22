@@ -11,7 +11,9 @@
 #include "sdfg/targets/gpu/math/tensor/conv_expander.h"
 
 namespace sdfg {
-namespace passes {
+namespace cuda {
+
+using namespace sdfg::passes;
 
 CudaExpansion::CudaExpansion(
     builder::StructuredSDFGBuilder& builder, analysis::AnalysisManager& analysis_manager, const Options& options
@@ -39,14 +41,14 @@ bool CudaExpansion::accept(structured_control_flow::Block& node) {
             made_changes |= outcome.expanded;
         } else if (!force_expand_ && lib_node_code == math::tensor::LibraryNodeType_MatMul) {
             auto& matmul_node = static_cast<math::tensor::MatMulNode&>(*library_node);
-            sdfg::offloading::CudaBatchedMatMulExpander expander(matmul_node);
+            sdfg::cuda::CudaBatchedMatMulExpander expander(matmul_node);
             made_changes |= expander.expand(builder_, analysis_manager_);
         } else if (lib_node_code == math::tensor::LibraryNodeType_Softmax) {
             library_node->implementation_type() = cuda::ImplementationType_CUDAWithTransfers;
             made_changes = true;
         } else if (lib_node_code == math::tensor::LibraryNodeType_TensorConcat) {
             auto& concat_node = static_cast<math::tensor::ConcatNode&>(*library_node);
-            sdfg::offloading::CudaConcatExpander expander(concat_node);
+            sdfg::cuda::CudaConcatExpander expander(concat_node);
             made_changes |= expander.expand(builder_, analysis_manager_);
         } else {
             continue;
@@ -55,5 +57,5 @@ bool CudaExpansion::accept(structured_control_flow::Block& node) {
     return made_changes;
 };
 
-} // namespace passes
+} // namespace cuda
 } // namespace sdfg

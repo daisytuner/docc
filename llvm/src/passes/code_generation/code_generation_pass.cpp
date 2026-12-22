@@ -143,8 +143,8 @@ void add_schedule_type_specific_linker_args(const ScheduleType& schedule_type, s
     }
 }
 
-static std::optional<sdfg::gpu::cuda::CudaComputeCapability> cuda_select_compute_cap() {
-    auto caps = sdfg::gpu::cuda::query_cuda_compute_capabilities();
+static std::optional<sdfg::cuda::CudaComputeCapability> cuda_select_compute_cap() {
+    auto caps = sdfg::cuda::query_cuda_compute_capabilities();
 
     if (!caps.empty()) {
         auto& first = caps.front();

@@ -7,9 +7,9 @@
 #include "sdfg/targets/offloading/target_expansion.h"
 
 namespace sdfg {
-namespace offloading {
+namespace cuda {
 
-class CudaConcatExpander : public TargetLibNodeExpander {
+class CudaConcatExpander : public offloading::TargetLibNodeExpander {
 private:
     math::tensor::ConcatNode& node_;
 

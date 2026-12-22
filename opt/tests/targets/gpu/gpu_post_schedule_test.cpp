@@ -5,13 +5,13 @@
 #include "sdfg/builder/structured_sdfg_builder.h"
 #include "sdfg/data_flow/library_nodes/math/tensor/reduce_ops/softmax_node.h"
 #include "sdfg/data_flow/library_nodes/stdlib/memset.h"
-#include "sdfg/targets/cuda/cuda_offload_scheduler.h"
-#include "sdfg/targets/rocm/rocm_offload_scheduler.h"
 #include "sdfg/scheduling/loops/loop_scheduling_pass.h"
 #include "sdfg/structured_control_flow/map.h"
 #include "sdfg/targets/cuda/cuda.h"
 #include "sdfg/targets/cuda/cuda_data_offloading_node.h"
+#include "sdfg/targets/cuda/cuda_offload_scheduler.h"
 #include "sdfg/targets/rocm/rocm.h"
+#include "sdfg/targets/rocm/rocm_offload_scheduler.h"
 
 using namespace sdfg;
 
@@ -48,7 +48,7 @@ struct SchedulerCase {
 };
 
 using SchedulerCases = ::testing::Types<
-    SchedulerCase<passes::scheduler::CUDAOffloadScheduler, CUDATraits>,
+    SchedulerCase<cuda::CUDAOffloadScheduler, CUDATraits>,
     SchedulerCase<passes::scheduler::ROCMOffloadScheduler, ROCMTraits>>;
 
 template<typename Case>
@@ -240,7 +240,7 @@ TEST(CUDAOffloadPostScheduleTest, ExtractsSoftmaxTransfersWithoutLoops) {
     builder.add_computational_memlet(block, x_node, softmax_node, "X", {}, tensor_type);
 
     analysis::AnalysisManager analysis_manager(sdfg);
-    passes::scheduler::CUDAOffloadScheduler scheduler;
+    cuda::CUDAOffloadScheduler scheduler;
     scheduling::loops::LoopSchedulingPass pass({&scheduler}, nullptr);
 
     EXPECT_TRUE(pass.run(builder, analysis_manager));
@@ -283,7 +283,7 @@ TEST(OffloadSchedulerTest, MinimizesDataTransfers) {
             symbolic::integer(0)
         );
 
-        passes::scheduler::CUDAOffloadScheduler cuda_scheduler;
+        cuda::CUDAOffloadScheduler cuda_scheduler;
         passes::scheduler::ROCMOffloadScheduler rocm_scheduler;
         passes::scheduler::LoopScheduler* scheduler =
             rocm ? static_cast<passes::scheduler::LoopScheduler*>(&rocm_scheduler) : &cuda_scheduler;

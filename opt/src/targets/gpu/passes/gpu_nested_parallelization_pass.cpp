@@ -32,7 +32,7 @@ bool GPUNestedParallelizationPass::
             if (auto* nested_loop = dyn_cast<structured_control_flow::StructuredLoop*>(descendant)) {
                 bool applicable = false;
                 if (target_ == GPUTarget::CUDA) {
-                    transformations::CUDAParallelizeNestedMap transform(*nested_loop, block_size_);
+                    cuda::CUDAParallelizeNestedMap transform(*nested_loop, block_size_);
                     applicable = transform.can_be_applied(builder, analysis_manager);
                 } else {
                     transformations::ROCMParallelizeNestedMap transform(*nested_loop, block_size_);
@@ -52,7 +52,7 @@ bool GPUNestedParallelizationPass::
     // Phase 2: Apply all parallelizations
     for (auto* nested_loop : candidates) {
         if (target_ == GPUTarget::CUDA) {
-            transformations::CUDAParallelizeNestedMap transform(*nested_loop, block_size_);
+            cuda::CUDAParallelizeNestedMap transform(*nested_loop, block_size_);
             transform.apply(builder, analysis_manager);
         } else {
             transformations::ROCMParallelizeNestedMap transform(*nested_loop, block_size_);

@@ -3,10 +3,6 @@
 #include "sdfg/loops/passes/tiling_pass.h"
 #include "sdfg/passes/dataflow/dead_data_elimination.h"
 #include "sdfg/passes/dataflow/memlet_simplification.h"
-#include "sdfg/targets/cuda/passes/cuda_library_node_transfer_extraction_pass.h"
-#include "sdfg/targets/gpu/passes/gpu_control_flow_offload_pass.h"
-#include "sdfg/targets/gpu/passes/gpu_nested_offload_pass.h"
-#include "sdfg/targets/gpu/passes/gpu_nested_parallelization_pass.h"
 #include "sdfg/passes/offloading/offloading_cleanup_pass.h"
 #include "sdfg/passes/scheduler/loop_scheduler.h"
 #include "sdfg/passes/structured_control_flow/dead_cfg_elimination.h"
@@ -14,14 +10,20 @@
 #include "sdfg/structured_control_flow/map.h"
 #include "sdfg/structured_control_flow/reduce.h"
 #include "sdfg/symbolic/symbolic.h"
-#include "sdfg/targets/gpu/gpu_map_utils.h"
+#include "sdfg/targets/cuda/passes/cuda_library_node_transfer_extraction_pass.h"
 #include "sdfg/targets/cuda/transformations/cuda_offload_transform.h"
+#include "sdfg/targets/gpu/gpu_map_utils.h"
+#include "sdfg/targets/gpu/passes/gpu_control_flow_offload_pass.h"
+#include "sdfg/targets/gpu/passes/gpu_nested_offload_pass.h"
+#include "sdfg/targets/gpu/passes/gpu_nested_parallelization_pass.h"
 
 namespace sdfg {
-namespace passes {
-namespace scheduler {
+namespace cuda {
 
-SchedulerAction CUDAOffloadScheduler::find(
+using namespace sdfg::passes;
+using namespace sdfg::passes::scheduler;
+
+passes::scheduler::SchedulerAction CUDAOffloadScheduler::find(
     builder::StructuredSDFGBuilder& builder,
     analysis::AnalysisManager& analysis_manager,
     structured_control_flow::StructuredLoop& loop,
@@ -42,7 +44,7 @@ SchedulerAction CUDAOffloadScheduler::find(
     }
 }
 
-SchedulerAction CUDAOffloadScheduler::find(
+passes::scheduler::SchedulerAction CUDAOffloadScheduler::find(
     builder::StructuredSDFGBuilder& builder,
     analysis::AnalysisManager& analysis_manager,
     structured_control_flow::While& loop,
@@ -180,6 +182,5 @@ std::unordered_set<ScheduleTypeCategory> CUDAOffloadScheduler::compatible_types(
     return {ScheduleTypeCategory::None};
 }
 
-} // namespace scheduler
-} // namespace passes
+} // namespace cuda
 } // namespace sdfg

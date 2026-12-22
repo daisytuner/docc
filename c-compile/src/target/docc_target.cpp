@@ -40,7 +40,7 @@ static DoccTarget cuda_target = {
             builder.add_compile_option("--cuda-gpu-arch=" + std::string(arch_env));
             b.add_compile_option("--cuda-gpu-arch=" + std::string(arch_env));
         } else {
-            auto caps = sdfg::gpu::cuda::query_cuda_compute_capabilities();
+            auto caps = sdfg::cuda::query_cuda_compute_capabilities();
             if (!caps.empty()) {
                 auto& first = caps.front();
                 std::cerr << "[DOCC] Compiling CUDA for sm_" << first.compute_cap << " of "
@@ -72,7 +72,7 @@ static DoccTarget cuda_target = {
     .apply_expand_time_mapping = [](sdfg::builder::StructuredSDFGBuilder& builder,
                                     sdfg::analysis::AnalysisManager& analysis_manager,
                                     const TargetOptions& options) -> bool {
-        sdfg::passes::CudaExpansionPass cuda_expansion_pass(*options.options);
+        sdfg::cuda::CudaExpansionPass cuda_expansion_pass(*options.options);
         bool changed = cuda_expansion_pass.run(builder, analysis_manager);
 
         sdfg::passes::LibraryNodeExpansionPass
@@ -94,7 +94,7 @@ static DoccTarget cuda_target = {
          },
          .create_loop_schedulers =
              [](const TargetOptions& options) -> std::vector<std::shared_ptr<sdfg::passes::scheduler::LoopScheduler>> {
-             return {std::make_shared<sdfg::passes::scheduler::CUDAOffloadScheduler>()};
+             return {std::make_shared<sdfg::cuda::CUDAOffloadScheduler>()};
          },
          .remote_normalization = true}
 };

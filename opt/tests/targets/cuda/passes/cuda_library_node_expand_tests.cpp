@@ -455,7 +455,7 @@ TEST(CudaConcatExpanderTest, expands) {
 
     auto& concat_node = static_cast<math::tensor::ConcatNode&>(libnode);
     analysis::AnalysisManager analysis_manager(sdfg);
-    offloading::CudaConcatExpander expander(concat_node);
+    cuda::CudaConcatExpander expander(concat_node);
     ASSERT_TRUE(expander.expand(builder, analysis_manager));
 
     ASSERT_NO_THROW(sdfg.validate());

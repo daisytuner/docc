@@ -6,11 +6,11 @@
 #include "sdfg/codegen/utils.h"
 #include "sdfg/data_flow/library_nodes/math/tensor/reduce_ops/softmax_node.h"
 #include "sdfg/passes/dataflow/tensor_to_pointer_conversion.h"
-#include "sdfg/targets/cuda/passes/cuda_library_node_expansion_pass.h"
 #include "sdfg/passes/pipeline.h"
 #include "sdfg/passes/schedules/expansion_pass.h"
 #include "sdfg/targets/cuda/cuda.h"
 #include "sdfg/targets/cuda/math/tensor/softmax.h"
+#include "sdfg/targets/cuda/passes/cuda_library_node_expansion_pass.h"
 #include "sdfg/targets/cuda/plugin.h"
 
 namespace sdfg::cuda {
@@ -280,7 +280,7 @@ TEST(SoftmaxDispatcherTest, SoftmaxSurvivesCudaPipeline) {
     analysis::AnalysisManager analysis_manager(sdfg);
 
     // Step 1: CudaExpansionPass should set impl_type to CUDAWithTransfers
-    passes::CudaExpansionPass cuda_expansion_pass;
+    cuda::CudaExpansionPass cuda_expansion_pass;
     cuda_expansion_pass.run(builder, analysis_manager);
 
     // SoftmaxNode should still exist with CUDAWithTransfers

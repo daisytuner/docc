@@ -10,8 +10,6 @@
 #include "sdfg/builder/structured_sdfg_builder.h"
 #include "sdfg/data_flow/library_nodes/stdlib/memset.h"
 #include "sdfg/data_flow/tasklet.h"
-#include "sdfg/targets/cuda/cuda_offload_scheduler.h"
-#include "sdfg/targets/rocm/rocm_offload_scheduler.h"
 #include "sdfg/scheduling/loops/loop_scheduling_pass.h"
 #include "sdfg/structured_control_flow/block.h"
 #include "sdfg/structured_control_flow/for.h"
@@ -22,7 +20,9 @@
 #include "sdfg/structured_control_flow/while.h"
 #include "sdfg/symbolic/symbolic.h"
 #include "sdfg/targets/cuda/cuda.h"
+#include "sdfg/targets/cuda/cuda_offload_scheduler.h"
 #include "sdfg/targets/rocm/rocm.h"
+#include "sdfg/targets/rocm/rocm_offload_scheduler.h"
 
 using namespace sdfg;
 using namespace sdfg::structured_control_flow;
@@ -31,7 +31,7 @@ namespace {
 
 struct CUDACase {
     using Pass = passes::CUDAControlFlowOffloadPass;
-    using Scheduler = passes::scheduler::CUDAOffloadScheduler;
+    using Scheduler = cuda::CUDAOffloadScheduler;
     using OffloadSchedule = cuda::ScheduleType_CUDA_Offload;
 
     static const data_flow::ImplementationType& with_transfers() {

@@ -115,11 +115,11 @@ void register_gpu_arch(py::module& m, sdfg::plugins::Context& context) {
         });
 
     // CudaArch: a CUDA GPU architecture descriptor (e.g. sm_70, sm_120).
-    py::class_<sdfg::gpu::cuda::CudaArch, sdfg::gpu::GpuArch>(m, "CudaArch")
+    py::class_<sdfg::cuda::CudaArch, sdfg::gpu::GpuArch>(m, "CudaArch")
         .def_static(
             "get_from_name",
-            [](const std::string& name) -> const sdfg::gpu::cuda::CudaArch& {
-                auto* arch = sdfg::gpu::cuda::cuda_arch_parse(name);
+            [](const std::string& name) -> const sdfg::cuda::CudaArch& {
+                auto* arch = sdfg::cuda::cuda_arch_parse(name);
                 if (!arch) {
                     throw std::runtime_error("Unknown CUDA architecture: " + name);
                 }
@@ -131,10 +131,10 @@ void register_gpu_arch(py::module& m, sdfg::plugins::Context& context) {
         )
         .def_static(
             "get_current",
-            []() -> const sdfg::gpu::cuda::CudaArch& {
-                if (auto from_env = sdfg::gpu::cuda::cuda_arch_from_env()) {
+            []() -> const sdfg::cuda::CudaArch& {
+                if (auto from_env = sdfg::cuda::cuda_arch_from_env()) {
                     return *from_env;
-                } else if (auto from_hw = sdfg::gpu::cuda::cuda_arch_from_available_hardware()) {
+                } else if (auto from_hw = sdfg::cuda::cuda_arch_from_available_hardware()) {
                     return *from_hw;
                 }
                 throw std::runtime_error("No DOCC_CUDA_ARCH set or locally found CUDA hardware");
@@ -147,9 +147,9 @@ void register_gpu_arch(py::module& m, sdfg::plugins::Context& context) {
             "current_name",
             []() -> py::object {
                 const sdfg::gpu::GpuArch* arch = nullptr;
-                if (auto from_env = sdfg::gpu::cuda::cuda_arch_from_env()) {
+                if (auto from_env = sdfg::cuda::cuda_arch_from_env()) {
                     arch = from_env;
-                } else if (auto from_hw = sdfg::gpu::cuda::cuda_arch_from_available_hardware()) {
+                } else if (auto from_hw = sdfg::cuda::cuda_arch_from_available_hardware()) {
                     arch = from_hw;
                 }
                 return arch ? py::cast(arch->name()) : py::none();
@@ -158,17 +158,17 @@ void register_gpu_arch(py::module& m, sdfg::plugins::Context& context) {
         )
         .def_property_readonly(
             "name",
-            [](const sdfg::gpu::cuda::CudaArch& self) {
+            [](const sdfg::cuda::CudaArch& self) {
                 return self.name();
             }
         )
         .def_property_readonly(
             "has_mma",
-            [](const sdfg::gpu::cuda::CudaArch& self) {
+            [](const sdfg::cuda::CudaArch& self) {
                 return self.mma_support() != nullptr;
             }
         )
-        .def("__repr__", [](const sdfg::gpu::cuda::CudaArch& self) {
+        .def("__repr__", [](const sdfg::cuda::CudaArch& self) {
             return "<CudaArch '" + self.name() + "'>";
         });
 }
