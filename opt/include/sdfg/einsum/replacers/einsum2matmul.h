@@ -41,6 +41,12 @@ public:
 
     ReplaceOutcome replace(EinsumReplacementContext& context, const EinsumCluster& cluster) const override;
 
+    /// Whether a vector times a matrix, `C[j] += A[k] * B[k, j]`, becomes a MatMul with M = 1, e.g. for units that
+    /// multiply rows. False by default.
+    virtual bool single_rows() const {
+        return false;
+    }
+
     /**
      * @brief Checks whether this replacer could be applied to the given cluster.
      *
