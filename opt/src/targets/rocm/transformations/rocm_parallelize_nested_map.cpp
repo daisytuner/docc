@@ -10,7 +10,9 @@
 #include "sdfg/types/scalar.h"
 
 namespace sdfg {
-namespace transformations {
+namespace rocm {
+
+using namespace sdfg::transformations;
 
 ROCMParallelizeNestedMap::ROCMParallelizeNestedMap(structured_control_flow::StructuredLoop& loop, size_t block_size)
     : loop_(loop), block_size_(block_size) {
@@ -174,5 +176,5 @@ ROCMParallelizeNestedMap ROCMParallelizeNestedMap::
     return ROCMParallelizeNestedMap(*loop, block_size);
 }
 
-} // namespace transformations
+} // namespace rocm
 } // namespace sdfg

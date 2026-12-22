@@ -95,7 +95,7 @@ struct LanesKernel {
 
     bool run() {
         analysis::AnalysisManager analysis_manager(builder.subject());
-        passes::LanesMapPredication pass;
+        gpu::LanesMapPredication pass;
         return pass.run_pass(builder, analysis_manager);
     }
 };
@@ -203,9 +203,9 @@ TEST(LanesMapPredicationTest, SynchronizesReadBackOfOffloadedReduce) {
     auto& after = k.load(body, "s");
 
     analysis::AnalysisManager analysis_manager(k.builder.subject());
-    passes::ReductionSharedMemoryDelinearization materialize;
+    gpu::ReductionSharedMemoryDelinearization materialize;
     ASSERT_TRUE(materialize.run_pass(k.builder, analysis_manager));
-    passes::LanesMapPredication pass;
+    gpu::LanesMapPredication pass;
     EXPECT_TRUE(pass.run_pass(k.builder, analysis_manager));
 
     ASSERT_EQ(body.size(), 3u);

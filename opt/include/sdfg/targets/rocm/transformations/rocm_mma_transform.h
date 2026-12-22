@@ -9,7 +9,7 @@
 #include "sdfg/structured_control_flow/control_flow_node.h"
 
 
-namespace sdfg::gpu::rocm {
+namespace sdfg::rocm {
 
 // Transformation wrapper around the ROCm/CUDA MMA library-node expander.
 // Given a MatMul library node and a target arch, it expands the node into the
@@ -35,4 +35,4 @@ public:
     static GpuMmaTransform from_json(builder::StructuredSDFGBuilder& builder, const nlohmann::json& desc);
 };
 
-} // namespace sdfg::gpu::rocm
+} // namespace sdfg::rocm

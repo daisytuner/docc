@@ -17,13 +17,13 @@ void register_transformations(plugins::Context& context) {
     auto& registry = context.transformation_registry();
     registry.add<transformations::RedundantZeroInitElimination>("RedundantZeroInitElimination");
     registry.add<transformations::StreamK>("StreamK");
-    registry.add<transformations::GPUConditionPropagation>("GPUConditionPropagation");
-    registry.add<transformations::GPUConditionPropagationScope>("GPUConditionPropagationScope");
-    registry.add<transformations::GPULoopReordering>("GPULoopReordering");
+    registry.add<gpu::GPUConditionPropagation>("GPUConditionPropagation");
+    registry.add<gpu::GPUConditionPropagationScope>("GPUConditionPropagationScope");
+    registry.add<gpu::GPULoopReordering>("GPULoopReordering");
     registry.add<gpu::GpuMmaEinsumTransform>("GpuMmaEinsumTransform");
     registry.add<gpu::GpuMmaInterleave>("GpuMmaInterleave");
-    static_assert(replayable_transformation_concept<GPUOffloadNestedLoop<rocm::ScheduleType_ROCM_Offload>>);
-    static_assert(replayable_transformation_concept<GPUOffloadNestedLoop<cuda::ScheduleType_CUDA_Offload>>);
+    static_assert(replayable_transformation_concept<gpu::GPUOffloadNestedLoop<rocm::ScheduleType_ROCM_Offload>>);
+    static_assert(replayable_transformation_concept<gpu::GPUOffloadNestedLoop<cuda::ScheduleType_CUDA_Offload>>);
     registry.add(
         "GPUOffloadNestedLoop",
         [](builder::StructuredSDFGBuilder& builder, const nlohmann::json& desc) -> std::unique_ptr<Transformation> {
@@ -31,10 +31,10 @@ void register_transformations(plugins::Context& context) {
                                              ? desc["parameters"]["gpu_type"].get<std::string>()
                                              : cuda::ScheduleType_CUDA_Offload::value();
             if (gpu_type == rocm::ScheduleType_ROCM_Offload::value()) {
-                using T = GPUOffloadNestedLoop<rocm::ScheduleType_ROCM_Offload>;
+                using T = gpu::GPUOffloadNestedLoop<rocm::ScheduleType_ROCM_Offload>;
                 return std::unique_ptr<Transformation>(new T(T::from_json(builder, desc)));
             }
-            using T = GPUOffloadNestedLoop<cuda::ScheduleType_CUDA_Offload>;
+            using T = gpu::GPUOffloadNestedLoop<cuda::ScheduleType_CUDA_Offload>;
             return std::unique_ptr<Transformation>(new T(T::from_json(builder, desc)));
         }
     );

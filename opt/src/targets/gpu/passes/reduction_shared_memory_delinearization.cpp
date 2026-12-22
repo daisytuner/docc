@@ -11,7 +11,9 @@
 #include "sdfg/visitor/structured_sdfg_visitor.h"
 
 namespace sdfg {
-namespace passes {
+namespace gpu {
+
+using namespace sdfg::passes;
 
 namespace {
 
@@ -237,5 +239,5 @@ bool ReductionSharedMemoryDelinearization::
     return applied;
 }
 
-} // namespace passes
+} // namespace gpu
 } // namespace sdfg

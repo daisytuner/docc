@@ -8,7 +8,7 @@
 #include "sdfg/targets/rocm/transformations/rocm_offload_transform.h"
 
 namespace sdfg {
-namespace passes {
+namespace gpu {
 
 struct CUDAControlFlowOffloadTraits {
     using OffloadTransform = cuda::CUDAOffloadTransform;
@@ -40,7 +40,7 @@ struct ROCMControlFlowOffloadTraits {
  * its children is retried on its own.
  */
 template<typename Traits>
-class GPUControlFlowOffloadPass : public Pass {
+class GPUControlFlowOffloadPass : public passes::Pass {
 private:
     bool allow_dynamic_sizes_;
 
@@ -58,5 +58,5 @@ public:
 using CUDAControlFlowOffloadPass = GPUControlFlowOffloadPass<CUDAControlFlowOffloadTraits>;
 using ROCMControlFlowOffloadPass = GPUControlFlowOffloadPass<ROCMControlFlowOffloadTraits>;
 
-} // namespace passes
+} // namespace gpu
 } // namespace sdfg

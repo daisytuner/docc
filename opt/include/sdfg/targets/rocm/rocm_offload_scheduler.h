@@ -5,19 +5,18 @@
 #include "sdfg/structured_control_flow/map.h"
 
 namespace sdfg {
-namespace passes {
-namespace scheduler {
+namespace rocm {
 
-class ROCMOffloadScheduler : public LoopScheduler {
+class ROCMOffloadScheduler : public passes::scheduler::LoopScheduler {
 public:
-    SchedulerAction find(
+    passes::scheduler::SchedulerAction find(
         builder::StructuredSDFGBuilder& builder,
         analysis::AnalysisManager& analysis_manager,
         structured_control_flow::StructuredLoop& loop,
         bool offload_unknown_sizes = false
     ) override;
 
-    SchedulerAction find(
+    passes::scheduler::SchedulerAction find(
         builder::StructuredSDFGBuilder& builder,
         analysis::AnalysisManager& analysis_manager,
         structured_control_flow::While& loop,
@@ -59,6 +58,5 @@ public:
     std::unordered_set<ScheduleTypeCategory> compatible_types() override;
 };
 
-} // namespace scheduler
-} // namespace passes
+} // namespace rocm
 } // namespace sdfg

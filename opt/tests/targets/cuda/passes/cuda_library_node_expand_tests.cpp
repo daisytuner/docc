@@ -65,7 +65,7 @@ TEST(CudaConvExpanderTest, ExpandsValidConv2D_Group1) {
     EXPECT_NO_THROW(sdfg.validate());
     dump_sdfg(sdfg, "0.before");
 
-    offloading::GPUConvExpander expander;
+    gpu::GPUConvExpander expander;
     analysis::AnalysisManager analysis_manager(builder.subject());
     auto outcome = passes::expansion::expand_single_node(builder, analysis_manager, block, conv_node, expander);
     EXPECT_TRUE(outcome.expanded);
@@ -126,7 +126,7 @@ TEST(CudaConvExpanderTest, ExpandsValidConv2D_GroupNotOne) {
 
     EXPECT_NO_THROW(sdfg.validate());
 
-    offloading::GPUConvExpander expander;
+    gpu::GPUConvExpander expander;
     analysis::AnalysisManager analysis_manager(builder.subject());
     auto outcome = passes::expansion::expand_single_node(builder, analysis_manager, block, conv_node, expander);
     EXPECT_FALSE(outcome.expanded);
@@ -184,7 +184,7 @@ TEST(CudaConvExpanderTest, ExpandsValidConv2DWithBias_Group1) {
     EXPECT_NO_THROW(sdfg.validate());
     dump_sdfg(sdfg, "0.before");
 
-    offloading::GPUConvExpander expander;
+    gpu::GPUConvExpander expander;
     analysis::AnalysisManager analysis_manager(builder.subject());
     auto outcome = passes::expansion::expand_single_node(builder, analysis_manager, block, conv_node, expander);
     EXPECT_TRUE(outcome.expanded);
@@ -250,7 +250,7 @@ TEST(CudaConvExpanderTest, ExpandsValidConv2DWithBias_GroupNotOne) {
     EXPECT_NO_THROW(sdfg.validate());
     dump_sdfg(sdfg, "0.before");
 
-    offloading::GPUConvExpander expander;
+    gpu::GPUConvExpander expander;
     analysis::AnalysisManager analysis_manager(builder.subject());
     auto outcome = passes::expansion::expand_single_node(builder, analysis_manager, block, conv_node, expander);
     EXPECT_FALSE(outcome.expanded);
@@ -306,7 +306,7 @@ TEST(CudaConvExpanderTest, ExpandsValidConv2D_GroupNotOne_SymbolicPadding) {
 
     EXPECT_NO_THROW(sdfg.validate());
 
-    offloading::GPUConvExpander expander;
+    gpu::GPUConvExpander expander;
     analysis::AnalysisManager analysis_manager(builder.subject());
     auto outcome = passes::expansion::expand_single_node(builder, analysis_manager, block, conv_node, expander);
     EXPECT_FALSE(outcome.expanded);
@@ -361,7 +361,7 @@ TEST(CudaConvExpanderTest, DeclinesWhenNotExpandable_ExtraNodes) {
     builder.add_computational_memlet(block, weights_node, conv_node, "W", {}, desc_tensor_weights, block.debug_info());
     builder.add_computational_memlet(block, output_node, conv_node, "Y", {}, desc_tensor_output, block.debug_info());
 
-    offloading::GPUConvExpander expander;
+    gpu::GPUConvExpander expander;
     analysis::AnalysisManager analysis_manager(builder.subject());
     auto outcome = passes::expansion::expand_single_node(builder, analysis_manager, block, conv_node, expander);
 
@@ -409,7 +409,7 @@ TEST(CudaConvExpanderTest, ExpandsValidConv1D_Group1) {
 
     EXPECT_NO_THROW(sdfg.validate());
 
-    offloading::GPUConvExpander expander;
+    gpu::GPUConvExpander expander;
     analysis::AnalysisManager analysis_manager(builder.subject());
     auto outcome = passes::expansion::expand_single_node(builder, analysis_manager, block, conv_node, expander);
     EXPECT_TRUE(outcome.expanded);
@@ -523,7 +523,7 @@ TEST(CudaConvExpanderTest, OpaqueContainersGetTypedTemporaries) {
     auto& conv = add_opaque_conv(builder, block);
     ASSERT_NO_THROW(sdfg.validate());
 
-    offloading::GPUConvExpander expander;
+    gpu::GPUConvExpander expander;
     analysis::AnalysisManager analysis_manager(builder.subject());
     ASSERT_TRUE(passes::expansion::expand_single_node(builder, analysis_manager, block, conv, expander).expanded);
     EXPECT_NO_THROW(sdfg.validate());

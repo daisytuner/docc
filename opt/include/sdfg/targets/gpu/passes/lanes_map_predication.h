@@ -3,7 +3,7 @@
 #include "sdfg/passes/pass.h"
 
 namespace sdfg {
-namespace passes {
+namespace gpu {
 
 /**
  * @brief Removes the replication of non-collective side effects in lanes maps.
@@ -21,7 +21,7 @@ namespace passes {
  * unchanged. Runs after reduction partials are materialized, whose thread-private buffers stay
  * replicated. Already predicated blocks are skipped, so the pass is idempotent.
  */
-class LanesMapPredication : public Pass {
+class LanesMapPredication : public passes::Pass {
 public:
     /// @return "LanesMapPredication".
     std::string name() override;
@@ -32,5 +32,5 @@ public:
     bool run_pass(builder::StructuredSDFGBuilder& builder, analysis::AnalysisManager& analysis_manager) override;
 };
 
-} // namespace passes
+} // namespace gpu
 } // namespace sdfg

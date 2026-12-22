@@ -9,8 +9,8 @@
 
 using namespace sdfg;
 
-static passes::scheduler::ROCMOffloadScheduler* get_rocm_sched() {
-    static passes::scheduler::ROCMOffloadScheduler instance;
+static rocm::ROCMOffloadScheduler* get_rocm_sched() {
+    static rocm::ROCMOffloadScheduler instance;
     return &instance;
 }
 

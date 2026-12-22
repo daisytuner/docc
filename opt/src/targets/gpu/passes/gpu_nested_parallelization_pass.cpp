@@ -7,7 +7,9 @@
 #include "sdfg/targets/rocm/transformations/rocm_parallelize_nested_map.h"
 
 namespace sdfg {
-namespace passes {
+namespace gpu {
+
+using namespace sdfg::passes;
 
 GPUNestedParallelizationPass::GPUNestedParallelizationPass(
     const std::vector<structured_control_flow::StructuredLoop*>& loops, GPUTarget target, size_t block_size
@@ -35,7 +37,7 @@ bool GPUNestedParallelizationPass::
                     cuda::CUDAParallelizeNestedMap transform(*nested_loop, block_size_);
                     applicable = transform.can_be_applied(builder, analysis_manager);
                 } else {
-                    transformations::ROCMParallelizeNestedMap transform(*nested_loop, block_size_);
+                    rocm::ROCMParallelizeNestedMap transform(*nested_loop, block_size_);
                     applicable = transform.can_be_applied(builder, analysis_manager);
                 }
                 if (applicable) {
@@ -55,7 +57,7 @@ bool GPUNestedParallelizationPass::
             cuda::CUDAParallelizeNestedMap transform(*nested_loop, block_size_);
             transform.apply(builder, analysis_manager);
         } else {
-            transformations::ROCMParallelizeNestedMap transform(*nested_loop, block_size_);
+            rocm::ROCMParallelizeNestedMap transform(*nested_loop, block_size_);
             transform.apply(builder, analysis_manager);
         }
     }
@@ -63,5 +65,5 @@ bool GPUNestedParallelizationPass::
     return true;
 }
 
-} // namespace passes
+} // namespace gpu
 } // namespace sdfg

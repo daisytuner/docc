@@ -5,7 +5,7 @@
 #include "sdfg/visitor/structured_sdfg_visitor.h"
 
 namespace sdfg {
-namespace passes {
+namespace rocm {
 
 class RocmExpansion : public visitor::NonStoppingStructuredSDFGVisitor {
     PassReportConsumer* report_ = nullptr;
@@ -27,7 +27,7 @@ public:
     bool accept(structured_control_flow::Block& node) override;
 };
 
-typedef VisitorPass<RocmExpansion> RocmExpansionPass;
+typedef passes::VisitorPass<RocmExpansion> RocmExpansionPass;
 
-} // namespace passes
+} // namespace rocm
 } // namespace sdfg

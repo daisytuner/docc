@@ -49,7 +49,7 @@ struct SchedulerCase {
 
 using SchedulerCases = ::testing::Types<
     SchedulerCase<cuda::CUDAOffloadScheduler, CUDATraits>,
-    SchedulerCase<passes::scheduler::ROCMOffloadScheduler, ROCMTraits>>;
+    SchedulerCase<rocm::ROCMOffloadScheduler, ROCMTraits>>;
 
 template<typename Case>
 class GPUPostScheduleTest : public ::testing::Test {
@@ -284,7 +284,7 @@ TEST(OffloadSchedulerTest, MinimizesDataTransfers) {
         );
 
         cuda::CUDAOffloadScheduler cuda_scheduler;
-        passes::scheduler::ROCMOffloadScheduler rocm_scheduler;
+        rocm::ROCMOffloadScheduler rocm_scheduler;
         passes::scheduler::LoopScheduler* scheduler =
             rocm ? static_cast<passes::scheduler::LoopScheduler*>(&rocm_scheduler) : &cuda_scheduler;
         analysis::AnalysisManager analysis_manager(builder.subject());

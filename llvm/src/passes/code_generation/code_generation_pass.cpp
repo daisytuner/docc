@@ -399,9 +399,9 @@ bool CodeGenerationPass::generate_code(
 
         // Finalize each split graph before instrumentation and code generation.
         sdfg::builder::StructuredSDFGBuilder builder(*part_sdfg);
-        sdfg::passes::ReductionSharedMemoryDelinearization reduction_buffers;
+        sdfg::gpu::ReductionSharedMemoryDelinearization reduction_buffers;
         reduction_buffers.run(builder, analysis_manager);
-        sdfg::passes::LanesMapPredication lanes_predication;
+        sdfg::gpu::LanesMapPredication lanes_predication;
         lanes_predication.run(builder, analysis_manager);
 
         // Determine instrumentation plan

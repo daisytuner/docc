@@ -6,7 +6,7 @@
 #include "sdfg/transformations/transformation.h"
 
 namespace sdfg {
-namespace transformations {
+namespace rocm {
 
 /**
  * @brief Assigns a nested sequential map to the next available ROCm grid dimension.
@@ -20,7 +20,7 @@ namespace transformations {
  * Y and Z dimensions are limited to 65535 blocks. If the grid would exceed this
  * limit, the transformation is rejected (can_be_applied returns false).
  */
-class ROCMParallelizeNestedMap : public Transformation {
+class ROCMParallelizeNestedMap : public transformations::Transformation {
     structured_control_flow::StructuredLoop& loop_;
     size_t block_size_;
 
@@ -46,5 +46,5 @@ public:
 };
 
 
-} // namespace transformations
+} // namespace rocm
 } // namespace sdfg

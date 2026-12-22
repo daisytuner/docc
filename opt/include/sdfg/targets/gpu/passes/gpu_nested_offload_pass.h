@@ -6,7 +6,7 @@
 #include "sdfg/structured_control_flow/structured_loop.h"
 
 namespace sdfg {
-namespace passes {
+namespace gpu {
 
 /**
  * @brief Depth-aware nested GPU offload pass.
@@ -21,7 +21,7 @@ namespace passes {
  * is used directly for grid dimensions and capped at the default for block
  * dimensions; a symbolic count falls back to the default.
  */
-class GPUNestedOffloadPass : public Pass {
+class GPUNestedOffloadPass : public passes::Pass {
 private:
     const std::vector<structured_control_flow::StructuredLoop*>& loops_;
     GPUTarget target_;
@@ -37,5 +37,5 @@ public:
     }
 };
 
-} // namespace passes
+} // namespace gpu
 } // namespace sdfg

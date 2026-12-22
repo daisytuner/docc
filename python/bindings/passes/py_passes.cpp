@@ -86,20 +86,20 @@ void register_passes(py::module& m, sdfg::plugins::Context& context) {
         });
 
     // SyncConditionPropagation pass
-    py::class_<SyncConditionPropagation, Pass>(m, "SyncConditionPropagation")
+    py::class_<sdfg::gpu::SyncConditionPropagation, Pass>(m, "SyncConditionPropagation")
         .def(
             py::init<>(),
             "Create a synchronization condition propagation pass.\n\n"
             "Propagates synchronization conditions into GPU-scheduled maps."
         )
-        .def("__repr__", [](SyncConditionPropagation& self) {
+        .def("__repr__", [](sdfg::gpu::SyncConditionPropagation& self) {
             std::ostringstream oss;
             oss << "<SyncConditionPropagation name='" << self.name() << "'>";
             return oss.str();
         });
 
     // LanesMapPredication pass
-    py::class_<LanesMapPredication, Pass>(m, "LanesMapPredication")
+    py::class_<sdfg::gpu::LanesMapPredication, Pass>(m, "LanesMapPredication")
         .def(
             py::init<>(),
             "Create a lanes-map predication pass.\n\n"
@@ -109,7 +109,7 @@ void register_passes(py::module& m, sdfg::plugins::Context& context) {
             "where other lanes read the result. Code generation runs it after\n"
             "materializing reduction buffers; it is idempotent."
         )
-        .def("__repr__", [](LanesMapPredication& self) {
+        .def("__repr__", [](sdfg::gpu::LanesMapPredication& self) {
             std::ostringstream oss;
             oss << "<LanesMapPredication name='" << self.name() << "'>";
             return oss.str();

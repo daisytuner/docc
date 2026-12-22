@@ -21,7 +21,7 @@ struct CUDABackend {
 };
 
 struct ROCMBackend {
-    using Expansion = passes::RocmExpansionPass;
+    using Expansion = rocm::RocmExpansionPass;
 };
 
 template<typename Backend>

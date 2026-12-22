@@ -8,9 +8,9 @@
 #include "sdfg/visitor/structured_sdfg_visitor.h"
 
 namespace sdfg {
-namespace transformations {
+namespace gpu {
 
-class GPUConditionPropagation : public Transformation {
+class GPUConditionPropagation : public transformations::Transformation {
 private:
     structured_control_flow::Map& map_;
 
@@ -33,7 +33,7 @@ public:
  *
  * Applies GPUConditionPropagation to every GPU-scheduled Map in the subtree rooted at `root`
  */
-class GPUConditionPropagationScope : public Transformation {
+class GPUConditionPropagationScope : public transformations::Transformation {
 private:
     structured_control_flow::StructuredLoop& root_;
 
@@ -62,5 +62,5 @@ public:
     bool accept(structured_control_flow::Block& node) override;
 };
 
-} // namespace transformations
+} // namespace gpu
 } // namespace sdfg

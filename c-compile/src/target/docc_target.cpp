@@ -10,16 +10,16 @@
 #include "sdfg/passes/expansion/conv_im2col_expander.h"
 #include "sdfg/passes/expansion/library_node_expansion_pass.h"
 #include "sdfg/passes/expansion/switch_expander.h"
+#include "sdfg/scheduling/sdfg/a_priori_loop_nest_normalization.h"
+#include "sdfg/scheduling/sdfg/passthrough_scheduler.h"
+#include "sdfg/targets/cuda/cuda_offload_dispatcher_strategy.h"
 #include "sdfg/targets/cuda/cuda_offload_scheduler.h"
 #include "sdfg/targets/cuda/passes/cuda_library_node_expansion_pass.h"
 #include "sdfg/targets/cuda/passes/cuda_library_node_rewriter_pass.h"
 #include "sdfg/targets/rocm/passes/rocm_library_node_expansion_pass.h"
 #include "sdfg/targets/rocm/passes/rocm_library_node_rewriter_pass.h"
-#include "sdfg/targets/rocm/rocm_offload_scheduler.h"
-#include "sdfg/scheduling/sdfg/a_priori_loop_nest_normalization.h"
-#include "sdfg/scheduling/sdfg/passthrough_scheduler.h"
-#include "sdfg/targets/cuda/cuda_offload_dispatcher_strategy.h"
 #include "sdfg/targets/rocm/rocm_offload_dispatcher_strategy.h"
+#include "sdfg/targets/rocm/rocm_offload_scheduler.h"
 
 namespace docc::target {
 
@@ -145,7 +145,7 @@ static DoccTarget rocm_target = {
     .apply_expand_time_mapping = [](sdfg::builder::StructuredSDFGBuilder& builder,
                                     sdfg::analysis::AnalysisManager& analysis_manager,
                                     const TargetOptions& options) -> bool {
-        sdfg::passes::RocmExpansionPass rocm_expansion_pass(*options.options);
+        sdfg::rocm::RocmExpansionPass rocm_expansion_pass(*options.options);
         bool changed = rocm_expansion_pass.run(builder, analysis_manager);
 
         sdfg::passes::LibraryNodeExpansionPass
@@ -167,7 +167,7 @@ static DoccTarget rocm_target = {
          },
          .create_loop_schedulers =
              [](const TargetOptions& options) -> std::vector<std::shared_ptr<sdfg::passes::scheduler::LoopScheduler>> {
-             return {std::make_shared<sdfg::passes::scheduler::ROCMOffloadScheduler>()};
+             return {std::make_shared<sdfg::rocm::ROCMOffloadScheduler>()};
          },
          .remote_normalization = true}
 };

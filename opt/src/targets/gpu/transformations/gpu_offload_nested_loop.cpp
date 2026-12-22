@@ -21,7 +21,9 @@
 #include "symengine/symengine_rcp.h"
 
 namespace sdfg {
-namespace transformations {
+namespace gpu {
+
+using namespace sdfg::transformations;
 
 namespace {
 
@@ -441,5 +443,5 @@ GPUOffloadNestedLoop<GPUType> GPUOffloadNestedLoop<
 template class GPUOffloadNestedLoop<cuda::ScheduleType_CUDA_Offload>;
 template class GPUOffloadNestedLoop<rocm::ScheduleType_ROCM_Offload>;
 
-} // namespace transformations
+} // namespace gpu
 } // namespace sdfg

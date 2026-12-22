@@ -17,8 +17,10 @@
 #include "sdfg/targets/rocm/transformations/rocm_offload_transform.h"
 
 namespace sdfg {
-namespace passes {
-namespace scheduler {
+namespace rocm {
+
+using namespace sdfg::passes;
+using namespace sdfg::passes::scheduler;
 
 symbolic::Integer ROCMOffloadScheduler::get_parallel_size(structured_control_flow::StructuredLoop& loop) {
     auto iteration_count = loop.num_iterations();
@@ -157,7 +159,7 @@ bool ROCMOffloadScheduler::post_schedule(
     }
 
     if (!gpu_loops.empty()) {
-        GPUNestedOffloadPass nested_offload_pass(gpu_loops, GPUTarget::ROCM);
+        gpu::GPUNestedOffloadPass nested_offload_pass(gpu_loops, gpu::GPUTarget::ROCM);
         changed |= nested_offload_pass.run(builder, analysis_manager);
         analysis_manager.invalidate_all();
     }
@@ -166,7 +168,7 @@ bool ROCMOffloadScheduler::post_schedule(
     changed |= transfer_extraction_pass.run(builder, analysis_manager);
     analysis_manager.invalidate_all();
 
-    ROCMControlFlowOffloadPass control_flow_offload_pass;
+    gpu::ROCMControlFlowOffloadPass control_flow_offload_pass;
     changed |= control_flow_offload_pass.run(builder, analysis_manager);
     analysis_manager.invalidate_all();
 
@@ -179,6 +181,5 @@ std::unordered_set<ScheduleTypeCategory> ROCMOffloadScheduler::compatible_types(
     return {ScheduleTypeCategory::None};
 }
 
-} // namespace scheduler
-} // namespace passes
+} // namespace rocm
 } // namespace sdfg

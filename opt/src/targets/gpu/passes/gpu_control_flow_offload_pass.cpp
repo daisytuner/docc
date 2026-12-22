@@ -22,7 +22,9 @@
 #include "sdfg/visitor/immutable_structured_sdfg_visitor.h"
 
 namespace sdfg {
-namespace passes {
+namespace gpu {
+
+using namespace sdfg::passes;
 
 namespace {
 
@@ -243,5 +245,5 @@ bool GPUControlFlowOffloadPass<
 template class GPUControlFlowOffloadPass<CUDAControlFlowOffloadTraits>;
 template class GPUControlFlowOffloadPass<ROCMControlFlowOffloadTraits>;
 
-} // namespace passes
+} // namespace gpu
 } // namespace sdfg

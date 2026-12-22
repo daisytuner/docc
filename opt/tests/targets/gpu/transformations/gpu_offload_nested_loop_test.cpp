@@ -16,7 +16,7 @@
 
 namespace sdfg {
 
-using Transform = transformations::GPUOffloadNestedLoop<cuda::ScheduleType_CUDA_Offload>;
+using Transform = gpu::GPUOffloadNestedLoop<cuda::ScheduleType_CUDA_Offload>;
 
 namespace {
 
@@ -149,7 +149,7 @@ TEST(GPUOffloadNestedLoopTest, ReduceWithSupportedOperationApplies) {
     EXPECT_EQ(serializer.serialize(builder.subject()), before);
     transformation.apply(builder, analysis_manager);
     EXPECT_EQ(analysis_manager.get<tiles::ReductionBufferAnalysis>().require(reduce, "__daisy_cuda_A").shared_bytes, 1024);
-    passes::ReductionSharedMemoryDelinearization packing;
+    gpu::ReductionSharedMemoryDelinearization packing;
     ASSERT_TRUE(packing.run_pass(builder, analysis_manager));
     const auto materialized = serializer.serialize(builder.subject());
     Transform resized(reduce, gpu::TargetLevel::X_BLOCK, symbolic::integer(128));

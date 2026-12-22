@@ -16,7 +16,9 @@
 #include "sdfg/visitor/structured_sdfg_visitor.h"
 
 namespace sdfg {
-namespace transformations {
+namespace gpu {
+
+using namespace sdfg::transformations;
 
 // A GPU offload map is "full" when its trip count is an exact multiple of the
 // parallel size (block/grid dimension). Then the coverage loop assigns every
@@ -329,5 +331,5 @@ bool BarrierFinder::visit(structured_control_flow::ControlFlowNode* node) {
     return false;
 }
 
-} // namespace transformations
+} // namespace gpu
 } // namespace sdfg

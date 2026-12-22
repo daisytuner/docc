@@ -175,7 +175,7 @@ static std::string dispatch_block_reduce(
 
     analysis::AnalysisManager analysis_manager(builder.subject());
     if (materialize) {
-        passes::ReductionSharedMemoryDelinearization reduction_buffers;
+        gpu::ReductionSharedMemoryDelinearization reduction_buffers;
         reduction_buffers.run(builder, analysis_manager);
         if (opaque_accumulator) {
             EXPECT_FALSE(static_cast<const types::Pointer&>(builder.subject().type("acc")).has_pointee_type());
@@ -545,7 +545,7 @@ std::string dispatch_rescale_reduce(
     }
 
     analysis::AnalysisManager analysis_manager(builder.subject());
-    passes::ReductionSharedMemoryDelinearization reduction_buffers;
+    gpu::ReductionSharedMemoryDelinearization reduction_buffers;
     reduction_buffers.run(builder, analysis_manager);
     builder.subject().validate();
 

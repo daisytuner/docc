@@ -5,7 +5,7 @@
 #include "sdfg/structured_control_flow/map.h"
 
 namespace sdfg {
-namespace passes {
+namespace gpu {
 
 enum class GPUTarget {
     CUDA,
@@ -20,7 +20,7 @@ enum class GPUTarget {
  * 1. can_be_applied phase: collects all nested loops where parallelization is applicable
  * 2. apply phase: applies parallelization to all collected loops
  */
-class GPUNestedParallelizationPass : public Pass {
+class GPUNestedParallelizationPass : public passes::Pass {
 private:
     const std::vector<structured_control_flow::StructuredLoop*>& loops_;
     GPUTarget target_;
@@ -39,5 +39,5 @@ public:
     }
 };
 
-} // namespace passes
+} // namespace gpu
 } // namespace sdfg

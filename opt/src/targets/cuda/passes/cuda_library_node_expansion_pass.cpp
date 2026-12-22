@@ -35,7 +35,7 @@ bool CudaExpansion::accept(structured_control_flow::Block& node) {
         auto& lib_node_code = library_node->code();
 
         if (lib_node_code == math::tensor::LibraryNodeType_Conv) {
-            offloading::GPUConvExpander conv_expander;
+            gpu::GPUConvExpander conv_expander;
             auto outcome =
                 expansion::expand_single_node(builder_, analysis_manager_, node, *library_node, conv_expander);
             made_changes |= outcome.expanded;

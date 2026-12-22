@@ -2,9 +2,9 @@
 
 #include "sdfg/passes/pass.h"
 
-namespace sdfg::passes {
+namespace sdfg::gpu {
 
-class SyncConditionPropagation : public Pass {
+class SyncConditionPropagation : public passes::Pass {
 public:
     SyncConditionPropagation();
 
@@ -15,4 +15,4 @@ public:
     bool run_pass(sdfg::builder::StructuredSDFGBuilder& builder, sdfg::analysis::AnalysisManager& analysis_manager) override;
 };
 
-} // namespace sdfg::passes
+} // namespace sdfg::gpu

@@ -253,27 +253,27 @@ TEST(TransformationSerializationTest, OffloadingAndGPUTransformationsShape) {
     ASSERT_EQ(nested2.name(), nested.name());
 
     // GPULoopReordering
-    transformations::GPULoopReordering reordering(*f.outer_map);
+    gpu::GPULoopReordering reordering(*f.outer_map);
     nlohmann::json jr;
     reordering.to_json(jr);
     ValidateSerialization(jr, 1);
-    auto reordering2 = transformations::GPULoopReordering::from_json(f.builder, jr);
+    auto reordering2 = gpu::GPULoopReordering::from_json(f.builder, jr);
     ASSERT_EQ(reordering2.name(), reordering.name());
 
     // GPUConditionPropagation
-    transformations::GPUConditionPropagation cond_prop(*f.outer_map);
+    gpu::GPUConditionPropagation cond_prop(*f.outer_map);
     nlohmann::json jcp;
     cond_prop.to_json(jcp);
     ValidateSerialization(jcp, 1);
-    auto cond_prop2 = transformations::GPUConditionPropagation::from_json(f.builder, jcp);
+    auto cond_prop2 = gpu::GPUConditionPropagation::from_json(f.builder, jcp);
     ASSERT_EQ(cond_prop2.name(), cond_prop.name());
 
     // GPUConditionPropagationScope
-    transformations::GPUConditionPropagationScope cond_prop_scope(*f.outer_map);
+    gpu::GPUConditionPropagationScope cond_prop_scope(*f.outer_map);
     nlohmann::json jcps;
     cond_prop_scope.to_json(jcps);
     ValidateSerialization(jcps, 1);
-    auto cond_prop_scope2 = transformations::GPUConditionPropagationScope::from_json(f.builder, jcps);
+    auto cond_prop_scope2 = gpu::GPUConditionPropagationScope::from_json(f.builder, jcps);
     ASSERT_EQ(cond_prop_scope2.name(), cond_prop_scope.name());
 }
 
@@ -297,7 +297,7 @@ TEST(TransformationSerializationTest, GpuMmaEinsumTransformRoundTripsAllProperti
 
     gpu::MmaBlockSize block_size{16, 16, 16};
     gpu::BlockCounts wave_tile{2, 1};
-    gpu::GpuMmaEinsumTransform mma(*f.outer_map, &gpu::rocm::ROCM_ARCH_GFX1201, &block_size, &wave_tile);
+    gpu::GpuMmaEinsumTransform mma(*f.outer_map, &rocm::ROCM_ARCH_GFX1201, &block_size, &wave_tile);
 
     nlohmann::json j;
     mma.to_json(j);
@@ -305,7 +305,7 @@ TEST(TransformationSerializationTest, GpuMmaEinsumTransformRoundTripsAllProperti
 
     // Every hint must be captured in the serialized form.
     EXPECT_EQ(j["transformation_type"], "GpuMmaEinsumTransform");
-    EXPECT_EQ(j["parameters"]["arch"], gpu::rocm::ROCM_ARCH_GFX1201.unique_id());
+    EXPECT_EQ(j["parameters"]["arch"], rocm::ROCM_ARCH_GFX1201.unique_id());
     EXPECT_EQ(j["parameters"]["block_size"]["m"], block_size.m);
     EXPECT_EQ(j["parameters"]["block_size"]["n"], block_size.n);
     EXPECT_EQ(j["parameters"]["block_size"]["k"], block_size.k);

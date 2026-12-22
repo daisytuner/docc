@@ -9,7 +9,9 @@
 #include "sdfg/targets/gpu/gpu_schedule_type.h"
 
 namespace sdfg {
-namespace transformations {
+namespace gpu {
+
+using namespace sdfg::transformations;
 
 GPULoopReordering::GPULoopReordering(structured_control_flow::Map& map_) : map_(map_) {};
 bool GPULoopReordering::
@@ -90,5 +92,5 @@ GPULoopReordering GPULoopReordering::from_json(builder::StructuredSDFGBuilder& b
     return GPULoopReordering(*first_loop);
 }
 
-} // namespace transformations
+} // namespace gpu
 } // namespace sdfg

@@ -2,7 +2,9 @@
 #include "sdfg/targets/gpu/gpu_mma_expander.h"
 #include "sdfg/targets/rocm/rocm.h"
 
-namespace sdfg::gpu::rocm {
+namespace sdfg::rocm {
+
+using namespace sdfg::gpu;
 
 GpuMmaTransform::GpuMmaTransform(sdfg::math::tensor::MatMulNode& node, const GpuArch* arch) : node_(node), arch_(arch) {
 }
@@ -81,4 +83,4 @@ GpuMmaTransform GpuMmaTransform::from_json(builder::StructuredSDFGBuilder& build
     return GpuMmaTransform(*node, arch);
 }
 
-} // namespace sdfg::gpu::rocm
+} // namespace sdfg::rocm

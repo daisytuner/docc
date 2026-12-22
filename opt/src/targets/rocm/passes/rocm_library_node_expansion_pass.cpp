@@ -9,7 +9,9 @@
 #include "sdfg/targets/rocm/math/tensor/concat_expander.h"
 
 namespace sdfg {
-namespace passes {
+namespace rocm {
+
+using namespace sdfg::passes;
 
 RocmExpansion::RocmExpansion(
     builder::StructuredSDFGBuilder& builder, analysis::AnalysisManager& analysis_manager, const Options& options
@@ -31,17 +33,17 @@ bool RocmExpansion::accept(structured_control_flow::Block& node) {
         auto& lib_node_code = library_node->code();
 
         if (lib_node_code == math::tensor::LibraryNodeType_Conv) {
-            offloading::GPUConvExpander conv_expander;
+            gpu::GPUConvExpander conv_expander;
             auto outcome =
                 expansion::expand_single_node(builder_, analysis_manager_, node, *library_node, conv_expander);
             made_changes |= outcome.expanded;
         } else if (!force_expand_ && lib_node_code == math::tensor::LibraryNodeType_MatMul) {
             auto& matmul_node = static_cast<math::tensor::MatMulNode&>(*library_node);
-            sdfg::offloading::RocmBatchedMatMulExpander expander(matmul_node);
+            sdfg::rocm::RocmBatchedMatMulExpander expander(matmul_node);
             made_changes |= expander.expand(builder_, analysis_manager_);
         } else if (lib_node_code == math::tensor::LibraryNodeType_TensorConcat) {
             auto& concat_node = static_cast<math::tensor::ConcatNode&>(*library_node);
-            sdfg::offloading::RocmConcatExpander expander(concat_node);
+            sdfg::rocm::RocmConcatExpander expander(concat_node);
             made_changes |= expander.expand(builder_, analysis_manager_);
         } else {
             continue;
@@ -51,5 +53,5 @@ bool RocmExpansion::accept(structured_control_flow::Block& node) {
 };
 
 
-} // namespace passes
+} // namespace rocm
 } // namespace sdfg

@@ -160,7 +160,7 @@ bool CUDAOffloadScheduler::post_schedule(
     }
 
     if (!gpu_loops.empty()) {
-        GPUNestedOffloadPass nested_offload_pass(gpu_loops, GPUTarget::CUDA);
+        gpu::GPUNestedOffloadPass nested_offload_pass(gpu_loops, gpu::GPUTarget::CUDA);
         changed |= nested_offload_pass.run(builder, analysis_manager);
         analysis_manager.invalidate_all();
     }
@@ -169,7 +169,7 @@ bool CUDAOffloadScheduler::post_schedule(
     changed |= transfer_extraction_pass.run(builder, analysis_manager);
     analysis_manager.invalidate_all();
 
-    CUDAControlFlowOffloadPass control_flow_offload_pass;
+    gpu::CUDAControlFlowOffloadPass control_flow_offload_pass;
     changed |= control_flow_offload_pass.run(builder, analysis_manager);
     analysis_manager.invalidate_all();
 

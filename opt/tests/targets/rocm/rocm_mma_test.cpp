@@ -243,7 +243,7 @@ TEST(ROCMMMATest, 1K_1K_1K_16x16_gfx1201) {
     constexpr int K = 1024; // contraction dimension
     constexpr int TILE = 16; // MMA-friendly tile width for the outer maps
 
-    auto& arch = gpu::rocm::ROCM_ARCH_GFX1201;
+    auto& arch = rocm::ROCM_ARCH_GFX1201;
 
     sdfg::builder::StructuredSDFGBuilder builder("test_sdfg", FunctionType_CPU);
     auto [block, matmul_node] = build_offloaded_mma_structure(builder, M, N, K, TILE, TILE, 16, arch);
@@ -268,7 +268,7 @@ TEST(ROCMMMATest, 1K_1K_1K_32x32_gfx1201) {
     constexpr int K = 1024; // contraction dimension
     constexpr int TILE = 32; // MMA-friendly tile width for the outer maps
 
-    auto& arch = gpu::rocm::ROCM_ARCH_GFX1201;
+    auto& arch = rocm::ROCM_ARCH_GFX1201;
 
     sdfg::builder::StructuredSDFGBuilder builder("test_sdfg", FunctionType_CPU);
     auto [block, matmul_node] = build_offloaded_mma_structure(builder, M, N, K, TILE, TILE, 16, arch);
@@ -293,7 +293,7 @@ TEST(ROCMMMATest, 1K_1K_1K_64x64_gfx1201) {
     constexpr int K = 1024; // contraction dimension
     constexpr int TILE = 64; // MMA-friendly tile width for the outer maps
 
-    auto& arch = gpu::rocm::ROCM_ARCH_GFX1201;
+    auto& arch = rocm::ROCM_ARCH_GFX1201;
 
     sdfg::builder::StructuredSDFGBuilder builder("test_sdfg", FunctionType_CPU);
     auto [block, matmul_node] = build_offloaded_mma_structure(builder, M, N, K, TILE, TILE, 16, arch);
@@ -318,7 +318,7 @@ TEST(ROCMMMATest, 1K_1K_1K_64x64_gfx90a) {
     constexpr int K = 1024; // contraction dimension
     constexpr int TILE = 64; // MMA-friendly tile width for the outer maps
 
-    auto& arch = gpu::rocm::ROCM_ARCH_GFX90A;
+    auto& arch = rocm::ROCM_ARCH_GFX90A;
 
     sdfg::builder::StructuredSDFGBuilder builder("test_sdfg", FunctionType_CPU);
     auto [block, matmul_node] = build_offloaded_mma_structure(builder, M, N, K, TILE, TILE, 16, arch);
@@ -343,7 +343,7 @@ TEST(ROCMMMATest, 1K_1K_1K_64x64_gfx90a_with_explicit_32x32x8_blocks) {
     constexpr int K = 1024; // contraction dimension
     constexpr int TILE = 64; // MMA-friendly tile width for the outer maps
 
-    auto& arch = gpu::rocm::ROCM_ARCH_GFX90A;
+    auto& arch = rocm::ROCM_ARCH_GFX90A;
 
     sdfg::builder::StructuredSDFGBuilder builder("test_sdfg", FunctionType_CPU);
     auto [block, matmul_node] = build_offloaded_mma_structure(builder, M, N, K, TILE, TILE, 16, arch);
@@ -370,10 +370,10 @@ TEST(ROCMMMATest, 1K_1K_1K_64x64_gfx90a_with_explicit_32x32x8_blocks) {
     EXPECT_EQ(mma->mma_block_size().m, 32);
     EXPECT_EQ(mma->mma_block_size().n, 32);
     EXPECT_EQ(mma->mma_block_size().k, 8);
-    EXPECT_EQ(mma->implementation_type().value(), gpu::rocm::ImplementationType_ROCM_MMA_BARE.value());
+    EXPECT_EQ(mma->implementation_type().value(), rocm::ImplementationType_ROCM_MMA_BARE.value());
     ASSERT_TRUE(builder.subject().exists("mma_a0"));
     auto& regs_type = builder.subject().type("mma_a0");
-    EXPECT_EQ(regs_type.storage_type().value(), gpu::rocm::RocmMmaSupport::MMA_REGS_STORAGE_TYPE);
+    EXPECT_EQ(regs_type.storage_type().value(), rocm::RocmMmaSupport::MMA_REGS_STORAGE_TYPE);
 
     test::utils::test_codegen(builder.subject(), "result", true);
 }
@@ -384,7 +384,7 @@ TEST(ROCMMMATest, DefaultBlockSizeIs16x16x16_gfx90a) {
     constexpr int K = 1024; // contraction dimension
     constexpr int TILE = 64; // MMA-friendly tile width for the outer maps
 
-    auto& arch = gpu::rocm::ROCM_ARCH_GFX90A;
+    auto& arch = rocm::ROCM_ARCH_GFX90A;
 
     sdfg::builder::StructuredSDFGBuilder builder("test_sdfg", FunctionType_CPU);
     auto [block, matmul_node] = build_offloaded_mma_structure(builder, M, N, K, TILE, TILE, 16, arch);
@@ -410,7 +410,7 @@ TEST(ROCMMMATest, ExplicitBlockSizeIgnoredOnRdna_gfx1201) {
     constexpr int K = 1024; // contraction dimension
     constexpr int TILE = 64; // MMA-friendly tile width for the outer maps
 
-    auto& arch = gpu::rocm::ROCM_ARCH_GFX1201;
+    auto& arch = rocm::ROCM_ARCH_GFX1201;
 
     sdfg::builder::StructuredSDFGBuilder builder("test_sdfg", FunctionType_CPU);
     auto [block, matmul_node] = build_offloaded_mma_structure(builder, M, N, K, TILE, TILE, 16, arch);
@@ -436,7 +436,7 @@ TEST(ROCMMMATest, ExplicitBlockSizeIgnoredOnRdna_gfx1201) {
 TEST(ROCMMMATest, ExpansionEmitsWaveMap_gfx90a) {
     constexpr int TILE = 32; // 2x2 waves of 16x16 MMA blocks
 
-    auto& arch = gpu::rocm::ROCM_ARCH_GFX90A;
+    auto& arch = rocm::ROCM_ARCH_GFX90A;
 
     sdfg::builder::StructuredSDFGBuilder builder("test_sdfg", FunctionType_CPU);
     auto [block, matmul_node] = build_offloaded_mma_structure(builder, 1024, 1024, 1024, TILE, TILE, 16, arch);
@@ -640,7 +640,7 @@ std::set<std::string> mma_accumulators(structured_control_flow::ControlFlowNode&
 }
 
 void expand_with_wave_tile(builder::StructuredSDFGBuilder& builder, int tile, gpu::BlockCounts wave_tile) {
-    auto& arch = gpu::rocm::ROCM_ARCH_GFX90A;
+    auto& arch = rocm::ROCM_ARCH_GFX90A;
     auto [block, matmul_node] = build_offloaded_mma_structure(builder, 1024, 1024, 1024, tile, tile, 16, arch);
     analysis::AnalysisManager analysis_manager(builder.subject());
     passes::expansion::expand_single_node(
@@ -716,7 +716,7 @@ TEST(ROCMMMATest, FragmentLayoutFromTensorLayoutKeepsMajorness) {
 }
 
 TEST(ROCMMMATest, FragmentLoadRelocalizesToBufferView) {
-    auto& arch = gpu::rocm::ROCM_ARCH_GFX90A;
+    auto& arch = rocm::ROCM_ARCH_GFX90A;
     auto* mma = arch.mma_support();
     gpu::GpuMmaTiling tiling{
         .mma_block_size = gpu::MmaBlockSize(16, 16, 16),
@@ -763,7 +763,7 @@ TEST(ROCMMMATest, FragmentLoadRelocalizesToBufferView) {
 
 // Per-wave slots fold into one block tile, staged by the whole block (all lanes of all waves).
 TEST(ROCMMMATest, LocalStorageOnWaveMapSharesCopyAcrossLanes_gfx90a) {
-    auto& arch = gpu::rocm::ROCM_ARCH_GFX90A;
+    auto& arch = rocm::ROCM_ARCH_GFX90A;
     sdfg::builder::StructuredSDFGBuilder builder("test_sdfg", FunctionType_CPU);
     auto [block, matmul_node] = build_offloaded_mma_structure(builder, 1024, 1024, 1024, 32, 32, 16, arch);
     analysis::AnalysisManager analysis_manager(builder.subject());
@@ -814,7 +814,7 @@ TEST(ROCMMMATest, LocalStorageOnWaveMapSharesCopyAcrossLanes_gfx90a) {
 // Steps 4+5: K strip-mined into 32-wide panels (2 MMA blocks); each fragment reads its
 // wave's 16x16 window of the padded block-tile buffers.
 TEST(ROCMMMATest, LocalStorageFragmentsReadOwnSlotWindow_gfx90a) {
-    auto& arch = gpu::rocm::ROCM_ARCH_GFX90A;
+    auto& arch = rocm::ROCM_ARCH_GFX90A;
     sdfg::builder::StructuredSDFGBuilder builder("test_sdfg", FunctionType_CPU);
     auto [block, matmul_node] = build_offloaded_mma_structure(builder, 1024, 1024, 1024, 32, 32, 16, arch);
     analysis::AnalysisManager analysis_manager(builder.subject());
@@ -857,7 +857,7 @@ TEST(ROCMMMATest, LocalStorageFragmentsReadOwnSlotWindow_gfx90a) {
 
 // Staging around the whole K-block loop: the block tile holds the full K panel.
 TEST(ROCMMMATest, LocalStorageFragmentsReadSubWindow_gfx90a) {
-    auto& arch = gpu::rocm::ROCM_ARCH_GFX90A;
+    auto& arch = rocm::ROCM_ARCH_GFX90A;
     sdfg::builder::StructuredSDFGBuilder builder("test_sdfg", FunctionType_CPU);
     auto [block, matmul_node] = build_offloaded_mma_structure(builder, 1024, 1024, 64, 32, 32, 16, arch);
     analysis::AnalysisManager analysis_manager(builder.subject());
@@ -896,7 +896,7 @@ TEST(ROCMMMATest, LocalStorageFragmentsReadSubWindow_gfx90a) {
 // Double-buffered panels: fragments select the stage by an offset bias (not a memlet
 // subscript), and per-thread-slot copies stay synchronous (no CDNA global_load_lds).
 TEST(ROCMMMATest, SoftwarePipeliningBiasesFragmentStage_gfx90a) {
-    auto& arch = gpu::rocm::ROCM_ARCH_GFX90A;
+    auto& arch = rocm::ROCM_ARCH_GFX90A;
     sdfg::builder::StructuredSDFGBuilder builder("test_sdfg", FunctionType_CPU);
     auto [block, matmul_node] = build_offloaded_mma_structure(builder, 1024, 1024, 1024, 32, 32, 16, arch);
     analysis::AnalysisManager analysis_manager(builder.subject());
@@ -947,7 +947,7 @@ TEST(ROCMMMATest, SoftwarePipeliningBiasesFragmentStage_gfx90a) {
 // A/B fragments declared with the memory layout must use the layout-less overload (the runtime-layout one
 // round-trips through a temporary); accumulators have no layout and must keep it.
 TEST(ROCMMMATest, FragmentLoadOverload_gfx90a) {
-    auto& arch = gpu::rocm::ROCM_ARCH_GFX90A;
+    auto& arch = rocm::ROCM_ARCH_GFX90A;
     sdfg::builder::StructuredSDFGBuilder builder("test_sdfg", FunctionType_CPU);
     auto [block, matmul_node] = build_offloaded_mma_structure(builder, 1024, 1024, 1024, 32, 32, 16, arch);
     analysis::AnalysisManager analysis_manager(builder.subject());
@@ -976,7 +976,7 @@ TEST(ROCMMMATest, FragmentLoadOverload_gfx90a) {
 // K-major B: the transposed block tile [32 n][32+4 k] is read column-major by the fragments,
 // and TileVectorizer stages it with the 4x4 coalesced block copy.
 TEST(ROCMMMATest, LocalStorageTransposedBStagesKMajor_gfx90a) {
-    auto& arch = gpu::rocm::ROCM_ARCH_GFX90A;
+    auto& arch = rocm::ROCM_ARCH_GFX90A;
     sdfg::builder::StructuredSDFGBuilder builder("test_sdfg", FunctionType_CPU);
     auto [block, matmul_node] = build_offloaded_mma_structure(builder, 1024, 1024, 1024, 32, 32, 16, arch);
     analysis::AnalysisManager analysis_manager(builder.subject());
@@ -1034,7 +1034,7 @@ TEST(ROCMMMATest, LocalStorageTransposedBStagesKMajor_gfx90a) {
 // Register-staged pipelining: panel 0 staged in a prologue; in the loop the next panel is
 // loaded into per-thread registers before the compute and stored after a barrier.
 TEST(ROCMMMATest, SoftwarePipeliningRegisterStaged_gfx90a) {
-    auto& arch = gpu::rocm::ROCM_ARCH_GFX90A;
+    auto& arch = rocm::ROCM_ARCH_GFX90A;
     sdfg::builder::StructuredSDFGBuilder builder("test_sdfg", FunctionType_CPU);
     auto [block, matmul_node] = build_offloaded_mma_structure(builder, 1024, 1024, 1024, 32, 32, 16, arch);
     analysis::AnalysisManager analysis_manager(builder.subject());
@@ -1172,7 +1172,7 @@ size_t count_guards(structured_control_flow::ControlFlowNode& node) {
 
 // Register-staged pipelining of a 64x64xK MMA nest with K = 32 * panels (two 16-deep MMA blocks per panel).
 void pipeline_register_staged(int panels, RegisterStagedPeel& out) {
-    auto& arch = gpu::rocm::ROCM_ARCH_GFX90A;
+    auto& arch = rocm::ROCM_ARCH_GFX90A;
     sdfg::builder::StructuredSDFGBuilder builder("test_sdfg", FunctionType_CPU);
     auto [block, matmul_node] = build_offloaded_mma_structure(builder, 64, 64, 32 * panels, 32, 32, 16, arch);
     analysis::AnalysisManager analysis_manager(builder.subject());
@@ -1315,7 +1315,7 @@ DoubleBuffered pipeline_double_buffered(int panels) {
     DoubleBuffered d;
     d.builder = std::make_unique<builder::StructuredSDFGBuilder>("double_buffered", FunctionType_CPU);
     auto& builder = *d.builder;
-    auto& arch = gpu::rocm::ROCM_ARCH_GFX90A;
+    auto& arch = rocm::ROCM_ARCH_GFX90A;
     auto [block, matmul_node] = build_offloaded_mma_structure(builder, 64, 64, 32 * panels, 32, 32, 16, arch);
     analysis::AnalysisManager analysis_manager(builder.subject());
     passes::expansion::expand_single_node(builder, analysis_manager, block, matmul_node, gpu::GpuMmaExpander(&arch));
@@ -1417,7 +1417,7 @@ TEST(ROCMMMATest, DoubleBufferedStepAddsOnePanel_gfx90a) {
 /// Double buffering needs a register-staged pipeline over at least four panels.
 TEST(ROCMMMATest, DoubleBufferedRejectsShortOrUnstagedPanels_gfx90a) {
     for (auto [panels, register_staged] : {std::pair{3, true}, std::pair{4, false}}) {
-        auto& arch = gpu::rocm::ROCM_ARCH_GFX90A;
+        auto& arch = rocm::ROCM_ARCH_GFX90A;
         sdfg::builder::StructuredSDFGBuilder builder("double_buffered_reject", FunctionType_CPU);
         auto [block, matmul_node] = build_offloaded_mma_structure(builder, 64, 64, 32 * panels, 32, 32, 16, arch);
         analysis::AnalysisManager analysis_manager(builder.subject());
@@ -1432,7 +1432,7 @@ TEST(ROCMMMATest, DoubleBufferedRejectsShortOrUnstagedPanels_gfx90a) {
 
 /// The mode round-trips through JSON.
 TEST(ROCMMMATest, DoubleBufferedJsonRoundTrip_gfx90a) {
-    auto& arch = gpu::rocm::ROCM_ARCH_GFX90A;
+    auto& arch = rocm::ROCM_ARCH_GFX90A;
     sdfg::builder::StructuredSDFGBuilder builder("double_buffered_json", FunctionType_CPU);
     auto [block, matmul_node] = build_offloaded_mma_structure(builder, 64, 64, 128, 32, 32, 16, arch);
     analysis::AnalysisManager analysis_manager(builder.subject());
@@ -1463,7 +1463,7 @@ build_interleave_case(int blocks, gpu::BlockCounts wave_tile, bool pipeline = tr
     InterleaveCase c;
     c.builder = std::make_unique<builder::StructuredSDFGBuilder>("interleave", FunctionType_CPU);
     auto& builder = *c.builder;
-    auto& arch = gpu::rocm::ROCM_ARCH_GFX90A;
+    auto& arch = rocm::ROCM_ARCH_GFX90A;
     auto [block, matmul_node] = build_offloaded_mma_structure(builder, 1024, 1024, 64 * blocks, 64, 64, 16, arch);
     analysis::AnalysisManager analysis_manager(builder.subject());
     passes::expansion::expand_single_node(
@@ -1803,7 +1803,7 @@ TEST(ROCMMMATest, RawMfma32x32x8_gfx90a) {
     EXPECT_EQ(block_hint.m, 32);
     EXPECT_EQ(block_hint.n, 32);
     EXPECT_EQ(block_hint.k, 8);
-    auto& arch = gpu::rocm::ROCM_ARCH_GFX90A;
+    auto& arch = rocm::ROCM_ARCH_GFX90A;
 
     sdfg::builder::StructuredSDFGBuilder builder("test_sdfg", FunctionType_CPU);
     auto [block, matmul_node] = build_offloaded_mma_structure(builder, 1024, 1024, 1024, 64, 64, 16, arch);
@@ -1816,7 +1816,7 @@ TEST(ROCMMMATest, RawMfma32x32x8_gfx90a) {
     for (const auto& name : builder.subject().containers()) {
         if (name.rfind("mma_", 0) == 0) {
             ++fragments;
-            EXPECT_EQ(builder.subject().type(name).storage_type().value(), gpu::rocm::RocmMmaSupport::MMA_REGS_STORAGE_TYPE)
+            EXPECT_EQ(builder.subject().type(name).storage_type().value(), rocm::RocmMmaSupport::MMA_REGS_STORAGE_TYPE)
                 << name;
         }
     }
@@ -1836,7 +1836,7 @@ TEST(ROCMMMATest, RawMfma32x32x8_gfx90a) {
     auto* b = find_local_load(builder.subject().root(), "B");
     ASSERT_NE(b, nullptr);
     EXPECT_EQ(b->layout().layout, gpu::MMA_LAYOUT_COL_MAJOR);
-    EXPECT_EQ(b->implementation_type(), gpu::rocm::ImplementationType_ROCM_MMA_BARE);
+    EXPECT_EQ(b->implementation_type(), rocm::ImplementationType_ROCM_MMA_BARE);
 
     auto out = test::utils::test_codegen(builder.subject(), "mfma32", true);
     std::string kernels;
@@ -1861,7 +1861,7 @@ TEST(ROCMMMATest, RawMfma32x32x8_128x96Tile_LaunchBounds) {
     EXPECT_EQ(block_hint.m, 32);
     EXPECT_EQ(block_hint.n, 32);
     EXPECT_EQ(block_hint.k, 8);
-    auto& arch = gpu::rocm::ROCM_ARCH_GFX90A;
+    auto& arch = rocm::ROCM_ARCH_GFX90A;
     auto tiling = arch.mma_support()->get_mma_tiling(
         {symbolic::integer(128), symbolic::integer(96), symbolic::integer(1024)},
         types::PrimitiveType::Half,
@@ -1892,7 +1892,7 @@ TEST(ROCMMMATest, RawMfma32x32x8_128x96Tile_LaunchBounds) {
 // K-major B (C = A @ W^T): the B tile is [k][n] with global strides [1, K]. The copy must sweep the
 // unit-stride k fastest across lanes and widen like A; sweeping n fastest reads 2 KB apart per lane.
 TEST(ROCMMMATest, LocalStorageKMajorBCopyIsCoalesced_gfx90a) {
-    auto& arch = gpu::rocm::ROCM_ARCH_GFX90A;
+    auto& arch = rocm::ROCM_ARCH_GFX90A;
     sdfg::builder::StructuredSDFGBuilder builder("test_sdfg", FunctionType_CPU);
     auto [block, matmul_node] =
         build_offloaded_mma_structure(builder, 1024, 1024, 1024, 32, 32, 16, arch, /*b_k_major=*/true);
@@ -1937,7 +1937,7 @@ TEST(ROCMMMATest, LocalStorageKMajorBCopyIsCoalesced_gfx90a) {
 
 // fp32 K-major staging of a row-major B: 4x4 blocks load as coalesced 16-byte rows, regrouped in registers.
 TEST(ROCMMMATest, LocalStorageCoalescedBStagesKMajorFp32_gfx90a) {
-    auto& arch = gpu::rocm::ROCM_ARCH_GFX90A;
+    auto& arch = rocm::ROCM_ARCH_GFX90A;
     sdfg::builder::StructuredSDFGBuilder builder("test_sdfg", FunctionType_CPU);
     auto [block, matmul_node] = build_offloaded_mma_structure(
         builder,
@@ -1985,7 +1985,7 @@ TEST(ROCMMMATest, LocalStorageCoalescedBStagesKMajorFp32_gfx90a) {
 
 // Register-staged pipelining of the fp32 coalesced block copy: each lane holds 16 words per 4x4 block.
 TEST(ROCMMMATest, SoftwarePipeliningRegisterStagedCoalesceFp32_gfx90a) {
-    auto& arch = gpu::rocm::ROCM_ARCH_GFX90A;
+    auto& arch = rocm::ROCM_ARCH_GFX90A;
     sdfg::builder::StructuredSDFGBuilder builder("test_sdfg", FunctionType_CPU);
     auto [block, matmul_node] = build_offloaded_mma_structure(
         builder,
@@ -2047,7 +2047,7 @@ constexpr int64_t kSkPanels = kSkK / 16 / kSkPanelBlocks;
 
 /// Expanded and K-panel tiled MMA nest over a (M/tile_m) x (N/tile_n) grid band anchored at `block_row`.
 void build_streamk_nest(builder::StructuredSDFGBuilder& builder) {
-    auto& arch = gpu::rocm::ROCM_ARCH_GFX90A;
+    auto& arch = rocm::ROCM_ARCH_GFX90A;
     auto [block, matmul_node] = build_offloaded_mma_structure(
         builder,
         kSkM,
@@ -2285,7 +2285,7 @@ namespace sdfg::rocm {
 
 namespace {
 
-std::string int8_kernels(const gpu::rocm::RocmArch& arch, const std::string& group) {
+std::string int8_kernels(const rocm::RocmArch& arch, const std::string& group) {
     sdfg::builder::StructuredSDFGBuilder builder("test_sdfg_int8", FunctionType_CPU);
     auto [block, matmul_node] = build_offloaded_mma_structure(
         builder,
@@ -2318,7 +2318,7 @@ std::string int8_kernels(const gpu::rocm::RocmArch& arch, const std::string& gro
 
 TEST(ROCMMMATest, Int8_FullRateBlocks_gfx942) {
     // CDNA3's native Int8 MFMA is 16x16x32; rocWMMA would pad 16x16x16 to it at half the rate.
-    auto kernels = int8_kernels(gpu::rocm::ROCM_ARCH_GFX942, "int8_gfx942");
+    auto kernels = int8_kernels(rocm::ROCM_ARCH_GFX942, "int8_gfx942");
     EXPECT_NE(kernels.find("rocwmma::matrix_a, 16, 16, 32, int8_t"), std::string::npos) << kernels;
     EXPECT_NE(kernels.find("rocwmma::matrix_b, 16, 16, 32, int8_t"), std::string::npos) << kernels;
     EXPECT_NE(kernels.find("rocwmma::accumulator, 16, 16, 32, int32_t> mma_acc"), std::string::npos) << kernels;
@@ -2328,13 +2328,13 @@ TEST(ROCMMMATest, Int8_FullRateBlocks_gfx942) {
 }
 
 TEST(ROCMMMATest, Int8_NativeBlocks_gfx90a) {
-    auto kernels = int8_kernels(gpu::rocm::ROCM_ARCH_GFX90A, "int8_gfx90a");
+    auto kernels = int8_kernels(rocm::ROCM_ARCH_GFX90A, "int8_gfx90a");
     EXPECT_NE(kernels.find("rocwmma::matrix_a, 16, 16, 16, int8_t"), std::string::npos) << kernels;
     EXPECT_NE(kernels.find("rocwmma::accumulator, 16, 16, 16, int32_t> mma_acc"), std::string::npos) << kernels;
 }
 
 TEST(ROCMMMATest, Int8_Support) {
-    auto* mma = gpu::rocm::ROCM_ARCH_GFX942.mma_support();
+    auto* mma = rocm::ROCM_ARCH_GFX942.mma_support();
     ASSERT_NE(mma, nullptr);
     EXPECT_TRUE(mma->supported_types(types::PrimitiveType::Int8, types::PrimitiveType::Int32));
     // An Int8 output would wrap the Int32 sums.
@@ -2347,7 +2347,7 @@ TEST(ROCMMMATest, Int8_Support) {
     EXPECT_TRUE(mma->is_valid_block_size({16, 16, 16}, types::PrimitiveType::Int8, types::PrimitiveType::Int32));
     EXPECT_FALSE(mma->is_valid_block_size({32, 32, 8}, types::PrimitiveType::Int8, types::PrimitiveType::Int32));
     EXPECT_FALSE(
-        gpu::rocm::ROCM_ARCH_GFX90A.mma_support()
+        rocm::ROCM_ARCH_GFX90A.mma_support()
             ->is_valid_block_size({16, 16, 32}, types::PrimitiveType::Int8, types::PrimitiveType::Int32)
     );
 
@@ -2394,7 +2394,7 @@ TEST(ROCMMMATest, ClippedFragmentLayoutReportsClippedShape) {
 }
 
 TEST(ROCMMMATest, RaggedTilingCoversPaddedExtents) {
-    auto* mma = gpu::rocm::ROCM_ARCH_GFX90A.mma_support();
+    auto* mma = rocm::ROCM_ARCH_GFX90A.mma_support();
     gpu::MmaBlockSize b16(16, 16, 16);
     auto exact16 = mma->get_mma_tiling(
         {symbolic::integer(64), symbolic::integer(64), symbolic::integer(1000)},

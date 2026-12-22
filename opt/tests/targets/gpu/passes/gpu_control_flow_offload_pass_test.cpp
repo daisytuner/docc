@@ -30,7 +30,7 @@ using namespace sdfg::structured_control_flow;
 namespace {
 
 struct CUDACase {
-    using Pass = passes::CUDAControlFlowOffloadPass;
+    using Pass = gpu::CUDAControlFlowOffloadPass;
     using Scheduler = cuda::CUDAOffloadScheduler;
     using OffloadSchedule = cuda::ScheduleType_CUDA_Offload;
 
@@ -43,8 +43,8 @@ struct CUDACase {
 };
 
 struct ROCMCase {
-    using Pass = passes::ROCMControlFlowOffloadPass;
-    using Scheduler = passes::scheduler::ROCMOffloadScheduler;
+    using Pass = gpu::ROCMControlFlowOffloadPass;
+    using Scheduler = rocm::ROCMOffloadScheduler;
     using OffloadSchedule = rocm::ScheduleType_ROCM_Offload;
 
     static const data_flow::ImplementationType& with_transfers() {

@@ -2108,7 +2108,7 @@ TEST(LocalStorageTest, CanApply_CooperativeReductionAccumulator_Rejects) {
     EXPECT_EQ(reduction_after.private_bytes, reduction_before.private_bytes);
     EXPECT_EQ(reduction_after.shared_bytes, reduction_before.shared_bytes);
     EXPECT_EQ(reduction_after.shared_owner, reduction_before.shared_owner);
-    passes::ReductionSharedMemoryDelinearization packing;
+    gpu::ReductionSharedMemoryDelinearization packing;
     ASSERT_TRUE(packing.run_pass(builder, am));
     const auto materialized = serializer.serialize(builder.subject());
     EXPECT_FALSE(xform.can_be_applied(builder, am));

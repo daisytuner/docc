@@ -4,9 +4,9 @@
 #include "sdfg/transformations/transformation.h"
 
 namespace sdfg {
-namespace transformations {
+namespace gpu {
 
-class GPULoopReordering : public Transformation {
+class GPULoopReordering : public transformations::Transformation {
 private:
     structured_control_flow::Map& map_;
 
@@ -24,5 +24,5 @@ public:
     static GPULoopReordering from_json(builder::StructuredSDFGBuilder& builder, const nlohmann::json& j);
 };
 
-} // namespace transformations
+} // namespace gpu
 } // namespace sdfg

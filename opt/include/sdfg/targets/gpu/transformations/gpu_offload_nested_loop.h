@@ -8,10 +8,10 @@
 #include "sdfg/transformations/transformation.h"
 
 namespace sdfg {
-namespace transformations {
+namespace gpu {
 
 template<typename GPUType>
-class GPUOffloadNestedLoop : public Transformation {
+class GPUOffloadNestedLoop : public transformations::Transformation {
     gpu::TargetLevel target_level_;
     structured_control_flow::StructuredLoop& loop_;
     symbolic::Integer parallel_size_;
@@ -38,5 +38,5 @@ public:
 };
 
 
-} // namespace transformations
+} // namespace gpu
 } // namespace sdfg

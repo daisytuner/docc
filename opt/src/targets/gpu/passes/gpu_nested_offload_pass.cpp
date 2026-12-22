@@ -14,7 +14,9 @@
 #include "sdfg/targets/gpu/transformations/gpu_offload_nested_loop.h"
 
 namespace sdfg {
-namespace passes {
+namespace gpu {
+
+using namespace sdfg::passes;
 
 namespace {
 
@@ -47,14 +49,14 @@ bool apply_offload(
 ) {
     bool applied = false;
     if (target == GPUTarget::CUDA) {
-        transformations::GPUOffloadNestedLoop<cuda::ScheduleType_CUDA_Offload>
+        gpu::GPUOffloadNestedLoop<cuda::ScheduleType_CUDA_Offload>
             transform(loop, target_level, parallel_size);
         if (transform.can_be_applied(builder, analysis_manager)) {
             transform.apply(builder, analysis_manager);
             applied = true;
         }
     } else {
-        transformations::GPUOffloadNestedLoop<rocm::ScheduleType_ROCM_Offload>
+        gpu::GPUOffloadNestedLoop<rocm::ScheduleType_ROCM_Offload>
             transform(loop, target_level, parallel_size);
         if (transform.can_be_applied(builder, analysis_manager)) {
             transform.apply(builder, analysis_manager);
@@ -142,5 +144,5 @@ bool GPUNestedOffloadPass::run_pass(builder::StructuredSDFGBuilder& builder, ana
     return applied;
 }
 
-} // namespace passes
+} // namespace gpu
 } // namespace sdfg

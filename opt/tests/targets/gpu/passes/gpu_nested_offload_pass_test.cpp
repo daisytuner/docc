@@ -79,7 +79,7 @@ TEST(GPUNestedOffloadPassTest, EmptyLoops_ReturnsFalse) {
     analysis::AnalysisManager analysis_manager(builder.subject());
 
     std::vector<structured_control_flow::StructuredLoop*> loops;
-    passes::GPUNestedOffloadPass pass(loops, passes::GPUTarget::CUDA);
+    gpu::GPUNestedOffloadPass pass(loops, gpu::GPUTarget::CUDA);
     EXPECT_FALSE(pass.run(builder, analysis_manager));
 }
 
@@ -100,7 +100,7 @@ TEST(GPUNestedOffloadPassTest, SingleLoopDepthTooShallow_ReturnsFalse) {
 
     analysis::AnalysisManager analysis_manager(builder.subject());
     std::vector<structured_control_flow::StructuredLoop*> loops{&grid};
-    passes::GPUNestedOffloadPass pass(loops, passes::GPUTarget::CUDA);
+    gpu::GPUNestedOffloadPass pass(loops, gpu::GPUTarget::CUDA);
     EXPECT_FALSE(pass.run(builder, analysis_manager));
 }
 
@@ -131,7 +131,7 @@ TEST(GPUNestedOffloadPassTest, Depth2_XBlock_CUDA) {
 
     analysis::AnalysisManager analysis_manager(builder.subject());
     std::vector<structured_control_flow::StructuredLoop*> loops{&grid};
-    passes::GPUNestedOffloadPass pass(loops, passes::GPUTarget::CUDA);
+    gpu::GPUNestedOffloadPass pass(loops, gpu::GPUTarget::CUDA);
     EXPECT_TRUE(pass.run(builder, analysis_manager));
 
     EXPECT_EQ(inner.schedule_type().value(), cuda::ScheduleType_CUDA_Offload::value());
@@ -164,7 +164,7 @@ TEST(GPUNestedOffloadPassTest, Depth2_XBlock_ROCM) {
 
     analysis::AnalysisManager analysis_manager(builder.subject());
     std::vector<structured_control_flow::StructuredLoop*> loops{&grid};
-    passes::GPUNestedOffloadPass pass(loops, passes::GPUTarget::ROCM);
+    gpu::GPUNestedOffloadPass pass(loops, gpu::GPUTarget::ROCM);
     EXPECT_TRUE(pass.run(builder, analysis_manager));
 
     EXPECT_EQ(inner.schedule_type().value(), rocm::ScheduleType_ROCM_Offload::value());
@@ -208,7 +208,7 @@ TEST(GPUNestedOffloadPassTest, Depth3_YGridXBlock_CUDA) {
 
     analysis::AnalysisManager analysis_manager(builder.subject());
     std::vector<structured_control_flow::StructuredLoop*> loops{&grid};
-    passes::GPUNestedOffloadPass pass(loops, passes::GPUTarget::CUDA);
+    gpu::GPUNestedOffloadPass pass(loops, gpu::GPUTarget::CUDA);
     EXPECT_TRUE(pass.run(builder, analysis_manager));
 
     using Schedule = cuda::ScheduleType_CUDA_Offload;
@@ -252,7 +252,7 @@ TEST(GPUNestedOffloadPassTest, Depth3_LargeInnerLoop_XBlockCapped) {
 
     analysis::AnalysisManager analysis_manager(builder.subject());
     std::vector<structured_control_flow::StructuredLoop*> loops{&grid};
-    passes::GPUNestedOffloadPass pass(loops, passes::GPUTarget::CUDA);
+    gpu::GPUNestedOffloadPass pass(loops, gpu::GPUTarget::CUDA);
     EXPECT_TRUE(pass.run(builder, analysis_manager));
 
     using Schedule = cuda::ScheduleType_CUDA_Offload;
@@ -296,7 +296,7 @@ TEST(GPUNestedOffloadPassTest, Depth3_YGridXBlock_ROCM) {
 
     analysis::AnalysisManager analysis_manager(builder.subject());
     std::vector<structured_control_flow::StructuredLoop*> loops{&grid};
-    passes::GPUNestedOffloadPass pass(loops, passes::GPUTarget::ROCM);
+    gpu::GPUNestedOffloadPass pass(loops, gpu::GPUTarget::ROCM);
     EXPECT_TRUE(pass.run(builder, analysis_manager));
 
     using Schedule = rocm::ScheduleType_ROCM_Offload;
@@ -349,7 +349,7 @@ TEST(GPUNestedOffloadPassTest, Depth4_YGridXBlockYBlock) {
 
     analysis::AnalysisManager analysis_manager(builder.subject());
     std::vector<structured_control_flow::StructuredLoop*> loops{&grid};
-    passes::GPUNestedOffloadPass pass(loops, passes::GPUTarget::CUDA);
+    gpu::GPUNestedOffloadPass pass(loops, gpu::GPUTarget::CUDA);
     EXPECT_TRUE(pass.run(builder, analysis_manager));
 
     EXPECT_EQ(cuda::ScheduleType_CUDA_Offload::target_level(c0.schedule_type()), gpu::TargetLevel::Y_GRID);
@@ -385,7 +385,7 @@ TEST(GPUNestedOffloadPassTest, OuterNotOffloaded_ReturnsFalse) {
 
     analysis::AnalysisManager analysis_manager(builder.subject());
     std::vector<structured_control_flow::StructuredLoop*> loops{&outer};
-    passes::GPUNestedOffloadPass pass(loops, passes::GPUTarget::CUDA);
+    gpu::GPUNestedOffloadPass pass(loops, gpu::GPUTarget::CUDA);
     EXPECT_FALSE(pass.run(builder, analysis_manager));
     EXPECT_TRUE(is_sequential(inner));
 }
@@ -407,6 +407,6 @@ TEST(GPUNestedOffloadPassTest, NestedPlainFor_ReturnsFalse) {
 
     analysis::AnalysisManager analysis_manager(builder.subject());
     std::vector<structured_control_flow::StructuredLoop*> loops{&grid};
-    passes::GPUNestedOffloadPass pass(loops, passes::GPUTarget::CUDA);
+    gpu::GPUNestedOffloadPass pass(loops, gpu::GPUTarget::CUDA);
     EXPECT_FALSE(pass.run(builder, analysis_manager));
 }

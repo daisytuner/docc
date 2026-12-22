@@ -21,7 +21,9 @@
 #include "sdfg/visitor/structured_sdfg_visitor.h"
 
 namespace sdfg {
-namespace passes {
+namespace gpu {
+
+using namespace sdfg::passes;
 
 namespace {
 
@@ -364,5 +366,5 @@ bool LanesMapPredication::run_pass(builder::StructuredSDFGBuilder& builder, anal
     return finder.changed();
 }
 
-} // namespace passes
+} // namespace gpu
 } // namespace sdfg

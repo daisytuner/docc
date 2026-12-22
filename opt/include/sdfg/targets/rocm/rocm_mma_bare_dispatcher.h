@@ -2,7 +2,7 @@
 
 #include "sdfg/targets/gpu/gpu_mma_dispatcher.h"
 
-namespace sdfg::gpu::rocm {
+namespace sdfg::rocm {
 
 inline data_flow::ImplementationType ImplementationType_ROCM_MMA_BARE("ROCM_MMA_BARE");
 
@@ -11,7 +11,7 @@ inline data_flow::ImplementationType ImplementationType_ROCM_MMA_BARE("ROCM_MMA_
 ///   A (32x8):  row l%32,           k 4*(l/32) .. +3
 ///   B (8x32):  col l%32,           k 4*(l/32) .. +3
 ///   C (32x32): element e at row 8*(e/4) + 4*(l/32) + e%4, col l%32
-class RocmMmaBareStrategy : public GpuMmaDispatcherStrategy {
+class RocmMmaBareStrategy : public gpu::GpuMmaDispatcherStrategy {
 public:
     void emit_fill(codegen::CodegenOutput& out, const std::string& acc_frag, types::PrimitiveType fill_type) const override;
 
@@ -27,18 +27,18 @@ public:
         codegen::CodegenOutput& out,
         const std::string& frag,
         const std::string& base,
-        const GpuMmaFromMemoryLayout& layout,
-        MmaFragmentType frag_type,
+        const gpu::GpuMmaFromMemoryLayout& layout,
+        gpu::MmaFragmentType frag_type,
         types::PrimitiveType element_type,
-        MmaFragmentLayout fragment_layout
+        gpu::MmaFragmentLayout fragment_layout
     ) const override;
 
     void emit_fragment_store(
         codegen::CodegenOutput& out,
         const std::string& frag,
         const std::string& base,
-        const GpuMmaFromMemoryLayout& layout,
-        MmaFragmentType frag_type,
+        const gpu::GpuMmaFromMemoryLayout& layout,
+        gpu::MmaFragmentType frag_type,
         types::PrimitiveType element_type
     ) const override;
 
@@ -59,16 +59,16 @@ public:
 
     /// The raw MFMA register layouts documented above.
     std::optional<std::pair<std::string, std::string>> fragment_element_coords(
-        MmaFragmentType frag_type, const MmaBlockSize& block_size, const std::string& idx, std::string& condition
+        gpu::MmaFragmentType frag_type, const gpu::MmaBlockSize& block_size, const std::string& idx, std::string& condition
     ) const override {
         const std::string lane = "(threadIdx.x % 64)";
         const std::string lo = "(" + lane + " % 32)";
         const std::string kq = "(4 * (" + lane + " / 32) + " + idx + ")";
         condition.clear();
         switch (frag_type) {
-            case MmaFragmentType::A:
+            case gpu::MmaFragmentType::A:
                 return std::make_pair(lo, kq);
-            case MmaFragmentType::B:
+            case gpu::MmaFragmentType::B:
                 return std::make_pair(kq, lo);
             default:
                 return std::make_pair("(8 * (" + idx + " / 4) + 4 * (" + lane + " / 32) + " + idx + " % 4)", lo);
@@ -80,12 +80,12 @@ private:
     void emit_fragment_transfer(
         codegen::CodegenOutput& out,
         bool load,
-        MmaFragmentType type,
-        const GpuMmaFromMemoryLayout& layout,
+        gpu::MmaFragmentType type,
+        const gpu::GpuMmaFromMemoryLayout& layout,
         types::PrimitiveType element_type,
         const std::string& frag,
         const std::string& base
     ) const;
 };
 
-} // namespace sdfg::gpu::rocm
+} // namespace sdfg::rocm

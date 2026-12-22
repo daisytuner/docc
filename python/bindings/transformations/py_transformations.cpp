@@ -253,7 +253,7 @@ void register_transformations(py::module& m) {
         });
 
     // CUDAParallelizeNestedMap transformation (add a nested map as the next grid dim)
-    py::class_<CUDAParallelizeNestedMap, Transformation>(m, "CUDAParallelizeNestedMap")
+    py::class_<sdfg::cuda::CUDAParallelizeNestedMap, Transformation>(m, "CUDAParallelizeNestedMap")
         .def(
             py::init<Map&, size_t>(),
             py::arg("loop"),
@@ -263,7 +263,7 @@ void register_transformations(py::module& m) {
             "    loop: The nested (sequential) map to parallelize\n"
             "    block_size: Threads per block along this dimension"
         )
-        .def("__repr__", [](const CUDAParallelizeNestedMap& t) {
+        .def("__repr__", [](const sdfg::cuda::CUDAParallelizeNestedMap& t) {
             std::ostringstream oss;
             oss << "<CUDAParallelizeNestedMap name='" << t.name() << "'>";
             return oss.str();
@@ -298,7 +298,7 @@ void register_transformations(py::module& m) {
         });
 
     // CUDAOffloadNestedLoop (offload a nested loop to a further CUDA target level)
-    using CUDAOffloadNestedLoop = GPUOffloadNestedLoop<sdfg::cuda::ScheduleType_CUDA_Offload>;
+    using CUDAOffloadNestedLoop = sdfg::gpu::GPUOffloadNestedLoop<sdfg::cuda::ScheduleType_CUDA_Offload>;
     py::class_<CUDAOffloadNestedLoop, Transformation>(m, "CUDAOffloadNestedLoop")
         .def(
             py::init([](StructuredLoop& loop, sdfg::gpu::TargetLevel target_level, int parallel_size, int lanes) {
@@ -351,7 +351,7 @@ void register_transformations(py::module& m) {
         });
 
     // ROCMOffloadNestedLoop (offload a nested loop to a further ROCM target level)
-    using ROCMOffloadNestedLoop = GPUOffloadNestedLoop<sdfg::rocm::ScheduleType_ROCM_Offload>;
+    using ROCMOffloadNestedLoop = sdfg::gpu::GPUOffloadNestedLoop<sdfg::rocm::ScheduleType_ROCM_Offload>;
     py::class_<ROCMOffloadNestedLoop, Transformation>(m, "ROCMOffloadNestedLoop")
         .def(
             py::init([](StructuredLoop& loop, sdfg::gpu::TargetLevel target_level, int parallel_size, int lanes) {
@@ -678,11 +678,11 @@ void register_transformations(py::module& m) {
         });
 
     // RocmMmaExpand transformation: expand a MatMul node into an arch-specific MMA impl.
-    py::class_<sdfg::gpu::rocm::GpuMmaTransform, Transformation>(m, "GpuMmaTransform")
+    py::class_<sdfg::rocm::GpuMmaTransform, Transformation>(m, "GpuMmaTransform")
         .def(
             py::init([](sdfg::data_flow::LibraryNode& node, const sdfg::gpu::GpuArch* arch) {
                 auto& matmul_node = sdfg::dyn_cast<sdfg::math::tensor::MatMulNode>(node);
-                return new sdfg::gpu::rocm::GpuMmaTransform(matmul_node, arch);
+                return new sdfg::rocm::GpuMmaTransform(matmul_node, arch);
             }),
             py::arg("node"),
             py::arg("arch"),
@@ -695,10 +695,10 @@ void register_transformations(py::module& m) {
         )
         .def_property_readonly(
             "expanded",
-            &sdfg::gpu::rocm::GpuMmaTransform::expanded,
+            &sdfg::rocm::GpuMmaTransform::expanded,
             "Whether the node was expanded (valid after apply())"
         )
-        .def("__repr__", [](const sdfg::gpu::rocm::GpuMmaTransform&) {
+        .def("__repr__", [](const sdfg::rocm::GpuMmaTransform&) {
             return std::string("<GpuMmaTransform name='GpuMmaTransform'>");
         });
 

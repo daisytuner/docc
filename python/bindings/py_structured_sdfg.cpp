@@ -647,9 +647,9 @@ std::string PyStructuredSDFG::compile(
     sdfg::builder::StructuredSDFGBuilder builder_opt(*sdfg_);
 
     // Prepare already-scheduled graphs before instrumentation and code generation.
-    sdfg::passes::ReductionSharedMemoryDelinearization reduction_buffers;
+    sdfg::gpu::ReductionSharedMemoryDelinearization reduction_buffers;
     reduction_buffers.run(builder_opt, analysis_manager);
-    sdfg::passes::LanesMapPredication lanes_predication;
+    sdfg::gpu::LanesMapPredication lanes_predication;
     lanes_predication.run(builder_opt, analysis_manager);
 
     // Instrumentation plan
@@ -822,9 +822,9 @@ std::string PyStructuredSDFG::to_cpp() const {
     sdfg::builder::StructuredSDFGBuilder builder(sdfg);
     sdfg::analysis::AnalysisManager analysis_manager(sdfg, options_);
 
-    sdfg::passes::ReductionSharedMemoryDelinearization reduction_buffers;
+    sdfg::gpu::ReductionSharedMemoryDelinearization reduction_buffers;
     reduction_buffers.run(builder, analysis_manager);
-    sdfg::passes::LanesMapPredication lanes_predication;
+    sdfg::gpu::LanesMapPredication lanes_predication;
     lanes_predication.run(builder, analysis_manager);
 
     auto instrumentation_plan = sdfg::codegen::InstrumentationPlan::none(sdfg);

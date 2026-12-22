@@ -3,7 +3,7 @@
 #include "sdfg/passes/pass.h"
 
 namespace sdfg {
-namespace passes {
+namespace gpu {
 
 /**
  * @brief Materialize compact GPU reduction partials and their SDFG accesses
@@ -13,7 +13,7 @@ namespace passes {
  * indices. Initialization, combination, and publication remain in GPU codegen.
  * Existing valid materializations are checked and left unchanged.
  */
-class ReductionSharedMemoryDelinearization : public Pass {
+class ReductionSharedMemoryDelinearization : public passes::Pass {
 public:
     /// @return "ReductionSharedMemoryDelinearization".
     std::string name() override;
@@ -25,5 +25,5 @@ public:
     bool run_pass(builder::StructuredSDFGBuilder& builder, analysis::AnalysisManager& analysis_manager) override;
 };
 
-} // namespace passes
+} // namespace gpu
 } // namespace sdfg
