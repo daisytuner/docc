@@ -8,8 +8,6 @@
 #include <sdfg/transformations/redundant_zero_init_elimination.h>
 #include <sdfg/transformations/stream_k.h>
 #include "sdfg/plugins/plugins.h"
-#include "sdfg/targets/cuda/cuda.h"
-#include "sdfg/targets/rocm/rocm.h"
 
 namespace sdfg::transformations {
 
@@ -22,20 +20,13 @@ void register_transformations(plugins::Context& context) {
     registry.add<gpu::GPULoopReordering>("GPULoopReordering");
     registry.add<gpu::GpuMmaEinsumTransform>("GpuMmaEinsumTransform");
     registry.add<gpu::GpuMmaInterleave>("GpuMmaInterleave");
-    static_assert(replayable_transformation_concept<gpu::GPUOffloadNestedLoop<rocm::ScheduleType_ROCM_Offload>>);
-    static_assert(replayable_transformation_concept<gpu::GPUOffloadNestedLoop<cuda::ScheduleType_CUDA_Offload>>);
     registry.add(
         "GPUOffloadNestedLoop",
         [](builder::StructuredSDFGBuilder& builder, const nlohmann::json& desc) -> std::unique_ptr<Transformation> {
             const std::string gpu_type = desc.contains("parameters") && desc["parameters"].contains("gpu_type")
                                              ? desc["parameters"]["gpu_type"].get<std::string>()
-                                             : cuda::ScheduleType_CUDA_Offload::value();
-            if (gpu_type == rocm::ScheduleType_ROCM_Offload::value()) {
-                using T = gpu::GPUOffloadNestedLoop<rocm::ScheduleType_ROCM_Offload>;
-                return std::unique_ptr<Transformation>(new T(T::from_json(builder, desc)));
-            }
-            using T = gpu::GPUOffloadNestedLoop<cuda::ScheduleType_CUDA_Offload>;
-            return std::unique_ptr<Transformation>(new T(T::from_json(builder, desc)));
+                                             : "CUDA_Offload";
+            return gpu::create_gpu_offload_nested_loop(gpu_type, builder, desc);
         }
     );
 }

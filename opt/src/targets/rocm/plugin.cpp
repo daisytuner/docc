@@ -4,6 +4,8 @@
 
 #include "sdfg/data_flow/library_nodes/barrier_local_node.h"
 #include "sdfg/targets/gpu/barrier_local_node_dispatcher.h"
+#include "sdfg/targets/gpu/gpu_arch.h"
+#include "sdfg/targets/gpu/gpu_map_utils.h"
 #include "sdfg/targets/gpu/gpu_mma_fill_node.h"
 #include "sdfg/targets/gpu/gpu_mma_fragment_eltwise_add_node.h"
 #include "sdfg/targets/gpu/gpu_mma_fragment_load_node.h"
@@ -14,7 +16,11 @@
 #include "sdfg/targets/gpu/gpu_tile_arrival_node.h"
 #include "sdfg/targets/gpu/gpu_tile_target.h"
 #include "sdfg/targets/gpu/gpu_wave_barrier_node.h"
+#include "sdfg/targets/gpu/passes/gpu_nested_offload_pass.h"
+#include "sdfg/targets/gpu/passes/gpu_nested_parallelization_pass.h"
+#include "sdfg/targets/gpu/transformations/gpu_offload_nested_loop.h"
 #include "sdfg/targets/rocm/rocm.h"
+#include "sdfg/targets/rocm/rocm_arch.h"
 #include "sdfg/targets/rocm/rocm_mma_bare_dispatcher.h"
 #include "sdfg/targets/rocm/rocm_mma_fragment_dispatcher.h"
 #include "sdfg/targets/rocm/rocm_offload_dispatcher_strategy.h"
@@ -34,6 +40,33 @@ void register_rocm_plugin(plugins::Context& context) {
     registry.add<ROCMTransform>("ROCMTransform");
     registry.add<ROCMOffloadTransform>("ROCMOffloadTransform");
     registry.add<rocm::ROCMParallelizeNestedMap>("ROCMParallelizeNestedMap");
+
+    static_assert(transformations::replayable_transformation_concept<
+                  gpu::GPUOffloadNestedLoop<ScheduleType_ROCM_Offload>>);
+    gpu::register_gpu_offload_nested_loop_factory(
+        ScheduleType_ROCM_Offload::value(), [](builder::StructuredSDFGBuilder& builder, const nlohmann::json& desc) {
+            using T = gpu::GPUOffloadNestedLoop<ScheduleType_ROCM_Offload>;
+            return std::unique_ptr<transformations::Transformation>(new T(T::from_json(builder, desc)));
+        }
+    );
+    gpu::GpuArch::register_provider(ScheduleType_ROCM_Offload::value(), rocm_arch_from_schedule_type, rocm_arch_parse);
+    gpu::register_gpu_warp_size(ScheduleType_ROCM::value(), []() -> int64_t {
+        return rocm_wavefront_size();
+    });
+    gpu::register_gpu_warp_size(ScheduleType_ROCM_Offload::value(), []() -> int64_t {
+        return rocm_wavefront_size();
+    });
+    gpu::GPUNestedParallelizationPass::register_transform_factory(
+        gpu::GPUTarget::ROCM, [](structured_control_flow::StructuredLoop& loop, size_t block_size) {
+            return std::make_unique<ROCMParallelizeNestedMap>(loop, block_size);
+        }
+    );
+    gpu::GPUNestedOffloadPass::register_transform_factory(
+        gpu::GPUTarget::ROCM,
+        [](structured_control_flow::StructuredLoop& loop, gpu::TargetLevel level, symbolic::Integer parallel_size) {
+            return std::make_unique<gpu::GPUOffloadNestedLoop<ScheduleType_ROCM_Offload>>(loop, level, parallel_size);
+        }
+    );
     auto& libNodeDispatcherRegistry = context.get_library_node_dispatcher_registry();
     auto& mapDispatcherRegistry = context.get_map_dispatcher_registry();
     auto& reduceDispatcherRegistry = context.get_reduce_dispatcher_registry();

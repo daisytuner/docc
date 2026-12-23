@@ -10,10 +10,10 @@
 #include "sdfg/structured_control_flow/map.h"
 #include "sdfg/structured_control_flow/reduce.h"
 #include "sdfg/symbolic/symbolic.h"
+#include "sdfg/targets/cuda/passes/cuda_control_flow_offload_pass.h"
 #include "sdfg/targets/cuda/passes/cuda_library_node_transfer_extraction_pass.h"
 #include "sdfg/targets/cuda/transformations/cuda_offload_transform.h"
 #include "sdfg/targets/gpu/gpu_map_utils.h"
-#include "sdfg/targets/gpu/passes/gpu_control_flow_offload_pass.h"
 #include "sdfg/targets/gpu/passes/gpu_nested_offload_pass.h"
 #include "sdfg/targets/gpu/passes/gpu_nested_parallelization_pass.h"
 
@@ -169,7 +169,7 @@ bool CUDAOffloadScheduler::post_schedule(
     changed |= transfer_extraction_pass.run(builder, analysis_manager);
     analysis_manager.invalidate_all();
 
-    gpu::CUDAControlFlowOffloadPass control_flow_offload_pass;
+    cuda::CUDAControlFlowOffloadPass control_flow_offload_pass;
     changed |= control_flow_offload_pass.run(builder, analysis_manager);
     analysis_manager.invalidate_all();
 

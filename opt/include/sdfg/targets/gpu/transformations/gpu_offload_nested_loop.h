@@ -1,5 +1,8 @@
 #pragma once
 
+#include <functional>
+#include <memory>
+
 #include "sdfg/structured_control_flow/map.h"
 #include "sdfg/structured_control_flow/sequence.h"
 #include "sdfg/structured_control_flow/structured_loop.h"
@@ -37,6 +40,14 @@ public:
     static GPUOffloadNestedLoop<GPUType> from_json(builder::StructuredSDFGBuilder& builder, const nlohmann::json& j);
 };
 
+using GPUOffloadNestedLoopFactory = std::function<
+    std::unique_ptr<transformations::Transformation>(builder::StructuredSDFGBuilder&, const nlohmann::json&)>;
+
+void register_gpu_offload_nested_loop_factory(const std::string& gpu_type, GPUOffloadNestedLoopFactory factory);
+
+std::unique_ptr<transformations::Transformation> create_gpu_offload_nested_loop(
+    const std::string& gpu_type, builder::StructuredSDFGBuilder& builder, const nlohmann::json& desc
+);
 
 } // namespace gpu
 } // namespace sdfg

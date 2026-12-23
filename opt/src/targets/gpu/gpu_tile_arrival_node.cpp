@@ -5,8 +5,6 @@
 
 #include "sdfg/builder/structured_sdfg_builder.h"
 #include "sdfg/exceptions.h"
-#include "sdfg/targets/cuda/codegen/cuda_language_extension.h"
-#include "sdfg/targets/rocm/codegen/rocm_language_extension.h"
 
 namespace sdfg::gpu {
 
@@ -121,8 +119,7 @@ void GpuTileArrivalDispatcher::dispatch_code_with_edges(
     std::vector<codegen::DispatchInput>& inputs,
     std::vector<codegen::DispatchOutput>& outputs
 ) {
-    if (!dynamic_cast<::sdfg::cuda::CUDALanguageExtension*>(&out.language_extension) &&
-        !dynamic_cast<::sdfg::rocm::ROCMLanguageExtension*>(&out.language_extension)) {
+    if (out.language_extension.language() != "CUDA" && out.language_extension.language() != "ROCM") {
         throw std::runtime_error("GpuTileArrivalDispatcher requires the CUDA or ROCm kernel language extension");
     }
     auto& node = static_cast<const GpuTileArrivalNode&>(node_);
@@ -136,7 +133,7 @@ void GpuTileArrivalDispatcher::dispatch_code_with_edges(
     // On gfx9, device-coherent stores are complete (visible device-wide) once vmcnt drains, so the release
     // reduces to that wait; the device-scope fence would also write back (and later invalidate) the whole L2.
     const bool coherent = node.synchronization_strategy() == SynchronizationStrategy::CoherentStores &&
-                          dynamic_cast<::sdfg::rocm::ROCMLanguageExtension*>(&lang) != nullptr;
+                          lang.language() == "ROCM";
 
     if (coherent) {
         out.stream << "#if defined(__GFX9__)" << std::endl;

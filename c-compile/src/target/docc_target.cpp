@@ -12,6 +12,7 @@
 #include "sdfg/passes/expansion/switch_expander.h"
 #include "sdfg/scheduling/sdfg/a_priori_loop_nest_normalization.h"
 #include "sdfg/scheduling/sdfg/passthrough_scheduler.h"
+#include "sdfg/targets/cuda/cuda.h"
 #include "sdfg/targets/cuda/cuda_offload_dispatcher_strategy.h"
 #include "sdfg/targets/cuda/cuda_offload_scheduler.h"
 #include "sdfg/targets/cuda/passes/cuda_library_node_expansion_pass.h"
@@ -20,6 +21,7 @@
 #include "sdfg/targets/rocm/passes/rocm_library_node_rewriter_pass.h"
 #include "sdfg/targets/rocm/rocm_offload_dispatcher_strategy.h"
 #include "sdfg/targets/rocm/rocm_offload_scheduler.h"
+#include "sdfg/util/offloading_type_collector.h"
 
 namespace docc::target {
 
@@ -201,6 +203,12 @@ static DoccTarget sequential_target = {
  * so that sdfgopt can depend on it, or the plugins must be moved to a new library
  */
 void register_builtin_targets(sdfg::plugins::Context& context) {
+    sdfg::auto_util::OffloadingTypeCollector::register_implementation_type(
+        sdfg::cuda::ImplementationType_CUDAWithTransfers.value(), sdfg::cuda::ScheduleType_CUDA::create()
+    );
+    sdfg::auto_util::OffloadingTypeCollector::register_implementation_type(
+        sdfg::cuda::ImplementationType_CUDAWithoutTransfers.value(), sdfg::cuda::ScheduleType_CUDA::create()
+    );
     context.add_target(&cuda_target);
     context.add_target(&rocm_target);
     context.add_target(&sequential_target);

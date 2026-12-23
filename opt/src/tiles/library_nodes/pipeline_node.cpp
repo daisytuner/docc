@@ -5,8 +5,6 @@
 #include "sdfg/data_flow/pointer_metadata.h"
 #include "sdfg/exceptions.h"
 #include "sdfg/symbolic/symbolic.h"
-#include "sdfg/targets/cuda/codegen/cuda_language_extension.h"
-#include "sdfg/targets/rocm/codegen/rocm_language_extension.h"
 
 namespace sdfg {
 namespace tiles {

@@ -1,8 +1,11 @@
 #pragma once
 
+#include <functional>
+#include <memory>
 #include <vector>
 #include "sdfg/passes/pass.h"
 #include "sdfg/structured_control_flow/map.h"
+#include "sdfg/transformations/transformation.h"
 
 namespace sdfg {
 namespace gpu {
@@ -27,6 +30,11 @@ private:
     size_t block_size_;
 
 public:
+    using TransformFactory = std::function<
+        std::unique_ptr<transformations::Transformation>(structured_control_flow::StructuredLoop&, size_t)>;
+
+    static void register_transform_factory(GPUTarget target, TransformFactory factory);
+
     GPUNestedParallelizationPass(
         const std::vector<structured_control_flow::StructuredLoop*>& loops, GPUTarget target, size_t block_size
     );
