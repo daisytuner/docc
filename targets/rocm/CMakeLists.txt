@@ -119,5 +119,3 @@ if(SDFG_BUILD_TESTS)
     set(INSTALL_GTEST OFF)
     add_subdirectory(tests)
 endif()
-
-#add_subdirectory(util)

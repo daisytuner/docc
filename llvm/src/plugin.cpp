@@ -2,7 +2,6 @@
 #include "sdfg/targets/memory/plugin.h"
 
 #include <dlfcn.h>
-#include <docc/target/cuda/plugin.h>
 #include <docc/target/tenstorrent/plugin.h>
 #include <llvm/Analysis/GlobalsModRef.h>
 #include <llvm/Analysis/ProfileSummaryInfo.h>
