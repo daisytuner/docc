@@ -174,6 +174,7 @@ set(SOURCE_FILES
     src/targets/gpu/transformations/gpu_loop_reordering.cpp
     src/targets/gpu/transformations/gpu_mma_einsum_transform.cpp
     src/targets/gpu/transformations/gpu_mma_interleave.cpp
+    src/targets/gpu/transformations/gpu_offload_nested_loop.cpp
     src/targets/rocm/blas/batched_gemm.cpp
     src/targets/rocm/blas/dot.cpp
     src/targets/rocm/blas/gemm.cpp

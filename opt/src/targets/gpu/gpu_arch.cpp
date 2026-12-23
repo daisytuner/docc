@@ -1,5 +1,6 @@
 #include "sdfg/targets/gpu/gpu_arch.h"
 
+#include <mutex>
 #include <unordered_map>
 #include <vector>
 
@@ -47,6 +48,11 @@ struct ArchProvider {
     GpuArch::ParseNameFn parse_name;
 };
 
+std::mutex& arch_providers_mutex() {
+    static std::mutex mutex;
+    return mutex;
+}
+
 std::unordered_map<std::string, ArchProvider>& arch_providers() {
     static std::unordered_map<std::string, ArchProvider> providers;
     return providers;
@@ -55,23 +61,37 @@ std::unordered_map<std::string, ArchProvider>& arch_providers() {
 } // namespace
 
 void GpuArch::register_provider(const std::string& schedule_value, FromScheduleFn from_schedule, ParseNameFn parse_name) {
+    std::lock_guard<std::mutex> lock(arch_providers_mutex());
     arch_providers()[schedule_value] = ArchProvider{std::move(from_schedule), std::move(parse_name)};
 }
 
 const GpuArch* GpuArch::get_from_schedule_type(const structured_control_flow::ScheduleType& schedule) {
-    auto& providers = arch_providers();
-    if (auto it = providers.find(schedule.value()); it != providers.end() && it->second.from_schedule) {
-        return it->second.from_schedule(schedule);
+    FromScheduleFn fn;
+    {
+        std::lock_guard<std::mutex> lock(arch_providers_mutex());
+        auto& providers = arch_providers();
+        if (auto it = providers.find(schedule.value()); it != providers.end()) {
+            fn = it->second.from_schedule;
+        }
     }
-    return nullptr;
+    return fn ? fn(schedule) : nullptr;
 }
 
 const GpuArch* GpuArch::parse_from_name(const std::string& raw_name) {
-    for (const auto& [_, provider] : arch_providers()) {
-        if (provider.parse_name) {
-            if (auto* arch = provider.parse_name(raw_name)) {
-                return arch;
+    std::vector<ParseNameFn> parsers;
+    {
+        std::lock_guard<std::mutex> lock(arch_providers_mutex());
+        const auto& providers = arch_providers();
+        parsers.reserve(providers.size());
+        for (const auto& [_, provider] : providers) {
+            if (provider.parse_name) {
+                parsers.push_back(provider.parse_name);
             }
+        }
+    }
+    for (const auto& parse : parsers) {
+        if (auto* arch = parse(raw_name)) {
+            return arch;
         }
     }
     return nullptr;

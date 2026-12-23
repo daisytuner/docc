@@ -1,5 +1,7 @@
 #include "sdfg/util/offloading_type_collector.h"
 
+#include <mutex>
+#include <optional>
 #include <unordered_map>
 
 #include "docc/target/tenstorrent/plugin.h"
@@ -9,15 +11,30 @@ namespace sdfg::auto_util {
 
 namespace {
 
+std::mutex& impl_type_mutex() {
+    static std::mutex mutex;
+    return mutex;
+}
+
 std::unordered_map<std::string, ScheduleType>& impl_type_registry() {
     static std::unordered_map<std::string, ScheduleType> reg;
     return reg;
+}
+
+std::optional<ScheduleType> lookup_implementation_type(const std::string& impl_type_value) {
+    std::lock_guard<std::mutex> lock(impl_type_mutex());
+    auto& reg = impl_type_registry();
+    if (auto it = reg.find(impl_type_value); it != reg.end()) {
+        return it->second;
+    }
+    return std::nullopt;
 }
 
 } // namespace
 
 void OffloadingTypeCollector::
     register_implementation_type(const std::string& impl_type_value, const ScheduleType& sched_type) {
+    std::lock_guard<std::mutex> lock(impl_type_mutex());
     impl_type_registry().insert_or_assign(impl_type_value, sched_type);
 }
 
@@ -66,8 +83,8 @@ bool OffloadingTypeCollector::accept(Block& node) {
                 sdfg::structured_control_flow::ScheduleType schedule_type =
                     sdfg::tenstorrent::ScheduleType_Tenstorrent_Kernel::create();
                 found_schedule_type(schedule_type);
-            } else if (auto it = impl_type_registry().find(impl_type.value()); it != impl_type_registry().end()) {
-                found_schedule_type(it->second);
+            } else if (auto sched_type = lookup_implementation_type(impl_type.value())) {
+                found_schedule_type(*sched_type);
             } else if (impl_type == sdfg::math::blas::ImplementationType_BLAS ||
                        impl_type == sdfg::data_flow::ImplementationType_NONE) {
                 sdfg::structured_control_flow::ScheduleType schedule_type =

@@ -50,6 +50,12 @@ void register_rocm_plugin(plugins::Context& context) {
         }
     );
     gpu::GpuArch::register_provider(ScheduleType_ROCM_Offload::value(), rocm_arch_from_schedule_type, rocm_arch_parse);
+    gpu::register_gpu_warp_size(ScheduleType_ROCM::value(), []() -> int64_t {
+        return rocm_wavefront_size();
+    });
+    gpu::register_gpu_warp_size(ScheduleType_ROCM_Offload::value(), []() -> int64_t {
+        return rocm_wavefront_size();
+    });
     gpu::GPUNestedParallelizationPass::register_transform_factory(
         gpu::GPUTarget::ROCM, [](structured_control_flow::StructuredLoop& loop, size_t block_size) {
             return std::make_unique<ROCMParallelizeNestedMap>(loop, block_size);
@@ -65,13 +71,6 @@ void register_rocm_plugin(plugins::Context& context) {
     auto& mapDispatcherRegistry = context.get_map_dispatcher_registry();
     auto& reduceDispatcherRegistry = context.get_reduce_dispatcher_registry();
     auto& libNodeSerRegistry = context.get_library_node_serializer_registry();
-
-    gpu::register_gpu_warp_size(ScheduleType_ROCM::value(), []() -> int64_t {
-        return rocm_wavefront_size();
-    });
-    gpu::register_gpu_warp_size(ScheduleType_ROCM_Offload::value(), []() -> int64_t {
-        return rocm_wavefront_size();
-    });
 
     // The tile algebra's view of ROCm: 64-wide wavefront + level/storage mapping,
     // shared under both the legacy and the offload schedule value. CDNA global_load_lds

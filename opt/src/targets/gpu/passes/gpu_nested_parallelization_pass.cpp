@@ -1,5 +1,6 @@
 #include "sdfg/targets/gpu/passes/gpu_nested_parallelization_pass.h"
 
+#include <mutex>
 #include <stdexcept>
 #include <unordered_map>
 
@@ -14,12 +15,18 @@ using namespace sdfg::passes;
 
 namespace {
 
+std::mutex& nested_parallel_mutex() {
+    static std::mutex mutex;
+    return mutex;
+}
+
 std::unordered_map<GPUTarget, GPUNestedParallelizationPass::TransformFactory>& nested_parallel_factories() {
     static std::unordered_map<GPUTarget, GPUNestedParallelizationPass::TransformFactory> factories;
     return factories;
 }
 
-const GPUNestedParallelizationPass::TransformFactory& get_nested_parallel_factory(GPUTarget target) {
+GPUNestedParallelizationPass::TransformFactory get_nested_parallel_factory(GPUTarget target) {
+    std::lock_guard<std::mutex> lock(nested_parallel_mutex());
     auto& factories = nested_parallel_factories();
     auto it = factories.find(target);
     if (it == factories.end()) {
@@ -31,6 +38,7 @@ const GPUNestedParallelizationPass::TransformFactory& get_nested_parallel_factor
 } // namespace
 
 void GPUNestedParallelizationPass::register_transform_factory(GPUTarget target, TransformFactory factory) {
+    std::lock_guard<std::mutex> lock(nested_parallel_mutex());
     nested_parallel_factories()[target] = std::move(factory);
 }
 

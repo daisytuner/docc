@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <mutex>
 #include <stdexcept>
 #include <unordered_map>
 #include <vector>
@@ -37,6 +38,11 @@ symbolic::Integer parallel_size_for(structured_control_flow::StructuredLoop* loo
     return symbolic::integer(default_size);
 }
 
+std::mutex& nested_offload_mutex() {
+    static std::mutex mutex;
+    return mutex;
+}
+
 std::unordered_map<GPUTarget, GPUNestedOffloadPass::TransformFactory>& nested_offload_factories() {
     static std::unordered_map<GPUTarget, GPUNestedOffloadPass::TransformFactory> factories;
     return factories;
@@ -51,12 +57,17 @@ bool apply_offload(
     gpu::TargetLevel target_level,
     symbolic::Integer parallel_size
 ) {
-    auto& factories = nested_offload_factories();
-    auto it = factories.find(target);
-    if (it == factories.end()) {
-        throw std::runtime_error("No nested offload transform registered for requested GPU target");
+    GPUNestedOffloadPass::TransformFactory factory;
+    {
+        std::lock_guard<std::mutex> lock(nested_offload_mutex());
+        auto& factories = nested_offload_factories();
+        auto it = factories.find(target);
+        if (it == factories.end()) {
+            throw std::runtime_error("No nested offload transform registered for requested GPU target");
+        }
+        factory = it->second;
     }
-    auto transform = it->second(loop, target_level, parallel_size);
+    auto transform = factory(loop, target_level, parallel_size);
     if (transform->can_be_applied(builder, analysis_manager)) {
         transform->apply(builder, analysis_manager);
         return true;
@@ -90,6 +101,7 @@ struct PlannedOffload {
 } // namespace
 
 void GPUNestedOffloadPass::register_transform_factory(GPUTarget target, TransformFactory factory) {
+    std::lock_guard<std::mutex> lock(nested_offload_mutex());
     nested_offload_factories()[target] = std::move(factory);
 }
 
