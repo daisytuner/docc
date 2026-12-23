@@ -307,7 +307,7 @@ module {
         []() -> TensorF32 {
             return TensorF32::empty({8, 3});
         },
-        TensorF32::rand({10, 16}, -k_sqrt_1, k_sqrt_1),
+        TensorF32::rand({16, 10}, -k_sqrt_1, k_sqrt_1),
         TensorF32::rand({16}, -k_sqrt_1, k_sqrt_1),
         TensorF32::randn({8, 10}),
         TensorF32::rand({3, 16}, -k_sqrt_2, k_sqrt_2),
