@@ -1,7 +1,9 @@
 #include <gtest/gtest.h>
 
 #include "sdfg/analysis/analysis.h"
+#include "sdfg/analysis/type_analysis.h"
 #include "sdfg/builder/structured_sdfg_builder.h"
+#include "sdfg/data_flow/library_nodes/stdlib/memcpy.h"
 #include "sdfg/data_flow/library_nodes/stdlib/memset.h"
 #include "sdfg/structured_control_flow/block.h"
 #include "sdfg/structured_control_flow/sequence.h"
@@ -65,8 +67,9 @@ TEST(CUDAStdlibDataTransferExtractionTest, MemsetApply) {
     EXPECT_NE(buf_node->data().find(cuda::CUDA_DEVICE_PREFIX), std::string::npos);
 }
 
-TEST(CUDAStdlibDataTransferExtractionTest, MemsetOfOpaqueBufferTransfersTheMemletType) {
-    // `buf` is declared `void*` and memset through a `float*` memlet: the transfers take the memlet type.
+TEST(CUDAStdlibDataTransferExtractionTest, MemsetOfOpaqueBufferTransfersTheDeclaration) {
+    // `buf` is declared `void*` and memset through a `float*` memlet: the device copy is declared `void*`, so the
+    // transfers take the declaration, not the memlet type.
     builder::StructuredSDFGBuilder builder("sdfg_memset_opaque", FunctionType_CPU);
     auto& sdfg = builder.subject();
 
@@ -91,10 +94,54 @@ TEST(CUDAStdlibDataTransferExtractionTest, MemsetOfOpaqueBufferTransfersTheMemle
                 continue;
             }
             ++transfer_memlets;
-            EXPECT_EQ(memlet.base_type(), ptr_type);
+            EXPECT_EQ(memlet.base_type(), types::Pointer());
         }
     }
     EXPECT_EQ(transfer_memlets, 3u);
+}
+
+TEST(CUDAStdlibDataTransferExtractionTest, MemcpyTransfersMatchContainerDeclarations) {
+    // Regression (miniAMR2): a string constant declared with an array pointee is copied through an opaque memlet.
+    // The device copies keep the pointee, so the transfers must use it too, otherwise the generated `_dev` local
+    // and the device container disagree in type.
+    builder::StructuredSDFGBuilder builder("sdfg_memcpy_pointee", FunctionType_CPU);
+    auto& sdfg = builder.subject();
+
+    types::Pointer str_type{types::Array(types::Scalar(types::PrimitiveType::Int8), symbolic::integer(32))};
+    types::Pointer buf_type{types::Array(types::Scalar(types::PrimitiveType::Int8), symbolic::integer(16))};
+    builder.add_external("str", str_type, LinkageType_External);
+    builder.add_container("buf", buf_type, true);
+
+    auto [block, memcpy_node] =
+        stdlib::add_memcpy_block(builder, sdfg.root(), "str", "buf", symbolic::integer(16), types::Pointer());
+    memcpy_node.set_implementation_type(cuda::ImplementationType_CUDAWithTransfers);
+
+    analysis::AnalysisManager analysis_manager(sdfg);
+    cuda::CUDAStdlibDataTransferExtraction expansion(memcpy_node);
+    ASSERT_TRUE(expansion.can_be_applied(builder, analysis_manager));
+    expansion.apply(builder, analysis_manager);
+
+    analysis_manager.invalidate_all();
+    auto& type_analysis = analysis_manager.get<analysis::TypeAnalysis>();
+
+    size_t transfer_memlets = 0;
+    for (size_t index = 0; index < sdfg.root().size(); ++index) {
+        auto& transfer_block = static_cast<structured_control_flow::Block&>(sdfg.root().at(index));
+        for (auto& memlet : transfer_block.dataflow().edges()) {
+            const data_flow::AccessNode* access_node = nullptr;
+            if (dynamic_cast<const cuda::CUDADataOffloadingNode*>(&memlet.src()) != nullptr) {
+                access_node = dynamic_cast<const data_flow::AccessNode*>(&memlet.dst());
+            } else if (dynamic_cast<const cuda::CUDADataOffloadingNode*>(&memlet.dst()) != nullptr) {
+                access_node = dynamic_cast<const data_flow::AccessNode*>(&memlet.src());
+            } else {
+                continue;
+            }
+            ASSERT_NE(access_node, nullptr);
+            ++transfer_memlets;
+            EXPECT_EQ(memlet.base_type(), type_analysis.declaration(access_node->data())) << access_node->data();
+        }
+    }
+    EXPECT_GT(transfer_memlets, 0u);
 }
 
 TEST(CUDAStdlibDataTransferExtractionTest, MemsetWrongImplType) {

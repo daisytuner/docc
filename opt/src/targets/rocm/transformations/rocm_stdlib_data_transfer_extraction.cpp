@@ -5,6 +5,7 @@
 #include <unordered_map>
 
 #include "sdfg/analysis/analysis.h"
+#include "sdfg/analysis/type_analysis.h"
 #include "sdfg/builder/structured_sdfg_builder.h"
 #include "sdfg/data_flow/access_node.h"
 #include "sdfg/data_flow/library_nodes/stdlib/memcpy.h"
@@ -194,16 +195,18 @@ void ROCMStdlibDataTransferExtraction::apply_memset(
         const_cast<data_flow::AccessNode&>(static_cast<const data_flow::AccessNode&>(ptr_edge->src()));
     auto& host_container_name = host_access_node.data();
 
-    auto& type = ptr_edge->base_type();
+    // The device container copies the host declaration, so type the transfers with it as well
+    auto& type_analysis = analysis_manager.get<analysis::TypeAnalysis>();
+    auto type = type_analysis.declaration(host_container_name).clone();
 
     auto ptr_size = memset_node.num();
     auto dPtr = this->create_device_container(builder, host_container_name, ptr_size);
 
     // Allocate device buffer
-    this->create_allocate(builder, sequence, block, dPtr, ptr_size, type);
+    this->create_allocate(builder, sequence, block, dPtr, ptr_size, *type);
 
     // Copy from device to host and deallocate
-    this->create_copy_from_device_with_deallocation(builder, sequence, block, host_container_name, dPtr, ptr_size, type);
+    this->create_copy_from_device_with_deallocation(builder, sequence, block, host_container_name, dPtr, ptr_size, *type);
 
     // Redirect output to device container
     host_access_node.data(dPtr);
@@ -219,16 +222,19 @@ void ROCMStdlibDataTransferExtraction::apply_memcpy(
     auto& memcpy_node = static_cast<stdlib::MemcpyNode&>(this->lib_node_);
     auto ptr_size = memcpy_node.count();
 
+    // The device containers copy the host declarations, so type the transfers with them as well
+    auto& type_analysis = analysis_manager.get<analysis::TypeAnalysis>();
+
     // Handle _src (read) - need H2D transfer
     auto src_edge = dfg.in_edge_for_connector(memcpy_node, "_src");
     auto& src_access_node =
         const_cast<data_flow::AccessNode&>(static_cast<const data_flow::AccessNode&>(src_edge->src()));
     auto& src_container_name = src_access_node.data();
-    auto& src_type = src_edge->base_type();
+    auto src_type = type_analysis.declaration(src_container_name).clone();
 
     auto dSrc = this->create_device_container(builder, src_container_name, ptr_size);
-    this->create_copy_to_device_with_allocation(builder, sequence, block, src_container_name, dSrc, ptr_size, src_type);
-    this->create_deallocate(builder, sequence, block, dSrc, src_type);
+    this->create_copy_to_device_with_allocation(builder, sequence, block, src_container_name, dSrc, ptr_size, *src_type);
+    this->create_deallocate(builder, sequence, block, dSrc, *src_type);
     src_access_node.data(dSrc);
 
     // Handle _dst (write) - need D2H transfer
@@ -236,11 +242,13 @@ void ROCMStdlibDataTransferExtraction::apply_memcpy(
     auto& dst_access_node =
         const_cast<data_flow::AccessNode&>(static_cast<const data_flow::AccessNode&>(dst_edge->src()));
     auto& dst_container_name = dst_access_node.data();
-    auto& dst_type = dst_edge->base_type();
+    auto dst_type = type_analysis.declaration(dst_container_name).clone();
 
     auto dDst = this->create_device_container(builder, dst_container_name, ptr_size);
-    this->create_allocate(builder, sequence, block, dDst, ptr_size, dst_type);
-    this->create_copy_from_device_with_deallocation(builder, sequence, block, dst_container_name, dDst, ptr_size, dst_type);
+    this->create_allocate(builder, sequence, block, dDst, ptr_size, *dst_type);
+    this->create_copy_from_device_with_deallocation(
+        builder, sequence, block, dst_container_name, dDst, ptr_size, *dst_type
+    );
     dst_access_node.data(dDst);
 }
 
