@@ -160,6 +160,21 @@ TEST(TileForwardingTest, LaterBufferWrittenAfterKeepsTheCopy) {
     EXPECT_FALSE(transformations::TileForwarding(earlier, later).can_be_applied(p.builder, analysis_manager));
 }
 
+TEST(TileForwardingTest, LaterBufferWrittenAfterTakesTheEarlierOneNoLongerUsed) {
+    // L1[0] = C[0]; B[4:8] = L1; L2 = B[4:8]; L2[1] = C[0]; D[0] = L2[1]: L1 is not used again, so L2 may be L1.
+    Program p;
+    p.assign("C", at(0), "L1", at(0));
+    auto& earlier = p.copy("B", 4, "L1", tiles::CopyDirection::Out);
+    auto& later = p.copy("B", 4, "L2", tiles::CopyDirection::In);
+    p.assign("C", at(0), "L2", at(1));
+    p.assign("L2", at(1), "D", at(0));
+    analysis::AnalysisManager analysis_manager(p.builder.subject());
+    transformations::TileForwarding forwarding(earlier, later);
+    ASSERT_TRUE(forwarding.can_be_applied(p.builder, analysis_manager));
+    forwarding.apply(p.builder, analysis_manager);
+    EXPECT_FALSE(p.builder.subject().exists("L2"));
+}
+
 TEST(TileForwardingTest, SerializationRoundTrip) {
     Program p;
     auto& earlier = p.copy("A", 4, "L1", tiles::CopyDirection::In);
