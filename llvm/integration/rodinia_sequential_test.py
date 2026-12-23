@@ -352,7 +352,7 @@ def test_cfd(compiler="clang++-21"):
             "SEQUENTIAL": 13,
         }
     else:
-        verification = {"sdfgs": 6, "MAP": 5, "FOR": 14, "SEQUENTIAL": 19}
+        verification = {"sdfgs": 6, "MAP": 5, "FOR": 22, "SEQUENTIAL": 27}
     verifier = SDFGVerification(verification=verification)
     runner = TestRunner(
         "Rodinia",
@@ -1010,9 +1010,9 @@ def test_particlefilter(compiler="clang-21"):
             "sdfgs": 17,
             "REDUCE": 1,
             "WHILE": 12,
-            "MAP": 16,
+            "MAP": 19,
             "FOR": 32,
-            "SEQUENTIAL": 49,
+            "SEQUENTIAL": 52,
         }
     )
     runner = TestRunner(
@@ -1124,7 +1124,7 @@ def test_srad(compiler="clang++-21"):
     )
 
     verifier = SDFGVerification(
-        verification={"sdfgs": 3, "MAP": 7, "SEQUENTIAL": 16, "FOR": 9}
+        verification={"sdfgs": 3, "MAP": 7, "SEQUENTIAL": 17, "FOR": 10}
     )
     runner = TestRunner(
         "Rodinia",

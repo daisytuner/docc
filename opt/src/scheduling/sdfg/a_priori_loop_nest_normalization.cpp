@@ -2,6 +2,7 @@
 
 #include "sdfg/passes/dataflow/dead_data_elimination.h"
 #include "sdfg/passes/pipeline.h"
+#include "sdfg/passes/statistics.h"
 #include "sdfg/passes/symbolic/symbol_propagation.h"
 #include "sdfg/reordering/reordering.h"
 
@@ -11,9 +12,13 @@ namespace sdfg {
 
 bool APrioriLoopNestNormalization::
     schedule(builder::StructuredSDFGBuilder& builder, analysis::AnalysisManager& analysis_manager) {
-    reordering::normalize(builder.subject());
-    // normalize runs on its own builder and analysis manager.
-    analysis_manager.invalidate_all();
+    passes::CompileStatistics::enter_stage_if_enabled("normalize");
+    // Distribute loops as far as legal and minimize the strides of the nests, then fuse them again.
+    auto loop_normalization = reordering::loop_normalization();
+    loop_normalization.run(builder, analysis_manager);
+    reordering::fuse_loop_nests(builder, analysis_manager);
+    reordering::split_loops_at_branches(builder, analysis_manager);
+    passes::CompileStatistics::exit_stage_if_enabled();
 
     passes::SymbolPropagation symbol_propagation;
     symbol_propagation.run(builder, analysis_manager);

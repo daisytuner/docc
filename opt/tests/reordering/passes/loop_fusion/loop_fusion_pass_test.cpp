@@ -5866,6 +5866,86 @@ TEST(LoopFusionPassTest, InPlaceUpdate_KeepsAConsumerReadingAnotherElement) {
 // A[i] = 0, then a reduction A[i] += B[N i + k] over k: the producer only writes A, so the consumer overwrites what
 // it wrote rather than what it read. Without hoisting initializations into reductions, as simplify runs fusion, no
 // fusion.
+TEST(LoopFusionPassTest, InitIntoReduction_NotHoistedAboveTheLoopsItIndexes) {
+    // Map(i, 0:N) { Map(j, 0:M) { T[i,j] = 0 } }
+    // Map(i2, 0:N) { For(k, 0:K) { Map(j2, 0:M) { T[i2,j2] = T[i2,j2] + A[i2,j2,k] } } }
+    //
+    // The init would be hoisted to the body of Map(i2), before For(k), where j2 does not exist: the accumulator's
+    // element depends on a loop inside the reduction, so the init keeps its own nest.
+
+    builder::StructuredSDFGBuilder builder("sdfg_test", FunctionType_CPU);
+    auto& sdfg = builder.subject();
+    auto& root = sdfg.root();
+
+    types::Scalar float_desc(types::PrimitiveType::Float);
+    types::Scalar sym_desc(types::PrimitiveType::UInt64);
+    auto N = symbolic::symbol("N");
+    auto M = symbolic::symbol("M");
+    auto K = symbolic::symbol("K");
+    types::Array array_2d(float_desc, symbolic::mul(N, M));
+    types::Array array_3d(float_desc, symbolic::mul(N, symbolic::mul(M, K)));
+    for (auto* name : {"N", "M", "K", "A"}) {
+        builder
+            .add_container(name, std::string(name) == "A" ? static_cast<const types::IType&>(array_3d) : sym_desc, true);
+    }
+    for (auto* name : {"i", "j", "i2", "j2", "k"}) {
+        builder.add_container(name, sym_desc);
+    }
+    builder.add_container("T", array_2d);
+    auto schedule = structured_control_flow::ScheduleType_Sequential::create();
+    auto add_map = [&](structured_control_flow::Sequence& parent, const char* name, symbolic::Expression end) {
+        auto indvar = symbolic::symbol(name);
+        return &builder.add_map(
+            parent, indvar, symbolic::Lt(indvar, end), symbolic::zero(), symbolic::add(indvar, symbolic::one()), schedule
+        );
+    };
+
+    auto* init_i = add_map(root, "i", N);
+    auto* init_j = add_map(init_i->root(), "j", M);
+    auto& init_block = builder.add_block(init_j->root());
+    auto& zero = builder.add_constant(init_block, "0.0", float_desc);
+    auto& assign = builder.add_tasklet(init_block, data_flow::TaskletCode::assign, "_out", {"_in"});
+    builder.add_computational_memlet(init_block, zero, assign, "_in", {});
+    builder.add_computational_memlet(
+        init_block,
+        assign,
+        "_out",
+        builder.add_access(init_block, "T"),
+        {symbolic::add(symbolic::symbol("j"), symbolic::mul(M, symbolic::symbol("i")))},
+        array_2d
+    );
+
+    auto* update_i = add_map(root, "i2", N);
+    auto k = symbolic::symbol("k");
+    auto& for_k =
+        builder.add_for(update_i->root(), k, symbolic::Lt(k, K), symbolic::zero(), symbolic::add(k, symbolic::one()));
+    auto* update_j = add_map(for_k.root(), "j2", M);
+    auto& update = builder.add_block(update_j->root());
+    data_flow::Subset t_subset{symbolic::add(symbolic::symbol("j2"), symbolic::mul(M, symbolic::symbol("i2")))};
+    auto& add = builder.add_tasklet(update, data_flow::TaskletCode::fp_add, "_out", {"_in1", "_in2"});
+    builder.add_computational_memlet(update, builder.add_access(update, "T"), add, "_in1", t_subset, array_2d);
+    builder.add_computational_memlet(
+        update,
+        builder.add_access(update, "A"),
+        add,
+        "_in2",
+        {symbolic::
+             add(k, symbolic::mul(K, symbolic::add(symbolic::symbol("j2"), symbolic::mul(M, symbolic::symbol("i2")))))},
+        array_3d
+    );
+    builder.add_computational_memlet(update, add, "_out", builder.add_access(update, "T"), t_subset, array_2d);
+
+    analysis::AnalysisManager analysis_manager(builder.subject());
+    LoopFusionPass loop_fusion_pass;
+    loop_fusion_pass.run_pass(builder, analysis_manager);
+
+    ASSERT_EQ(root.size(), 2u);
+    EXPECT_EQ(&root.at(0), init_i);
+    EXPECT_EQ(init_i->root().size(), 1u);
+    EXPECT_EQ(&init_i->root().at(0), init_j);
+    EXPECT_EQ(update_i->root().size(), 1u);
+}
+
 TEST(LoopFusionPassTest, InPlaceUpdate_KeepsAnInitializationOfAReduction) {
     builder::StructuredSDFGBuilder builder("sdfg_test", FunctionType_CPU);
     types::Scalar element(types::PrimitiveType::Float);
