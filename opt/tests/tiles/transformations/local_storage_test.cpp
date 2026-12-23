@@ -17,7 +17,6 @@
 #include "sdfg/function.h"
 #include "sdfg/loops/transformations/loop_tiling.h"
 #include "sdfg/memory/layout.h"
-#include "sdfg/passes/offloading/reduction_shared_memory_delinearization.h"
 #include "sdfg/serializer/json_serializer.h"
 #include "sdfg/structured_control_flow/block.h"
 #include "sdfg/structured_control_flow/for.h"
@@ -28,6 +27,7 @@
 #include "sdfg/symbolic/symbolic.h"
 #include "sdfg/targets/cuda/cuda.h"
 #include "sdfg/targets/gpu/gpu_schedule_type.h"
+#include "sdfg/targets/gpu/passes/reduction_shared_memory_delinearization.h"
 #include "sdfg/tiles/analysis/reduction_buffer_analysis.h"
 #include "sdfg/tiles/analysis/tile_analysis.h"
 #include "sdfg/tiles/library_nodes/tile_copy_node.h"
@@ -2250,7 +2250,7 @@ TEST(LocalStorageTest, CanApply_CooperativeReductionAccumulator_Rejects) {
     EXPECT_EQ(reduction_after.private_bytes, reduction_before.private_bytes);
     EXPECT_EQ(reduction_after.shared_bytes, reduction_before.shared_bytes);
     EXPECT_EQ(reduction_after.shared_owner, reduction_before.shared_owner);
-    passes::ReductionSharedMemoryDelinearization packing;
+    gpu::ReductionSharedMemoryDelinearization packing;
     ASSERT_TRUE(packing.run_pass(builder, am));
     const auto materialized = serializer.serialize(builder.subject());
     EXPECT_FALSE(xform.can_be_applied(builder, am));

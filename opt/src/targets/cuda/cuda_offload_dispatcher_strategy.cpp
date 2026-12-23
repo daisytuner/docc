@@ -97,7 +97,7 @@ codegen::TargetType CUDAOffloadDispatcherStrategy::get_instrumentation_kernel_ta
 
 std::unique_ptr<codegen::LanguageExtension> CUDAOffloadDispatcherStrategy::
     create_kernel_language_extension(StructuredSDFG& sdfg, const StructuredLoop& loop) {
-    auto* arch = sdfg::gpu::cuda::cuda_arch_from_schedule_type(loop.schedule_type());
+    auto* arch = sdfg::cuda::cuda_arch_from_schedule_type(loop.schedule_type());
     return std::make_unique<CUDALanguageExtension>(sdfg, arch);
 }
 

@@ -11,7 +11,7 @@
 #include <sdfg/serializer/json_serializer.h>
 #include <sdfg/targets/cuda/cuda_data_offloading_node.h>
 #include "sdfg/structured_control_flow/map.h"
-#include "sdfg/transformations/offloading/cuda_transform.h"
+#include "sdfg/targets/cuda/transformations/cuda_transform.h"
 
 namespace docc {
 namespace passes {

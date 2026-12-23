@@ -127,7 +127,7 @@ bool ROCMOffloadDispatcherStrategy::is_matching_kernel_language_extension(
 
 std::unique_ptr<codegen::LanguageExtension> ROCMOffloadDispatcherStrategy::
     create_kernel_language_extension(StructuredSDFG& sdfg, const StructuredLoop& loop) {
-    auto* arch = sdfg::gpu::rocm::rocm_arch_from_schedule_type(loop.schedule_type());
+    auto* arch = sdfg::rocm::rocm_arch_from_schedule_type(loop.schedule_type());
     return std::make_unique<ROCMLanguageExtension>(sdfg, arch);
 }
 

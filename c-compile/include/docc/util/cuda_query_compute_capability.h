@@ -24,8 +24,8 @@ void clang_21_set_cuda_specific_compute_cap(
 void clang_21_set_cuda_specific_compute_cap(std::vector<std::string>& compiler_args, uint32_t sm_cap);
 
 
-[[deprecated("moved to sdfg::gpu::cuda::query_cuda_compute_capabilities()")]]
-inline std::vector<sdfg::gpu::cuda::CudaComputeCapability> query_cuda_compute_capabilities() {
-    return sdfg::gpu::cuda::query_cuda_compute_capabilities();
+[[deprecated("moved to sdfg::cuda::query_cuda_compute_capabilities()")]]
+inline std::vector<sdfg::cuda::CudaComputeCapability> query_cuda_compute_capabilities() {
+    return sdfg::cuda::query_cuda_compute_capabilities();
 }
 } // namespace docc::util

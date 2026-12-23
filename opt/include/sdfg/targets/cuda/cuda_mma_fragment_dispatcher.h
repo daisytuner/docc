@@ -5,12 +5,12 @@
 #include "sdfg/data_flow/library_node.h"
 #include "sdfg/targets/gpu/gpu_mma_dispatcher.h"
 
-namespace sdfg::gpu::cuda {
+namespace sdfg::cuda {
 
 inline data_flow::ImplementationType ImplementationType_CUDA_MMA_FRAGMENT("CUDA_MMA");
 
 /// Classic rocwmma fragment-based emit strategy (load/store/mma_sync/fill_fragment).
-class CudaMmaFragmentStrategy : public GpuMmaDispatcherStrategy {
+class CudaMmaFragmentStrategy : public gpu::GpuMmaDispatcherStrategy {
 public:
     void emit_needed_declarations(codegen::CodegenOutput& out) const override;
 
@@ -28,18 +28,18 @@ public:
         codegen::CodegenOutput& out,
         const std::string& frag,
         const std::string& base,
-        const GpuMmaFromMemoryLayout& layout,
-        MmaFragmentType frag_type,
+        const gpu::GpuMmaFromMemoryLayout& layout,
+        gpu::MmaFragmentType frag_type,
         types::PrimitiveType element_type,
-        MmaFragmentLayout fragment_layout
+        gpu::MmaFragmentLayout fragment_layout
     ) const override;
 
     void emit_fragment_store(
         codegen::CodegenOutput& out,
         const std::string& frag,
         const std::string& base,
-        const GpuMmaFromMemoryLayout& layout,
-        MmaFragmentType frag_type,
+        const gpu::GpuMmaFromMemoryLayout& layout,
+        gpu::MmaFragmentType frag_type,
         types::PrimitiveType element_type
     ) const override;
 
@@ -70,4 +70,4 @@ public:
     }
 };
 
-} // namespace sdfg::gpu::cuda
+} // namespace sdfg::cuda
