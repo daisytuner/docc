@@ -7,6 +7,9 @@
 #include "sdfg/data_flow/library_nodes/stdlib/free.h"
 #include "sdfg/data_flow/library_nodes/stdlib/malloc.h"
 #include "sdfg/passes/expansion/library_node_expansion_pass.h"
+#include "sdfg/structured_control_flow/block.h"
+#include "sdfg/structured_control_flow/sequence.h"
+#include "sdfg/structured_control_flow/structured_loop.h"
 #include "sdfg/symbolic/symbolic.h"
 #include "sdfg_debug_dump.h"
 
@@ -76,4 +79,90 @@ TEST(BatchNormTest, BatchNorm_2D_Simple) {
     builder.subject().validate();
 
     EXPECT_EQ(builder.subject().root().size(), 1);
+}
+
+namespace {
+
+void collect_writes_to(
+    structured_control_flow::ControlFlowNode& node,
+    const std::string& container,
+    std::vector<const data_flow::Memlet*>& out
+) {
+    if (auto* block = dynamic_cast<structured_control_flow::Block*>(&node)) {
+        for (auto& memlet : block->dataflow().edges()) {
+            auto* dst = dynamic_cast<const data_flow::AccessNode*>(&memlet.dst());
+            if (dst && dst->data() == container) {
+                out.push_back(&memlet);
+            }
+        }
+    } else if (auto* sequence = dynamic_cast<structured_control_flow::Sequence*>(&node)) {
+        for (size_t i = 0; i < sequence->size(); i++) {
+            collect_writes_to(sequence->at(i), container, out);
+        }
+    } else if (auto* loop = dynamic_cast<structured_control_flow::StructuredLoop*>(&node)) {
+        collect_writes_to(loop->root(), container, out);
+    }
+}
+
+} // namespace
+
+TEST(BatchNormTest, BatchNorm_OutputUsesItsOwnLayout) {
+    builder::StructuredSDFGBuilder builder("sdfg_batchnorm_out_layout", FunctionType_CPU);
+    auto& sdfg = builder.subject();
+
+    types::Scalar desc(types::PrimitiveType::Float);
+    types::Pointer desc_ptr(desc);
+    for (auto* name : {"Batch", "Var", "E", "Gamma", "Beta", "B_out"}) {
+        builder.add_container(name, desc_ptr, true);
+    }
+
+    auto& block = builder.add_block(sdfg.root());
+
+    symbolic::MultiExpression batch_shape = {
+        symbolic::integer(1), symbolic::integer(10), symbolic::integer(8), symbolic::integer(8)
+    };
+    symbolic::MultiExpression norm_shape = {symbolic::integer(10)};
+    types::Tensor batch_tensor(desc.primitive_type(), batch_shape);
+    types::Tensor norm_tensor(desc.primitive_type(), norm_shape);
+    // B_out lives in a padded buffer: same shape as Batch, but different strides and offset.
+    math::tensor::TensorLayout out_layout(
+        batch_shape,
+        {symbolic::integer(1440), symbolic::integer(144), symbolic::integer(16), symbolic::one()},
+        symbolic::integer(5)
+    );
+    types::Tensor b_out_tensor(desc, out_layout);
+
+    auto& batchnorm_node =
+        dynamic_cast<math::tensor::BatchNormNode&>(builder.add_library_node<math::tensor::BatchNormNode>(
+            block, DebugInfo(), math::tensor::TensorLayout(batch_shape), types::Float
+        ));
+
+    builder
+        .add_computational_memlet(block, builder.add_access(block, "Batch"), batchnorm_node, "Batch", {}, batch_tensor);
+    for (auto* name : {"Var", "E", "Gamma", "Beta"}) {
+        builder.add_computational_memlet(block, builder.add_access(block, name), batchnorm_node, name, {}, norm_tensor);
+    }
+    builder
+        .add_computational_memlet(block, builder.add_constant(block, "0.00001", desc), batchnorm_node, "epsilon", {}, desc);
+    builder
+        .add_computational_memlet(block, builder.add_access(block, "B_out"), batchnorm_node, "B_out", {}, b_out_tensor);
+    builder.subject().validate();
+
+    // The pointer metadata reports the B_out memlet layout for the write ...
+    auto meta = batchnorm_node.pointer_access_type(6);
+    ASSERT_NE(meta, nullptr);
+    auto pattern = meta->access_write_pattern();
+    ASSERT_NE(pattern, nullptr);
+    ASSERT_NE(pattern->layout(), nullptr);
+    EXPECT_EQ(*pattern->layout(), out_layout);
+
+    // ... and the expansion indeed writes B_out through that layout, not through the one of Batch.
+    analysis::AnalysisManager ana(builder.subject());
+    passes::expansion::expand_single_math_node(builder, ana, block, batchnorm_node);
+    builder.subject().validate();
+
+    std::vector<const data_flow::Memlet*> writes;
+    collect_writes_to(builder.subject().root(), "B_out", writes);
+    ASSERT_EQ(writes.size(), 1);
+    EXPECT_EQ(writes.front()->base_type(), b_out_tensor);
 }

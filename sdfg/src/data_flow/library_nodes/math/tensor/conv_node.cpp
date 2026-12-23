@@ -539,10 +539,13 @@ symbolic::Expression ConvNode::flop() const {
 }
 
 data_flow::PointerAccessType ConvNode::pointer_access_type(int input_idx) const {
-    if (input_idx == 0) {
-        return data_flow::PointerAccessMeta::create_full_write_only(symbolic::__nullptr__(), true);
-    } else if (input_idx >= 1 && input_idx < inputs_.size()) {
-        return data_flow::PointerAccessMeta::create_read_only(symbolic::__nullptr__(), true);
+    if (input_idx == Y_INPUT_IDX) {
+        return write_tensor(connected_layout(input_idx));
+    } else if (input_idx == X_INPUT_IDX) {
+        // strides larger than the dilated kernel skip input elements
+        return read_input(input_idx, false);
+    } else if (input_idx == W_INPUT_IDX || (input_idx == B_INPUT_IDX && has_bias())) {
+        return read_input(input_idx);
     } else {
         return TensorNode::pointer_access_type(input_idx);
     }

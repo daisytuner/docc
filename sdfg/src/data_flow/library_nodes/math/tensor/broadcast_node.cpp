@@ -235,9 +235,9 @@ std::unique_ptr<data_flow::DataFlowNode> BroadcastNode::
 
 data_flow::PointerAccessType BroadcastNode::pointer_access_type(int input_idx) const {
     if (input_idx == RESULT_PTR_IDX) {
-        return data_flow::PointerAccessMeta::create_full_write_only(symbolic::__nullptr__(), true);
+        return write_tensor(connected_layout(input_idx));
     } else if (input_idx == X_INPUT_IDX) {
-        return data_flow::PointerAccessMeta::create_read_only(symbolic::__nullptr__(), true);
+        return read_input(input_idx);
     } else {
         return TensorNode::pointer_access_type(input_idx);
     }

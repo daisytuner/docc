@@ -93,8 +93,8 @@ std::unique_ptr<data_flow::DataFlowNode> CallNode::
 }
 
 PointerAccessType CallNode::pointer_access_type(int input_idx) const {
-    if (ptr_access_meta_.size() > input_idx) {
-        return ptr_access_meta_.at(0)->ref();
+    if (input_idx >= 0 && input_idx < static_cast<int>(ptr_access_meta_.size()) && ptr_access_meta_.at(input_idx)) {
+        return ptr_access_meta_.at(input_idx)->ref();
     } else {
         return LibraryNode::pointer_access_type(input_idx);
     }

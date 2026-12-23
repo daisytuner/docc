@@ -71,6 +71,7 @@ passes::LibNodeExpander::ExpandOutcome BatchNormNode::
 
     auto* batch_iedge = dataflow.in_edge_for_connector(*this, "Batch");
     auto& data_type = batch_iedge->base_type();
+    auto out_type = dataflow.in_edge_for_connector(*this, "B_out")->base_type().clone();
     types::Scalar scalar_type(data_type.primitive_type());
     types::Tensor tensor_1d(scalar_type, {num_features()}, {symbolic::one()});
     std::string temp_var_prefix = "_batchn_tmp";
@@ -183,7 +184,7 @@ passes::LibNodeExpander::ExpandOutcome BatchNormNode::
     builder.add_computational_memlet(innermost_block, tmp_mul_gamma, add_beta_op, "_in", {}, scalar_type);
     builder.add_computational_memlet(innermost_block, beta_elem_in, add_beta_op, "b", c_subset, tensor_1d);
     builder
-        .add_computational_memlet(innermost_block, add_beta_op, "_out", result_ptr_out_elem, innermost_subset, data_type);
+        .add_computational_memlet(innermost_block, add_beta_op, "_out", result_ptr_out_elem, innermost_subset, *out_type);
 
     return standalone->successfully_expanded();
 }
@@ -200,10 +201,16 @@ symbolic::Expression BatchNormNode::flop() const {
 }
 
 data_flow::PointerAccessType BatchNormNode::pointer_access_type(int input_idx) const {
-    if (input_idx >= 0 && input_idx <= 4) {
-        return data_flow::PointerAccessMeta::create_read_only(symbolic::__nullptr__(), true);
+    // {"Batch", "Var", "E", "Gamma", "Beta", "epsilon", "B_out"}: the expansion accesses Batch and B_out through their
+    // own memlet types and the per-channel parameters as dense [C] vectors.
+    if (input_idx == 0) {
+        return read_tensor(connected_layout(0).value_or(layout_));
     } else if (input_idx == 6) {
-        return data_flow::PointerAccessMeta::create_full_write_only(symbolic::__nullptr__(), true);
+        return write_tensor(connected_layout(6).value_or(connected_layout(0).value_or(layout_)));
+    } else if (input_idx >= 1 && input_idx <= 4) {
+        return read_tensor(TensorLayout({num_features()}));
+    } else if (input_idx == 5) {
+        return read_scalar();
     } else {
         return TensorNode::pointer_access_type(input_idx);
     }
