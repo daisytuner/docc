@@ -156,8 +156,8 @@ TEST(DataflowTest, DeterministicTopologicalSort) {
     builder.add_computational_memlet(block, M, tasklet8, "_in2", {});
     builder.add_computational_memlet(block, tasklet8, "_out", N, {});
 
-    check_topo_sort(builder, {&E,        &F, &tasklet2, &G, &A,        &B, &tasklet1, &C, &tasklet3, &D, &tasklet5, &H,
-                              &tasklet6, &I, &K,        &J, &tasklet4, &L, &tasklet7, &M, &tasklet8, &N});
+    check_topo_sort(builder, {&A, &B, &tasklet1, &C, &tasklet3, &D,        &E, &F, &tasklet2, &G, &tasklet6, &tasklet5,
+                              &H, &I, &J,        &K, &tasklet7, &tasklet4, &L, &M, &tasklet8, &N});
 }
 
 TEST(DataflowTest, DiamondGraph) {
@@ -192,7 +192,7 @@ TEST(DataflowTest, DiamondGraph) {
     builder.add_computational_memlet(block, C, T3, "_in2", {});
     builder.add_computational_memlet(block, T3, "_out", D, {});
 
-    check_topo_sort(builder, {&A, &T1, &B, &T2, &C, &T3, &D});
+    check_topo_sort(builder, {&A, &T1, &T2, &B, &C, &T3, &D});
 }
 
 TEST(DataflowTest, MultiEdgeGraph) {
@@ -258,7 +258,7 @@ TEST(DataflowTest, CrossedDependencies) {
     builder.add_computational_memlet(block, T2, "_out1", S2, {}, desc);
     builder.add_computational_memlet(block, T2, "_out2", S1, {}, desc);
 
-    check_topo_sort(builder, {&A, &T1, &B, &T2, &S2, &S1});
+    check_topo_sort(builder, {&A, &T1, &B, &T2, &S1, &S2});
 }
 
 TEST(DataflowTest, FanOutGraph) {
@@ -297,7 +297,7 @@ TEST(DataflowTest, FanOutGraph) {
     builder.add_computational_memlet(block, C, T4, "_in", {});
     builder.add_computational_memlet(block, T4, "_out", S2, {});
 
-    check_topo_sort(builder, {&A, &T1, &B, &T2, &S1, &T3, &C, &T4, &S2});
+    check_topo_sort(builder, {&A, &T1, &T3, &B, &T2, &C, &T4, &S1, &S2});
 }
 
 TEST(DataflowTest, ComplexMultiInput) {
@@ -371,7 +371,7 @@ TEST(DataflowTest, ComplexBranching) {
     builder.add_computational_memlet(block, D, T4, "_in", {});
     builder.add_computational_memlet(block, T4, "_out", E, {});
 
-    check_topo_sort(builder, {&A, &T1, &B, &T2, &C, &T3, &D, &T4, &E});
+    check_topo_sort(builder, {&A, &T1, &T2, &B, &C, &T3, &D, &T4, &E});
 }
 
 TEST(DataflowTest, TriangleWithCrossEdge) {
@@ -415,7 +415,7 @@ TEST(DataflowTest, TriangleWithCrossEdge) {
     builder.add_computational_memlet(block, C, T5, "_in", {});
     builder.add_computational_memlet(block, T5, "_out", D, {});
 
-    check_topo_sort(builder, {&A, &T1, &B, &T4, &T2, &T3, &C, &T5, &D});
+    check_topo_sort(builder, {&A, &T1, &T2, &B, &T3, &T4, &C, &T5, &D});
 }
 
 TEST(DataflowTest, LinearChain) {
@@ -841,4 +841,55 @@ TEST(DataflowTest, Reaches) {
     EXPECT_TRUE(dfg.reaches(a, a));
     EXPECT_FALSE(dfg.reaches(b, a));
     EXPECT_FALSE(dfg.reaches(a, c));
+}
+
+// Checks every edge, including t2 -> o0 -> t6, when data nodes have multiple consumers.
+TEST(DataflowTest, FanOutDataNodesRespectAllEdges) {
+    builder::StructuredSDFGBuilder builder("sdfg_1", FunctionType_CPU);
+    auto& root = builder.subject().root();
+    auto& block = builder.add_block(root);
+
+    types::Scalar desc(types::PrimitiveType::Double);
+    builder.add_container("a0", desc);
+    builder.add_container("o0", desc);
+    builder.add_container("o1", desc);
+    builder.add_container("o2", desc);
+
+    auto& a0 = builder.add_access(block, "a0");
+    auto& o0 = builder.add_access(block, "o0");
+    auto& o1 = builder.add_access(block, "o1");
+    auto& o2 = builder.add_access(block, "o2");
+
+    // o0 = -a0
+    auto& t2 = builder.add_tasklet(block, data_flow::TaskletCode::fp_neg, "_out", {"_in1"});
+    builder.add_computational_memlet(block, a0, t2, "_in1", {});
+    builder.add_computational_memlet(block, t2, "_out", o0, {});
+
+    // o1 = o0 - a0
+    auto& t4 = builder.add_tasklet(block, data_flow::TaskletCode::fp_sub, "_out", {"_in1", "_in2"});
+    builder.add_computational_memlet(block, o0, t4, "_in1", {});
+    builder.add_computational_memlet(block, a0, t4, "_in2", {});
+    builder.add_computational_memlet(block, t4, "_out", o1, {});
+
+    // o2 = a0 / o0
+    auto& t6 = builder.add_tasklet(block, data_flow::TaskletCode::fp_div, "_out", {"_in1", "_in2"});
+    builder.add_computational_memlet(block, a0, t6, "_in1", {});
+    builder.add_computational_memlet(block, o0, t6, "_in2", {});
+    builder.add_computational_memlet(block, t6, "_out", o2, {});
+
+    std::vector<const data_flow::DataFlowNode*> order;
+    ASSERT_NO_THROW({
+        auto list = block.dataflow().topological_sort();
+        order.assign(list.begin(), list.end());
+    });
+    ASSERT_EQ(order.size(), 7u);
+
+    std::unordered_map<const data_flow::DataFlowNode*, size_t> position;
+    for (size_t i = 0; i < order.size(); ++i) {
+        position[order[i]] = i;
+    }
+    for (auto& edge : block.dataflow().edges()) {
+        EXPECT_LT(position.at(&edge.src()), position.at(&edge.dst()))
+            << "edge " << edge.src().element_id() << " -> " << edge.dst().element_id() << " violated";
+    }
 }
