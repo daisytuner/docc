@@ -14,6 +14,9 @@ std::string GpuMmaTransform::name() const {
 }
 
 bool GpuMmaTransform::can_be_applied(sdfg::builder::StructuredSDFGBuilder&, sdfg::analysis::AnalysisManager&) {
+    if (!symbolic::is_false(node_.accumulate())) {
+        return false;
+    }
     // Search the parents up until we find a map with the ROCm offloaded schedule type.
     auto& dataflow = node_.get_parent();
     ControlFlowNode* scope = static_cast<structured_control_flow::Block*>(dataflow.get_parent());
