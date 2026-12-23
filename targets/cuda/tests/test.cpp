@@ -1,6 +1,6 @@
 #include <gtest/gtest.h>
 
-#include "docc/target/cuda/plugin.h"
+#include "docc/target/cuda/target.h"
 #include "sdfg/codegen/dispatchers/node_dispatcher_registry.h"
 #include "sdfg/opt/plugin.h"
 #include "sdfg/plugins/plugins.h"
@@ -12,6 +12,6 @@ int main(int argc, char** argv) {
     sdfg::codegen::register_default_dispatchers();
     sdfg::serializer::register_default_serializers();
     sdfg::register_opt_plugins(context);
-    sdfg::cuda::register_cuda_plugin(context);
+    docc::target::cuda::register_plugin(context);
     return RUN_ALL_TESTS();
 }

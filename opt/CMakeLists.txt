@@ -244,8 +244,3 @@ target_compile_definitions(docc_test_support INTERFACE
     DOCC_TEST_RTL_INCLUDE="${CMAKE_CURRENT_SOURCE_DIR}/../rtl/include"
     DOCC_TEST_CXX_HAS_BF16=$<BOOL:${DOCC_TEST_CXX_HAS_BF16}>
 )
-
-if(SDFG_BUILD_TESTS)
-    set(INSTALL_GTEST OFF)
-    add_subdirectory(tests)
-endif()

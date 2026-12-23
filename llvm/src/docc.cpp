@@ -13,8 +13,10 @@
 #include <docc/target/tenstorrent/target.h>
 #endif
 
+#include "docc/target/cuda/target.h"
 #include "docc/target/docc_target.h"
 #include "docc/target/omp/target.h"
+#include "docc/target/rocm/target.h"
 
 #include "docc/utils.h"
 
