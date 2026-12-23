@@ -147,6 +147,13 @@ TEST(CMathNodeTest, PointerAccessType_ReadOnlyNoCapture) {
         EXPECT_TRUE(access->no_capture());
         EXPECT_TRUE(access->may_contain_reads());
         EXPECT_FALSE(access->may_contain_writes());
+        // Each input is a single scalar value.
+        auto read = access->access_read_pattern();
+        ASSERT_NE(read, nullptr);
+        auto* convex = dynamic_cast<data_flow::ConvexAccessPattern*>(read.get());
+        ASSERT_NE(convex, nullptr);
+        EXPECT_TRUE(symbolic::eq(convex->size(), symbolic::one()));
+        EXPECT_TRUE(read->every_element_accessed());
     }
     // Out-of-range indices fall back to the base (no metadata).
     EXPECT_EQ(node.pointer_access_type(arity), nullptr);

@@ -810,24 +810,24 @@ symbolic::Expression LayerNormNode::flop() const {
 data_flow::PointerAccessType LayerNormNode::pointer_access_type(int input_idx) const {
     switch (input_idx) {
         case Y_INPUT_IDX:
-            return data_flow::PointerAccessMeta::create_full_write_only(this->y_layout_.total_elements(), true);
+            return write_tensor(this->y_layout_);
         case MEAN_INPUT_IDX:
-            return data_flow::PointerAccessMeta::create_full_write_only(this->mean_layout_.total_elements(), true);
+            return write_tensor(this->mean_layout_);
         case RSTD_INPUT_IDX:
-            return data_flow::PointerAccessMeta::create_full_write_only(this->rstd_layout_.total_elements(), true);
+            return write_tensor(this->rstd_layout_);
         case X_INPUT_IDX:
-            return data_flow::PointerAccessMeta::create_read_only(this->x_layout_.total_elements(), true);
+            return read_tensor(this->x_layout_);
         case EPS_INPUT_IDX:
-            return data_flow::PointerAccessMeta::create_read_only(symbolic::one(), true);
+            return read_scalar();
         case GAMMA_INPUT_IDX:
             if (this->elementwise_affine_) {
-                return data_flow::PointerAccessMeta::create_read_only(this->gamma_layout_->total_elements(), true);
+                return read_tensor(this->gamma_layout_);
             } else {
                 return nullptr;
             }
         case BETA_INPUT_IDX:
             if (this->bias_) {
-                return data_flow::PointerAccessMeta::create_read_only(this->beta_layout_->total_elements(), true);
+                return read_tensor(this->beta_layout_);
             } else {
                 return nullptr;
             }

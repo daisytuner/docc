@@ -375,10 +375,12 @@ passes::LibNodeExpander::ExpandOutcome ElementWiseDataflowTensorNode::
 }
 
 data_flow::PointerAccessType ElementWiseDataflowTensorNode::pointer_access_type(int input_idx) const {
+    // Every element of the target tensor is written once; every element of each input tensor is read. Non-tensor
+    // inputs are scalar values.
     if (input_idx == 0) {
-        return data_flow::PointerAccessMeta::create_full_write_only(symbolic::__nullptr__(), true);
-    } else if (input_idx < tensor_input_count()) {
-        return data_flow::PointerAccessMeta::create_read_only(symbolic::__nullptr__(), true);
+        return write_tensor(connected_layout(input_idx));
+    } else if (input_idx > 0 && input_idx < static_cast<int>(inputs_.size())) {
+        return read_input(input_idx);
     } else {
         return TensorNode::pointer_access_type(input_idx);
     }

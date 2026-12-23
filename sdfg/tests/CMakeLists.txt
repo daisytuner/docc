@@ -49,6 +49,7 @@ set(TEST_FILES
     data_flow/data_flow_graph_test.cpp
     data_flow/data_flow_node_test.cpp
     data_flow/library_nodes/atomic_node_test.cpp
+    data_flow/library_nodes/call_node_test.cpp
     data_flow/library_nodes/load_const_node_test.cpp
     data_flow/library_nodes/math/blas/blas_test.cpp
     data_flow/library_nodes/math/cmath/cmath_node_test.cpp
@@ -71,6 +72,7 @@ set(TEST_FILES
     data_flow/library_nodes/math/tensor/layernorm_test.cpp
     data_flow/library_nodes/math/tensor/leaky_relu_node_test.cpp
     data_flow/library_nodes/math/tensor/matmul_test.cpp
+    data_flow/library_nodes/math/tensor/pointer_access_type_test.cpp
     data_flow/library_nodes/math/tensor/pooling_test.cpp
     data_flow/library_nodes/math/tensor/primitive_type_test.cpp
     data_flow/library_nodes/math/tensor/reduce_test.cpp

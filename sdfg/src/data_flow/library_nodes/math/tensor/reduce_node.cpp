@@ -213,10 +213,11 @@ void ReduceNode::replace(const symbolic::ExpressionMapping& replacements) {
 }
 
 data_flow::PointerAccessType ReduceNode::pointer_access_type(int input_idx) const {
-    if (input_idx == 0) {
-        return data_flow::PointerAccessMeta::create_full_write_only(symbolic::__nullptr__(), true);
-    } else if (input_idx == 1) {
-        return data_flow::PointerAccessMeta::create_read_only(symbolic::__nullptr__(), true);
+    // Every element of the result is written and every element of the input contributes to it.
+    if (input_idx == RESULT_PTR_IDX) {
+        return write_tensor(connected_layout(input_idx));
+    } else if (input_idx == X_INPUT_IDX) {
+        return read_input(input_idx);
     } else {
         return TensorNode::pointer_access_type(input_idx);
     }

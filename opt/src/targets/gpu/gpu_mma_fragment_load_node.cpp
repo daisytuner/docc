@@ -81,7 +81,8 @@ data_flow::PointerAccessType GpuMmaFragmentLoadNode::pointer_access_type(int inp
             create_full_write_only(SymEngine::mul(block_size_.get_shape(fragment_type_)), true);
     } else if (input_idx == PTR_INPUT_IDX) {
         auto t_layout = layout_.to_tensor_layout(block_size_, fragment_type_);
-        return data_flow::PointerAccessMeta::create_read_only(symbolic::__nullptr__(), true, t_layout);
+        // without a tensor layout the extent is unknown (null size)
+        return data_flow::PointerAccessMeta::create_read_only(SymEngine::null, true, t_layout);
     }
     return LibraryNode::pointer_access_type(input_idx);
 }

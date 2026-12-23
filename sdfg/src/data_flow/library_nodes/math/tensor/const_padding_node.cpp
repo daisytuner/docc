@@ -292,9 +292,11 @@ symbolic::Expression ConstPaddingNode::flop() const {
 data_flow::PointerAccessType ConstPaddingNode::pointer_access_type(int input_idx) const {
     switch (input_idx) {
         case Y_INPUT_IDX:
-            return data_flow::PointerAccessMeta::create_full_write_only(this->y_layout_.total_elements(), true);
+            return write_tensor(this->y_layout_);
         case X_INPUT_IDX:
-            return data_flow::PointerAccessMeta::create_read_only(this->x_layout_.total_elements(), true);
+            return read_tensor(this->x_layout_);
+        case VAL_INPUT_IDX:
+            return read_scalar();
         default:
             return nullptr;
     }

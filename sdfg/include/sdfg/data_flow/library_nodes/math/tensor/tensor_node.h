@@ -153,6 +153,27 @@ protected:
     void validate_shape_matches(
         const std::vector<symbolic::Expression>& required_shape, const TensorLayout& layout, const std::string& name
     ) const;
+
+    /// The memlet connected to input @p input_idx, or nullptr if it is out of range or not connected.
+    const data_flow::Memlet* connected_edge(int input_idx) const;
+
+    /// The layout of the Tensor-typed memlet connected to input @p input_idx, if any.
+    std::optional<TensorLayout> connected_layout(int input_idx) const;
+
+    /// A scalar operand: a single value is read, the pointer is not captured.
+    static data_flow::PointerAccessType read_scalar();
+
+    /**
+     * A tensor operand that is only read through @p layout. Without a layout, the accessed extent is unknown.
+     * @param every_element_read whether every element of @p layout is read (false for gathers or strided windows)
+     */
+    static data_flow::PointerAccessType read_tensor(std::optional<TensorLayout> layout, bool every_element_read = true);
+
+    /// A tensor operand whose every element of @p layout is overwritten, without being read before.
+    static data_flow::PointerAccessType write_tensor(std::optional<TensorLayout> layout);
+
+    /// Input @p input_idx is only read: a single value if connected as a Scalar, else through the connected layout.
+    data_flow::PointerAccessType read_input(int input_idx, bool every_element_read = true) const;
 };
 
 } // namespace tensor

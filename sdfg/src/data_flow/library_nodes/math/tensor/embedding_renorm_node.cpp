@@ -517,12 +517,16 @@ std::unique_ptr<data_flow::DataFlowNode> EmbeddingRenormNode::
 
 data_flow::PointerAccessType EmbeddingRenormNode::pointer_access_type(int input_idx) const {
     switch (input_idx) {
+        // Y is a full copy of the weight in which the selected rows are rescaled.
         case Y_INPUT_IDX:
-            return data_flow::PointerAccessMeta::create_full_write_only(this->y_layout_.total_elements(), true);
+            return write_tensor(this->y_layout_);
         case WEIGHT_INPUT_IDX:
-            return data_flow::PointerAccessMeta::create_read_only(this->weight_layout_.total_elements(), true);
+            return read_tensor(this->weight_layout_);
         case INDICES_INPUT_IDX:
-            return data_flow::PointerAccessMeta::create_read_only(this->indices_layout_.total_elements(), true);
+            return read_tensor(this->indices_layout_);
+        case MAX_NORM_INPUT_IDX:
+        case NORM_TYPE_INPUT_IDX:
+            return read_scalar();
         default:
             return nullptr;
     }

@@ -132,6 +132,7 @@ set(TEST_FILES
     targets/cuda/cuda_lib_dispatcher_test.cpp
     targets/gpu/gpu_static_storage_test.cpp
     targets/gpu/gpu_stream_setter_link_test.cpp
+    targets/gpu/gpu_mma_pointer_access_test.cpp
     targets/gpu/gpu_tile_arrival_test.cpp
     targets/gpu/wave_map_test.cpp
     targets/gpu/wave_convergence_test.cpp

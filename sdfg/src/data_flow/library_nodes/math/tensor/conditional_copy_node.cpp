@@ -400,6 +400,22 @@ void ConditionalTensorCopyNode::replace(const symbolic::ExpressionMapping& repla
     this->layout_y_.replace_symbols(replacements);
 }
 
+data_flow::PointerAccessType ConditionalTensorCopyNode::pointer_access_type(int input_idx) const {
+    // Every element of Y is copied from either X1 or X2, as selected by the corresponding element of Mask.
+    switch (input_idx) {
+        case MASK_INPUT_IDX:
+            return read_tensor(this->layout_mask_);
+        case X1_INPUT_IDX:
+            return read_tensor(this->layout_x1_, false);
+        case X2_INPUT_IDX:
+            return read_tensor(this->layout_x2_, false);
+        case Y_INPUT_IDX:
+            return write_tensor(this->layout_y_);
+        default:
+            return TensorNode::pointer_access_type(input_idx);
+    }
+}
+
 nlohmann::json ConditionalTensorCopyNodeSerializer::serialize(const data_flow::LibraryNode& library_node) {
     const ConditionalTensorCopyNode& conditional_copy_node =
         static_cast<const ConditionalTensorCopyNode&>(library_node);

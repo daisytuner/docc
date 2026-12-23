@@ -100,7 +100,8 @@ data_flow::PointerAccessType GpuMmaFragmentStoreNode::pointer_access_type(int in
         if (t_layout) {
             pattern = data_flow::TensorLayoutPattern::create(t_layout.value(), true);
         } else {
-            pattern = data_flow::ConvexAccessPattern::create(symbolic::__nullptr__(), false);
+            // unknown extent
+            pattern = nullptr;
         }
         return data_flow::PointerAccessMeta::
             create_generic(data_flow::NoAccessPattern::instance(), std::move(pattern), true);

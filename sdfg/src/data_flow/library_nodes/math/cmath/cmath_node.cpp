@@ -252,7 +252,7 @@ symbolic::SymbolSet CMathNode::symbols() const {
 data_flow::PointerAccessType CMathNode::pointer_access_type(int input_idx) const {
     // Every input is a scalar value read; the node never captures the pointer.
     if (input_idx >= 0 && input_idx < static_cast<int>(this->inputs_.size())) {
-        return data_flow::PointerAccessMeta::create_read_only(symbolic::__nullptr__(), true);
+        return data_flow::PointerAccessMeta::create_read_only(symbolic::one(), true, std::nullopt, true);
     }
     return data_flow::LibraryNode::pointer_access_type(input_idx);
 }
