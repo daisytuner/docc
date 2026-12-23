@@ -1,5 +1,6 @@
 #include "sdfg/symbolic/symbolic.h"
 
+#include <algorithm>
 #include <cmath>
 #include <limits>
 #include <map>
@@ -1087,6 +1088,73 @@ std::optional<int64_t> constant(const Expression expr) {
         return std::nullopt;
     }
     return SymEngine::mp_get_si(value);
+}
+
+MultiExpression summands(const Expression expr) {
+    if (SymEngine::is_a<SymEngine::Add>(*expr)) {
+        auto args = expr->get_args();
+        return MultiExpression(args.begin(), args.end());
+    }
+    return {expr};
+}
+
+int64_t integer_coefficient(const Expression term) {
+    if (auto value = constant(term)) {
+        return *value;
+    }
+    if (SymEngine::is_a<SymEngine::Mul>(*term)) {
+        if (auto factor = constant(SymEngine::down_cast<const SymEngine::Mul&>(*term).get_coef())) {
+            return *factor;
+        }
+    }
+    return 1;
+}
+
+bool has_integer_coefficients(const Expression expr) {
+    for (auto& term : summands(expr)) {
+        Expression factor = term;
+        if (SymEngine::is_a<SymEngine::Mul>(*term)) {
+            factor = SymEngine::down_cast<const SymEngine::Mul&>(*term).get_coef();
+        }
+        if (SymEngine::is_a_Number(*factor) && !SymEngine::is_a<SymEngine::Integer>(*factor)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+Expression fold_integer_divisions(Expression expr) {
+    for (bool changed = true; changed;) {
+        changed = false;
+        for (auto& call : SymEngine::atoms<SymEngine::FunctionSymbol>(*expr)) {
+            auto& function = SymEngine::down_cast<const SymEngine::FunctionSymbol&>(*call);
+            auto args = function.get_args();
+            bool division = function.get_name() == "idiv";
+            if (!division && function.get_name() != "imod") {
+                continue;
+            }
+            auto divisor = constant(args[1]);
+            if (!divisor || *divisor <= 0) {
+                continue;
+            }
+            auto dividend = symbolic::expand(args[0]);
+            bool exact = std::ranges::all_of(summands(dividend), [&](auto& term) {
+                return integer_coefficient(term) % *divisor == 0;
+            });
+            Expression folded;
+            if (exact) {
+                folded = division ? symbolic::expand(SymEngine::div(dividend, args[1])) : Expression(zero());
+            } else if (constant(dividend)) {
+                folded = division ? symbolic::div(dividend, args[1]) : symbolic::mod(dividend, args[1]);
+            } else {
+                continue;
+            }
+            expr = symbolic::expand(symbolic::subs(expr, call, folded));
+            changed = true;
+            break;
+        }
+    }
+    return expr;
 }
 
 bool uses(const Expression expr, const Symbol sym) {

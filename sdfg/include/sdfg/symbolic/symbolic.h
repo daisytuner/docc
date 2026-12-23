@@ -619,6 +619,27 @@ Expression overapproximate(const Expression expr);
  */
 std::optional<int64_t> constant(const Expression expr);
 
+/// The additive terms of @p expr: its arguments if it is a sum, else @p expr itself.
+MultiExpression summands(const Expression expr);
+
+/// The integer factor of a term: 32 for `32*i`, the value of an integer literal, and 1 otherwise (e.g. `i/2`).
+int64_t integer_coefficient(const Expression term);
+
+/**
+ * @brief Whether no term of @p expr has a fractional numeric factor, as `i/2 + 1` does
+ *
+ * Unlike is_integer_affine, non-affine terms such as `idiv(i, 3)` or `N*i` count too.
+ */
+bool has_integer_coefficients(const Expression expr);
+
+/**
+ * @brief Folds the `idiv(a, c)` and `imod(a, c)` with a positive literal `c` that need no symbol's value
+ *
+ * Folds them where every term of the expanded `a` is a multiple of `c`, or `a` is a literal, e.g.
+ * `idiv(32*t + 32, 32)` to `t + 1` and `imod(64*t, 32)` to 0; `idiv(t, 32)` stays.
+ */
+Expression fold_integer_divisions(Expression expr);
+
 /**
  * @brief Tests structural equality of two expressions
  * @param lhs First expression
