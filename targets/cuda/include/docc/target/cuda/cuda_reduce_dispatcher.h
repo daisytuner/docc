@@ -4,12 +4,12 @@
 #include <string>
 #include <vector>
 
+#include "docc/target/cuda/cuda.h"
 #include "sdfg/analysis/analysis.h"
 #include "sdfg/codegen/instrumentation/instrumentation_info.h"
 #include "sdfg/codegen/language_extension.h"
 #include "sdfg/structured_control_flow/reduce.h"
 #include "sdfg/symbolic/symbolic.h"
-#include "sdfg/targets/cuda/cuda.h"
 #include "sdfg/targets/gpu/gpu_reduce_dispatcher.h"
 
 namespace sdfg {

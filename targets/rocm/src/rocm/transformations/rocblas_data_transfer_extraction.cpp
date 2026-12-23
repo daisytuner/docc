@@ -1,4 +1,4 @@
-#include "sdfg/targets/rocm/transformations/rocblas_data_transfer_extraction.h"
+#include "docc/target/rocm/transformations/rocblas_data_transfer_extraction.h"
 
 #include <cassert>
 #include <cstddef>
@@ -6,6 +6,8 @@
 #include <string>
 #include <unordered_map>
 
+#include "docc/target/rocm/rocm.h"
+#include "docc/target/rocm/rocm_data_offloading_node.h"
 #include "sdfg/analysis/analysis.h"
 #include "sdfg/builder/structured_sdfg_builder.h"
 #include "sdfg/data_flow/access_node.h"
@@ -18,8 +20,6 @@
 #include "sdfg/structured_control_flow/block.h"
 #include "sdfg/structured_control_flow/sequence.h"
 #include "sdfg/symbolic/symbolic.h"
-#include "sdfg/targets/rocm/rocm.h"
-#include "sdfg/targets/rocm/rocm_data_offloading_node.h"
 #include "sdfg/transformations/transformation.h"
 #include "sdfg/types/type.h"
 #include "sdfg/types/utils.h"

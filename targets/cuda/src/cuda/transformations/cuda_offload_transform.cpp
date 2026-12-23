@@ -1,8 +1,8 @@
-#include "sdfg/targets/cuda/transformations/cuda_offload_transform.h"
+#include "docc/target/cuda/transformations/cuda_offload_transform.h"
 
+#include "docc/target/cuda/cuda.h"
 #include "sdfg/builder/structured_sdfg_builder.h"
 #include "sdfg/symbolic/symbolic.h"
-#include "sdfg/targets/cuda/cuda.h"
 #include "sdfg/targets/gpu/transformations/gpu_offload_transform_impl.h"
 #include "sdfg/transformations/transformation.h"
 #include "symengine/symengine_rcp.h"

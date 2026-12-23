@@ -1,4 +1,4 @@
-#include "sdfg/targets/cuda/cuda_offload_dispatcher_strategy.h"
+#include "docc/target/cuda/cuda_offload_dispatcher_strategy.h"
 
 #include <string>
 #include <vector>
@@ -7,7 +7,7 @@
 #include <sdfg/analysis/loop_analysis.h>
 #include <sdfg/helpers/helpers.h>
 
-#include "sdfg/targets/cuda/cuda.h"
+#include "docc/target/cuda/cuda.h"
 #include "sdfg/targets/gpu/gpu_offload_base_dispatcher.h"
 
 namespace sdfg {

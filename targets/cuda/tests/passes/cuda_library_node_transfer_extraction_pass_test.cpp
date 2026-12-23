@@ -1,12 +1,12 @@
 #include <gtest/gtest.h>
 
+#include "docc/target/cuda/cuda.h"
+#include "docc/target/cuda/passes/cuda_library_node_transfer_extraction_pass.h"
 #include "sdfg/analysis/analysis.h"
 #include "sdfg/builder/structured_sdfg_builder.h"
 #include "sdfg/data_flow/library_nodes/math/blas/batched_gemm_node.h"
 #include "sdfg/data_flow/library_nodes/math/tensor/reduce_ops/softmax_node.h"
 #include "sdfg/data_flow/library_nodes/stdlib/memset.h"
-#include "sdfg/targets/cuda/cuda.h"
-#include "sdfg/targets/cuda/passes/cuda_library_node_transfer_extraction_pass.h"
 
 using namespace sdfg;
 

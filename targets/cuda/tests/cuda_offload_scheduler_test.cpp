@@ -1,12 +1,12 @@
-#include "sdfg/targets/cuda/cuda_offload_scheduler.h"
+#include "docc/target/cuda/cuda_offload_scheduler.h"
 
+#include "docc/target/cuda/cuda.h"
 #include "sdfg/analysis/analysis.h"
 #include "sdfg/analysis/loop_analysis.h"
 #include "sdfg/data_flow/library_nodes/math/tensor/reduce_ops/softmax_node.h"
 #include "sdfg/deepcopy/structured_sdfg_deep_copy.h"
 #include "sdfg/scheduling/loops/loop_scheduling_pass.h"
 #include "sdfg/structured_control_flow/map.h"
-#include "sdfg/targets/cuda/cuda.h"
 
 #include <gtest/gtest.h>
 

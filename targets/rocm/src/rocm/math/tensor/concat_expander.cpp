@@ -1,4 +1,4 @@
-#include "sdfg/targets/rocm/math/tensor/concat_expander.h"
+#include "docc/target/rocm/math/tensor/concat_expander.h"
 
 #include "sdfg/targets/gpu/math/tensor/concat_expander.h"
 

@@ -1,4 +1,4 @@
-#include "sdfg/targets/rocm/rocm_mma_bare_dispatcher.h"
+#include "docc/target/rocm/rocm_mma_bare_dispatcher.h"
 
 #include "sdfg/types/pointer.h"
 #include "sdfg/types/scalar.h"

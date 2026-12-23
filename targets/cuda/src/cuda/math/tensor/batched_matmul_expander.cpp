@@ -1,5 +1,6 @@
-#include "sdfg/targets/cuda/math/tensor/batched_matmul_expander.h"
+#include "docc/target/cuda/math/tensor/batched_matmul_expander.h"
 
+#include "docc/target/cuda/cuda.h"
 #include "sdfg/builder/structured_sdfg_builder.h"
 #include "sdfg/data_flow/access_node.h"
 #include "sdfg/data_flow/library_nodes/math/blas/batched_gemm_node.h"
@@ -7,7 +8,6 @@
 #include "sdfg/exceptions.h"
 #include "sdfg/structured_control_flow/block.h"
 #include "sdfg/structured_control_flow/sequence.h"
-#include "sdfg/targets/cuda/cuda.h"
 #include "sdfg/types/pointer.h"
 #include "sdfg/types/scalar.h"
 

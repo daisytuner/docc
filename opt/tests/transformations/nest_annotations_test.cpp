@@ -3,6 +3,8 @@
 
 #include <gtest/gtest.h>
 
+#include "docc/target/rocm/rocm.h"
+#include "docc/target/rocm/transformations/rocm_offload_transform.h"
 #include "sdfg/analysis/analysis.h"
 #include "sdfg/builder/structured_sdfg_builder.h"
 #include "sdfg/loops/transformations/loop_tiling.h"
@@ -13,8 +15,6 @@
 #include "sdfg/structured_control_flow/structured_loop.h"
 #include "sdfg/symbolic/symbolic.h"
 #include "sdfg/targets/gpu/gpu_schedule_type.h"
-#include "sdfg/targets/rocm/rocm.h"
-#include "sdfg/targets/rocm/transformations/rocm_offload_transform.h"
 
 using namespace sdfg;
 using structured_control_flow::ScheduleType_NoFusion;

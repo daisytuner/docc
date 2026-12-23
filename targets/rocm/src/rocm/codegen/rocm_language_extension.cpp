@@ -1,11 +1,11 @@
-#include "sdfg/targets/rocm/codegen/rocm_language_extension.h"
+#include "docc/target/rocm/codegen/rocm_language_extension.h"
 
+#include "docc/target/rocm/rocm_arch.h"
 #include "sdfg/codegen/language_extensions/cpp_language_extension.h"
 #include "sdfg/codegen/utils.h"
 #include "sdfg/data_flow/data_flow_graph.h"
 #include "sdfg/data_flow/library_node.h"
 #include "sdfg/data_flow/tasklet.h"
-#include "sdfg/targets/rocm/rocm_arch.h"
 
 namespace sdfg::rocm {
 

@@ -2,12 +2,12 @@
 
 #include <gtest/gtest.h>
 
+#include "docc/target/cuda/codegen/cuda_language_extension.h"
 #include "sdfg/builder/structured_sdfg_builder.h"
 #include "sdfg/codegen/language_extensions/c_language_extension.h"
 #include "sdfg/data_flow/library_node.h"
 #include "sdfg/data_flow/library_nodes/atomic_op_node.h"
 #include "sdfg/data_flow/library_nodes/barrier_local_node.h"
-#include "sdfg/targets/cuda/codegen/cuda_language_extension.h"
 
 using namespace sdfg;
 

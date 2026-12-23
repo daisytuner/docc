@@ -4,6 +4,9 @@
 #include <optional>
 #include <string>
 
+#include "docc/target/cuda/cuda.h"
+#include "docc/target/cuda/cuda_data_offloading_node.h"
+#include "docc/target/cuda/cuda_offload_dispatcher_strategy.h"
 #include "sdfg/builder/structured_sdfg_builder.h"
 #include "sdfg/codegen/language_extensions/c_language_extension.h"
 #include "sdfg/data_flow/library_nodes/math/cmath/cmath_node.h"
@@ -11,9 +14,6 @@
 #include "sdfg/serializer/json_serializer.h"
 #include "sdfg/structured_control_flow/reduce.h"
 #include "sdfg/symbolic/symbolic.h"
-#include "sdfg/targets/cuda/cuda.h"
-#include "sdfg/targets/cuda/cuda_data_offloading_node.h"
-#include "sdfg/targets/cuda/cuda_offload_dispatcher_strategy.h"
 #include "sdfg/targets/gpu/gpu_offload_reduce_dispatcher.h"
 #include "sdfg/targets/gpu/gpu_offload_schedule_type.h"
 #include "sdfg/targets/gpu/gpu_reduce_layout.h"

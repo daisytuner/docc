@@ -7,6 +7,9 @@
 #include <set>
 #include <strstream>
 
+#include "docc/target/rocm/rocm.h"
+#include "docc/target/rocm/rocm_arch.h"
+#include "docc/target/rocm/rocm_mma_bare_dispatcher.h"
 #include "sdfg/analysis/analysis.h"
 #include "sdfg/analysis/loop_analysis.h"
 #include "sdfg/codegen/code_generators/cpp_code_generator.h"
@@ -32,9 +35,6 @@
 #include "sdfg/targets/gpu/gpu_tile_arrival_node.h"
 #include "sdfg/targets/gpu/gpu_types.h"
 #include "sdfg/targets/gpu/transformations/gpu_mma_interleave.h"
-#include "sdfg/targets/rocm/rocm.h"
-#include "sdfg/targets/rocm/rocm_arch.h"
-#include "sdfg/targets/rocm/rocm_mma_bare_dispatcher.h"
 #include "sdfg/tiles/library_nodes/pipeline_node.h"
 #include "sdfg/tiles/library_nodes/tile_copy_node.h"
 #include "sdfg/tiles/transformations/local_storage.h"

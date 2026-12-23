@@ -1,7 +1,7 @@
-#include "sdfg/targets/cuda/cuda_map_dispatcher.h"
+#include "docc/target/cuda/cuda_map_dispatcher.h"
 #include "sdfg/analysis/type_analysis.h"
 
-#include "sdfg/targets/cuda/cuda.h"
+#include "docc/target/cuda/cuda.h"
 
 #include <iostream>
 #include <sdfg/analysis/analysis.h>
@@ -22,8 +22,8 @@
 #include <unordered_set>
 
 
+#include "docc/target/cuda/codegen/cuda_language_extension.h"
 #include "sdfg/analysis/arguments_analysis.h"
-#include "sdfg/targets/cuda/codegen/cuda_language_extension.h"
 
 namespace sdfg {
 namespace cuda {

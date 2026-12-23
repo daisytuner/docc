@@ -4,10 +4,11 @@
 // limits enforced per level, and static vs. dynamic argument sizes. Both the
 // accepting (positive) and rejecting (negative) cases are exercised.
 
-#include "sdfg/targets/rocm/transformations/rocm_offload_transform.h"
+#include "docc/target/rocm/transformations/rocm_offload_transform.h"
 
 #include <gtest/gtest.h>
 
+#include "docc/target/rocm/rocm.h"
 #include "sdfg/analysis/analysis.h"
 #include "sdfg/builder/structured_sdfg_builder.h"
 #include "sdfg/data_flow/tasklet.h"
@@ -16,7 +17,6 @@
 #include "sdfg/structured_control_flow/map.h"
 #include "sdfg/symbolic/symbolic.h"
 #include "sdfg/targets/gpu/gpu_schedule_type.h"
-#include "sdfg/targets/rocm/rocm.h"
 #include "sdfg/types/pointer.h"
 #include "sdfg/types/scalar.h"
 

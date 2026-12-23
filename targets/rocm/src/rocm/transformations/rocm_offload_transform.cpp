@@ -1,8 +1,8 @@
-#include "sdfg/targets/rocm/transformations/rocm_offload_transform.h"
+#include "docc/target/rocm/transformations/rocm_offload_transform.h"
 
+#include "docc/target/rocm/rocm.h"
 #include "sdfg/builder/structured_sdfg_builder.h"
 #include "sdfg/targets/gpu/transformations/gpu_offload_transform_impl.h"
-#include "sdfg/targets/rocm/rocm.h"
 #include "sdfg/transformations/transformation.h"
 #include "symengine/symengine_rcp.h"
 

@@ -4,6 +4,8 @@
 #include <string>
 #include <vector>
 
+#include "docc/target/cuda/transformations/cuda_offload_transform.h"
+#include "docc/target/rocm/transformations/rocm_offload_transform.h"
 #include "sdfg/analysis/analysis.h"
 #include "sdfg/builder/structured_sdfg_builder.h"
 #include "sdfg/data_flow/access_node.h"
@@ -12,9 +14,7 @@
 #include "sdfg/passes/expansion/library_node_expansion_pass.h"
 #include "sdfg/passes/memory/tensor_allocation_size_inference.h"
 #include "sdfg/structured_control_flow/map.h"
-#include "sdfg/targets/cuda/transformations/cuda_offload_transform.h"
 #include "sdfg/targets/offloading/data_offloading_node.h"
-#include "sdfg/targets/rocm/transformations/rocm_offload_transform.h"
 #include "sdfg/types/pointer.h"
 #include "sdfg/types/scalar.h"
 #include "sdfg/types/tensor.h"

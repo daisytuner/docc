@@ -3,7 +3,7 @@
 #include <cstdlib>
 #include <iostream>
 
-#include "sdfg/targets/rocm/rocm_arch.h"
+#include "docc/target/rocm/rocm_arch.h"
 
 namespace docc::util {
 

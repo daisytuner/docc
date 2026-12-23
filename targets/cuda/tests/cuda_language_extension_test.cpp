@@ -1,4 +1,4 @@
-#include "sdfg/targets/cuda/codegen/cuda_language_extension.h"
+#include "docc/target/cuda/codegen/cuda_language_extension.h"
 
 #include <gtest/gtest.h>
 

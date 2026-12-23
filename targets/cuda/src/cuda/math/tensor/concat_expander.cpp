@@ -1,4 +1,4 @@
-#include "sdfg/targets/cuda/math/tensor/concat_expander.h"
+#include "docc/target/cuda/math/tensor/concat_expander.h"
 
 #include "sdfg/targets/gpu/math/tensor/concat_expander.h"
 

@@ -10,16 +10,16 @@
 #include <sdfg/plugins/plugins.h>
 #include <sdfg/serializer/json_serializer.h>
 
+#include "docc/target/cuda/blas/batched_gemm.h"
+#include "docc/target/cuda/blas/dot.h"
+#include "docc/target/cuda/blas/gemm.h"
+#include "docc/target/cuda/cuda.h"
+#include "docc/target/cuda/cuda_data_offloading_node.h"
+#include "docc/target/cuda/cuda_map_dispatcher.h"
+#include "docc/target/cuda/math/tensor/softmax.h"
+#include "docc/target/cuda/stdlib/memcpy.h"
+#include "docc/target/cuda/stdlib/memset.h"
 #include "sdfg/codegen/language_extension.h"
-#include "sdfg/targets/cuda/blas/batched_gemm.h"
-#include "sdfg/targets/cuda/blas/dot.h"
-#include "sdfg/targets/cuda/blas/gemm.h"
-#include "sdfg/targets/cuda/cuda.h"
-#include "sdfg/targets/cuda/cuda_data_offloading_node.h"
-#include "sdfg/targets/cuda/cuda_map_dispatcher.h"
-#include "sdfg/targets/cuda/math/tensor/softmax.h"
-#include "sdfg/targets/cuda/stdlib/memcpy.h"
-#include "sdfg/targets/cuda/stdlib/memset.h"
 
 namespace sdfg {
 namespace cuda {

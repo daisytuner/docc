@@ -9,15 +9,15 @@
 #include <sdfg/plugins/plugins.h>
 #include <sdfg/serializer/json_serializer.h>
 
+#include "docc/target/rocm/blas/batched_gemm.h"
+#include "docc/target/rocm/blas/dot.h"
+#include "docc/target/rocm/blas/gemm.h"
+#include "docc/target/rocm/rocm.h"
+#include "docc/target/rocm/rocm_data_offloading_node.h"
+#include "docc/target/rocm/rocm_map_dispatcher.h"
+#include "docc/target/rocm/stdlib/memcpy.h"
+#include "docc/target/rocm/stdlib/memset.h"
 #include "sdfg/codegen/language_extension.h"
-#include "sdfg/targets/rocm/blas/batched_gemm.h"
-#include "sdfg/targets/rocm/blas/dot.h"
-#include "sdfg/targets/rocm/blas/gemm.h"
-#include "sdfg/targets/rocm/rocm.h"
-#include "sdfg/targets/rocm/rocm_data_offloading_node.h"
-#include "sdfg/targets/rocm/rocm_map_dispatcher.h"
-#include "sdfg/targets/rocm/stdlib/memcpy.h"
-#include "sdfg/targets/rocm/stdlib/memset.h"
 
 namespace sdfg {
 namespace rocm {

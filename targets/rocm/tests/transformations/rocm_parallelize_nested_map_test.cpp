@@ -1,4 +1,4 @@
-#include "sdfg/targets/rocm/transformations/rocm_parallelize_nested_map.h"
+#include "docc/target/rocm/transformations/rocm_parallelize_nested_map.h"
 #include <gtest/gtest.h>
 
 #include "sdfg/builder/structured_sdfg_builder.h"
@@ -7,7 +7,7 @@
 #include "sdfg/structured_control_flow/map.h"
 #include "sdfg/symbolic/symbolic.h"
 
-#include "sdfg/targets/rocm/rocm.h"
+#include "docc/target/rocm/rocm.h"
 
 namespace sdfg::rocm {
 

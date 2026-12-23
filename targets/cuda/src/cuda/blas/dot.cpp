@@ -1,11 +1,11 @@
-#include "sdfg/targets/cuda/blas/dot.h"
+#include "docc/target/cuda/blas/dot.h"
 #include <sdfg/data_flow/library_nodes/math/blas/dot_node.h>
+#include "docc/target/cuda/blas/utils.h"
+#include "docc/target/cuda/cuda.h"
+#include "docc/target/cuda/cuda_data_offloading_node.h"
 #include "sdfg/codegen/dispatchers/block_dispatcher.h"
 #include "sdfg/data_flow/library_nodes/math/blas/blas_node.h"
 #include "sdfg/symbolic/symbolic.h"
-#include "sdfg/targets/cuda/blas/utils.h"
-#include "sdfg/targets/cuda/cuda.h"
-#include "sdfg/targets/cuda/cuda_data_offloading_node.h"
 
 namespace sdfg::cuda::blas {
 

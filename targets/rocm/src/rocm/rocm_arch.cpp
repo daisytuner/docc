@@ -1,4 +1,4 @@
-#include "sdfg/targets/rocm/rocm_arch.h"
+#include "docc/target/rocm/rocm_arch.h"
 
 #include <algorithm>
 #include <cctype>
@@ -12,10 +12,10 @@
 
 #include <nlohmann/json.hpp>
 
+#include "docc/target/rocm/rocm.h"
+#include "docc/target/rocm/rocm_mma_bare_dispatcher.h"
+#include "docc/target/rocm/rocm_mma_fragment_dispatcher.h"
 #include "sdfg/targets/gpu/gpu_arch.h"
-#include "sdfg/targets/rocm/rocm.h"
-#include "sdfg/targets/rocm/rocm_mma_bare_dispatcher.h"
-#include "sdfg/targets/rocm/rocm_mma_fragment_dispatcher.h"
 
 namespace sdfg::rocm {
 

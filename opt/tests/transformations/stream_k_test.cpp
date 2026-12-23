@@ -4,13 +4,13 @@
 
 #include <nlohmann/json.hpp>
 
+#include "docc/target/cuda/cuda.h"
 #include "sdfg/analysis/analysis.h"
 #include "sdfg/builder/structured_sdfg_builder.h"
 #include "sdfg/structured_control_flow/for.h"
 #include "sdfg/structured_control_flow/map.h"
 #include "sdfg/structured_control_flow/reduce.h"
 #include "sdfg/structured_control_flow/sequence.h"
-#include "sdfg/targets/cuda/cuda.h"
 #include "sdfg/targets/gpu/gpu_offload_schedule_type.h"
 #include "sdfg/types/pointer.h"
 #include "sdfg/types/scalar.h"

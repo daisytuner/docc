@@ -1,4 +1,4 @@
-#include "sdfg/targets/cuda/cuda.h"
+#include "docc/target/cuda/cuda.h"
 
 #include <cstdlib>
 #include <sdfg/codegen/dispatchers/sequence_dispatcher.h>

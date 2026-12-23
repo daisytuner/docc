@@ -1,19 +1,19 @@
-#include "sdfg/targets/cuda/plugin.h"
+#include "docc/target/cuda/plugin.h"
 
 #include <memory>
 
+#include "docc/target/cuda/cuda.h"
+#include "docc/target/cuda/cuda_arch.h"
+#include "docc/target/cuda/cuda_mma_fragment_dispatcher.h"
+#include "docc/target/cuda/cuda_offload_dispatcher_strategy.h"
+#include "docc/target/cuda/cuda_offload_scheduler.h"
+#include "docc/target/cuda/cuda_reduce_dispatcher.h"
+#include "docc/target/cuda/tiles/pipeline_node.h"
+#include "docc/target/cuda/tiles/tile_copy_node.h"
+#include "docc/target/cuda/transformations/cuda_offload_transform.h"
+#include "docc/target/cuda/transformations/cuda_parallelize_nested_map.h"
+#include "docc/target/cuda/transformations/cuda_transform.h"
 #include "sdfg/data_flow/library_nodes/barrier_local_node.h"
-#include "sdfg/targets/cuda/cuda.h"
-#include "sdfg/targets/cuda/cuda_arch.h"
-#include "sdfg/targets/cuda/cuda_mma_fragment_dispatcher.h"
-#include "sdfg/targets/cuda/cuda_offload_dispatcher_strategy.h"
-#include "sdfg/targets/cuda/cuda_offload_scheduler.h"
-#include "sdfg/targets/cuda/cuda_reduce_dispatcher.h"
-#include "sdfg/targets/cuda/tiles/pipeline_node.h"
-#include "sdfg/targets/cuda/tiles/tile_copy_node.h"
-#include "sdfg/targets/cuda/transformations/cuda_offload_transform.h"
-#include "sdfg/targets/cuda/transformations/cuda_parallelize_nested_map.h"
-#include "sdfg/targets/cuda/transformations/cuda_transform.h"
 #include "sdfg/targets/gpu/barrier_local_node_dispatcher.h"
 #include "sdfg/targets/gpu/gpu_arch.h"
 #include "sdfg/targets/gpu/gpu_map_utils.h"
@@ -68,12 +68,10 @@ void register_cuda_plugin(plugins::Context& context) {
             return std::make_unique<gpu::GPUOffloadNestedLoop<ScheduleType_CUDA_Offload>>(loop, level, parallel_size);
         }
     );
-    sdfg::auto_util::OffloadingTypeCollector::register_implementation_type(
-        ImplementationType_CUDAWithTransfers.value(), ScheduleType_CUDA::create()
-    );
-    sdfg::auto_util::OffloadingTypeCollector::register_implementation_type(
-        ImplementationType_CUDAWithoutTransfers.value(), ScheduleType_CUDA::create()
-    );
+    sdfg::auto_util::OffloadingTypeCollector::
+        register_implementation_type(ImplementationType_CUDAWithTransfers.value(), ScheduleType_CUDA::create());
+    sdfg::auto_util::OffloadingTypeCollector::
+        register_implementation_type(ImplementationType_CUDAWithoutTransfers.value(), ScheduleType_CUDA::create());
     auto& libNodeDispatcherRegistry = context.get_library_node_dispatcher_registry();
     auto& mapDispatcherRegistry = context.get_map_dispatcher_registry();
     auto& reduceDispatcherRegistry = context.get_reduce_dispatcher_registry();

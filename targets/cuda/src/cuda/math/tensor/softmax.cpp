@@ -1,6 +1,6 @@
-#include "sdfg/targets/cuda/math/tensor/softmax.h"
+#include "docc/target/cuda/math/tensor/softmax.h"
+#include "docc/target/cuda/cuda.h"
 #include "sdfg/symbolic/symbolic.h"
-#include "sdfg/targets/cuda/cuda.h"
 
 #include <algorithm>
 

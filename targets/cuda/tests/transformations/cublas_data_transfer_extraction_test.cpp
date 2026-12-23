@@ -1,5 +1,8 @@
 #include <gtest/gtest.h>
 
+#include "docc/target/cuda/cuda.h"
+#include "docc/target/cuda/cuda_data_offloading_node.h"
+#include "docc/target/cuda/transformations/cublas_data_transfer_extraction.h"
 #include "sdfg/analysis/analysis.h"
 #include "sdfg/builder/structured_sdfg_builder.h"
 #include "sdfg/data_flow/library_nodes/math/blas/batched_gemm_node.h"
@@ -7,9 +10,6 @@
 #include "sdfg/data_flow/library_nodes/math/blas/gemm_node.h"
 #include "sdfg/structured_control_flow/block.h"
 #include "sdfg/structured_control_flow/sequence.h"
-#include "sdfg/targets/cuda/cuda.h"
-#include "sdfg/targets/cuda/cuda_data_offloading_node.h"
-#include "sdfg/targets/cuda/transformations/cublas_data_transfer_extraction.h"
 
 using namespace sdfg;
 

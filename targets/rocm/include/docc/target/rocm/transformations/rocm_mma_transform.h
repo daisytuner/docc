@@ -1,9 +1,9 @@
 #include <string>
 
+#include <docc/target/rocm/rocm_arch.h>
 #include <sdfg/data_flow/library_nodes/math/tensor/matmul_node.h>
 #include <sdfg/passes/expansion/library_node_expansion_pass.h>
 #include <sdfg/structured_control_flow/block.h>
-#include <sdfg/targets/rocm/rocm_arch.h>
 #include <sdfg/transformations/transformation.h>
 #include "sdfg/builder/structured_sdfg_builder.h"
 #include "sdfg/structured_control_flow/control_flow_node.h"

@@ -1,9 +1,9 @@
-#include "sdfg/targets/rocm/rocm_offload_scheduler.h"
+#include "docc/target/rocm/rocm_offload_scheduler.h"
 
+#include "docc/target/rocm/rocm.h"
 #include "sdfg/analysis/analysis.h"
 #include "sdfg/scheduling/loops/loop_scheduling_pass.h"
 #include "sdfg/structured_control_flow/map.h"
-#include "sdfg/targets/rocm/rocm.h"
 
 #include <gtest/gtest.h>
 

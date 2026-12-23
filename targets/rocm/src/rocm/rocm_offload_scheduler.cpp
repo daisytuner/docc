@@ -1,5 +1,8 @@
-#include "sdfg/targets/rocm/rocm_offload_scheduler.h"
+#include "docc/target/rocm/rocm_offload_scheduler.h"
 
+#include "docc/target/rocm/passes/rocm_control_flow_offload_pass.h"
+#include "docc/target/rocm/passes/rocm_library_node_transfer_extraction_pass.h"
+#include "docc/target/rocm/transformations/rocm_offload_transform.h"
 #include "sdfg/loops/passes/tiling_pass.h"
 #include "sdfg/passes/dataflow/dead_data_elimination.h"
 #include "sdfg/passes/dataflow/memlet_simplification.h"
@@ -12,9 +15,6 @@
 #include "sdfg/targets/gpu/gpu_map_utils.h"
 #include "sdfg/targets/gpu/passes/gpu_nested_offload_pass.h"
 #include "sdfg/targets/gpu/passes/gpu_nested_parallelization_pass.h"
-#include "sdfg/targets/rocm/passes/rocm_control_flow_offload_pass.h"
-#include "sdfg/targets/rocm/passes/rocm_library_node_transfer_extraction_pass.h"
-#include "sdfg/targets/rocm/transformations/rocm_offload_transform.h"
 
 namespace sdfg {
 namespace rocm {

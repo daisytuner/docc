@@ -18,6 +18,7 @@
 
 #include <nlohmann/json.hpp>
 
+#include <docc/target/cuda/passes/cuda_library_node_rewriter_pass.h>
 #include <sdfg/analysis/analysis.h>
 #include <sdfg/analysis/type_analysis.h>
 #include <sdfg/builder/structured_sdfg_builder.h>
@@ -54,7 +55,6 @@
 #include <sdfg/scheduling/loops/loop_scheduling_pass.h>
 #include <sdfg/scheduling/target_scheduling.h>
 #include <sdfg/serializer/json_serializer.h>
-#include <sdfg/targets/cuda/passes/cuda_library_node_rewriter_pass.h>
 #include <sdfg/targets/gpu/passes/lanes_map_predication.h>
 #include <sdfg/targets/gpu/passes/reduction_shared_memory_delinearization.h>
 
@@ -67,6 +67,8 @@
 
 #include "docc/compile/src_file_compiler.h"
 #include "docc/compile/src_file_compiler_builder.h"
+#include "docc/target/cuda/passes/cuda_library_node_expansion_pass.h"
+#include "docc/target/rocm/passes/rocm_library_node_expansion_pass.h"
 #include "docc/util/docc_paths.h"
 #include "sdfg/passes/dataflow/tasklet_fusion.h"
 #include "sdfg/passes/memory/tensor_allocation_size_inference.h"
@@ -78,8 +80,6 @@
 #include "sdfg/passes/schedules/expansion_pass.h"
 #include "sdfg/passes/targets/target_mapping_pass.h"
 #include "sdfg/reordering/passes/loop_fusion/loop_fusion_pass.h"
-#include "sdfg/targets/cuda/passes/cuda_library_node_expansion_pass.h"
-#include "sdfg/targets/rocm/passes/rocm_library_node_expansion_pass.h"
 #include "sdfg/util/offloading_instrumentation_plan.h"
 
 #ifdef DOCC_HAS_TARGET_ET

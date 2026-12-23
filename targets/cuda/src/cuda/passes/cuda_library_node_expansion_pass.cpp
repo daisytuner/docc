@@ -1,13 +1,13 @@
-#include "sdfg/targets/cuda/passes/cuda_library_node_expansion_pass.h"
+#include "docc/target/cuda/passes/cuda_library_node_expansion_pass.h"
 
+#include "docc/target/cuda/cuda.h"
+#include "docc/target/cuda/math/tensor/batched_matmul_expander.h"
+#include "docc/target/cuda/math/tensor/concat_expander.h"
 #include "sdfg/data_flow/library_nodes/math/tensor/concat_node.h"
 #include "sdfg/data_flow/library_nodes/math/tensor/conv_node.h"
 #include "sdfg/data_flow/library_nodes/math/tensor/matmul_node.h"
 #include "sdfg/data_flow/library_nodes/math/tensor/reduce_ops/softmax_node.h"
 #include "sdfg/passes/expansion/library_node_expansion_pass.h"
-#include "sdfg/targets/cuda/cuda.h"
-#include "sdfg/targets/cuda/math/tensor/batched_matmul_expander.h"
-#include "sdfg/targets/cuda/math/tensor/concat_expander.h"
 #include "sdfg/targets/gpu/math/tensor/conv_expander.h"
 
 namespace sdfg {

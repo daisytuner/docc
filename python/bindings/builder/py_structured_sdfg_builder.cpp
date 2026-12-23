@@ -8,6 +8,8 @@
 #include <symengine/logic.h>
 #include <symengine/real_double.h>
 
+#include "docc/target/cuda/cuda_data_offloading_node.h"
+#include "docc/target/rocm/rocm_data_offloading_node.h"
 #include "py_structured_sdfg.h"
 #include "sdfg/analysis/type_analysis.h"
 #include "sdfg/data_flow/access_node.h"
@@ -36,8 +38,6 @@
 #include "sdfg/passes/debug_info_propagation.h"
 #include "sdfg/structured_control_flow/map.h"
 #include "sdfg/symbolic/symbolic.h"
-#include "sdfg/targets/cuda/cuda_data_offloading_node.h"
-#include "sdfg/targets/rocm/rocm_data_offloading_node.h"
 #include "sdfg/tiles/library_nodes/tile_copy_node.h"
 #include "sdfg/tiles/tiled_copy.h"
 #include "sdfg/types/pointer.h"

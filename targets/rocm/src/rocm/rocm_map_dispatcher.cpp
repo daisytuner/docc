@@ -1,7 +1,7 @@
-#include "sdfg/targets/rocm/rocm_map_dispatcher.h"
+#include "docc/target/rocm/rocm_map_dispatcher.h"
 #include "sdfg/analysis/type_analysis.h"
 
-#include "sdfg/targets/rocm/rocm.h"
+#include "docc/target/rocm/rocm.h"
 
 #include <sdfg/analysis/analysis.h>
 #include <sdfg/analysis/assumptions_analysis.h>
@@ -21,8 +21,8 @@
 #include <unordered_set>
 
 
+#include "docc/target/rocm/codegen/rocm_language_extension.h"
 #include "sdfg/analysis/arguments_analysis.h"
-#include "sdfg/targets/rocm/codegen/rocm_language_extension.h"
 
 namespace sdfg {
 namespace rocm {

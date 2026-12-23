@@ -1,4 +1,4 @@
-#include "sdfg/targets/rocm/rocm_offload_dispatcher_strategy.h"
+#include "docc/target/rocm/rocm_offload_dispatcher_strategy.h"
 
 #include <string>
 #include <vector>
@@ -7,7 +7,7 @@
 #include <sdfg/analysis/loop_analysis.h>
 #include <sdfg/helpers/helpers.h>
 
-#include "sdfg/targets/rocm/rocm.h"
+#include "docc/target/rocm/rocm.h"
 
 namespace sdfg {
 namespace rocm {

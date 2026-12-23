@@ -11,10 +11,10 @@
 #include <fstream>
 #include <string>
 
+#include "docc/target/cuda/cuda_offload_dispatcher_strategy.h"
+#include "docc/target/rocm/rocm_offload_dispatcher_strategy.h"
 #include "sdfg/codegen/code_snippet_factory.h"
-#include "sdfg/targets/cuda/cuda_offload_dispatcher_strategy.h"
 #include "sdfg/targets/gpu/gpu_offload_base_dispatcher.h"
-#include "sdfg/targets/rocm/rocm_offload_dispatcher_strategy.h"
 
 namespace sdfg::gpu {
 namespace {

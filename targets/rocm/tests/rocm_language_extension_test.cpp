@@ -1,4 +1,4 @@
-#include "sdfg/targets/rocm/codegen/rocm_language_extension.h"
+#include "docc/target/rocm/codegen/rocm_language_extension.h"
 
 #include <gtest/gtest.h>
 

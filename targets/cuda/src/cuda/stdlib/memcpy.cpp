@@ -1,5 +1,5 @@
-#include "sdfg/targets/cuda/stdlib/memcpy.h"
-#include "sdfg/targets/cuda/cuda.h"
+#include "docc/target/cuda/stdlib/memcpy.h"
+#include "docc/target/cuda/cuda.h"
 
 namespace sdfg::cuda::stdlib {
 

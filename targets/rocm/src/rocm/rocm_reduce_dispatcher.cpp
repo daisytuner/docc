@@ -1,4 +1,4 @@
-#include "sdfg/targets/rocm/rocm_reduce_dispatcher.h"
+#include "docc/target/rocm/rocm_reduce_dispatcher.h"
 
 #include <memory>
 #include <string>
@@ -7,8 +7,8 @@
 #include <sdfg/exceptions.h>
 #include <sdfg/helpers/helpers.h>
 
-#include "sdfg/targets/rocm/codegen/rocm_language_extension.h"
-#include "sdfg/targets/rocm/rocm.h"
+#include "docc/target/rocm/codegen/rocm_language_extension.h"
+#include "docc/target/rocm/rocm.h"
 
 namespace sdfg {
 namespace rocm {

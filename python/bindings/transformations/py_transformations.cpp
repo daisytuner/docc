@@ -5,6 +5,14 @@
 #include <nlohmann/json.hpp>
 #include <sstream>
 
+#include <docc/target/cuda/cuda.h>
+#include <docc/target/cuda/transformations/cuda_offload_transform.h>
+#include <docc/target/cuda/transformations/cuda_parallelize_nested_map.h>
+#include <docc/target/cuda/transformations/cuda_transform.h>
+#include <docc/target/rocm/rocm.h>
+#include <docc/target/rocm/rocm_arch.h>
+#include <docc/target/rocm/transformations/rocm_mma_transform.h>
+#include <docc/target/rocm/transformations/rocm_offload_transform.h>
 #include <sdfg/data_flow/access_node.h>
 #include <sdfg/loops/transformations/loop_peeling.h>
 #include <sdfg/loops/transformations/loop_skewing.h>
@@ -18,17 +26,9 @@
 #include <sdfg/reordering/transformations/loop_interchange.h>
 #include <sdfg/reordering/transformations/map_fusion.h>
 #include <sdfg/symbolic/symbolic.h>
-#include <sdfg/targets/cuda/cuda.h>
-#include <sdfg/targets/cuda/transformations/cuda_offload_transform.h>
-#include <sdfg/targets/cuda/transformations/cuda_parallelize_nested_map.h>
-#include <sdfg/targets/cuda/transformations/cuda_transform.h>
 #include <sdfg/targets/gpu/transformations/gpu_mma_einsum_transform.h>
 #include <sdfg/targets/gpu/transformations/gpu_mma_interleave.h>
 #include <sdfg/targets/gpu/transformations/gpu_offload_nested_loop.h>
-#include <sdfg/targets/rocm/rocm.h>
-#include <sdfg/targets/rocm/rocm_arch.h>
-#include <sdfg/targets/rocm/transformations/rocm_mma_transform.h>
-#include <sdfg/targets/rocm/transformations/rocm_offload_transform.h>
 #include <sdfg/tiles/transformations/local_storage.h>
 #include <sdfg/tiles/transformations/software_pipelining.h>
 #include <sdfg/tiles/transformations/tile_fusion.h>

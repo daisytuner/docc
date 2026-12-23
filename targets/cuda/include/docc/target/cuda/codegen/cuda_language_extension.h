@@ -2,9 +2,9 @@
 
 #include <string>
 
+#include "docc/target/cuda/cuda_arch.h"
 #include "sdfg/codegen/language_extensions/c_style_language_extension.h"
 #include "sdfg/symbolic/symbolic.h"
-#include "sdfg/targets/cuda/cuda_arch.h"
 #include "sdfg/types/type.h"
 
 namespace sdfg::cuda {

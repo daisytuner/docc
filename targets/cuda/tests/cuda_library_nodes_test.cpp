@@ -1,13 +1,13 @@
 #include <gtest/gtest.h>
 #include <sdfg/serializer/json_serializer.h>
 
+#include "docc/target/cuda/cuda.h"
+#include "docc/target/cuda/cuda_data_offloading_node.h"
+#include "docc/target/cuda/plugin.h"
 #include "sdfg/codegen/language_extensions/c_language_extension.h"
 #include "sdfg/codegen/utils.h"
 #include "sdfg/structured_control_flow/map.h"
 #include "sdfg/symbolic/symbolic.h"
-#include "sdfg/targets/cuda/cuda.h"
-#include "sdfg/targets/cuda/cuda_data_offloading_node.h"
-#include "sdfg/targets/cuda/plugin.h"
 #include "sdfg/targets/offloading/data_offloading_node.h"
 #include "symengine/symengine_rcp.h"
 

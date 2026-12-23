@@ -4,6 +4,7 @@
 #include <string>
 #include <vector>
 
+#include "docc/target/rocm/rocm.h"
 #include "sdfg/analysis/analysis.h"
 #include "sdfg/builder/structured_sdfg_builder.h"
 #include "sdfg/codegen/code_generators/cpp_code_generator.h"
@@ -11,7 +12,6 @@
 #include "sdfg/symbolic/symbolic.h"
 #include "sdfg/targets/gpu/gpu_offload_schedule_type.h"
 #include "sdfg/targets/gpu/gpu_tile_arrival_node.h"
-#include "sdfg/targets/rocm/rocm.h"
 #include "sdfg/types/array.h"
 #include "sdfg/types/pointer.h"
 #include "sdfg/types/scalar.h"

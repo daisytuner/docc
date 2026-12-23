@@ -1,6 +1,6 @@
 #include <gtest/gtest.h>
 
-#include "sdfg/targets/rocm/rocm_arch.h"
+#include "docc/target/rocm/rocm_arch.h"
 
 namespace sdfg::rocm {
 

@@ -1,12 +1,12 @@
 #include <gtest/gtest.h>
 
+#include "docc/target/cuda/cuda.h"
+#include "docc/target/cuda/cuda_reduce_dispatcher.h"
 #include "sdfg/builder/structured_sdfg_builder.h"
 #include "sdfg/codegen/language_extensions/c_language_extension.h"
 #include "sdfg/data_flow/tasklet.h"
 #include "sdfg/structured_control_flow/reduce.h"
 #include "sdfg/symbolic/symbolic.h"
-#include "sdfg/targets/cuda/cuda.h"
-#include "sdfg/targets/cuda/cuda_reduce_dispatcher.h"
 
 namespace sdfg::cuda {
 

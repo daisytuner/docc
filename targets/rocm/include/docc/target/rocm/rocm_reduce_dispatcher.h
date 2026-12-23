@@ -4,13 +4,13 @@
 #include <string>
 #include <vector>
 
+#include "docc/target/rocm/rocm.h"
 #include "sdfg/analysis/analysis.h"
 #include "sdfg/codegen/instrumentation/instrumentation_info.h"
 #include "sdfg/codegen/language_extension.h"
 #include "sdfg/structured_control_flow/reduce.h"
 #include "sdfg/symbolic/symbolic.h"
 #include "sdfg/targets/gpu/gpu_reduce_dispatcher.h"
-#include "sdfg/targets/rocm/rocm.h"
 
 namespace sdfg {
 namespace rocm {

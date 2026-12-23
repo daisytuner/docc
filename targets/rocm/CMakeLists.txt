@@ -8,6 +8,7 @@ set(SOURCE_FILES
     src/rocm/codegen/rocm_language_extension.cpp
     src/rocm/math/tensor/batched_matmul_expander.cpp
     src/rocm/math/tensor/concat_expander.cpp
+    src/rocm/passes/rocm_control_flow_offload_pass.cpp
     src/rocm/passes/rocm_library_node_expansion_pass.cpp
     src/rocm/passes/rocm_library_node_rewriter_pass.cpp
     src/rocm/passes/rocm_library_node_transfer_extraction_pass.cpp

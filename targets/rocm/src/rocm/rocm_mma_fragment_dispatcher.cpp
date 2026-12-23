@@ -1,6 +1,6 @@
-#include "sdfg/targets/rocm/rocm_mma_fragment_dispatcher.h"
+#include "docc/target/rocm/rocm_mma_fragment_dispatcher.h"
 
-#include "sdfg/targets/rocm/rocm.h"
+#include "docc/target/rocm/rocm.h"
 
 namespace sdfg::rocm {
 

@@ -1,4 +1,4 @@
-#include "sdfg/targets/cuda/tiles/tile_copy_node.h"
+#include "docc/target/cuda/tiles/tile_copy_node.h"
 
 namespace sdfg {
 namespace cuda {

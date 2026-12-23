@@ -1,16 +1,16 @@
-#include "sdfg/targets/rocm/blas/dot.h"
+#include "docc/target/rocm/blas/dot.h"
 
 #include <algorithm>
 #include <cctype>
 
+#include "docc/target/rocm/blas/utils.h"
+#include "docc/target/rocm/rocm.h"
+#include "docc/target/rocm/rocm_data_offloading_node.h"
 #include "sdfg/codegen/dispatchers/block_dispatcher.h"
 #include "sdfg/codegen/utils.h"
 #include "sdfg/data_flow/library_nodes/math/blas/blas_node.h"
 #include "sdfg/data_flow/library_nodes/math/blas/dot_node.h"
 #include "sdfg/symbolic/symbolic.h"
-#include "sdfg/targets/rocm/blas/utils.h"
-#include "sdfg/targets/rocm/rocm.h"
-#include "sdfg/targets/rocm/rocm_data_offloading_node.h"
 
 namespace sdfg::rocm::blas {
 

@@ -1,10 +1,11 @@
-#include "sdfg/targets/rocm/rocm_data_offloading_node.h"
+#include "docc/target/rocm/rocm_data_offloading_node.h"
 
 #include <cstddef>
 #include <memory>
 
 #include <nlohmann/json_fwd.hpp>
 
+#include "docc/target/rocm/rocm.h"
 #include "sdfg/analysis/loop_analysis.h"
 #include "sdfg/codegen/dispatchers/block_dispatcher.h"
 #include "sdfg/codegen/instrumentation/instrumentation_info.h"
@@ -17,7 +18,6 @@
 #include "sdfg/graph/graph.h"
 #include "sdfg/symbolic/symbolic.h"
 #include "sdfg/targets/offloading/data_offloading_node.h"
-#include "sdfg/targets/rocm/rocm.h"
 
 namespace sdfg {
 namespace rocm {

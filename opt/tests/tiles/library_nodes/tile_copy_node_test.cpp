@@ -2,6 +2,10 @@
 
 #include <set>
 
+#include "docc/target/cuda/codegen/cuda_language_extension.h"
+#include "docc/target/cuda/tiles/tile_copy_node.h"
+#include "docc/target/rocm/codegen/rocm_language_extension.h"
+#include "docc/target/rocm/tiles/tile_copy_node.h"
 #include "sdfg/analysis/analysis.h"
 #include "sdfg/builder/structured_sdfg_builder.h"
 #include "sdfg/codegen/language_extensions/c_language_extension.h"
@@ -9,10 +13,6 @@
 #include "sdfg/data_flow/library_nodes/stdlib/malloc.h"
 #include "sdfg/passes/dataflow/dead_data_elimination.h"
 #include "sdfg/serializer/json_serializer.h"
-#include "sdfg/targets/cuda/codegen/cuda_language_extension.h"
-#include "sdfg/targets/cuda/tiles/tile_copy_node.h"
-#include "sdfg/targets/rocm/codegen/rocm_language_extension.h"
-#include "sdfg/targets/rocm/tiles/tile_copy_node.h"
 #include "sdfg/tiles/layout.h"
 #include "sdfg/tiles/library_nodes/tile_copy_node.h"
 #include "sdfg/tiles/tiled_copy.h"

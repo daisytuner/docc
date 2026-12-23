@@ -3,7 +3,7 @@
 #include <string>
 #include <vector>
 #include "docc/compile/src_file_compiler_builder.h"
-#include "sdfg/targets/cuda/cuda_arch.h"
+#include "docc/target/cuda/cuda_arch.h"
 
 namespace docc::util {
 

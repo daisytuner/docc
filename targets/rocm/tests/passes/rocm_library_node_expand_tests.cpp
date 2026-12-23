@@ -1,12 +1,12 @@
 #include <gtest/gtest.h>
 
+#include "docc/target/rocm/math/tensor/concat_expander.h"
 #include "sdfg/analysis/analysis.h"
 #include "sdfg/builder/structured_sdfg_builder.h"
 #include "sdfg/data_flow/library_nodes/math/tensor/concat_node.h"
 #include "sdfg/data_flow/library_nodes/math/tensor/conv_node.h"
 #include "sdfg/passes/expansion/library_node_expansion_pass.h"
 #include "sdfg/targets/gpu/math/tensor/conv_expander.h"
-#include "sdfg/targets/rocm/math/tensor/concat_expander.h"
 
 #include "sdfg_debug_dump.h"
 

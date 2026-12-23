@@ -1,5 +1,5 @@
-#include "sdfg/targets/cuda/passes/cuda_control_flow_offload_pass.h"
-#include "sdfg/targets/rocm/passes/rocm_control_flow_offload_pass.h"
+#include "docc/target/cuda/passes/cuda_control_flow_offload_pass.h"
+#include "docc/target/rocm/passes/rocm_control_flow_offload_pass.h"
 
 #include <gtest/gtest.h>
 
@@ -7,6 +7,10 @@
 #include <string>
 #include <vector>
 
+#include "docc/target/cuda/cuda.h"
+#include "docc/target/cuda/cuda_offload_scheduler.h"
+#include "docc/target/rocm/rocm.h"
+#include "docc/target/rocm/rocm_offload_scheduler.h"
 #include "sdfg/analysis/analysis.h"
 #include "sdfg/builder/structured_sdfg_builder.h"
 #include "sdfg/data_flow/library_nodes/stdlib/memset.h"
@@ -20,10 +24,6 @@
 #include "sdfg/structured_control_flow/sequence.h"
 #include "sdfg/structured_control_flow/while.h"
 #include "sdfg/symbolic/symbolic.h"
-#include "sdfg/targets/cuda/cuda.h"
-#include "sdfg/targets/cuda/cuda_offload_scheduler.h"
-#include "sdfg/targets/rocm/rocm.h"
-#include "sdfg/targets/rocm/rocm_offload_scheduler.h"
 
 using namespace sdfg;
 using namespace sdfg::structured_control_flow;

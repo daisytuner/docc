@@ -3,12 +3,12 @@
 #include <string>
 #include <vector>
 
+#include "docc/target/cuda/math/tensor/concat_expander.h"
 #include "sdfg/analysis/analysis.h"
 #include "sdfg/builder/structured_sdfg_builder.h"
 #include "sdfg/data_flow/library_nodes/math/tensor/concat_node.h"
 #include "sdfg/data_flow/library_nodes/math/tensor/conv_node.h"
 #include "sdfg/passes/expansion/library_node_expansion_pass.h"
-#include "sdfg/targets/cuda/math/tensor/concat_expander.h"
 #include "sdfg/types/pointer.h"
 #include "sdfg/types/tensor.h"
 

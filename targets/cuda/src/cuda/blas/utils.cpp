@@ -1,9 +1,9 @@
-#include "sdfg/targets/cuda/blas/utils.h"
+#include "docc/target/cuda/blas/utils.h"
 
+#include "docc/target/cuda/cuda.h"
 #include "sdfg/codegen/code_snippet_factory.h"
 #include "sdfg/codegen/language_extension.h"
 #include "sdfg/codegen/utils.h"
-#include "sdfg/targets/cuda/cuda.h"
 namespace sdfg {
 namespace cuda {
 namespace blas {

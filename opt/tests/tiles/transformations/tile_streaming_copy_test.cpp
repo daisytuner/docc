@@ -2,13 +2,13 @@
 
 #include <gtest/gtest.h>
 
+#include "docc/target/cuda/cuda.h"
 #include "sdfg/analysis/analysis.h"
 #include "sdfg/builder/structured_sdfg_builder.h"
 #include "sdfg/structured_control_flow/block.h"
 #include "sdfg/structured_control_flow/for.h"
 #include "sdfg/structured_control_flow/map.h"
 #include "sdfg/structured_control_flow/while.h"
-#include "sdfg/targets/cuda/cuda.h"
 #include "sdfg/targets/gpu/gpu_schedule_type.h"
 #include "sdfg/tiles/library_nodes/tile_copy_node.h"
 

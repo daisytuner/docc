@@ -1,10 +1,10 @@
-#include "sdfg/targets/cuda/transformations/cuda_transform.h"
+#include "docc/target/cuda/transformations/cuda_transform.h"
 
 #include <unordered_set>
 
+#include "docc/target/cuda/cuda_data_offloading_node.h"
 #include "sdfg/structured_control_flow/block.h"
 #include "sdfg/symbolic/symbolic.h"
-#include "sdfg/targets/cuda/cuda_data_offloading_node.h"
 #include "sdfg/transformations/transformation.h"
 #include "symengine/symengine_rcp.h"
 

@@ -1,11 +1,11 @@
-#include "sdfg/targets/cuda/transformations/cuda_parallelize_nested_map.h"
+#include "docc/target/cuda/transformations/cuda_parallelize_nested_map.h"
 
 #include <sdfg/analysis/loop_analysis.h>
 #include <sdfg/analysis/type_analysis.h>
+#include "docc/target/cuda/cuda.h"
 #include "sdfg/exceptions.h"
 #include "sdfg/structured_control_flow/reduce.h"
 #include "sdfg/symbolic/symbolic.h"
-#include "sdfg/targets/cuda/cuda.h"
 #include "sdfg/targets/gpu/gpu_map_utils.h"
 #include "sdfg/types/scalar.h"
 

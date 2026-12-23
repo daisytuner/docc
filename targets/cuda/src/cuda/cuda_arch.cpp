@@ -1,4 +1,4 @@
-#include "sdfg/targets/cuda/cuda_arch.h"
+#include "docc/target/cuda/cuda_arch.h"
 
 #include <algorithm>
 #include <cctype>
@@ -9,7 +9,7 @@
 #include <string>
 #include <vector>
 
-#include "sdfg/targets/cuda/cuda.h"
+#include "docc/target/cuda/cuda.h"
 #include "sdfg/targets/gpu/gpu_arch.h"
 
 namespace sdfg::cuda {

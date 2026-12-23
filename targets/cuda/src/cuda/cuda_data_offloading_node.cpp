@@ -1,9 +1,10 @@
-#include "sdfg/targets/cuda/cuda_data_offloading_node.h"
+#include "docc/target/cuda/cuda_data_offloading_node.h"
 
 #include <cstddef>
 #include <memory>
 #include <nlohmann/json_fwd.hpp>
 
+#include "docc/target/cuda/cuda.h"
 #include "sdfg/analysis/loop_analysis.h"
 #include "sdfg/codegen/code_snippet_factory.h"
 #include "sdfg/codegen/dispatchers/block_dispatcher.h"
@@ -16,7 +17,6 @@
 #include "sdfg/function.h"
 #include "sdfg/graph/graph.h"
 #include "sdfg/symbolic/symbolic.h"
-#include "sdfg/targets/cuda/cuda.h"
 #include "sdfg/targets/offloading/data_offloading_node.h"
 #include "symengine/symengine_rcp.h"
 

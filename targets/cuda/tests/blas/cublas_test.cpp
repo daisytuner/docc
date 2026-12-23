@@ -1,12 +1,12 @@
 #include <gtest/gtest.h>
 
+#include "docc/target/cuda/cuda.h"
 #include "sdfg/analysis/analysis.h"
 #include "sdfg/builder/structured_sdfg_builder.h"
 #include "sdfg/data_flow/library_nodes/math/blas/batched_gemm_node.h"
 #include "sdfg/data_flow/library_nodes/math/blas/dot_node.h"
 #include "sdfg/data_flow/library_nodes/math/blas/gemm_node.h"
 #include "sdfg/passes/expansion/library_node_expansion_pass.h"
-#include "sdfg/targets/cuda/cuda.h"
 
 using namespace sdfg;
 

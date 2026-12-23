@@ -1,13 +1,13 @@
-#include "sdfg/targets/cuda/passes/cuda_library_node_rewriter_pass.h"
+#include "docc/target/cuda/passes/cuda_library_node_rewriter_pass.h"
 #include <optional>
 
+#include "docc/target/cuda/cuda.h"
 #include "sdfg/data_flow/library_node.h"
 #include "sdfg/data_flow/library_nodes/math/math.h"
 #include "sdfg/data_flow/library_nodes/stdlib/memcpy.h"
 #include "sdfg/data_flow/library_nodes/stdlib/memset.h"
 #include "sdfg/structured_sdfg.h"
 #include "sdfg/symbolic/symbolic.h"
-#include "sdfg/targets/cuda/cuda.h"
 
 namespace sdfg {
 namespace cuda {

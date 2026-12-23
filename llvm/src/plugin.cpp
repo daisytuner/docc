@@ -2,6 +2,7 @@
 #include "sdfg/targets/memory/plugin.h"
 
 #include <dlfcn.h>
+#include <docc/target/cuda/plugin.h>
 #include <docc/target/tenstorrent/plugin.h>
 #include <llvm/Analysis/GlobalsModRef.h>
 #include <llvm/Analysis/ProfileSummaryInfo.h>
@@ -31,7 +32,6 @@
 #include <sdfg/codegen/dispatchers/node_dispatcher_registry.h>
 #include <sdfg/optimization_report/optimization_report.h>
 #include <sdfg/plugins/plugins.h>
-#include <sdfg/targets/cuda/plugin.h>
 
 #include <cstdlib>
 #include <memory>

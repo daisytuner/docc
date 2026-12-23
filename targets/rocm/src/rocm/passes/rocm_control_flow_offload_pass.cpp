@@ -1,7 +1,7 @@
-#include "sdfg/targets/rocm/passes/rocm_control_flow_offload_pass.h"
+#include "docc/target/rocm/passes/rocm_control_flow_offload_pass.h"
 
+#include "docc/target/rocm/rocm.h"
 #include "sdfg/targets/gpu/passes/gpu_control_flow_offload_pass_impl.h"
-#include "sdfg/targets/rocm/rocm.h"
 
 namespace sdfg {
 namespace rocm {

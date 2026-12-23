@@ -4,10 +4,12 @@
 // limits enforced per level, and static vs. dynamic argument sizes. Both the
 // accepting (positive) and rejecting (negative) cases are exercised.
 
-#include "sdfg/targets/cuda/transformations/cuda_offload_transform.h"
+#include "docc/target/cuda/transformations/cuda_offload_transform.h"
 
 #include <gtest/gtest.h>
 
+#include "docc/target/cuda/cuda.h"
+#include "docc/target/rocm/transformations/rocm_offload_transform.h"
 #include "sdfg/analysis/analysis.h"
 #include "sdfg/builder/structured_sdfg_builder.h"
 #include "sdfg/data_flow/tasklet.h"
@@ -15,10 +17,8 @@
 #include "sdfg/structured_control_flow/block.h"
 #include "sdfg/structured_control_flow/map.h"
 #include "sdfg/symbolic/symbolic.h"
-#include "sdfg/targets/cuda/cuda.h"
 #include "sdfg/targets/gpu/gpu_schedule_type.h"
 #include "sdfg/targets/offloading/data_offloading_node.h"
-#include "sdfg/targets/rocm/transformations/rocm_offload_transform.h"
 #include "sdfg/types/pointer.h"
 #include "sdfg/types/scalar.h"
 

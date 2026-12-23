@@ -8,16 +8,16 @@
 #include <unordered_set>
 #include <vector>
 
+#include "docc/target/cuda/cuda.h"
+#include "docc/target/cuda/cuda_data_offloading_node.h"
+#include "docc/target/cuda/cuda_offload_dispatcher_strategy.h"
+#include "docc/target/cuda/plugin.h"
 #include "sdfg/builder/structured_sdfg_builder.h"
 #include "sdfg/codegen/code_snippet_factory.h"
 #include "sdfg/codegen/language_extensions/c_language_extension.h"
 #include "sdfg/codegen/utils.h"
 #include "sdfg/data_flow/library_nodes/math/blas/gemm_node.h"
 #include "sdfg/symbolic/symbolic.h"
-#include "sdfg/targets/cuda/cuda.h"
-#include "sdfg/targets/cuda/cuda_data_offloading_node.h"
-#include "sdfg/targets/cuda/cuda_offload_dispatcher_strategy.h"
-#include "sdfg/targets/cuda/plugin.h"
 #include "sdfg/targets/offloading/data_offloading_node.h"
 
 namespace sdfg::cuda {

@@ -1,4 +1,4 @@
-#include "sdfg/targets/cuda/transformations/cuda_parallelize_nested_map.h"
+#include "docc/target/cuda/transformations/cuda_parallelize_nested_map.h"
 #include <gtest/gtest.h>
 
 
@@ -9,7 +9,7 @@
 #include "sdfg/structured_control_flow/reduce.h"
 #include "sdfg/symbolic/symbolic.h"
 
-#include "sdfg/targets/cuda/cuda.h"
+#include "docc/target/cuda/cuda.h"
 #include "sdfg_debug_dump.h"
 
 namespace sdfg::cuda {

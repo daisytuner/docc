@@ -1,5 +1,5 @@
-#include "sdfg/targets/rocm/stdlib/memcpy.h"
-#include "sdfg/targets/rocm/rocm.h"
+#include "docc/target/rocm/stdlib/memcpy.h"
+#include "docc/target/rocm/rocm.h"
 
 namespace sdfg::rocm::stdlib {
 

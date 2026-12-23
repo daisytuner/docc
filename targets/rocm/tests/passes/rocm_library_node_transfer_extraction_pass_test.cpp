@@ -1,10 +1,10 @@
 #include <gtest/gtest.h>
 
+#include "docc/target/rocm/passes/rocm_library_node_transfer_extraction_pass.h"
+#include "docc/target/rocm/rocm.h"
 #include "sdfg/analysis/analysis.h"
 #include "sdfg/builder/structured_sdfg_builder.h"
 #include "sdfg/data_flow/library_nodes/stdlib/memset.h"
-#include "sdfg/targets/rocm/passes/rocm_library_node_transfer_extraction_pass.h"
-#include "sdfg/targets/rocm/rocm.h"
 
 using namespace sdfg;
 

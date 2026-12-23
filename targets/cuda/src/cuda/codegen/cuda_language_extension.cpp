@@ -1,4 +1,4 @@
-#include "sdfg/targets/cuda/codegen/cuda_language_extension.h"
+#include "docc/target/cuda/codegen/cuda_language_extension.h"
 
 #include "sdfg/codegen/language_extensions/cpp_language_extension.h"
 #include "sdfg/codegen/utils.h"

@@ -1,10 +1,10 @@
-#include "sdfg/targets/rocm/passes/rocm_library_node_rewriter_pass.h"
+#include "docc/target/rocm/passes/rocm_library_node_rewriter_pass.h"
 #include <optional>
 
+#include "docc/target/rocm/rocm.h"
 #include "sdfg/data_flow/library_nodes/math/math.h"
 #include "sdfg/data_flow/library_nodes/stdlib/memset.h"
 #include "sdfg/symbolic/symbolic.h"
-#include "sdfg/targets/rocm/rocm.h"
 
 namespace sdfg {
 namespace rocm {

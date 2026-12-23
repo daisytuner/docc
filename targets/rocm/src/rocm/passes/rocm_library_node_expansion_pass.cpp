@@ -1,12 +1,12 @@
-#include "sdfg/targets/rocm/passes/rocm_library_node_expansion_pass.h"
+#include "docc/target/rocm/passes/rocm_library_node_expansion_pass.h"
 
+#include "docc/target/rocm/math/tensor/batched_matmul_expander.h"
+#include "docc/target/rocm/math/tensor/concat_expander.h"
 #include "sdfg/data_flow/library_nodes/math/tensor/concat_node.h"
 #include "sdfg/data_flow/library_nodes/math/tensor/conv_node.h"
 #include "sdfg/data_flow/library_nodes/math/tensor/matmul_node.h"
 #include "sdfg/passes/expansion/library_node_expansion_pass.h"
 #include "sdfg/targets/gpu/math/tensor/conv_expander.h"
-#include "sdfg/targets/rocm/math/tensor/batched_matmul_expander.h"
-#include "sdfg/targets/rocm/math/tensor/concat_expander.h"
 
 namespace sdfg {
 namespace rocm {

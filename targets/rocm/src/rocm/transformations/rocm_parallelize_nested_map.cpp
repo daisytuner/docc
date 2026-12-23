@@ -1,12 +1,12 @@
-#include "sdfg/targets/rocm/transformations/rocm_parallelize_nested_map.h"
+#include "docc/target/rocm/transformations/rocm_parallelize_nested_map.h"
 
 #include <sdfg/analysis/loop_analysis.h>
 #include <sdfg/analysis/type_analysis.h>
+#include "docc/target/rocm/rocm.h"
 #include "sdfg/exceptions.h"
 #include "sdfg/structured_control_flow/reduce.h"
 #include "sdfg/symbolic/symbolic.h"
 #include "sdfg/targets/gpu/gpu_map_utils.h"
-#include "sdfg/targets/rocm/rocm.h"
 #include "sdfg/types/scalar.h"
 
 namespace sdfg {

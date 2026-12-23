@@ -1,12 +1,12 @@
 #include <gtest/gtest.h>
 
+#include "docc/target/rocm/rocm.h"
+#include "docc/target/rocm/rocm_reduce_dispatcher.h"
 #include "sdfg/builder/structured_sdfg_builder.h"
 #include "sdfg/codegen/language_extensions/c_language_extension.h"
 #include "sdfg/data_flow/tasklet.h"
 #include "sdfg/structured_control_flow/reduce.h"
 #include "sdfg/symbolic/symbolic.h"
-#include "sdfg/targets/rocm/rocm.h"
-#include "sdfg/targets/rocm/rocm_reduce_dispatcher.h"
 
 namespace sdfg::rocm {
 

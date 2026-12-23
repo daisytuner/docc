@@ -1,4 +1,4 @@
-#include "sdfg/targets/rocm/tiles/pipeline_node.h"
+#include "docc/target/rocm/tiles/pipeline_node.h"
 
 namespace sdfg {
 namespace rocm {

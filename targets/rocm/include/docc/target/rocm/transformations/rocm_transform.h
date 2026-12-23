@@ -1,6 +1,6 @@
 #pragma once
 
-#include "sdfg/targets/rocm/rocm.h"
+#include "docc/target/rocm/rocm.h"
 #include "sdfg/transformations/offloading/offload_transform.h"
 
 namespace sdfg {

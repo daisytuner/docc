@@ -1,14 +1,14 @@
-#include "sdfg/targets/rocm/blas/gemm.h"
+#include "docc/target/rocm/blas/gemm.h"
 #include <algorithm>
 #include <cctype>
 #include <string>
 
+#include "docc/target/rocm/blas/utils.h"
+#include "docc/target/rocm/rocm.h"
+#include "docc/target/rocm/rocm_data_offloading_node.h"
 #include "sdfg/data_flow/library_nodes/math/blas/blas_node.h"
 #include "sdfg/data_flow/library_nodes/math/blas/gemm_node.h"
 #include "sdfg/symbolic/symbolic.h"
-#include "sdfg/targets/rocm/blas/utils.h"
-#include "sdfg/targets/rocm/rocm.h"
-#include "sdfg/targets/rocm/rocm_data_offloading_node.h"
 
 namespace sdfg::rocm::blas {
 

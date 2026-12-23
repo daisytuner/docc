@@ -4,14 +4,14 @@
 #include <docc/target/omp/transformations/omp_transform.h>
 #include <docc/target/tenstorrent/tenstorrent_transform.h>
 
+#include <docc/target/cuda/cuda_data_offloading_node.h>
 #include <sdfg/analysis/analysis.h>
 #include <sdfg/analysis/loop_analysis.h>
 #include <sdfg/builder/structured_sdfg_builder.h>
 #include <sdfg/optimization_report/optimization_report.h>
 #include <sdfg/serializer/json_serializer.h>
-#include <sdfg/targets/cuda/cuda_data_offloading_node.h>
+#include "docc/target/cuda/transformations/cuda_transform.h"
 #include "sdfg/structured_control_flow/map.h"
-#include "sdfg/targets/cuda/transformations/cuda_transform.h"
 
 namespace docc {
 namespace passes {

@@ -1,11 +1,11 @@
-#include "sdfg/targets/cuda/passes/cuda_library_node_transfer_extraction_pass.h"
+#include "docc/target/cuda/passes/cuda_library_node_transfer_extraction_pass.h"
 
+#include "docc/target/cuda/transformations/cublas_data_transfer_extraction.h"
+#include "docc/target/cuda/transformations/cuda_softmax_data_transfer_extraction.h"
+#include "docc/target/cuda/transformations/cuda_stdlib_data_transfer_extraction.h"
 #include "sdfg/data_flow/library_nodes/math/blas/blas_node.h"
 #include "sdfg/data_flow/library_nodes/math/tensor/reduce_ops/softmax_node.h"
 #include "sdfg/data_flow/library_nodes/stdlib/stdlib_node.h"
-#include "sdfg/targets/cuda/transformations/cublas_data_transfer_extraction.h"
-#include "sdfg/targets/cuda/transformations/cuda_softmax_data_transfer_extraction.h"
-#include "sdfg/targets/cuda/transformations/cuda_stdlib_data_transfer_extraction.h"
 
 namespace sdfg {
 namespace cuda {

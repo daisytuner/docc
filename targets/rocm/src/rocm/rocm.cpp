@@ -1,4 +1,4 @@
-#include "sdfg/targets/rocm/rocm.h"
+#include "docc/target/rocm/rocm.h"
 
 #include <cstdio>
 #include <cstdlib>

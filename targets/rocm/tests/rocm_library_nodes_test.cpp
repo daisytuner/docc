@@ -1,13 +1,13 @@
 #include <gtest/gtest.h>
 #include <sdfg/serializer/json_serializer.h>
 
+#include "docc/target/rocm/plugin.h"
+#include "docc/target/rocm/rocm.h"
+#include "docc/target/rocm/rocm_data_offloading_node.h"
 #include "sdfg/codegen/language_extensions/c_language_extension.h"
 #include "sdfg/codegen/utils.h"
 #include "sdfg/symbolic/symbolic.h"
 #include "sdfg/targets/offloading/data_offloading_node.h"
-#include "sdfg/targets/rocm/plugin.h"
-#include "sdfg/targets/rocm/rocm.h"
-#include "sdfg/targets/rocm/rocm_data_offloading_node.h"
 #include "symengine/symengine_rcp.h"
 
 namespace sdfg::rocm {

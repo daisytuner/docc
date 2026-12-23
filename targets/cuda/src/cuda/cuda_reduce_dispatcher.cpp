@@ -1,4 +1,4 @@
-#include "sdfg/targets/cuda/cuda_reduce_dispatcher.h"
+#include "docc/target/cuda/cuda_reduce_dispatcher.h"
 
 #include <memory>
 #include <string>
@@ -7,8 +7,8 @@
 #include <sdfg/exceptions.h>
 #include <sdfg/helpers/helpers.h>
 
-#include "sdfg/targets/cuda/codegen/cuda_language_extension.h"
-#include "sdfg/targets/cuda/cuda.h"
+#include "docc/target/cuda/codegen/cuda_language_extension.h"
+#include "docc/target/cuda/cuda.h"
 
 namespace sdfg {
 namespace cuda {

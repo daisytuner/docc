@@ -1,5 +1,9 @@
 #include <gtest/gtest.h>
 
+#include "docc/target/cuda/cuda.h"
+#include "docc/target/cuda/math/tensor/softmax.h"
+#include "docc/target/cuda/passes/cuda_library_node_expansion_pass.h"
+#include "docc/target/cuda/plugin.h"
 #include "sdfg/analysis/analysis.h"
 #include "sdfg/builder/structured_sdfg_builder.h"
 #include "sdfg/codegen/language_extensions/c_language_extension.h"
@@ -8,10 +12,6 @@
 #include "sdfg/passes/dataflow/tensor_to_pointer_conversion.h"
 #include "sdfg/passes/pipeline.h"
 #include "sdfg/passes/schedules/expansion_pass.h"
-#include "sdfg/targets/cuda/cuda.h"
-#include "sdfg/targets/cuda/math/tensor/softmax.h"
-#include "sdfg/targets/cuda/passes/cuda_library_node_expansion_pass.h"
-#include "sdfg/targets/cuda/plugin.h"
 
 namespace sdfg::cuda {
 

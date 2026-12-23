@@ -18,6 +18,7 @@ set(SOURCE_FILES
     src/cuda/math/tensor/batchnorm_expander.cpp
     src/cuda/math/tensor/concat_expander.cpp
     src/cuda/math/tensor/softmax.cpp
+    src/cuda/passes/cuda_control_flow_offload_pass.cpp
     src/cuda/passes/cuda_library_node_expansion_pass.cpp
     src/cuda/passes/cuda_library_node_rewriter_pass.cpp
     src/cuda/passes/cuda_library_node_transfer_extraction_pass.cpp

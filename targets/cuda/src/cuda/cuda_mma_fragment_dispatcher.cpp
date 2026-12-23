@@ -1,4 +1,4 @@
-#include "sdfg/targets/cuda/cuda_mma_fragment_dispatcher.h"
+#include "docc/target/cuda/cuda_mma_fragment_dispatcher.h"
 
 
 namespace sdfg::cuda {

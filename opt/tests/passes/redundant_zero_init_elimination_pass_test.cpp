@@ -2,6 +2,9 @@
 
 #include <gtest/gtest.h>
 
+#include "docc/target/rocm/rocm.h"
+#include "docc/target/rocm/rocm_arch.h"
+#include "docc/target/rocm/rocm_mma_fragment_dispatcher.h"
 #include "sdfg/analysis/analysis.h"
 #include "sdfg/analysis/loop_analysis.h"
 #include "sdfg/builder/structured_sdfg_builder.h"
@@ -16,9 +19,6 @@
 #include "sdfg/targets/gpu/gpu_mma_fragment_store_node.h"
 #include "sdfg/targets/gpu/gpu_mma_matmul_node.h"
 #include "sdfg/targets/gpu/gpu_offload_schedule_type.h"
-#include "sdfg/targets/rocm/rocm.h"
-#include "sdfg/targets/rocm/rocm_arch.h"
-#include "sdfg/targets/rocm/rocm_mma_fragment_dispatcher.h"
 #include "sdfg/tiles/library_nodes/tile_copy_node.h"
 #include "sdfg/visitor/for_each.h"
 

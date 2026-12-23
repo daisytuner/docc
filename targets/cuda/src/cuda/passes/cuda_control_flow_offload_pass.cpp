@@ -1,6 +1,6 @@
-#include "sdfg/targets/cuda/passes/cuda_control_flow_offload_pass.h"
+#include "docc/target/cuda/passes/cuda_control_flow_offload_pass.h"
 
-#include "sdfg/targets/cuda/cuda.h"
+#include "docc/target/cuda/cuda.h"
 #include "sdfg/targets/gpu/passes/gpu_control_flow_offload_pass_impl.h"
 
 namespace sdfg {

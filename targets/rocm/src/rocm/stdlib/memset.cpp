@@ -1,5 +1,5 @@
-#include "sdfg/targets/rocm/stdlib/memset.h"
-#include "sdfg/targets/rocm/rocm.h"
+#include "docc/target/rocm/stdlib/memset.h"
+#include "docc/target/rocm/rocm.h"
 
 namespace sdfg::rocm::stdlib {
 

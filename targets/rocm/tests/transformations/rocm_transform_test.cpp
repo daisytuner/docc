@@ -1,7 +1,7 @@
-#include "sdfg/targets/rocm/transformations/rocm_transform.h"
+#include "docc/target/rocm/transformations/rocm_transform.h"
 
 #include <gtest/gtest.h>
-#include "sdfg/targets/rocm/rocm.h"
+#include "docc/target/rocm/rocm.h"
 
 using namespace sdfg;
 

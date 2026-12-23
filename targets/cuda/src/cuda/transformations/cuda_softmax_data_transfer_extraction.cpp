@@ -1,11 +1,11 @@
-#include "sdfg/targets/cuda/transformations/cuda_softmax_data_transfer_extraction.h"
+#include "docc/target/cuda/transformations/cuda_softmax_data_transfer_extraction.h"
 
 #include <cassert>
 
+#include "docc/target/cuda/cuda.h"
+#include "docc/target/cuda/cuda_data_offloading_node.h"
 #include "sdfg/data_flow/access_node.h"
 #include "sdfg/exceptions.h"
-#include "sdfg/targets/cuda/cuda.h"
-#include "sdfg/targets/cuda/cuda_data_offloading_node.h"
 #include "sdfg/types/scalar.h"
 #include "sdfg/types/type.h"
 #include "sdfg/types/utils.h"

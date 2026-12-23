@@ -1,9 +1,9 @@
-#include "sdfg/targets/rocm/blas/utils.h"
+#include "docc/target/rocm/blas/utils.h"
 
+#include "docc/target/rocm/rocm.h"
 #include "sdfg/codegen/code_snippet_factory.h"
 #include "sdfg/codegen/language_extension.h"
 #include "sdfg/codegen/utils.h"
-#include "sdfg/targets/rocm/rocm.h"
 
 namespace sdfg {
 namespace rocm {

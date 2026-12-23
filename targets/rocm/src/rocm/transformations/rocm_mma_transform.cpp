@@ -1,6 +1,6 @@
-#include "sdfg/targets/rocm/transformations/rocm_mma_transform.h"
+#include "docc/target/rocm/transformations/rocm_mma_transform.h"
+#include "docc/target/rocm/rocm.h"
 #include "sdfg/targets/gpu/gpu_mma_expander.h"
-#include "sdfg/targets/rocm/rocm.h"
 
 namespace sdfg::rocm {
 

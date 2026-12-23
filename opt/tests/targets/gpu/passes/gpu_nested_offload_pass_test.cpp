@@ -4,13 +4,13 @@
 
 #include <vector>
 
+#include "docc/target/cuda/cuda.h"
+#include "docc/target/rocm/rocm.h"
 #include "sdfg/analysis/analysis.h"
 #include "sdfg/builder/structured_sdfg_builder.h"
 #include "sdfg/data_flow/tasklet.h"
 #include "sdfg/structured_control_flow/map.h"
 #include "sdfg/symbolic/symbolic.h"
-#include "sdfg/targets/cuda/cuda.h"
-#include "sdfg/targets/rocm/rocm.h"
 
 using namespace sdfg;
 
