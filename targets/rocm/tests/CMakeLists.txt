@@ -22,6 +22,7 @@ set(TEST_FILES
     transformations/rocm_parallelize_nested_map_test.cpp
     transformations/rocm_stdlib_data_transfer_extraction_test.cpp
     transformations/rocm_transform_test.cpp
+    test.cpp
 )
 
 # Now simply link against gtest or gtest_main as needed. Eg

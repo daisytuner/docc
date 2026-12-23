@@ -44,6 +44,8 @@ void register_sdfg_dispatchers() {
         sdfg::register_opt_plugins(context);
         docc::target::register_builtin_targets(context);
         docc::target::omp::register_plugin(context);
+        docc::target::cuda::register_plugin(context);
+        docc::target::rocm::register_plugin(context);
 #ifdef DOCC_BUILD_TARGET_TENSTORRENT
         docc::target::tenstorrent::register_plugin(context);
 #endif

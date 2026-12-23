@@ -100,6 +100,8 @@ PYBIND11_MODULE(_sdfg, m) {
     sdfg::register_opt_plugins(docc_context);
     docc::target::register_builtin_targets(docc_context);
     docc::target::omp::register_plugin(docc_context);
+    docc::target::cuda::register_plugin(docc_context);
+    docc::target::rocm::register_plugin(docc_context);
 #ifdef DOCC_HAS_TARGET_ET
     docc::target::et::register_plugin(docc_context);
 #endif
