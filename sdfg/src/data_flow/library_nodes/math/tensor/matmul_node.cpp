@@ -6,6 +6,7 @@
 #include "sdfg/data_flow/library_nodes/math/blas/blas_node.h"
 #include "sdfg/data_flow/library_nodes/math/blas/gemm_node.h"
 #include "sdfg/data_flow/library_nodes/stdlib/free.h"
+#include "sdfg/data_flow/library_nodes/stdlib/malloc.h"
 #include "sdfg/data_flow/tasklet.h"
 #include "sdfg/element.h"
 #include "sdfg/exceptions.h"
@@ -237,11 +238,21 @@ symbolic::SymbolSet MatMulNode::symbols() const {
     layout_a_.collect_symbols(syms);
     layout_b_.collect_symbols(syms);
     layout_y_.collect_symbols(syms);
+    for (auto& symbol : symbolic::atoms(accumulate_)) {
+        syms.insert(symbol);
+    }
     return syms;
 }
 
 data_flow::PointerAccessType MatMulNode::pointer_access_type(int input_idx) const {
     if (input_idx == Y_INPUT_IDX) {
+        if (!symbolic::is_false(accumulate_)) {
+            return data_flow::PointerAccessMeta::create_generic(
+                data_flow::TensorLayoutPattern::create(layout_y_, true),
+                data_flow::TensorLayoutPattern::create(layout_y_, true),
+                true
+            );
+        }
         return data_flow::PointerAccessMeta::create_full_write_only(layout_y_.total_elements(), true, layout_y_);
     } else if (input_idx == A_INPUT_IDX) {
         return data_flow::PointerAccessMeta::create_read_only(layout_a_.total_elements(), true, layout_a_);
@@ -273,19 +284,23 @@ void MatMulNode::replace(const symbolic::Expression old_expression, const symbol
     layout_a_.replace_symbols(old_expression, new_expression);
     layout_b_.replace_symbols(old_expression, new_expression);
     layout_y_.replace_symbols(old_expression, new_expression);
+    accumulate_ = symbolic::subs(accumulate_, old_expression, new_expression);
 }
 
 void MatMulNode::replace(const symbolic::ExpressionMapping& replacements) {
     layout_a_.replace_symbols(replacements);
     layout_b_.replace_symbols(replacements);
     layout_y_.replace_symbols(replacements);
+    accumulate_ = symbolic::subs(accumulate_, replacements);
 }
 
 std::unique_ptr<data_flow::DataFlowNode> MatMulNode::
     clone(size_t element_id, const graph::Vertex vertex, data_flow::DataFlowGraph& parent) const {
-    return std::unique_ptr<data_flow::DataFlowNode>(new MatMulNode(
+    auto clone = std::unique_ptr<MatMulNode>(new MatMulNode(
         element_id, debug_info(), vertex, parent, layout_a_, layout_b_, types_, &layout_y_, implementation_type_
     ));
+    clone->accumulate_ = accumulate_;
+    return clone;
 }
 
 const ContractionTypes& MatMulNode::types() const {
@@ -379,6 +394,9 @@ std::string MatMulNode::toStr() const {
     if (!layout_y_.has_linear_accesses()) {
         ss << ", Y: " << layout_y_;
     }
+    if (!symbolic::is_false(accumulate_)) {
+        ss << ", accumulate: " << accumulate_->__str__();
+    }
     if (implementation_type_ != data_flow::ImplementationType_NONE) {
         ss << ", impl: " << implementation_type_.value();
     }
@@ -466,6 +484,9 @@ nlohmann::json MatMulNodeSerializer::serialize(const data_flow::LibraryNode& lib
                    (types.accumulator == types::PrimitiveType::Void || types.accumulator == types.output);
     j["result_quant"] = uniform ? types.output : types::PrimitiveType::Void;
     types.serialize_to_json(j);
+    if (!symbolic::is_false(matmul_node.accumulate())) {
+        j["accumulate"] = serializer::JSONSerializer::expression(matmul_node.accumulate());
+    }
 
     return j;
 }
@@ -540,8 +561,18 @@ data_flow::LibraryNode& MatMulNodeSerializer::deserialize(
 
     auto* layout_y_ptr = layout_y.has_value() ? &*layout_y : nullptr;
 
-    return builder
-        .add_library_node<MatMulNode>(parent, debug_info, layout_a.value(), layout_b.value(), types, layout_y_ptr);
+    auto& node =
+        builder
+            .add_library_node<MatMulNode>(parent, debug_info, layout_a.value(), layout_b.value(), types, layout_y_ptr);
+    if (auto accumulate = j.find("accumulate"); accumulate != j.end()) {
+        auto condition =
+            SymEngine::rcp_dynamic_cast<const SymEngine::Boolean>(symbolic::parse(accumulate->get<std::string>()));
+        if (condition.is_null()) {
+            throw InvalidSDFGException("MatMulNode: accumulate is not a condition");
+        }
+        static_cast<MatMulNode&>(node).set_accumulate(condition);
+    }
+    return node;
 }
 
 using Dir = passes::LibNodeExpander::InputUse;
@@ -585,14 +616,16 @@ passes::LibNodeExpander::ExpandOutcome MatMulNaiveExpander::handle_expand(
     const auto n = node.n();
     const auto k = node.k();
 
-    // Accumulate in place in the output, in its element type; the C/C++ backend inserts the implicit conversions
-    // for the (possibly differing) input element types. A wider accumulator would need a separate buffer.
+    // Accumulate in place if Y has the accumulator type; the C/C++ backend converts differing input types. Otherwise
+    // (e.g. Int8 x Int8 summed in Int32 into Float), sum into a separate buffer and convert it into Y afterwards.
     const auto y_prim = node.output_type();
-    if (node.accumulator_type() != y_prim) {
+    const auto acc_prim = node.accumulator_type();
+    const bool buffered = acc_prim != y_prim;
+    if (buffered && !symbolic::is_false(node.accumulate()) && !symbolic::is_true(node.accumulate())) {
         return context.unable();
     }
-    const bool fp = types::is_floating_point(y_prim);
-    types::Scalar compute_scalar(y_prim);
+    const bool fp = types::is_floating_point(acc_prim);
+    types::Scalar compute_scalar(acc_prim);
 
     auto standalone =
         context.replacement_requires_access_nodes({Dir::IndirectReadWrite, Dir::IndirectRead, Dir::IndirectRead});
@@ -602,6 +635,23 @@ passes::LibNodeExpander::ExpandOutcome MatMulNaiveExpander::handle_expand(
 
     auto& builder = standalone->builder();
     auto& new_sequence = standalone->replace_with_sequence();
+
+    // The accumulator buffer, dense over Y's shape.
+    std::string acc_name;
+    types::Pointer acc_pointer(compute_scalar);
+    TensorLayout acc_layout(y_shape);
+    if (buffered) {
+        acc_name = builder.find_new_name("_acc");
+        builder.add_container(acc_name, acc_pointer);
+        stdlib::add_malloc_block(
+            builder,
+            new_sequence,
+            acc_name,
+            symbolic::mul(acc_layout.total_elements(), types::get_type_size(compute_scalar, false)),
+            acc_pointer,
+            block.debug_info()
+        );
+    }
 
     // Create a loop (Map for parallel dims, For for the sequential K reduction).
     auto add_loop = [&](structured_control_flow::Sequence& scope,
@@ -667,8 +717,20 @@ passes::LibNodeExpander::ExpandOutcome MatMulNaiveExpander::handle_expand(
         return data_flow::Subset{layout.resolve_element(idx)};
     };
 
-    // ---- Initialization nest: for (batch, i, j) Y[...] = 0 ----
-    {
+    // Where the products sum: Y itself, or the accumulator buffer.
+    const types::Pointer& sum_pointer = buffered ? acc_pointer : y_pointer;
+    const TensorLayout& sum_layout = buffered ? acc_layout : node.layout_y();
+    auto sum_read = [&](structured_control_flow::Block& at) -> data_flow::AccessNode& {
+        return buffered ? builder.add_access(at, acc_name, block.debug_info())
+                        : standalone->add_indirect_read_access(at, MatMulNode::Y_INPUT_IDX);
+    };
+    auto sum_write = [&](structured_control_flow::Block& at) -> data_flow::AccessNode& {
+        return buffered ? builder.add_access(at, acc_name, block.debug_info())
+                        : standalone->add_indirect_write_access(at, MatMulNode::Y_INPUT_IDX);
+    };
+
+    // ---- Initialization nest: for (batch, i, j) Y[...] = 0 unless Y accumulates; a buffer starts as Y ----
+    if (!symbolic::is_true(node.accumulate()) || buffered) {
         structured_control_flow::Sequence* scope = &new_sequence;
         symbolic::MultiExpression batch_vars;
         for (size_t i = 0; i < out_batch; ++i) {
@@ -678,24 +740,42 @@ passes::LibNodeExpander::ExpandOutcome MatMulNaiveExpander::handle_expand(
         }
         auto& i_loop = add_loop(*scope, m, "_i", true);
         auto& j_loop = add_loop(i_loop.root(), n, "_j", true);
-        auto& init_blk = builder.add_block(j_loop.root(), block.debug_info());
+        auto* init_scope = &j_loop.root();
+        if (!symbolic::is_false(node.accumulate()) && !symbolic::is_true(node.accumulate())) {
+            auto& branch = builder.add_if_else(j_loop.root(), block.debug_info());
+            init_scope = &builder.add_case(branch, symbolic::Not(node.accumulate()), block.debug_info());
+        }
+        auto& init_blk = builder.add_block(*init_scope, block.debug_info());
 
-        auto y_idx = linear(node.layout_y(), build_y_idx(batch_vars, i_loop.indvar(), j_loop.indvar()));
+        auto y_idx = build_y_idx(batch_vars, i_loop.indvar(), j_loop.indvar());
 
-        auto& zero_node = builder.add_constant(init_blk, fp ? "0.0" : "0", compute_scalar, block.debug_info());
         auto& assign_t =
             builder.add_tasklet(init_blk, data_flow::TaskletCode::assign, "_out", {"_in"}, block.debug_info());
-        auto& y_write = standalone->add_indirect_write_access(init_blk, MatMulNode::Y_INPUT_IDX);
-        builder.add_computational_memlet(init_blk, zero_node, assign_t, "_in", {}, compute_scalar, block.debug_info());
-        builder.add_computational_memlet(init_blk, assign_t, "_out", y_write, y_idx, y_pointer, iedge_y->debug_info())
+        if (symbolic::is_true(node.accumulate())) {
+            auto& y_read = standalone->add_indirect_read_access(init_blk, MatMulNode::Y_INPUT_IDX);
+            builder.add_computational_memlet(
+                init_blk, y_read, assign_t, "_in", linear(node.layout_y(), y_idx), y_pointer, iedge_y->debug_info()
+            );
+        } else {
+            auto& zero_node = builder.add_constant(init_blk, fp ? "0.0" : "0", compute_scalar, block.debug_info());
+            builder
+                .add_computational_memlet(init_blk, zero_node, assign_t, "_in", {}, compute_scalar, block.debug_info());
+        }
+        auto& sum = sum_write(init_blk);
+        builder
+            .add_computational_memlet(
+                init_blk, assign_t, "_out", sum, linear(sum_layout, y_idx), sum_pointer, iedge_y->debug_info()
+            )
             .add_metadata(MatMulNode::OPERAND_METADATA_KEY, "Y");
 
         // Certify the nest as a pure zero init of exactly the accumulation nest's output, so it may be
         // eliminated once that nest is lowered to MMA.
-        auto& init_root = dynamic_cast<structured_control_flow::StructuredLoop&>(new_sequence.at(0));
-        auto init_schedule = init_root.schedule_type();
-        structured_control_flow::ScheduleType_ZeroInit::set(init_schedule);
-        builder.update_schedule_type(init_root, init_schedule);
+        if (symbolic::is_false(node.accumulate())) {
+            auto& init_root = dynamic_cast<structured_control_flow::StructuredLoop&>(new_sequence.at(buffered ? 1 : 0));
+            auto init_schedule = init_root.schedule_type();
+            structured_control_flow::ScheduleType_ZeroInit::set(init_schedule);
+            builder.update_schedule_type(init_root, init_schedule);
+        }
     }
 
     // ---- Accumulation nest: for (batch, i, j) for k: Y[...] += A[...] * B[...] ----
@@ -718,12 +798,12 @@ passes::LibNodeExpander::ExpandOutcome MatMulNaiveExpander::handle_expand(
 
         auto a_idx = linear(node.layout_a(), build_operand_idx(batch_vars, a_shape, batch_a, i_sym, k_sym));
         auto b_idx = linear(node.layout_b(), build_operand_idx(batch_vars, b_shape, batch_b, k_sym, j_sym));
-        auto y_idx = linear(node.layout_y(), build_y_idx(batch_vars, i_sym, j_sym));
+        auto y_idx = linear(sum_layout, build_y_idx(batch_vars, i_sym, j_sym));
 
         auto& a_node = standalone->add_indirect_read_access(code_block, MatMulNode::A_INPUT_IDX);
         auto& b_node = standalone->add_indirect_read_access(code_block, MatMulNode::B_INPUT_IDX);
-        auto& y_in = standalone->add_indirect_read_access(code_block, MatMulNode::Y_INPUT_IDX);
-        auto& y_out = standalone->add_indirect_write_access(code_block, MatMulNode::Y_INPUT_IDX);
+        auto& y_in = sum_read(code_block);
+        auto& y_out = sum_write(code_block);
 
         // An operand of another type than the accumulator is converted first: the backend multiplies in the
         // operands' types, so e.g. Float inputs overflow even though they accumulate in Double.
@@ -736,7 +816,7 @@ passes::LibNodeExpander::ExpandOutcome MatMulNaiveExpander::handle_expand(
                           const data_flow::Subset& subset,
                           const types::Pointer& pointer,
                           const data_flow::Memlet& edge) -> Factor {
-            if (pointer.pointee_type().primitive_type() == y_prim) {
+            if (pointer.pointee_type().primitive_type() == acc_prim) {
                 return {&node, subset, &pointer};
             }
             auto& convert =
@@ -755,7 +835,7 @@ passes::LibNodeExpander::ExpandOutcome MatMulNaiveExpander::handle_expand(
 
         if (fp) {
             // Y[...] = A[...] * B[...] + Y[...], fused into an FMA where contraction is allowed.
-            auto [multiply, addition] = builder.add_multiply_add(code_block, y_prim, block.debug_info());
+            auto [multiply, addition] = builder.add_multiply_add(code_block, acc_prim, block.debug_info());
             builder
                 .add_computational_memlet(code_block, *a.node, multiply, "_in1", a.subset, *a.type, iedge_a->debug_info())
                 .add_metadata(MatMulNode::OPERAND_METADATA_KEY, "A");
@@ -763,10 +843,10 @@ passes::LibNodeExpander::ExpandOutcome MatMulNaiveExpander::handle_expand(
                 .add_computational_memlet(code_block, *b.node, multiply, "_in2", b.subset, *b.type, iedge_b->debug_info())
                 .add_metadata(MatMulNode::OPERAND_METADATA_KEY, "B");
             builder
-                .add_computational_memlet(code_block, y_in, addition, "_in2", y_idx, y_pointer, iedge_y->debug_info())
+                .add_computational_memlet(code_block, y_in, addition, "_in2", y_idx, sum_pointer, iedge_y->debug_info())
                 .add_metadata(MatMulNode::OPERAND_METADATA_KEY, "Y");
             builder
-                .add_computational_memlet(code_block, addition, "_out", y_out, y_idx, y_pointer, iedge_y->debug_info())
+                .add_computational_memlet(code_block, addition, "_out", y_out, y_idx, sum_pointer, iedge_y->debug_info())
                 .add_metadata(MatMulNode::OPERAND_METADATA_KEY, "Y");
         } else {
             // Integer path (no integer FMA): prod = A * B; Y = prod + Y.
@@ -791,11 +871,39 @@ passes::LibNodeExpander::ExpandOutcome MatMulNaiveExpander::handle_expand(
             );
             builder
                 .add_computational_memlet(code_block, prod_node, add_t, "_in1", {}, compute_scalar, block.debug_info());
-            builder.add_computational_memlet(code_block, y_in, add_t, "_in2", y_idx, y_pointer, iedge_y->debug_info())
+            builder.add_computational_memlet(code_block, y_in, add_t, "_in2", y_idx, sum_pointer, iedge_y->debug_info())
                 .add_metadata(MatMulNode::OPERAND_METADATA_KEY, "Y");
-            builder.add_computational_memlet(code_block, add_t, "_out", y_out, y_idx, y_pointer, iedge_y->debug_info())
+            builder
+                .add_computational_memlet(code_block, add_t, "_out", y_out, y_idx, sum_pointer, iedge_y->debug_info())
                 .add_metadata(MatMulNode::OPERAND_METADATA_KEY, "Y");
         }
+    }
+
+    // ---- Conversion nest: for (batch, i, j) Y[...] = acc[...], then free acc ----
+    if (buffered) {
+        structured_control_flow::Sequence* scope = &new_sequence;
+        symbolic::MultiExpression batch_vars;
+        for (size_t i = 0; i < out_batch; ++i) {
+            auto& loop = add_loop(*scope, y_shape[i], "_b", true);
+            scope = &loop.root();
+            batch_vars.push_back(loop.indvar());
+        }
+        auto& i_loop = add_loop(*scope, m, "_i", true);
+        auto& j_loop = add_loop(i_loop.root(), n, "_j", true);
+        auto& convert_blk = builder.add_block(j_loop.root(), block.debug_info());
+        auto idx = build_y_idx(batch_vars, i_loop.indvar(), j_loop.indvar());
+        auto& convert =
+            builder.add_tasklet(convert_blk, data_flow::TaskletCode::assign, "_out", {"_in"}, block.debug_info());
+        builder.add_computational_memlet(
+            convert_blk, sum_read(convert_blk), convert, "_in", linear(acc_layout, idx), acc_pointer, block.debug_info()
+        );
+        auto& y_write = standalone->add_indirect_write_access(convert_blk, MatMulNode::Y_INPUT_IDX);
+        builder
+            .add_computational_memlet(
+                convert_blk, convert, "_out", y_write, linear(node.layout_y(), idx), y_pointer, iedge_y->debug_info()
+            )
+            .add_metadata(MatMulNode::OPERAND_METADATA_KEY, "Y");
+        stdlib::add_free_block(builder, new_sequence, acc_name, acc_pointer, block.debug_info());
     }
 
     return standalone->successfully_expanded();
@@ -807,6 +915,10 @@ passes::LibNodeExpander::ExpandOutcome MatMulBlasExpander::handle_expand(
     auto& dataflow = node.get_parent();
 
     if (dataflow.in_degree(node) != 3 || dataflow.out_degree(node) != 0) {
+        return context.unable();
+    }
+
+    if (!symbolic::is_false(node.accumulate())) {
         return context.unable();
     }
 
