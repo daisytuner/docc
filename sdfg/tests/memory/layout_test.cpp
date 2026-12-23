@@ -3949,6 +3949,40 @@ TEST(MemoryLayoutAnalysisTest, TileIncludesAccessesBesideInnerLoops) {
     EXPECT_GE(SymEngine::rcp_static_cast<const SymEngine::Integer>(range.second)->as_int(), 7 * 8 + 6);
 }
 
+// for i < 4: for j < 8: x = L[i][j], L a local float[4][8]: the layout has both dimensions.
+TEST(MemoryLayoutAnalysisTest, NestedArrayKeepsInnerDimensions) {
+    builder::StructuredSDFGBuilder builder("sdfg_test", FunctionType_CPU);
+    auto& sdfg = builder.subject();
+    types::Scalar index_type(types::PrimitiveType::Int64);
+    types::Scalar scalar_type(types::PrimitiveType::Float);
+    types::Array array_type(types::Array(scalar_type, symbolic::integer(8)), symbolic::integer(4));
+    builder.add_container("i", index_type);
+    builder.add_container("j", index_type);
+    builder.add_container("L", array_type);
+    builder.add_container("x", scalar_type);
+
+    auto i = symbolic::symbol("i");
+    auto j = symbolic::symbol("j");
+    auto& loop_i = builder.add_for(
+        sdfg.root(), i, symbolic::Lt(i, symbolic::integer(4)), symbolic::zero(), symbolic::add(i, symbolic::one())
+    );
+    auto& loop_j = builder.add_for(
+        loop_i.root(), j, symbolic::Lt(j, symbolic::integer(8)), symbolic::zero(), symbolic::add(j, symbolic::one())
+    );
+    auto& block = builder.add_block(loop_j.root());
+    auto& tasklet = builder.add_tasklet(block, data_flow::TaskletCode::assign, "_out", {"_in"});
+    auto& read =
+        builder.add_computational_memlet(block, builder.add_access(block, "L"), tasklet, "_in", {i, j}, array_type);
+    builder.add_computational_memlet(block, tasklet, "_out", builder.add_access(block, "x"), {});
+
+    analysis::AnalysisManager analysis_manager(sdfg);
+    auto* access = analysis_manager.get<memory::LayoutAnalysis>().access(read);
+    ASSERT_NE(access, nullptr);
+    ASSERT_EQ(access->layout.shape().size(), 2);
+    EXPECT_TRUE(symbolic::eq(access->layout.shape().at(0), symbolic::integer(4)));
+    EXPECT_TRUE(symbolic::eq(access->layout.shape().at(1), symbolic::integer(8)));
+}
+
 TEST(MemoryLayoutAnalysisTest, OpaquePointerAccessSkipped) {
     builder::StructuredSDFGBuilder builder("sdfg_test", FunctionType_CPU);
     auto& sdfg = builder.subject();

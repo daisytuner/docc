@@ -1022,11 +1022,11 @@ def test_particlefilter(compiler="clang-21"):
     verifier = SDFGVerification(
         verification={
             "sdfgs": 17,
-            "CUDA_Offload": 22,
+            "CUDA_Offload": 23,
             "REDUCE": 1,
             "WHILE": 12,
-            "CUDAOffloading": 35,
-            "MAP": 28,
+            "CUDAOffloading": 37,
+            "MAP": 29,
             "FOR": 32,
             "SEQUENTIAL": 39,
         }
