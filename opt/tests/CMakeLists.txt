@@ -127,6 +127,8 @@ set(TEST_FILES
     passes/scheduler/cuda_offload_scheduler_test.cpp
     passes/scheduler/gpu_post_schedule_test.cpp
     passes/scheduler/rocm_offload_scheduler_test.cpp
+    scheduling/machine_model_test.cpp
+    scheduling/sdfg_schedule_test.cpp
     scheduling/target_scheduling_test.cpp
     targets/cuda/cuda_language_extension_test.cpp
     targets/cuda/cuda_lib_dispatcher_test.cpp
