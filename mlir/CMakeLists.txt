@@ -94,7 +94,11 @@ target_link_libraries(docc_mlir PUBLIC
     MLIRFuncDialect
     MLIRLinalgCustomDialect
     MLIRLinalgDialect
+    MLIRLinalgTransforms
     MLIRMathDialect
+    MLIRControlFlowToLLVM
+    MLIRMemRefTransforms
+    MLIRSCFToControlFlow
     MLIRTensorDialect
 
     # Linalg passes (for convert())
