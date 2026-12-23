@@ -1,5 +1,6 @@
 #include "docc/passes/code_generation/code_generation_pass.h"
 
+#include <docc/target/cuda/cuda.h>
 #include <docc/target/tenstorrent/plugin.h>
 #include <llvm/IR/Attributes.h>
 #include <llvm/IR/Verifier.h>
@@ -17,7 +18,6 @@
 #include <sdfg/data_flow/library_nodes/stdlib/stdlib.h>
 #include <sdfg/helpers/helpers.h>
 #include <sdfg/structured_control_flow/map.h>
-#include <sdfg/targets/cuda/cuda.h>
 #include <sdfg/targets/offloading/utils.h>
 #include <sdfg/util/offloading_instrumentation_plan.h>
 #include <sdfg/util/offloading_type_collector.h>
@@ -35,8 +35,12 @@
 
 #include "docc/analysis/attributes.h"
 #include "docc/cmd_args.h"
+#include "docc/target/cuda/cuda_arch.h"
+#include "docc/target/cuda/cuda_data_offloading_node.h"
+#include "docc/target/cuda/util/cuda_query_compute_capability.h"
+#include "docc/target/rocm/rocm.h"
+#include "docc/target/rocm/rocm_data_offloading_node.h"
 #include "docc/target/tenstorrent/tenstorrent_offloading_node.h"
-#include "docc/util/cuda_query_compute_capability.h"
 #include "docc/util/docc_paths.h"
 #include "docc/utils.h"
 #include "sdfg/builder/structured_sdfg_builder.h"
@@ -53,15 +57,11 @@
 #include "sdfg/element.h"
 #include "sdfg/structured_control_flow/return.h"
 #include "sdfg/structured_sdfg.h"
-#include "sdfg/targets/cuda/cuda_arch.h"
-#include "sdfg/targets/cuda/cuda_data_offloading_node.h"
 #include "sdfg/targets/gpu/gpu_map_utils.h"
 #include "sdfg/targets/gpu/passes/lanes_map_predication.h"
 #include "sdfg/targets/gpu/passes/reduction_shared_memory_delinearization.h"
 #include "sdfg/targets/offloading/data_offloading_node.h"
 #include "sdfg/targets/offloading/external_offloading_node.h"
-#include "sdfg/targets/rocm/rocm.h"
-#include "sdfg/targets/rocm/rocm_data_offloading_node.h"
 #include "sdfg/types/function.h"
 #include "sdfg/types/pointer.h"
 #include "sdfg/types/scalar.h"

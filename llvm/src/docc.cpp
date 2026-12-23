@@ -13,8 +13,10 @@
 #include <docc/target/tenstorrent/target.h>
 #endif
 
+#include "docc/target/cuda/target.h"
 #include "docc/target/docc_target.h"
 #include "docc/target/omp/target.h"
+#include "docc/target/rocm/target.h"
 
 #include "docc/utils.h"
 
@@ -44,6 +46,8 @@ void register_sdfg_dispatchers() {
         sdfg::register_opt_plugins(context);
         docc::target::register_builtin_targets(context);
         docc::target::omp::register_plugin(context);
+        docc::target::cuda::register_plugin(context);
+        docc::target::rocm::register_plugin(context);
 #ifdef DOCC_BUILD_TARGET_TENSTORRENT
         docc::target::tenstorrent::register_plugin(context);
 #endif

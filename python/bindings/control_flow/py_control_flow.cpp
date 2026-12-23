@@ -15,13 +15,13 @@
 #include <sdfg/structured_control_flow/structured_loop.h>
 #include <sdfg/structured_control_flow/while.h>
 
+#include <docc/target/cuda/cuda.h>
+#include <docc/target/rocm/rocm.h>
 #include <sdfg/symbolic/symbolic.h>
-#include <sdfg/targets/cuda/cuda.h>
 #include <sdfg/targets/gpu/gpu_offload_schedule_type.h>
 #include <sdfg/targets/offloading/data_offloading_node.h>
-#include <sdfg/targets/rocm/rocm.h>
 
-#include "sdfg/targets/rocm/rocm_arch.h"
+#include "docc/target/rocm/rocm_arch.h"
 
 using namespace sdfg::structured_control_flow;
 

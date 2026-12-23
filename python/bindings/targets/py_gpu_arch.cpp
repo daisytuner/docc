@@ -1,7 +1,7 @@
 #include "py_gpu_arch.h"
-#include <sdfg/targets/cuda/cuda_arch.h>
+#include <docc/target/cuda/cuda_arch.h>
+#include <docc/target/rocm/rocm_arch.h>
 #include <sdfg/targets/gpu/gpu_mma_fragment.h>
-#include <sdfg/targets/rocm/rocm_arch.h>
 
 // Attached after ScheduleType is registered: ScheduleType.rocm_offload takes a GpuArch, so GpuArch is registered first.
 void register_gpu_arch_schedule_lookup(py::module& m) {

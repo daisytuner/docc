@@ -31,7 +31,6 @@
 #include <sdfg/codegen/dispatchers/node_dispatcher_registry.h>
 #include <sdfg/optimization_report/optimization_report.h>
 #include <sdfg/plugins/plugins.h>
-#include <sdfg/targets/cuda/plugin.h>
 
 #include <cstdlib>
 #include <memory>

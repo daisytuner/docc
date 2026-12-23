@@ -115,37 +115,6 @@ set(SOURCE_FILES
     src/scheduling/target_scheduling.cpp
     src/targets/offloading/external_offloading_node.cpp
     src/targets/offloading/utils.cpp
-    src/targets/cuda/blas/batched_gemm.cpp
-    src/targets/cuda/blas/dot.cpp
-    src/targets/cuda/blas/gemm.cpp
-    src/targets/cuda/blas/utils.cpp
-    src/targets/cuda/codegen/cuda_language_extension.cpp
-    src/targets/cuda/cuda_arch.cpp
-    src/targets/cuda/cuda.cpp
-    src/targets/cuda/cuda_data_offloading_node.cpp
-    src/targets/cuda/cuda_map_dispatcher.cpp
-    src/targets/cuda/cuda_mma_fragment_dispatcher.cpp
-    src/targets/cuda/cuda_offload_dispatcher_strategy.cpp
-    src/targets/cuda/cuda_offload_scheduler.cpp
-    src/targets/cuda/cuda_reduce_dispatcher.cpp
-    src/targets/cuda/math/tensor/batched_matmul_expander.cpp
-    src/targets/cuda/math/tensor/concat_expander.cpp
-    src/targets/cuda/math/tensor/softmax.cpp
-    src/targets/cuda/passes/cuda_control_flow_offload_pass.cpp
-    src/targets/cuda/passes/cuda_library_node_expansion_pass.cpp
-    src/targets/cuda/passes/cuda_library_node_rewriter_pass.cpp
-    src/targets/cuda/passes/cuda_library_node_transfer_extraction_pass.cpp
-    src/targets/cuda/plugin.cpp
-    src/targets/cuda/stdlib/memcpy.cpp
-    src/targets/cuda/stdlib/memset.cpp
-    src/targets/cuda/tiles/pipeline_node.cpp
-    src/targets/cuda/tiles/tile_copy_node.cpp
-    src/targets/cuda/transformations/cublas_data_transfer_extraction.cpp
-    src/targets/cuda/transformations/cuda_offload_transform.cpp
-    src/targets/cuda/transformations/cuda_parallelize_nested_map.cpp
-    src/targets/cuda/transformations/cuda_softmax_data_transfer_extraction.cpp
-    src/targets/cuda/transformations/cuda_stdlib_data_transfer_extraction.cpp
-    src/targets/cuda/transformations/cuda_transform.cpp
     src/targets/gpu/barrier_local_node_dispatcher.cpp
     src/targets/gpu/gpu_arch.cpp
     src/targets/gpu/gpu_map_utils.cpp
@@ -176,37 +145,6 @@ set(SOURCE_FILES
     src/targets/gpu/transformations/gpu_mma_einsum_transform.cpp
     src/targets/gpu/transformations/gpu_mma_interleave.cpp
     src/targets/gpu/transformations/gpu_offload_nested_loop.cpp
-    src/targets/rocm/blas/batched_gemm.cpp
-    src/targets/rocm/blas/dot.cpp
-    src/targets/rocm/blas/gemm.cpp
-    src/targets/rocm/blas/utils.cpp
-    src/targets/rocm/codegen/rocm_language_extension.cpp
-    src/targets/rocm/math/tensor/batched_matmul_expander.cpp
-    src/targets/rocm/math/tensor/concat_expander.cpp
-    src/targets/rocm/passes/rocm_control_flow_offload_pass.cpp
-    src/targets/rocm/passes/rocm_library_node_expansion_pass.cpp
-    src/targets/rocm/passes/rocm_library_node_rewriter_pass.cpp
-    src/targets/rocm/passes/rocm_library_node_transfer_extraction_pass.cpp
-    src/targets/rocm/plugin.cpp
-    src/targets/rocm/rocm_arch.cpp
-    src/targets/rocm/rocm.cpp
-    src/targets/rocm/rocm_data_offloading_node.cpp
-    src/targets/rocm/rocm_map_dispatcher.cpp
-    src/targets/rocm/rocm_mma_bare_dispatcher.cpp
-    src/targets/rocm/rocm_mma_fragment_dispatcher.cpp
-    src/targets/rocm/rocm_offload_dispatcher_strategy.cpp
-    src/targets/rocm/rocm_offload_scheduler.cpp
-    src/targets/rocm/rocm_reduce_dispatcher.cpp
-    src/targets/rocm/stdlib/memcpy.cpp
-    src/targets/rocm/stdlib/memset.cpp
-    src/targets/rocm/tiles/pipeline_node.cpp
-    src/targets/rocm/tiles/tile_copy_node.cpp
-    src/targets/rocm/transformations/rocblas_data_transfer_extraction.cpp
-    src/targets/rocm/transformations/rocm_mma_transform.cpp
-    src/targets/rocm/transformations/rocm_offload_transform.cpp
-    src/targets/rocm/transformations/rocm_parallelize_nested_map.cpp
-    src/targets/rocm/transformations/rocm_stdlib_data_transfer_extraction.cpp
-    src/targets/rocm/transformations/rocm_transform.cpp
     src/transformations/offloading/offload_transform.cpp
     src/transformations/register_transformations.cpp
     src/transformations/stream_k.cpp
@@ -306,8 +244,3 @@ target_compile_definitions(docc_test_support INTERFACE
     DOCC_TEST_RTL_INCLUDE="${CMAKE_CURRENT_SOURCE_DIR}/../rtl/include"
     DOCC_TEST_CXX_HAS_BF16=$<BOOL:${DOCC_TEST_CXX_HAS_BF16}>
 )
-
-if(SDFG_BUILD_TESTS)
-    set(INSTALL_GTEST OFF)
-    add_subdirectory(tests)
-endif()

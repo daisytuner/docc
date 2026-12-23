@@ -1,5 +1,8 @@
 #include <gtest/gtest.h>
 
+#include "docc/target/rocm/rocm.h"
+#include "docc/target/rocm/rocm_arch.h"
+#include "docc/target/rocm/rocm_offload_dispatcher_strategy.h"
 #include "sdfg/analysis/analysis.h"
 #include "sdfg/builder/structured_sdfg_builder.h"
 #include "sdfg/codegen/language_extensions/c_language_extension.h"
@@ -9,9 +12,6 @@
 #include "sdfg/targets/gpu/gpu_map_utils.h"
 #include "sdfg/targets/gpu/gpu_offload_map_dispatcher.h"
 #include "sdfg/targets/gpu/gpu_offload_schedule_type.h"
-#include "sdfg/targets/rocm/rocm.h"
-#include "sdfg/targets/rocm/rocm_arch.h"
-#include "sdfg/targets/rocm/rocm_offload_dispatcher_strategy.h"
 #include "sdfg/tiles/tile.h"
 
 namespace sdfg::gpu {

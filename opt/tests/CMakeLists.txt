@@ -91,24 +91,6 @@ set(TEST_FILES
     passes/redundant_zero_init_elimination_pass_test.cpp
     passes/scalar_promotion_pass_test.cpp
     scheduling/target_scheduling_test.cpp
-    targets/cuda/blas/cublas_test.cpp
-    targets/cuda/cuda_graph_capture_test.cpp
-    targets/cuda/cuda_kernel_test.cpp
-    targets/cuda/cuda_language_extension_test.cpp
-    targets/cuda/cuda_lib_dispatcher_test.cpp
-    targets/cuda/cuda_library_nodes_test.cpp
-    targets/cuda/cuda_offload_reduce_dispatcher_test.cpp
-    targets/cuda/cuda_offload_scheduler_test.cpp
-    targets/cuda/cuda_reduce_dispatcher_test.cpp
-    targets/cuda/passes/cuda_library_node_expand_tests.cpp
-    targets/cuda/passes/cuda_library_node_rewriter_pass_test.cpp
-    targets/cuda/passes/cuda_library_node_transfer_extraction_pass_test.cpp
-    targets/cuda/softmax_dispatcher_test.cpp
-    targets/cuda/transformations/cublas_data_transfer_extraction_test.cpp
-    targets/cuda/transformations/cuda_offload_transform_test.cpp
-    targets/cuda/transformations/cuda_parallelize_nested_map_test.cpp
-    targets/cuda/transformations/cuda_stdlib_data_transfer_extraction_test.cpp
-    targets/cuda/transformations/cuda_transform_im2col_test.cpp
     targets/gpu/gpu_post_schedule_test.cpp
     targets/gpu/gpu_static_storage_test.cpp
     targets/gpu/gpu_stream_setter_link_test.cpp
@@ -120,22 +102,7 @@ set(TEST_FILES
     targets/gpu/transformations/gpu_offload_nested_loop_test.cpp
     targets/gpu/transformations/gpu_tensor_allocation_size_offload_test.cpp
     targets/gpu/wave_convergence_test.cpp
-    targets/rocm/rocm_device_query_test.cpp
     targets/gpu/wave_map_test.cpp
-    targets/rocm/blas/rocblas_test.cpp
-    targets/rocm/passes/rocm_library_node_expand_tests.cpp
-    targets/rocm/passes/rocm_library_node_rewriter_pass_test.cpp
-    targets/rocm/passes/rocm_library_node_transfer_extraction_pass_test.cpp
-    targets/rocm/rocm_language_extension_test.cpp
-    targets/rocm/rocm_library_nodes_test.cpp
-    targets/rocm/rocm_mma_test.cpp
-    targets/rocm/rocm_offload_scheduler_test.cpp
-    targets/rocm/rocm_reduce_dispatcher_test.cpp
-    targets/rocm/transformations/rocblas_data_transfer_extraction_test.cpp
-    targets/rocm/transformations/rocm_offload_transform_test.cpp
-    targets/rocm/transformations/rocm_parallelize_nested_map_test.cpp
-    targets/rocm/transformations/rocm_stdlib_data_transfer_extraction_test.cpp
-    targets/rocm/transformations/rocm_transform_test.cpp
     transformations/nest_annotations_test.cpp
     transformations/redundant_zero_init_elimination_test.cpp
     transformations/stream_k_test.cpp
@@ -150,7 +117,13 @@ target_include_directories(sdfgopt_test PRIVATE ./)
 target_link_libraries(sdfgopt_test gtest_main sdfg::opt)
 # Numeric tests compile generated code with the project's compiler and load it.
 target_link_libraries(sdfgopt_test docc_test_support)
-if(DOCC_BUILD_TARGET_TENSTORRENT)
+if(TARGET docc::target::cuda)
+    target_link_libraries(sdfgopt_test docc::target::cuda)
+endif()
+if(TARGET docc::target::rocm)
+    target_link_libraries(sdfgopt_test docc::target::rocm)
+endif()
+if(TARGET docc::target::tenstorrent)
     target_link_libraries(sdfgopt_test docc::target::tenstorrent)
 endif()
 if(SDFG_ENABLE_COVERAGE)

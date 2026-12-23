@@ -2,6 +2,8 @@
 
 #include <gtest/gtest.h>
 
+#include "docc/target/cuda/cuda.h"
+#include "docc/target/cuda/cuda_data_offloading_node.h"
 #include "sdfg/analysis/analysis.h"
 #include "sdfg/builder/structured_sdfg_builder.h"
 #include "sdfg/codegen/code_generator.h"
@@ -14,8 +16,6 @@
 #include "sdfg/passes/dataflow/dead_data_elimination.h"
 #include "sdfg/structured_control_flow/map.h"
 #include "sdfg/symbolic/symbolic.h"
-#include "sdfg/targets/cuda/cuda.h"
-#include "sdfg/targets/cuda/cuda_data_offloading_node.h"
 #include "sdfg/targets/offloading/data_offloading_node.h"
 #include "sdfg_debug_dump.h"
 

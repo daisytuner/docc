@@ -3,14 +3,14 @@
 #include <string>
 #include <vector>
 
+#include "docc/target/cuda/passes/cuda_library_node_expansion_pass.h"
+#include "docc/target/rocm/passes/rocm_library_node_expansion_pass.h"
 #include "sdfg/analysis/analysis.h"
 #include "sdfg/builder/structured_sdfg_builder.h"
 #include "sdfg/data_flow/library_nodes/math/tensor/embedding_node.h"
 #include "sdfg/passes/dataflow/tensor_to_pointer_conversion.h"
 #include "sdfg/passes/expansion/library_node_expansion_pass.h"
 #include "sdfg/structured_control_flow/map.h"
-#include "sdfg/targets/cuda/passes/cuda_library_node_expansion_pass.h"
-#include "sdfg/targets/rocm/passes/rocm_library_node_expansion_pass.h"
 
 using namespace sdfg;
 

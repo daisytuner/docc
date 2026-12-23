@@ -1,5 +1,10 @@
 #include <gtest/gtest.h>
 
+#include "docc/target/cuda/cuda.h"
+#include "docc/target/cuda/cuda_data_offloading_node.h"
+#include "docc/target/cuda/cuda_offload_scheduler.h"
+#include "docc/target/rocm/rocm.h"
+#include "docc/target/rocm/rocm_offload_scheduler.h"
 #include "sdfg/analysis/analysis.h"
 #include "sdfg/analysis/loop_analysis.h"
 #include "sdfg/builder/structured_sdfg_builder.h"
@@ -7,11 +12,6 @@
 #include "sdfg/data_flow/library_nodes/stdlib/memset.h"
 #include "sdfg/scheduling/loops/loop_scheduling_pass.h"
 #include "sdfg/structured_control_flow/map.h"
-#include "sdfg/targets/cuda/cuda.h"
-#include "sdfg/targets/cuda/cuda_data_offloading_node.h"
-#include "sdfg/targets/cuda/cuda_offload_scheduler.h"
-#include "sdfg/targets/rocm/rocm.h"
-#include "sdfg/targets/rocm/rocm_offload_scheduler.h"
 
 using namespace sdfg;
 

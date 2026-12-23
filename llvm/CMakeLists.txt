@@ -43,6 +43,12 @@ endif()
 if(NOT TARGET docc::target::omp)
     find_package(docc-target-omp CONFIG REQUIRED)
 endif()
+if(NOT TARGET docc::target::cuda)
+    find_package(docc-target-cuda CONFIG REQUIRED)
+endif()
+if(NOT TARGET docc::target::rocm)
+    find_package(docc-target-rocm CONFIG REQUIRED)
+endif()
 
 # LLVM dependency
 find_package(LLVM 21.1 REQUIRED CONFIG)
@@ -115,6 +121,8 @@ if(DOCC_BUILD_TARGET_TENSTORRENT)
             docc::rpc
             docc::target::tenstorrent
             docc::target::omp
+            docc::target::cuda
+            docc::target::rocm
             docc::c-compile
             LLVM
     )
@@ -127,6 +135,8 @@ else()
             docc::opt
             docc::rpc
             docc::target::omp
+            docc::target::cuda
+            docc::target::rocm
             docc::c-compile
             LLVM
     )
@@ -161,6 +171,8 @@ target_link_libraries(
         docc::rpc
         docc::target::tenstorrent
         docc::target::omp
+        docc::target::cuda
+        docc::target::rocm
         docc::c-compile
 )
 target_compile_options(docc_llvm_pass_internal PUBLIC -fexceptions)

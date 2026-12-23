@@ -9,6 +9,8 @@
 #include <gtest/gtest.h>
 #include <type_traits>
 
+#include "docc/target/cuda/cuda.h"
+#include "docc/target/rocm/rocm.h"
 #include "sdfg/analysis/analysis.h"
 #include "sdfg/builder/structured_sdfg_builder.h"
 #include "sdfg/memory/reaching_definitions.h"
@@ -17,9 +19,7 @@
 #include "sdfg/structured_control_flow/sequence.h"
 #include "sdfg/structured_control_flow/structured_loop.h"
 #include "sdfg/symbolic/symbolic.h"
-#include "sdfg/targets/cuda/cuda.h"
 #include "sdfg/targets/gpu/gpu_offload_schedule_type.h"
-#include "sdfg/targets/rocm/rocm.h"
 #include "sdfg/types/pointer.h"
 #include "sdfg/types/scalar.h"
 

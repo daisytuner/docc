@@ -1,7 +1,4 @@
 #include "docc/target/omp/target.h"
-
-#include <memory>
-
 #include "docc/compile/src_file_compiler_builder.h"
 #include "docc/target/docc_target.h"
 #include "docc/target/omp/codegen/omp_map_dispatcher.h"

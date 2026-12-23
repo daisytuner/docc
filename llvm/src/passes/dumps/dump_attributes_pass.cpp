@@ -9,6 +9,7 @@
 
 #include "docc/analysis/attributes.h"
 #include "docc/analysis/sdfg_registry.h"
+#include "docc/target/cuda/cuda_data_offloading_node.h"
 #include "docc/target/tenstorrent/tenstorrent_offloading_node.h"
 #include "docc/utils.h"
 #include "sdfg/data_flow/access_node.h"
@@ -22,7 +23,6 @@
 #include "sdfg/structured_control_flow/block.h"
 #include "sdfg/structured_control_flow/return.h"
 #include "sdfg/symbolic/symbolic.h"
-#include "sdfg/targets/cuda/cuda_data_offloading_node.h"
 #include "sdfg/targets/offloading/external_offloading_node.h"
 #include "sdfg/types/type.h"
 #include "symengine/symengine_rcp.h"
