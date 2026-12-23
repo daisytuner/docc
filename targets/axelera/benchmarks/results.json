@@ -1,0 +1,187 @@
+{
+ "rms_norm": [
+  {
+   "implementation": "axelera rms_norm_dpu_reduce",
+   "cores": 1,
+   "us": 88.910625,
+   "roundings": 2.287372199048047,
+   "traffic": null
+  },
+  {
+   "implementation": "docc",
+   "cores": 1,
+   "us": 99.53625,
+   "roundings": 2.3807192179600785,
+   "traffic": {
+    "bound_ddr": 1052672,
+    "bound_l1": 1052672,
+    "planned": 1052672,
+    "ddr": 1052672,
+    "l1": 1052672
+   }
+  },
+  {
+   "implementation": "docc",
+   "cores": 2,
+   "us": 82.06062499999999,
+   "roundings": 2.3807192179600785,
+   "traffic": {
+    "bound_ddr": 1052672,
+    "bound_l1": 1052672,
+    "planned": 1056768,
+    "ddr": 1056768,
+    "l1": 1056768
+   }
+  }
+ ],
+ "layer_norm": [
+  {
+   "implementation": "axelera layer_norm_dpu_reduce",
+   "cores": 1,
+   "us": 100.9475,
+   "roundings": 3.540133484359773,
+   "traffic": null
+  },
+  {
+   "implementation": "docc",
+   "cores": 1,
+   "us": 124.26625,
+   "roundings": 3.426684506177147,
+   "traffic": {
+    "bound_ddr": 1056768,
+    "bound_l1": 1056768,
+    "planned": 1056768,
+    "ddr": 1056768,
+    "l1": 1056768
+   }
+  },
+  {
+   "implementation": "docc",
+   "cores": 2,
+   "us": 95.1675,
+   "roundings": 3.426684506177147,
+   "traffic": {
+    "bound_ddr": 1056768,
+    "bound_l1": 1056768,
+    "planned": 1064960,
+    "ddr": 1064960,
+    "l1": 1064960
+   }
+  }
+ ],
+ "linear": [
+  {
+   "implementation": "axelera quantize + quantized_matmul_activation",
+   "cores": 1,
+   "us": 78.48937500000001,
+   "roundings": 26.215289235998885,
+   "traffic": null
+  },
+  {
+   "implementation": "docc ozaki1:2",
+   "cores": 1,
+   "us": 1132.8174999999999,
+   "roundings": 3.1516506598719185,
+   "traffic": {
+    "bound_ddr": 1572864,
+    "bound_l1": 1572864,
+    "planned": 1572864,
+    "ddr": 1572864,
+    "l1": 2625536
+   }
+  },
+  {
+   "implementation": "docc ozaki1:2",
+   "cores": 2,
+   "us": 1957.473125,
+   "roundings": 3.1516506598719185,
+   "traffic": {
+    "bound_ddr": 1572864,
+    "bound_l1": 1572864,
+    "planned": 2621440,
+    "ddr": 1572864,
+    "l1": 3151872
+   }
+  },
+  {
+   "implementation": "docc int8",
+   "cores": 1,
+   "us": 586.1525,
+   "roundings": 24.479871801249672,
+   "traffic": {
+    "bound_ddr": 1572864,
+    "bound_l1": 1572864,
+    "planned": 1572864,
+    "ddr": 1572864,
+    "l1": 1572864
+   }
+  },
+  {
+   "implementation": "docc int8",
+   "cores": 2,
+   "us": 1255.6850000000002,
+   "roundings": 24.479871801249672,
+   "traffic": {
+    "bound_ddr": 1572864,
+    "bound_l1": 1572864,
+    "planned": 3418112,
+    "ddr": 1572864,
+    "l1": 2365440
+   }
+  }
+ ],
+ "linear_prepared": [
+  {
+   "implementation": "docc torch, prepared ozaki1:2",
+   "cores": 1,
+   "us": 240.29874999999998,
+   "roundings": 4.454634026211186,
+   "traffic": {
+    "bound_ddr": 1572864,
+    "bound_l1": 1572864,
+    "planned": 1050624,
+    "ddr": 1050624,
+    "l1": 1050624
+   }
+  },
+  {
+   "implementation": "docc torch, prepared ozaki1:2",
+   "cores": 2,
+   "us": 190.563125,
+   "roundings": 4.454634026211186,
+   "traffic": {
+    "bound_ddr": 1572864,
+    "bound_l1": 1572864,
+    "planned": 1576960,
+    "ddr": 1576960,
+    "l1": 1576960
+   }
+  },
+  {
+   "implementation": "docc torch, prepared ozaki1:1 (int8)",
+   "cores": 1,
+   "us": 126.749375,
+   "roundings": 24.024044183441724,
+   "traffic": {
+    "bound_ddr": 1572864,
+    "bound_l1": 1572864,
+    "planned": 788480,
+    "ddr": 788480,
+    "l1": 788480
+   }
+  },
+  {
+   "implementation": "docc torch, prepared ozaki1:1 (int8)",
+   "cores": 2,
+   "us": 110.40312499999999,
+   "roundings": 24.024044183441724,
+   "traffic": {
+    "bound_ddr": 1572864,
+    "bound_l1": 1572864,
+    "planned": 1052672,
+    "ddr": 1052672,
+    "l1": 1052672
+   }
+  }
+ ]
+}

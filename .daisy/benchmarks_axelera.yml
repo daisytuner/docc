@@ -1,0 +1,162 @@
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    types: [opened, reopened, synchronize]
+
+parameters:
+  timeout: 180
+  docc_version: ~
+  docc_telemetry: true
+  accelerator: axelera_metis
+
+steps:
+  dependencies: |
+    apt-get install -y python3-venv pciutils kmod curl lsb-release
+    update-pciids || true
+
+    # The runner can only pass /dev/metis-0-1-0 (no ':' allowed), but the runtime only
+    # recognizes the udev name /dev/metis-0:1:0.
+    for dev in /dev/metis-*-*-*; do
+      [ -c "$dev" ] || continue
+      name=$(basename "$dev")
+      ln -sf "$name" "/dev/$(echo "$name" | sed -E 's/-([0-9]+)-([0-9]+)$/:\1:\2/')"
+    done
+
+    # Axelera environment
+    python3 -m venv venv
+    . venv/bin/activate
+
+    # Pinned: the runtime must match the runner's kernel driver (1.7.16, which 1.10 no longer supports).
+    pip install --extra-index-url https://software.axelera.ai/artifactory/api/pypi/axelera-pypi/simple axelera-rt==1.9.0 "axelera-devkit[all]==1.9.0"
+    axdevice
+
+  build: |
+    . venv/bin/activate
+    pip install pybind11 build scikit-build-core pytest scipy
+    # docc builds the Axelera target with it (DOCC_BUILD_TARGET_AXELERA).
+    pip install --no-build-isolation -e python/ -Ccmake.define.CMAKE_POLICY_VERSION_MINIMUM=3.5
+    pip install --no-deps pytorch/
+
+  unit_tests: |
+    . venv/bin/activate
+    cd targets/axelera/python/tests
+    python -m pytest -q -rs codegen ops dataflow models
+    cd -
+
+  integration_tests: |
+    . venv/bin/activate
+    python -m pytest -q targets/axelera/benchmarks/test_npbench.py
+
+  run:
+    atax:
+      # The command writes the mean time of warm kernel calls (see targets/axelera/benchmarks/npbench.py), as the gym CLI does.
+      mode: "manual"
+      measurements: 1
+      variants:
+        numpy:
+          command: venv/bin/python3 targets/axelera/benchmarks/npbench.py polybench/atax --benchmark --numpy --size smoke --runs 1
+          tags: { framework: numpy, device: cpu, model: openmp, precision: double, baseline: true, suite: npbench, size: smoke }
+        docc:
+          command: venv/bin/python3 targets/axelera/benchmarks/npbench.py polybench/atax --benchmark --size smoke --runs 1 --output targets/axelera/benchmarks/npbench-results/daisy/atax
+          tags: { framework: docc, device: npu, model: axelera, precision: float, suite: npbench, size: smoke }
+    bicg:
+      # The command writes the mean time of warm kernel calls (see targets/axelera/benchmarks/npbench.py), as the gym CLI does.
+      mode: "manual"
+      measurements: 1
+      variants:
+        numpy:
+          command: venv/bin/python3 targets/axelera/benchmarks/npbench.py polybench/bicg --benchmark --numpy --size smoke --runs 1
+          tags: { framework: numpy, device: cpu, model: openmp, precision: double, baseline: true, suite: npbench, size: smoke }
+        docc:
+          command: venv/bin/python3 targets/axelera/benchmarks/npbench.py polybench/bicg --benchmark --size smoke --runs 1 --output targets/axelera/benchmarks/npbench-results/daisy/bicg
+          tags: { framework: docc, device: npu, model: axelera, precision: float, suite: npbench, size: smoke }
+    gesummv:
+      # The command writes the mean time of warm kernel calls (see targets/axelera/benchmarks/npbench.py), as the gym CLI does.
+      mode: "manual"
+      measurements: 1
+      variants:
+        numpy:
+          command: venv/bin/python3 targets/axelera/benchmarks/npbench.py polybench/gesummv --benchmark --numpy --size smoke --runs 1
+          tags: { framework: numpy, device: cpu, model: openmp, precision: double, baseline: true, suite: npbench, size: smoke }
+        docc:
+          command: venv/bin/python3 targets/axelera/benchmarks/npbench.py polybench/gesummv --benchmark --size smoke --runs 1 --output targets/axelera/benchmarks/npbench-results/daisy/gesummv
+          tags: { framework: docc, device: npu, model: axelera, precision: float, suite: npbench, size: smoke }
+    mvt:
+      # The command writes the mean time of warm kernel calls (see targets/axelera/benchmarks/npbench.py), as the gym CLI does.
+      mode: "manual"
+      measurements: 1
+      variants:
+        numpy:
+          command: venv/bin/python3 targets/axelera/benchmarks/npbench.py polybench/mvt --benchmark --numpy --size smoke --runs 1
+          tags: { framework: numpy, device: cpu, model: openmp, precision: double, baseline: true, suite: npbench, size: smoke }
+        docc:
+          command: venv/bin/python3 targets/axelera/benchmarks/npbench.py polybench/mvt --benchmark --size smoke --runs 1 --output targets/axelera/benchmarks/npbench-results/daisy/mvt
+          tags: { framework: docc, device: npu, model: axelera, precision: float, suite: npbench, size: smoke }
+    gemm:
+      # The command writes the mean time of warm kernel calls (see targets/axelera/benchmarks/npbench.py), as the gym CLI does.
+      mode: "manual"
+      measurements: 1
+      variants:
+        numpy:
+          command: venv/bin/python3 targets/axelera/benchmarks/npbench.py polybench/gemm --benchmark --numpy --size smoke --runs 1
+          tags: { framework: numpy, device: cpu, model: openmp, precision: double, baseline: true, suite: npbench, size: smoke }
+        docc:
+          command: venv/bin/python3 targets/axelera/benchmarks/npbench.py polybench/gemm --benchmark --size smoke --runs 1 --output targets/axelera/benchmarks/npbench-results/daisy/gemm
+          tags: { framework: docc, device: npu, model: axelera, precision: float, suite: npbench, size: smoke }
+    k2mm:
+      # The command writes the mean time of warm kernel calls (see targets/axelera/benchmarks/npbench.py), as the gym CLI does.
+      mode: "manual"
+      measurements: 1
+      variants:
+        numpy:
+          command: venv/bin/python3 targets/axelera/benchmarks/npbench.py polybench/k2mm --benchmark --numpy --size smoke --runs 1
+          tags: { framework: numpy, device: cpu, model: openmp, precision: double, baseline: true, suite: npbench, size: smoke }
+        docc:
+          command: venv/bin/python3 targets/axelera/benchmarks/npbench.py polybench/k2mm --benchmark --size smoke --runs 1 --output targets/axelera/benchmarks/npbench-results/daisy/k2mm
+          tags: { framework: docc, device: npu, model: axelera, precision: float, suite: npbench, size: smoke }
+    k3mm:
+      # The command writes the mean time of warm kernel calls (see targets/axelera/benchmarks/npbench.py), as the gym CLI does.
+      mode: "manual"
+      measurements: 1
+      variants:
+        numpy:
+          command: venv/bin/python3 targets/axelera/benchmarks/npbench.py polybench/k3mm --benchmark --numpy --size smoke --runs 1
+          tags: { framework: numpy, device: cpu, model: openmp, precision: double, baseline: true, suite: npbench, size: smoke }
+        docc:
+          command: venv/bin/python3 targets/axelera/benchmarks/npbench.py polybench/k3mm --benchmark --size smoke --runs 1 --output targets/axelera/benchmarks/npbench-results/daisy/k3mm
+          tags: { framework: docc, device: npu, model: axelera, precision: float, suite: npbench, size: smoke }
+    gemver:
+      # The command writes the mean time of warm kernel calls (see targets/axelera/benchmarks/npbench.py), as the gym CLI does.
+      mode: "manual"
+      measurements: 1
+      variants:
+        numpy:
+          command: venv/bin/python3 targets/axelera/benchmarks/npbench.py polybench/gemver --benchmark --numpy --size smoke --runs 1
+          tags: { framework: numpy, device: cpu, model: openmp, precision: double, baseline: true, suite: npbench, size: smoke }
+        docc:
+          command: venv/bin/python3 targets/axelera/benchmarks/npbench.py polybench/gemver --benchmark --size smoke --runs 1 --output targets/axelera/benchmarks/npbench-results/daisy/gemver
+          tags: { framework: docc, device: npu, model: axelera, precision: float, suite: npbench, size: smoke }
+    jacobi_2d:
+      # The command writes the mean time of warm kernel calls (see targets/axelera/benchmarks/npbench.py), as the gym CLI does.
+      mode: "manual"
+      measurements: 1
+      variants:
+        numpy:
+          command: venv/bin/python3 targets/axelera/benchmarks/npbench.py polybench/jacobi_2d --benchmark --numpy --size smoke --runs 1
+          tags: { framework: numpy, device: cpu, model: openmp, precision: double, baseline: true, suite: npbench, size: smoke }
+        docc:
+          command: venv/bin/python3 targets/axelera/benchmarks/npbench.py polybench/jacobi_2d --benchmark --size smoke --runs 1 --output targets/axelera/benchmarks/npbench-results/daisy/jacobi_2d
+          tags: { framework: docc, device: npu, model: axelera, precision: float, suite: npbench, size: smoke }
+    fdtd_2d:
+      # The command writes the mean time of warm kernel calls (see targets/axelera/benchmarks/npbench.py), as the gym CLI does.
+      mode: "manual"
+      measurements: 1
+      variants:
+        numpy:
+          command: venv/bin/python3 targets/axelera/benchmarks/npbench.py polybench/fdtd_2d --benchmark --numpy --size smoke --runs 1
+          tags: { framework: numpy, device: cpu, model: openmp, precision: double, baseline: true, suite: npbench, size: smoke }
+        docc:
+          command: venv/bin/python3 targets/axelera/benchmarks/npbench.py polybench/fdtd_2d --benchmark --size smoke --runs 1 --output targets/axelera/benchmarks/npbench-results/daisy/fdtd_2d
+          tags: { framework: docc, device: npu, model: axelera, precision: float, suite: npbench, size: smoke }

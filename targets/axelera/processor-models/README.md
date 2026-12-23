@@ -30,7 +30,7 @@ float type, so `fp32` is the peak of all float programs; matmuls run on the MVM 
 
 ## Metis
 
-Written by docc-axelera's `benchmark/calibrate.py` (`--arch metis`) on one card at 800 MHz, from the
+Written by [calibrate.py](../benchmarks/calibrate.py) (`--arch metis`) on one card at 800 MHz, from the
 AI cores' cycle counters (without the host or PCIe). The script needs only the Voyager SDK, not docc, so it can
 calibrate the model of another generation on its card too (see [Adding a generation](#adding-a-generation)).
 
