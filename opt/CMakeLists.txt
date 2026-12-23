@@ -164,6 +164,7 @@ set(SOURCE_FILES
     src/targets/gpu/gpu_reduce_layout.cpp
     src/targets/gpu/gpu_tile_arrival_node.cpp
     src/targets/gpu/gpu_wave_barrier_node.cpp
+    src/targets/gpu/math/tensor/concat_expander.cpp
     src/targets/gpu/math/tensor/conv_expander.cpp
     src/targets/gpu/passes/gpu_nested_offload_pass.cpp
     src/targets/gpu/passes/gpu_nested_parallelization_pass.cpp
