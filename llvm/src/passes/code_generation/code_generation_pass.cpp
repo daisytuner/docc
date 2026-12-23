@@ -51,13 +51,13 @@
 #include "sdfg/data_flow/library_nodes/stdlib/memcpy.h"
 #include "sdfg/data_flow/library_nodes/stdlib/memmove.h"
 #include "sdfg/element.h"
-#include "sdfg/passes/offloading/lanes_map_predication.h"
-#include "sdfg/passes/offloading/reduction_shared_memory_delinearization.h"
 #include "sdfg/structured_control_flow/return.h"
 #include "sdfg/structured_sdfg.h"
 #include "sdfg/targets/cuda/cuda_arch.h"
 #include "sdfg/targets/cuda/cuda_data_offloading_node.h"
 #include "sdfg/targets/gpu/gpu_map_utils.h"
+#include "sdfg/targets/gpu/passes/lanes_map_predication.h"
+#include "sdfg/targets/gpu/passes/reduction_shared_memory_delinearization.h"
 #include "sdfg/targets/offloading/data_offloading_node.h"
 #include "sdfg/targets/offloading/external_offloading_node.h"
 #include "sdfg/targets/rocm/rocm.h"
@@ -143,8 +143,8 @@ void add_schedule_type_specific_linker_args(const ScheduleType& schedule_type, s
     }
 }
 
-static std::optional<sdfg::gpu::cuda::CudaComputeCapability> cuda_select_compute_cap() {
-    auto caps = sdfg::gpu::cuda::query_cuda_compute_capabilities();
+static std::optional<sdfg::cuda::CudaComputeCapability> cuda_select_compute_cap() {
+    auto caps = sdfg::cuda::query_cuda_compute_capabilities();
 
     if (!caps.empty()) {
         auto& first = caps.front();
@@ -399,9 +399,9 @@ bool CodeGenerationPass::generate_code(
 
         // Finalize each split graph before instrumentation and code generation.
         sdfg::builder::StructuredSDFGBuilder builder(*part_sdfg);
-        sdfg::passes::ReductionSharedMemoryDelinearization reduction_buffers;
+        sdfg::gpu::ReductionSharedMemoryDelinearization reduction_buffers;
         reduction_buffers.run(builder, analysis_manager);
-        sdfg::passes::LanesMapPredication lanes_predication;
+        sdfg::gpu::LanesMapPredication lanes_predication;
         lanes_predication.run(builder, analysis_manager);
 
         // Determine instrumentation plan

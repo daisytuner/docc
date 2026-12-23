@@ -2,7 +2,9 @@
 
 #include "sdfg/targets/rocm/rocm.h"
 
-namespace sdfg::gpu::rocm {
+namespace sdfg::rocm {
+
+using namespace sdfg::gpu;
 
 std::optional<std::pair<std::string, std::string>> RocmMmaFragmentStrategy::fragment_element_coords(
     MmaFragmentType frag_type, const MmaBlockSize& block_size, const std::string& idx, std::string& condition
@@ -101,4 +103,4 @@ void RocmMmaFragmentStrategy::emit_eltwise(
     out.stream << "}" << std::endl;
 }
 
-} // namespace sdfg::gpu::rocm
+} // namespace sdfg::rocm

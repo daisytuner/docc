@@ -12,7 +12,7 @@
 #include "sdfg/types/scalar.h"
 
 namespace sdfg {
-namespace offloading {
+namespace rocm {
 
 bool RocmBatchedMatMulExpander::
     expand(builder::StructuredSDFGBuilder& builder, analysis::AnalysisManager& analysis_manager) {
@@ -184,5 +184,5 @@ bool RocmBatchedMatMulExpander::
     return true;
 }
 
-} // namespace offloading
+} // namespace rocm
 } // namespace sdfg

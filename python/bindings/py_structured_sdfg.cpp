@@ -39,10 +39,7 @@
 #include <sdfg/passes/dot_expansion_pass.h>
 #include <sdfg/passes/memory/buffer_forwarding_pass.h>
 #include <sdfg/passes/memory/scalar_replacement.h>
-#include <sdfg/passes/offloading/cuda_library_node_rewriter_pass.h>
 #include <sdfg/passes/offloading/device_buffer_reuse_pass.h>
-#include <sdfg/passes/offloading/lanes_map_predication.h>
-#include <sdfg/passes/offloading/reduction_shared_memory_delinearization.h>
 #include <sdfg/passes/pipeline.h>
 #include <sdfg/passes/rpc/rpc_scheduling_pass.h>
 #include <sdfg/passes/structured_control_flow/common_assignment_elimination.h>
@@ -57,6 +54,9 @@
 #include <sdfg/scheduling/loops/loop_scheduling_pass.h>
 #include <sdfg/scheduling/target_scheduling.h>
 #include <sdfg/serializer/json_serializer.h>
+#include <sdfg/targets/cuda/passes/cuda_library_node_rewriter_pass.h>
+#include <sdfg/targets/gpu/passes/lanes_map_predication.h>
+#include <sdfg/targets/gpu/passes/reduction_shared_memory_delinearization.h>
 
 #include <sdfg/helpers/helpers.h>
 #include <sdfg/passes/statistics.h>
@@ -70,9 +70,7 @@
 #include "docc/util/docc_paths.h"
 #include "sdfg/passes/dataflow/tasklet_fusion.h"
 #include "sdfg/passes/memory/tensor_allocation_size_inference.h"
-#include "sdfg/passes/offloading/cuda_library_node_expansion_pass.h"
 #include "sdfg/passes/offloading/data_transfer_minimization_pass.h"
-#include "sdfg/passes/offloading/rocm_library_node_expansion_pass.h"
 #include "sdfg/passes/redundant_load_elimination_pass.h"
 #include "sdfg/passes/redundant_zero_init_elimination_pass.h"
 #include "sdfg/passes/rpc/daisytuner_rpc_context.h"
@@ -80,6 +78,8 @@
 #include "sdfg/passes/schedules/expansion_pass.h"
 #include "sdfg/passes/targets/target_mapping_pass.h"
 #include "sdfg/reordering/passes/loop_fusion/loop_fusion_pass.h"
+#include "sdfg/targets/cuda/passes/cuda_library_node_expansion_pass.h"
+#include "sdfg/targets/rocm/passes/rocm_library_node_expansion_pass.h"
 #include "sdfg/util/offloading_instrumentation_plan.h"
 
 #ifdef DOCC_HAS_TARGET_ET
@@ -647,9 +647,9 @@ std::string PyStructuredSDFG::compile(
     sdfg::builder::StructuredSDFGBuilder builder_opt(*sdfg_);
 
     // Prepare already-scheduled graphs before instrumentation and code generation.
-    sdfg::passes::ReductionSharedMemoryDelinearization reduction_buffers;
+    sdfg::gpu::ReductionSharedMemoryDelinearization reduction_buffers;
     reduction_buffers.run(builder_opt, analysis_manager);
-    sdfg::passes::LanesMapPredication lanes_predication;
+    sdfg::gpu::LanesMapPredication lanes_predication;
     lanes_predication.run(builder_opt, analysis_manager);
 
     // Instrumentation plan
@@ -822,9 +822,9 @@ std::string PyStructuredSDFG::to_cpp() const {
     sdfg::builder::StructuredSDFGBuilder builder(sdfg);
     sdfg::analysis::AnalysisManager analysis_manager(sdfg, options_);
 
-    sdfg::passes::ReductionSharedMemoryDelinearization reduction_buffers;
+    sdfg::gpu::ReductionSharedMemoryDelinearization reduction_buffers;
     reduction_buffers.run(builder, analysis_manager);
-    sdfg::passes::LanesMapPredication lanes_predication;
+    sdfg::gpu::LanesMapPredication lanes_predication;
     lanes_predication.run(builder, analysis_manager);
 
     auto instrumentation_plan = sdfg::codegen::InstrumentationPlan::none(sdfg);

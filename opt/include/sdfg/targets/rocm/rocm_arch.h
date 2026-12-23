@@ -8,14 +8,14 @@
 #include "sdfg/targets/gpu/gpu_arch.h"
 #include "sdfg/types/array.h"
 
-namespace sdfg::gpu::rocm {
+namespace sdfg::rocm {
 
 enum class RocmMmaVariant {
     Fragment = 1, ///< rocwmma fragment path (RocmMmaFragmentStrategy)
     Bare = 2, ///< raw MFMA builtin path (RocmMmaBareStrategy)
 };
 
-struct RocmMmaSupport : public GpuMmaSupport {
+struct RocmMmaSupport : public gpu::GpuMmaSupport {
     const bool base_support;
     const bool f32_support;
     const uint16_t threads_per_mma_block;
@@ -29,13 +29,13 @@ struct RocmMmaSupport : public GpuMmaSupport {
     }
 
     /// The block size Int8 matmuls use by default, at the full Int8 rate.
-    MmaBlockSize int8_block_size() const {
+    gpu::MmaBlockSize int8_block_size() const {
         return {16, 16, int8_block_k};
     }
 
 protected:
-    static constexpr MmaBlockSize DEFAULT_BLOCK_SIZE = {16, 16, 16};
-    static constexpr MmaBlockSize CDNA_BLOCK_SIZE = {32, 32, 8};
+    static constexpr gpu::MmaBlockSize DEFAULT_BLOCK_SIZE = {16, 16, 16};
+    static constexpr gpu::MmaBlockSize CDNA_BLOCK_SIZE = {32, 32, 8};
 
 public:
     static constexpr const char* MMA_FRAGMENT_STORAGE_TYPE = "ROCM_MMA";
@@ -48,43 +48,46 @@ public:
     ) const override;
 
     bool is_valid_block_size(
-        const MmaBlockSize& block_size, types::PrimitiveType input_type, types::PrimitiveType acc_type
+        const gpu::MmaBlockSize& block_size, types::PrimitiveType input_type, types::PrimitiveType acc_type
     ) const override;
 
-    std::optional<GpuMmaTiling> try_get_mma_tiling(
-        const MmaBlockSize& block_size,
-        const BlockCounts* wave_tile_hint,
+    std::optional<gpu::GpuMmaTiling> try_get_mma_tiling(
+        const gpu::MmaBlockSize& block_size,
+        const gpu::BlockCounts* wave_tile_hint,
         const symbolic::MultiExpression& res_shape,
         types::PrimitiveType acc_type,
         bool ceil_counts = false
     ) const;
 
-    std::optional<GpuMmaTiling> get_mma_tiling(
+    std::optional<gpu::GpuMmaTiling> get_mma_tiling(
         const symbolic::MultiExpression& res_shape,
         types::PrimitiveType input_type,
         types::PrimitiveType acc_type,
-        const MmaBlockSize* block_size_hint,
-        const BlockCounts* wave_tile_hint
+        const gpu::MmaBlockSize* block_size_hint,
+        const gpu::BlockCounts* wave_tile_hint
     ) const override;
 
-    std::optional<GpuMmaTiling> get_ragged_mma_tiling(
+    std::optional<gpu::GpuMmaTiling> get_ragged_mma_tiling(
         const symbolic::MultiExpression& padded_shape,
         types::PrimitiveType input_type,
         types::PrimitiveType output_type,
         types::PrimitiveType acc_type,
-        const MmaBlockSize* block_size_hint,
-        const BlockCounts* wave_tile_hint
+        const gpu::MmaBlockSize* block_size_hint,
+        const gpu::BlockCounts* wave_tile_hint
     ) const override;
 
     void set_mma_fragment_storage_type(
-        types::StorageType& storage_type, const GpuMmaTiling& size, MmaFragmentType type, MmaFragmentLayout layout
+        types::StorageType& storage_type,
+        const gpu::GpuMmaTiling& size,
+        gpu::MmaFragmentType type,
+        gpu::MmaFragmentLayout layout
     ) const override;
 
     static bool is_mma_type(const types::StorageType& storage);
 
-    static RocmMmaVariant select_variant(const GpuMmaTiling& tiling);
+    static RocmMmaVariant select_variant(const gpu::GpuMmaTiling& tiling);
 
-    data_flow::ImplementationType get_mma_impl_type(const GpuMmaTiling& tiling) const override;
+    data_flow::ImplementationType get_mma_impl_type(const gpu::GpuMmaTiling& tiling) const override;
 
     void emit_block_frag_type(
         std::ostream& os, const types::StorageType& storage_type, types::PrimitiveType element_type
@@ -92,28 +95,28 @@ public:
 
     static void emit_bare_fragment_decl_type(
         std::ostream& os,
-        MmaFragmentType type,
-        const MmaBlockSize& dims,
-        MmaFragmentLayout layout,
+        gpu::MmaFragmentType type,
+        const gpu::MmaBlockSize& dims,
+        gpu::MmaFragmentLayout layout,
         types::PrimitiveType scalar_type,
         std::optional<std::pair<int, int>> coop_dims
     );
 
     static void emit_block_frag_type(
         std::ostream& os,
-        MmaFragmentType type,
-        const MmaBlockSize& dims,
-        MmaFragmentLayout layout,
+        gpu::MmaFragmentType type,
+        const gpu::MmaBlockSize& dims,
+        gpu::MmaFragmentLayout layout,
         types::PrimitiveType scalar_type,
         std::optional<std::pair<int, int>> coop_dims
     );
 
-    std::vector<MmaBlockSize>
+    std::vector<gpu::MmaBlockSize>
     get_supported_block_sizes(types::PrimitiveType input_type, types::PrimitiveType acc_type) const override;
 };
 
 
-class RocmArch : public GpuArch {
+class RocmArch : public gpu::GpuArch {
     int per_cu_threads_;
     std::string rocm_name_;
     RocmMmaSupport mma_support_;
@@ -199,4 +202,4 @@ const RocmArch* rocm_arch_from_env();
 const RocmArch* rocm_arch_from_available_hardware();
 const RocmArch* rocm_arch_parse(const std::string& name);
 
-} // namespace sdfg::gpu::rocm
+} // namespace sdfg::rocm

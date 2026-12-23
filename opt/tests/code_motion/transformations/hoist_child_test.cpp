@@ -5,6 +5,9 @@
 #include "sdfg/analysis/analysis.h"
 #include "sdfg/builder/structured_sdfg_builder.h"
 #include "sdfg/structured_control_flow/for.h"
+#include "sdfg/tiles/library_nodes/tile_copy_node.h"
+#include "sdfg/tiles/tiled_copy.h"
+#include "sdfg/types/array.h"
 #include "sdfg/types/pointer.h"
 #include "sdfg/types/scalar.h"
 
@@ -149,6 +152,35 @@ TEST(HoistChildTest, LoopThatMayNotRunKeepsTheChild) {
     l.assign("w", std::nullopt, "B", i());
     analysis::AnalysisManager analysis_manager(l.builder.subject());
     EXPECT_FALSE(HoistChild(*l.loop, load).can_be_applied(l.builder, analysis_manager));
+}
+
+TEST(HoistChildTest, InvariantTileCopyMovesBeforeTheLoop) {
+    // for i: L = tile of W; B[i] = L[0]: every iteration copies the same tile into the same buffer.
+    Loop l;
+    auto& builder = l.builder;
+    builder.add_container("L", types::Array(element(), symbolic::integer(4)));
+    auto& copy = builder.add_block(l.loop->root());
+    tiles::TiledCopy plan;
+    plan.src = tiles::Layout({symbolic::integer(4)}, {symbolic::integer(1)}, symbolic::zero());
+    plan.dst = tiles::Layout({symbolic::integer(4)}, {symbolic::integer(1)}, symbolic::zero());
+    auto& node = builder.add_library_node<tiles::TileCopyNode>(
+        copy, DebugInfo(), data_flow::ImplementationType{"DUMMY"}, plan, tiles::CopyDirection::In, 32u
+    );
+    builder.add_computational_memlet(copy, builder.add_access(copy, "L"), node, "_dst", {}, pointer());
+    builder.add_computational_memlet(copy, builder.add_access(copy, "W"), node, "_src", {}, pointer());
+    auto& read = builder.add_block(l.loop->root());
+    auto& tasklet = builder.add_tasklet(read, data_flow::TaskletCode::assign, "_out", {"_in"});
+    builder.add_computational_memlet(
+        read, builder.add_access(read, "L"), tasklet, "_in", {symbolic::zero()}, builder.subject().type("L")
+    );
+    builder.add_computational_memlet(read, tasklet, "_out", builder.add_access(read, "B"), {i()}, pointer());
+    analysis::AnalysisManager analysis_manager(builder.subject());
+    HoistChild hoist(*l.loop, copy);
+    ASSERT_TRUE(hoist.can_be_applied(builder, analysis_manager));
+    hoist.apply(builder, analysis_manager);
+    auto& root = builder.subject().root();
+    ASSERT_EQ(root.size(), 2u);
+    EXPECT_EQ(&root.at(0), &copy);
 }
 
 TEST(HoistChildTest, SerializationRoundTrip) {
