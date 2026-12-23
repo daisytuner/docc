@@ -1,0 +1,110 @@
+{
+    "version": 2,
+    "name": "axelera_metis",
+    "target": "axelera",
+    "topology": {
+        "concurrency": [
+            {
+                "name": "device",
+                "width": 4
+            },
+            {
+                "name": "simd",
+                "width": 64
+            }
+        ],
+        "memories": [
+            {
+                "name": "imc",
+                "scratchpad": true,
+                "size_bytes": 1048576,
+                "owner": "device",
+                "dedicated": "mvm"
+            },
+            {
+                "name": "l1",
+                "size_bytes": 4194304,
+                "level": true,
+                "scratchpad": true,
+                "owner": "device",
+                "transfer_overhead_bytes": 19456
+            },
+            {
+                "name": "l2",
+                "size_bytes": 32309248,
+                "level": true,
+                "scratchpad": true
+            },
+            {
+                "name": "dram",
+                "size_bytes": 0,
+                "level": true
+            }
+        ],
+        "cache_line_bytes": 64,
+        "contraction_units": [
+            {
+                "name": "mvm",
+                "owner": "device",
+                "pipe": "mvm",
+                "einsum": "mk,kn->mn",
+                "precisions": [
+                    {
+                        "input": "int8",
+                        "accumulator": "int32",
+                        "output": "int32"
+                    },
+                    {
+                        "input": "int8",
+                        "accumulator": "int32",
+                        "output": "fp32"
+                    }
+                ],
+                "shapes": [
+                    {
+                        "n": 64,
+                        "k": 64
+                    }
+                ],
+                "operands": [
+                    {
+                        "tier": "l1"
+                    },
+                    {
+                        "tier": "imc",
+                        "stationary": true
+                    },
+                    {
+                        "tier": "l1"
+                    }
+                ]
+            }
+        ]
+    },
+    "calibration": {
+        "compute": {
+            "int8": {
+                "peak_flop": 166943758.7,
+                "pipe": "mvm"
+            },
+            "fp32": {
+                "peak_flop": 204800.0,
+                "pipe": "dpu"
+            }
+        },
+        "memories": {
+            "l1": {
+                "bandwidth": 610783.9
+            },
+            "l2": {
+                "bandwidth": 150879.3
+            },
+            "dram": {
+                "bandwidth": 43454.4
+            }
+        },
+        "memory_saturation_occupancy": 0.0,
+        "launch_overhead": 7.3
+    },
+    "metrics": {}
+}
