@@ -100,8 +100,7 @@ jobs:
           pytest -v -rx rodinia_openmp_test.py
 
       - name: LLVM Tests - Apps (nightly only)
-        # TODO: temporarily also on PRs to validate the miniAMR2 CUDA fix; revert to nightly only
-        if: github.event_name == 'schedule' || github.event_name == 'pull_request'
+        if: github.event_name == 'schedule'
         run: |
           export LLVM_SYMBOLIZER_PATH=$(which llvm-symbolizer-21)
 
@@ -209,8 +208,7 @@ jobs:
           pytest -n 16 --dist=worksteal -v -rx rodinia_openmp_test.py
 
       - name: LLVM Tests - Apps (nightly only)
-        # TODO: temporarily also on PRs to validate the miniAMR2 CUDA fix; revert to nightly only
-        if: github.event_name == 'schedule' || github.event_name == 'pull_request'
+        if: github.event_name == 'schedule'
         run: |
           export LLVM_SYMBOLIZER_PATH=$(which llvm-symbolizer-21)
 
