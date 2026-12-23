@@ -9,7 +9,6 @@
 #include <gtest/gtest.h>
 
 #include "docc/target/cuda/cuda.h"
-#include "docc/target/rocm/transformations/rocm_offload_transform.h"
 #include "sdfg/analysis/analysis.h"
 #include "sdfg/builder/structured_sdfg_builder.h"
 #include "sdfg/data_flow/tasklet.h"
@@ -144,7 +143,7 @@ void expect_schedule_retained(
 template<typename Transform>
 class GPUOffloadSweepTest : public ::testing::Test {};
 
-using OffloadTransforms = ::testing::Types<CUDAOffloadTransform, rocm::ROCMOffloadTransform>;
+using OffloadTransforms = ::testing::Types<CUDAOffloadTransform>;
 TYPED_TEST_SUITE(GPUOffloadSweepTest, OffloadTransforms);
 
 TYPED_TEST(GPUOffloadSweepTest, MarkedLoopsReuseAnalysesDuringSweep) {

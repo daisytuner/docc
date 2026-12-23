@@ -1,6 +1,5 @@
 #include <gtest/gtest.h>
 
-#include "docc/target/cuda/plugin.h"
 #include "sdfg/codegen/dispatchers/node_dispatcher_registry.h"
 #include "sdfg/serializer/json_serializer.h"
 
