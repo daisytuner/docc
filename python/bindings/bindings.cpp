@@ -59,6 +59,10 @@
 #include <docc/target/et/target.h>
 #endif
 #include <docc/target/tenstorrent/target.h>
+#ifdef DOCC_HAS_TARGET_AXELERA
+#include <docc/target/axelera/target.h>
+#include "targets/py_axelera.h"
+#endif
 #include "boost/stacktrace/stacktrace.hpp"
 
 namespace py = pybind11;
@@ -104,6 +108,9 @@ PYBIND11_MODULE(_sdfg, m) {
     docc::target::et::register_plugin(docc_context);
 #endif
     docc::target::tenstorrent::register_plugin(docc_context);
+#ifdef DOCC_HAS_TARGET_AXELERA
+    docc::target::axelera::register_plugin(docc_context);
+#endif
 
     // Discovery: enumerate registered options so the frontend (DoccOptions)
     // can accept and validate them without hardcoding each one.
@@ -248,6 +255,9 @@ PYBIND11_MODULE(_sdfg, m) {
         .def_readwrite<>("options", &docc::target::TargetOptions::options);
 
     register_gpu_arch(m, docc_context);
+#ifdef DOCC_HAS_TARGET_AXELERA
+    register_axelera(m);
+#endif
     register_data_flow_node(m);
     register_tasklet(m);
     register_code_node(m);
