@@ -776,7 +776,7 @@ void LayoutAnalysis::merge_scope_layouts(
             for (const auto& sym : symbolic::atoms(index)) {
                 auto& name = sym->get_name();
                 if (!excluded_indvars.contains(sym) && !data_dependent.contains(name) &&
-                    assumptions_analysis.is_written(name) && sdfg_.type(name).type_id() == types::TypeID::Scalar) {
+                    assumptions_analysis.is_written(name) && sdfg_.kind(name) == types::TypeID::Scalar) {
                     parameters.insert(sym);
                 }
             }

@@ -76,7 +76,8 @@ static std::string dispatch_softmax(
     }
 
     codegen::CLanguageExtension language_extension(sdfg);
-    auto dispatcher = dispatcher_fn(language_extension, sdfg, block.dataflow(), softmax_node);
+    sdfg::analysis::AnalysisManager analysis_manager(sdfg);
+    auto dispatcher = dispatcher_fn(language_extension, sdfg, analysis_manager, block.dataflow(), softmax_node);
 
     codegen::PrettyPrinter stream;
     codegen::PrettyPrinter globals_stream;
@@ -193,7 +194,8 @@ TEST(SoftmaxDispatcherTest, WithoutTransfers_KernelFileGenerated) {
     ASSERT_NE(dispatcher_fn, nullptr);
 
     codegen::CLanguageExtension language_extension(sdfg);
-    auto dispatcher = dispatcher_fn(language_extension, sdfg, block.dataflow(), softmax_node);
+    sdfg::analysis::AnalysisManager analysis_manager(sdfg);
+    auto dispatcher = dispatcher_fn(language_extension, sdfg, analysis_manager, block.dataflow(), softmax_node);
 
     codegen::PrettyPrinter stream;
     codegen::PrettyPrinter globals_stream;

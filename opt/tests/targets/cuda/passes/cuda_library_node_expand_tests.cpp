@@ -4,6 +4,7 @@
 #include <vector>
 
 #include "sdfg/analysis/analysis.h"
+#include "sdfg/analysis/type_analysis.h"
 #include "sdfg/builder/structured_sdfg_builder.h"
 #include "sdfg/data_flow/library_nodes/math/tensor/concat_node.h"
 #include "sdfg/data_flow/library_nodes/math/tensor/conv_node.h"
@@ -496,19 +497,21 @@ math::tensor::ConvNode& add_opaque_conv(builder::StructuredSDFGBuilder& builder,
 }
 
 /// Expects every container whose name starts with @p prefix to be a pointer to floats; returns how many exist.
-size_t expect_float_pointers(const StructuredSDFG& sdfg, const std::string& prefix) {
+size_t expect_float_pointers(StructuredSDFG& sdfg, const std::string& prefix) {
+    analysis::AnalysisManager analysis_manager(sdfg);
+    auto& type_analysis = analysis_manager.get<analysis::TypeAnalysis>();
     size_t found = 0;
     for (auto& container : sdfg.containers()) {
         if (!container.starts_with(prefix)) {
             continue;
         }
         found++;
-        auto* pointer = dynamic_cast<const types::Pointer*>(&sdfg.type(container));
+        auto* pointer = dynamic_cast<const types::Pointer*>(&type_analysis.declaration(container));
         EXPECT_TRUE(
             pointer != nullptr && pointer->has_pointee_type() &&
             pointer->pointee_type() == types::Scalar(types::PrimitiveType::Float)
         ) << container
-          << ": " << sdfg.type(container).print();
+          << ": " << type_analysis.declaration(container).print();
     }
     return found;
 }

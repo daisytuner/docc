@@ -69,11 +69,11 @@ struct Program {
     ) {
         auto& block = builder.add_block(parent ? *parent : builder.subject().root());
         auto& tasklet = builder.add_tasklet(block, data_flow::TaskletCode::assign, "_out", {"_in"});
-        auto type = [&](const std::string& name) -> const types::IType& {
-            return builder.subject().type(name);
+        auto type = [&](const std::string& name) {
+            return builder.declared_type(name);
         };
-        builder.add_computational_memlet(block, builder.add_access(block, src), tasklet, "_in", {read}, type(src));
-        builder.add_computational_memlet(block, tasklet, "_out", builder.add_access(block, dst), {write}, type(dst));
+        builder.add_computational_memlet(block, builder.add_access(block, src), tasklet, "_in", {read}, *type(src));
+        builder.add_computational_memlet(block, tasklet, "_out", builder.add_access(block, dst), {write}, *type(dst));
         return block;
     }
 

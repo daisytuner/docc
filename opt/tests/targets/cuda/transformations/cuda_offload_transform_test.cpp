@@ -270,6 +270,43 @@ TYPED_TEST(GPUOffloadSweepTest, LocalsMoveToLocalDeviceStorage) {
     EXPECT_EQ(builder.subject().storage_type("s"), types::StorageType::NV_Shared());
 }
 
+TYPED_TEST(GPUOffloadSweepTest, LocalsInDeviceStorageKeepIt) {
+    // `t` is only used inside the map but already lives in shared memory: offloading keeps it there.
+    builder::StructuredSDFGBuilder builder("gpu_offload_shared_local", FunctionType_CPU);
+    auto& root = builder.subject().root();
+
+    types::Scalar f32(types::PrimitiveType::Float);
+    builder.add_container("i", types::Scalar(types::PrimitiveType::Int64));
+    builder.add_container("t", types::Scalar(types::StorageType::NV_Shared(), 0, "", types::PrimitiveType::Float));
+    builder.add_container("A", types::Pointer(f32), /*is_argument=*/true);
+
+    auto i = symbolic::symbol("i");
+    auto& map = builder.add_map(
+        root,
+        i,
+        symbolic::Lt(i, symbolic::integer(1024)),
+        symbolic::zero(),
+        symbolic::add(i, symbolic::one()),
+        ScheduleType_Sequential::create()
+    );
+    auto& init = builder.add_block(map.root());
+    auto& zero = builder.add_constant(init, "0.0f", f32);
+    auto& set = builder.add_tasklet(init, data_flow::TaskletCode::assign, "out_", {"in_"});
+    builder.add_computational_memlet(init, zero, set, "in_", {}, f32);
+    builder.add_computational_memlet(init, set, "out_", builder.add_access(init, "t"), {}, f32);
+    auto& store = builder.add_block(map.root());
+    auto& copy = builder.add_tasklet(store, data_flow::TaskletCode::assign, "out_", {"in_"});
+    builder.add_computational_memlet(store, builder.add_access(store, "t"), copy, "in_", {}, f32);
+    builder.add_computational_memlet(store, copy, "out_", builder.add_access(store, "A"), {i}, types::Pointer(f32));
+
+    analysis::AnalysisManager analysis_manager(builder.subject());
+    TypeParam transform(map, symbolic::integer(1024), gpu::TargetLevel::X_GRID);
+    ASSERT_TRUE(transform.can_be_applied(builder, analysis_manager));
+    transform.apply(builder, analysis_manager);
+
+    EXPECT_EQ(builder.subject().storage_type("t"), types::StorageType::NV_Shared());
+}
+
 // --- Grid target levels: positive (within limit) ---------------------------
 
 TEST(CUDAOffloadTransformTest, XGridWithinLimit) {

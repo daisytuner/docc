@@ -211,7 +211,9 @@ std::string dispatch_cmath(
     builder::StructuredSDFGBuilder& builder, const math::cmath::CMathNode& node, const std::string& language
 ) {
     DeviceLanguageExtension language_extension(builder.subject(), language);
-    math::cmath::CMathNodeDispatcher dispatcher(language_extension, builder.subject(), node.get_parent(), node);
+    sdfg::analysis::AnalysisManager analysis_manager(builder.subject());
+    math::cmath::CMathNodeDispatcher
+        dispatcher(language_extension, builder.subject(), analysis_manager, node.get_parent(), node);
     codegen::PrettyPrinter stream;
     codegen::PrettyPrinter globals;
     codegen::CodeSnippetFactory snippets;

@@ -136,7 +136,7 @@ bool LoopDistribute::can_be_applied(builder::StructuredSDFGBuilder& builder, ana
     // of such a container must stay in the writer's destination group.
     for (auto* write : body_view.writes()) {
         auto& container = write->container();
-        if (!write->subsets().empty() || dynamic_cast<const types::Scalar*>(&builder.subject().type(container))) {
+        if (!write->subsets().empty() || builder.subject().kind(container) == types::TypeID::Scalar) {
             continue;
         }
         int group = group_of(piece_of(write));

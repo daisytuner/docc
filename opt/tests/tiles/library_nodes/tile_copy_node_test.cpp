@@ -140,7 +140,8 @@ TEST(TileCopyNodeTest, ReferenceDispatcherEmitsSequentialLoop) {
     builder.add_computational_memlet(block, g, node, "_src", {}, ptr);
 
     codegen::CLanguageExtension le(builder.subject());
-    tiles::TileCopyNodeDispatcher dispatcher(le, builder.subject(), block.dataflow(), node);
+    sdfg::analysis::AnalysisManager analysis_manager(builder.subject());
+    tiles::TileCopyNodeDispatcher dispatcher(le, builder.subject(), analysis_manager, block.dataflow(), node);
     codegen::PrettyPrinter stream, globals;
     codegen::CodeSnippetFactory snippets;
     dispatcher.dispatch(stream, globals, snippets);
@@ -179,7 +180,8 @@ TEST(TileCopyNodeTest, MultiDimRowMajorAddressing) {
     builder.add_computational_memlet(block, g, node, "_src", {}, ptr);
 
     codegen::CLanguageExtension le(builder.subject());
-    tiles::TileCopyNodeDispatcher dispatcher(le, builder.subject(), block.dataflow(), node);
+    sdfg::analysis::AnalysisManager analysis_manager(builder.subject());
+    tiles::TileCopyNodeDispatcher dispatcher(le, builder.subject(), analysis_manager, block.dataflow(), node);
     codegen::PrettyPrinter stream, globals;
     codegen::CodeSnippetFactory snippets;
     dispatcher.dispatch(stream, globals, snippets);
@@ -218,7 +220,8 @@ TEST(TileCopyNodeTest, ReferenceDispatcherEmitsBoundaryGuard) {
     builder.add_computational_memlet(block, g, node, "_src", {}, ptr);
 
     codegen::CLanguageExtension le(builder.subject());
-    tiles::TileCopyNodeDispatcher dispatcher(le, builder.subject(), block.dataflow(), node);
+    sdfg::analysis::AnalysisManager analysis_manager(builder.subject());
+    tiles::TileCopyNodeDispatcher dispatcher(le, builder.subject(), analysis_manager, block.dataflow(), node);
     codegen::PrettyPrinter stream, globals;
     codegen::CodeSnippetFactory snippets;
     dispatcher.dispatch(stream, globals, snippets);
@@ -269,11 +272,13 @@ std::string dispatch_guarded_cooperative(
     codegen::CodeSnippetFactory snippets;
     if (rocm_target) {
         rocm::ROCMLanguageExtension le(builder.subject());
-        rocm::tiles::TileCopyNodeDispatcher dispatcher(le, builder.subject(), block.dataflow(), node);
+        sdfg::analysis::AnalysisManager analysis_manager(builder.subject());
+        rocm::tiles::TileCopyNodeDispatcher dispatcher(le, builder.subject(), analysis_manager, block.dataflow(), node);
         dispatcher.dispatch(stream, globals, snippets);
     } else {
         cuda::CUDALanguageExtension le(builder.subject());
-        cuda::tiles::TileCopyNodeDispatcher dispatcher(le, builder.subject(), block.dataflow(), node);
+        sdfg::analysis::AnalysisManager analysis_manager(builder.subject());
+        cuda::tiles::TileCopyNodeDispatcher dispatcher(le, builder.subject(), analysis_manager, block.dataflow(), node);
         dispatcher.dispatch(stream, globals, snippets);
     }
     return stream.str();
@@ -528,7 +533,8 @@ TEST(TileCopyNodeTest, CudaCooperativeDispatcherEmitsThreadStridedLoop) {
     builder.add_computational_memlet(block, g, node, "_src", {}, ptr);
 
     cuda::CUDALanguageExtension le(builder.subject());
-    cuda::tiles::TileCopyNodeDispatcher dispatcher(le, builder.subject(), block.dataflow(), node);
+    sdfg::analysis::AnalysisManager analysis_manager(builder.subject());
+    cuda::tiles::TileCopyNodeDispatcher dispatcher(le, builder.subject(), analysis_manager, block.dataflow(), node);
     codegen::PrettyPrinter stream, globals;
     codegen::CodeSnippetFactory snippets;
     dispatcher.dispatch(stream, globals, snippets);
@@ -572,7 +578,8 @@ TEST(TileCopyNodeTest, CudaCooperativeDispatcherEmitsFixedCountLoopWhenThreadsKn
     builder.add_computational_memlet(block, g, node, "_src", {}, ptr);
 
     cuda::CUDALanguageExtension le(builder.subject());
-    cuda::tiles::TileCopyNodeDispatcher dispatcher(le, builder.subject(), block.dataflow(), node);
+    sdfg::analysis::AnalysisManager analysis_manager(builder.subject());
+    cuda::tiles::TileCopyNodeDispatcher dispatcher(le, builder.subject(), analysis_manager, block.dataflow(), node);
     codegen::PrettyPrinter stream, globals;
     codegen::CodeSnippetFactory snippets;
     dispatcher.dispatch(stream, globals, snippets);
@@ -629,7 +636,8 @@ std::string cooperative_copy_code(
     }
 
     cuda::CUDALanguageExtension le(builder.subject());
-    cuda::tiles::TileCopyNodeDispatcher dispatcher(le, builder.subject(), block.dataflow(), node);
+    sdfg::analysis::AnalysisManager analysis_manager(builder.subject());
+    cuda::tiles::TileCopyNodeDispatcher dispatcher(le, builder.subject(), analysis_manager, block.dataflow(), node);
     codegen::PrettyPrinter stream, globals;
     codegen::CodeSnippetFactory snippets;
     dispatcher.dispatch(stream, globals, snippets);
@@ -702,7 +710,8 @@ TEST(TileCopyNodeTest, CudaVectorAtomEmitsWidenedTransfer) {
     builder.add_computational_memlet(block, g, node, "_src", {}, ptr);
 
     cuda::CUDALanguageExtension le(builder.subject());
-    cuda::tiles::TileCopyNodeDispatcher dispatcher(le, builder.subject(), block.dataflow(), node);
+    sdfg::analysis::AnalysisManager analysis_manager(builder.subject());
+    cuda::tiles::TileCopyNodeDispatcher dispatcher(le, builder.subject(), analysis_manager, block.dataflow(), node);
     codegen::PrettyPrinter stream, globals;
     codegen::CodeSnippetFactory snippets;
     dispatcher.dispatch(stream, globals, snippets);
@@ -785,7 +794,8 @@ TEST(TileCopyNodeTest, CudaCooperativeDispatcherSplitsOverLanes) {
     builder.add_computational_memlet(block, g, node, "_src", {}, ptr);
 
     cuda::CUDALanguageExtension le(builder.subject());
-    cuda::tiles::TileCopyNodeDispatcher dispatcher(le, builder.subject(), block.dataflow(), node);
+    sdfg::analysis::AnalysisManager analysis_manager(builder.subject());
+    cuda::tiles::TileCopyNodeDispatcher dispatcher(le, builder.subject(), analysis_manager, block.dataflow(), node);
     codegen::PrettyPrinter stream, globals;
     codegen::CodeSnippetFactory snippets;
     dispatcher.dispatch(stream, globals, snippets);
@@ -831,7 +841,8 @@ std::string rocm_async_copy_code(
     builder.add_computational_memlet(block, g, node, "_src", {}, ptr);
 
     rocm::ROCMLanguageExtension le(builder.subject());
-    rocm::tiles::TileCopyNodeDispatcher dispatcher(le, builder.subject(), block.dataflow(), node);
+    sdfg::analysis::AnalysisManager analysis_manager(builder.subject());
+    rocm::tiles::TileCopyNodeDispatcher dispatcher(le, builder.subject(), analysis_manager, block.dataflow(), node);
     codegen::PrettyPrinter stream, globals;
     codegen::CodeSnippetFactory snippets;
     dispatcher.dispatch(stream, globals, snippets);

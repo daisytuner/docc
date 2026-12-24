@@ -202,10 +202,11 @@ void kernel_main() {
 DotNodeDispatcher_Tenstorrent::DotNodeDispatcher_Tenstorrent(
     sdfg::codegen::LanguageExtension& language_extension,
     const sdfg::Function& function,
+    analysis::AnalysisManager& analysis_manager,
     const sdfg::data_flow::DataFlowGraph& data_flow_graph,
     const sdfg::math::blas::DotNode& node
 )
-    : LibraryNodeDispatcherBase(language_extension, function, data_flow_graph, node) {
+    : LibraryNodeDispatcherBase(language_extension, function, analysis_manager, data_flow_graph, node) {
 }
 
 std::vector<const data_flow::AccessNode*>

@@ -21,6 +21,7 @@ public:
     BatchedGEMMNodeDispatcher_CUBLASWithTransfers(
         codegen::LanguageExtension& language_extension,
         const Function& function,
+        analysis::AnalysisManager& analysis_manager,
         const data_flow::DataFlowGraph& data_flow_graph,
         const math::blas::BatchedGEMMNode& node
     );
@@ -39,6 +40,7 @@ public:
     BatchedGEMMNodeDispatcher_CUBLASWithoutTransfers(
         codegen::LanguageExtension& language_extension,
         const Function& function,
+        analysis::AnalysisManager& analysis_manager,
         const data_flow::DataFlowGraph& data_flow_graph,
         const math::blas::BatchedGEMMNode& node
     );
