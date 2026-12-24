@@ -652,7 +652,7 @@ TEST(MatMulTest, MatMul_Int8SummedInInt32IntoFloat_ConvertsTheBuffer) {
         }
     }
     ASSERT_FALSE(buffer.empty());
-    EXPECT_EQ(sdfg.type(buffer).primitive_type(), types::PrimitiveType::Int32);
+    EXPECT_EQ(builder.declared_type(buffer)->primitive_type(), types::PrimitiveType::Int32);
     auto& conversion = dynamic_cast<structured_control_flow::Map&>(expansion->at(3));
     auto& inner = dynamic_cast<structured_control_flow::Map&>(conversion.root().at(0));
     auto& block = dynamic_cast<structured_control_flow::Block&>(inner.root().at(0));
