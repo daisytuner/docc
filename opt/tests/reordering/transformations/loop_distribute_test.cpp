@@ -187,6 +187,83 @@ TEST(LoopDistributeTest, KeepsABufferEachIterationOverwritesWithItsReaders) {
     EXPECT_FALSE(transformation.can_be_applied(builder, analysis_manager));
 }
 
+TEST(LoopDistributeTest, StagedArrayMustRemainWithItsReaders) {
+    for (bool disjoint_rows : {false, true}) {
+        builder::StructuredSDFGBuilder builder("sdfg_test", FunctionType_CPU);
+        auto& root = builder.subject().root();
+        types::Scalar element(types::PrimitiveType::Float);
+        types::Pointer pointer(element);
+        types::Scalar index(types::PrimitiveType::UInt64);
+        for (auto* name : {"input", "scratch", "output"}) {
+            builder.add_container(name, pointer, true);
+        }
+        for (auto* name : {"i", "j", "k", "l", "m"}) {
+            builder.add_container(name, index);
+        }
+
+        auto i = symbolic::symbol("i");
+        auto& loop = builder.add_for(
+            root, i, symbolic::Lt(i, symbolic::integer(3)), symbolic::zero(), symbolic::add(i, symbolic::one())
+        );
+        auto add_map = [&](structured_control_flow::Sequence& parent,
+                           const char* name,
+                           int bound) -> structured_control_flow::Map& {
+            auto indvar = symbolic::symbol(name);
+            return builder.add_map(
+                parent,
+                indvar,
+                symbolic::Lt(indvar, symbolic::integer(bound)),
+                symbolic::zero(),
+                symbolic::add(indvar, symbolic::one()),
+                structured_control_flow::ScheduleType_Sequential::create()
+            );
+        };
+        symbolic::Expression offset = symbolic::zero();
+        if (disjoint_rows) {
+            offset = symbolic::mul(i, symbolic::integer(24));
+        }
+        auto& rows = add_map(loop.root(), "j", 6);
+        auto& columns = add_map(rows.root(), "k", 4);
+        auto write_index =
+            symbolic::add(symbolic::mul(symbolic::symbol("j"), symbolic::integer(4)), symbolic::symbol("k"));
+        auto& copy = builder.add_block(columns.root());
+        auto& copy_tasklet = builder.add_tasklet(copy, data_flow::TaskletCode::assign, "_out", {"_in"});
+        builder.add_computational_memlet(
+            copy,
+            builder.add_access(copy, "input"),
+            copy_tasklet,
+            "_in",
+            {symbolic::add(symbolic::mul(i, symbolic::integer(24)), write_index)},
+            pointer
+        );
+        builder.add_computational_memlet(
+            copy, copy_tasklet, "_out", builder.add_access(copy, "scratch"), {symbolic::add(offset, write_index)}, pointer
+        );
+        auto& view_rows = add_map(loop.root(), "l", 3);
+        auto& view_columns = add_map(view_rows.root(), "m", 3);
+        auto read_index = symbolic::
+            add(symbolic::integer(5),
+                symbolic::add(symbolic::mul(symbolic::symbol("l"), symbolic::integer(8)), symbolic::symbol("m")));
+        auto& use = builder.add_block(view_columns.root());
+        auto& use_tasklet = builder.add_tasklet(use, data_flow::TaskletCode::assign, "_out", {"_in"});
+        builder.add_computational_memlet(
+            use, builder.add_access(use, "scratch"), use_tasklet, "_in", {symbolic::add(offset, read_index)}, pointer
+        );
+        builder.add_computational_memlet(
+            use,
+            use_tasklet,
+            "_out",
+            builder.add_access(use, "output"),
+            {symbolic::add(symbolic::mul(i, symbolic::integer(24)), read_index)},
+            pointer
+        );
+
+        analysis::AnalysisManager analysis_manager(builder.subject());
+        reordering::transformations::LoopDistribute transformation(loop);
+        EXPECT_EQ(transformation.can_be_applied(builder, analysis_manager), disjoint_rows);
+    }
+}
+
 TEST(LoopDistributeTest, MapPiecesKeepSchedule) {
     builder::StructuredSDFGBuilder builder("sdfg_test", FunctionType_CPU);
     auto& root = builder.subject().root();
