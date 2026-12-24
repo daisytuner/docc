@@ -82,7 +82,7 @@ def test_bplustree(compiler="clang-21"):
     verifier = SDFGVerification(
         verification={
             "sdfgs": 80,
-            "FOR": 28,
+            "FOR": 26,
             "WHILE": 113,
             "MAP": 2,
             "CPU_PARALLEL": 2,
@@ -363,8 +363,8 @@ def test_cfd(compiler="clang++-21"):
         verification = {
             "sdfgs": 6,
             "MAP": 4,
-            "FOR": 14,
-            "SEQUENTIAL": 15,
+            "FOR": 18,
+            "SEQUENTIAL": 19,
             "CPU_PARALLEL": 3,
         }
     verifier = SDFGVerification(verification=verification)
@@ -436,8 +436,8 @@ def test_heartwall(compiler="clang-21"):
         verification={
             "sdfgs": 50,
             "MAP": 4,
-            "FOR": 41,
-            "SEQUENTIAL": 41,
+            "FOR": 46,
+            "SEQUENTIAL": 46,
             "CPU_PARALLEL": 4,
             "WHILE": 73,
             "Memset": 6,
@@ -541,7 +541,7 @@ def test_hotspot(compiler="clang++-21"):
     )
 
     verifier = SDFGVerification(
-        verification={"sdfgs": 8, "Free": 2, "FOR": 8, "WHILE": 3, "Calloc": 3}
+        verification={"sdfgs": 8, "Free": 2, "FOR": 9, "WHILE": 1, "Calloc": 3}
     )
     runner = TestRunner(
         "Rodinia",
@@ -622,7 +622,7 @@ def test_hotspot3D(compiler="clang-21"):
     )
 
     verifier = SDFGVerification(
-        verification={"sdfgs": 8, "WHILE": 2, "MAP": 4, "FOR": 13, "SEQUENTIAL": 17}
+        verification={"sdfgs": 8, "WHILE": 2, "MAP": 0, "FOR": 17, "SEQUENTIAL": 17}
     )
     runner = TestRunner(
         "Rodinia",
@@ -707,8 +707,8 @@ def test_kmeans(compiler="clang-21"):
             "FOR": 12,
             "MAP": 4,
             "WHILE": 11,
-            "SEQUENTIAL": 15,
-            "CPU_PARALLEL": 1,
+            "SEQUENTIAL": 14,
+            "CPU_PARALLEL": 2,
         }
     )
     runner = TestRunner(
@@ -884,10 +884,10 @@ def test_lud(compiler="clang-21"):
         verification={
             "sdfgs": 14,
             "MAP": 11,
-            "CPU_PARALLEL": 3,
-            "WHILE": 3,
-            "FOR": 40,
-            "SEQUENTIAL": 8,
+            "CPU_PARALLEL": 5,
+            "WHILE": 6,
+            "FOR": 25,
+            "SEQUENTIAL": 31,
         },
     )
     runner = TestRunner(
@@ -1012,10 +1012,10 @@ def test_particlefilter(compiler="clang-21"):
             "REDUCE": 1,
             "WHILE": 12,
             "Malloc": 13,
-            "CPU_PARALLEL": 11,
-            "MAP": 15,
+            "CPU_PARALLEL": 16,
+            "MAP": 19,
             "FOR": 32,
-            "SEQUENTIAL": 37,
+            "SEQUENTIAL": 36,
         }
     )
     runner = TestRunner(
@@ -1137,8 +1137,8 @@ def test_srad(compiler="clang++-21"):
             "sdfgs": 3,
             "MAP": 5,
             "CPU_PARALLEL": 5,
-            "FOR": 9,
-            "SEQUENTIAL": 9,
+            "FOR": 10,
+            "SEQUENTIAL": 10,
         },
     )
     runner = TestRunner(

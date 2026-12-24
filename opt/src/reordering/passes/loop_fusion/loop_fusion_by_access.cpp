@@ -673,10 +673,12 @@ std::unique_ptr<LoopFusionByAccessWorker::Plan> LoopFusionByAccessWorker::
     //                        consumed element-by-element, so the producer is scalarized and
     //                        inlined inside the reduction loop (e.g. softmax scale -> max).
     //   Case 2 (init-hoist): the container IS a consumer output (the reduction accumulator)
-    //                        and its consumer read is loop-invariant w.r.t. every sequential
-    //                        indvar -> the producer is the accumulator's initial value and is
-    //                        hoisted to the reduction's outer parallel band, before the inner
-    //                        sequential loop (e.g. T = -INF preceding T = max(T, x)).
+    //                        and its consumer read depends only on the indvars of the outer
+    //                        parallel band, above the first sequential loop -> the producer is
+    //                        the accumulator's initial value and is hoisted to that band, before
+    //                        the inner sequential loop (e.g. T = -INF preceding T = max(T, x)).
+    //                        Indvars of loops inside the sequential loop, parallel or not, do not
+    //                        exist where the init is hoisted to.
     // Anything else (e.g. an accumulator whose read depends on the sequential indvar, or a
     // streamed value that the consumer also writes) is unsafe and rejected. The two patterns
     // require different placement in apply(), so all candidates must share one pattern.
@@ -694,19 +696,19 @@ std::unique_ptr<LoopFusionByAccessWorker::Plan> LoopFusionByAccessWorker::
         if (sequential_indvars.empty()) {
             return {};
         }
+        symbolic::SymbolSet below_hoist;
+        for (size_t li = first_sequential; li < state.consumer_loops_.size(); ++li) {
+            below_hoist.insert(state.consumer_loops_[li]->indvar());
+        }
         bool any_stream = false;
         bool any_init = false;
         for (const auto& candidate : state.fusion_candidates_) {
             bool depends_on_sequential = false;
+            bool depends_below_hoist = false;
             for (const auto& dim : candidate.consumer_subset) {
                 for (const auto& atom : symbolic::atoms(dim)) {
-                    if (sequential_indvars.count(atom)) {
-                        depends_on_sequential = true;
-                        break;
-                    }
-                }
-                if (depends_on_sequential) {
-                    break;
+                    depends_on_sequential |= sequential_indvars.count(atom) > 0;
+                    depends_below_hoist |= below_hoist.count(atom) > 0;
                 }
             }
 
@@ -717,7 +719,7 @@ std::unique_ptr<LoopFusionByAccessWorker::Plan> LoopFusionByAccessWorker::
                     // map-fusion pass so it does not fight loop distribution).
                     return {};
                 }
-                if (depends_on_sequential) {
+                if (depends_below_hoist) {
                     return {};
                 }
                 any_init = true;

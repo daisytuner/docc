@@ -61,20 +61,20 @@ def test_correlation(target):
                 "GEMM": 1,
                 "CMath": 2,
                 "REDUCE": 3,
-                "MAP": 16,
+                "MAP": 20,
                 "FOR": 1,
-                "SEQUENTIAL": 20,
+                "SEQUENTIAL": 24,
             }
         )
     elif target == "openmp":
         verifier = SDFGVerification(
             verification={
                 "GEMM": 1,
-                "SEQUENTIAL": 7,
+                "SEQUENTIAL": 6,
                 "REDUCE": 3,
                 "CMath": 2,
-                "CPU_PARALLEL": 10,
-                "MAP": 13,
+                "CPU_PARALLEL": 14,
+                "MAP": 16,
                 "FOR": 1,
             }
         )
@@ -83,13 +83,13 @@ def test_correlation(target):
             verification={
                 "GEMM": 1,
                 "CMath": 2,
-                "CUDA_Offload": 21,
-                "SEQUENTIAL": 2,
+                "CUDA_Offload": 20,
+                "SEQUENTIAL": 7,
                 "Memset": 1,
-                "FOR": 27,
+                "FOR": 1,
                 "MAP": 23,
-                "CUDAOffloading": 52,
-                "Malloc": 7,
+                "CUDAOffloading": 31,
+                "Malloc": 2,
             }
         )
     elif target == "rocm":
@@ -97,13 +97,13 @@ def test_correlation(target):
             verification={
                 "GEMM": 1,
                 "CMath": 2,
-                "ROCM_Offload": 21,
-                "SEQUENTIAL": 2,
+                "ROCM_Offload": 20,
+                "SEQUENTIAL": 7,
                 "Memset": 1,
-                "FOR": 27,
+                "FOR": 1,
                 "MAP": 23,
-                "ROCMOffloading": 52,
-                "Malloc": 7,
+                "ROCMOffloading": 31,
+                "Malloc": 2,
             }
         )
     run_pytest(initialize, kernel, PARAMETERS, target, verifier=verifier)

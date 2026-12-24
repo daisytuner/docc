@@ -81,12 +81,12 @@ def test_bplustree(compiler="clang-21"):
     verifier = SDFGVerification(
         verification={
             "sdfgs": 80,
-            "FOR": 39,
-            "Malloc": 14,
-            "WHILE": 103,
-            "Free": 31,
-            "MAP": 4,
-            "SEQUENTIAL": 4,
+            "FOR": 26,
+            "Malloc": 21,
+            "WHILE": 113,
+            "Free": 38,
+            "MAP": 31,
+            "SEQUENTIAL": 30,
         },
     )
     runner = TestRunner(
@@ -205,10 +205,10 @@ def test_backprop(compiler="clang-21"):
         verification={
             "sdfgs": 25,
             "FOR": 37,
-            "SEQUENTIAL": 58,
+            "SEQUENTIAL": 63,
             "WHILE": 6,
             "CUDAOffloading": 26,
-            "MAP": 36,
+            "MAP": 41,
             "CUDA_Offload": 15,
         },
     )
@@ -444,7 +444,7 @@ def test_heartwall(compiler="clang-21"):
             "Unreachable": 5,
             "CUDAOffloading": 34,
             "MAP": 9,
-            "Malloc": 27,
+            "Malloc": 30,
             "FOR": 41,
             "SEQUENTIAL": 45,
             "CUDA_Offload": 5,
@@ -554,7 +554,7 @@ def test_hotspot(compiler="clang++-21"):
     )
 
     verifier = SDFGVerification(
-        verification={"sdfgs": 8, "Free": 2, "FOR": 8, "Calloc": 3, "WHILE": 3},
+        verification={"sdfgs": 8, "Free": 2, "FOR": 9, "Calloc": 3, "WHILE": 1},
     )
     runner = TestRunner(
         "Rodinia",
@@ -718,15 +718,15 @@ def test_kmeans(compiler="clang-21"):
     verifier = SDFGVerification(
         verification={
             "sdfgs": 6,
-            "Free": 10,
-            "MAP": 5,
+            "Free": 14,
+            "MAP": 6,
             "CUDA_Offload": 2,
             "CUDAOffloading": 10,
             "Calloc": 2,
             "WHILE": 11,
-            "SEQUENTIAL": 15,
+            "SEQUENTIAL": 16,
             "FOR": 12,
-            "Malloc": 6,
+            "Malloc": 10,
         },
     )
     runner = TestRunner(
@@ -890,14 +890,14 @@ def test_lud(compiler="clang-21"):
     verifier = SDFGVerification(
         verification={
             "sdfgs": 14,
-            "WHILE": 3,
+            "WHILE": 6,
             "Free": 9,
-            "CUDAOffloading": 10,
-            "MAP": 11,
-            "CUDA_Offload": 4,
-            "Malloc": 2,
-            "SEQUENTIAL": 7,
-            "FOR": 40,
+            "CUDAOffloading": 26,
+            "MAP": 15,
+            "CUDA_Offload": 7,
+            "Malloc": 6,
+            "SEQUENTIAL": 32,
+            "FOR": 24,
         }
     )
     runner = TestRunner(
@@ -1096,9 +1096,9 @@ def test_pathfinder(compiler="clang++-21"):
             "sdfgs": 1,
             "FOR": 6,
             "MAP": 2,
-            "CUDA_Offload": 2,
-            "SEQUENTIAL": 6,
-            "CUDAOffloading": 4,
+            "CUDA_Offload": 0,
+            "SEQUENTIAL": 8,
+            "CUDAOffloading": 0,
         },
     )
     runner = TestRunner(
@@ -1221,15 +1221,15 @@ def test_streamcluster(compiler="clang++-21"):
     verifier = SDFGVerification(
         verification={
             "sdfgs": 25,
-            "MAP": 8,
+            "MAP": 11,
             "SEQUENTIAL": 43,
-            "CUDA_Offload": 4,
-            "CUDAOffloading": 107,
+            "CUDA_Offload": 7,
+            "CUDAOffloading": 113,
             "WHILE": 32,
             "FOR": 39,
             "Calloc": 3,
-            "Malloc": 7,
-            "Free": 8,
+            "Malloc": 8,
+            "Free": 9,
         },
     )
     runner = TestRunner(

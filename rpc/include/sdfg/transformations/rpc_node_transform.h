@@ -34,7 +34,6 @@ private:
 
     bool dump_steps_;
 
-    bool normalize_;
 
     bool schedule_loops_;
 
@@ -54,7 +53,6 @@ public:
         const std::string& target,
         const std::string& category,
         sdfg::passes::rpc::RpcContext& rpc_context,
-        bool normalize = true,
         bool schedule_loops = true,
         bool print_steps = false
     );

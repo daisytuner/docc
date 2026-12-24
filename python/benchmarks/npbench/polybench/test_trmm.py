@@ -69,22 +69,22 @@ def test_trmm(target):
     elif target == "cuda":
         verifier = SDFGVerification(
             verification={
-                "SEQUENTIAL": 1,
-                "REDUCE": 1,
-                "CUDA_Offload": 4,
-                "MAP": 4,
-                "CUDAOffloading": 2,
+                "SEQUENTIAL": 2,
+                "REDUCE": 0,
+                "CUDA_Offload": 2,
+                "MAP": 2,
+                "CUDAOffloading": 8,
             },
             rtol=5 - 1,
         )
     elif target == "rocm":
         verifier = SDFGVerification(
             verification={
-                "SEQUENTIAL": 1,
-                "REDUCE": 1,
-                "CUDA_Offload": 4,
-                "MAP": 4,
-                "CUDAOffloading": 2,
+                "SEQUENTIAL": 2,
+                "REDUCE": 0,
+                "ROCM_Offload": 2,
+                "MAP": 2,
+                "ROCMOffloading": 8,
             },
             rtol=5 - 1,
         )
