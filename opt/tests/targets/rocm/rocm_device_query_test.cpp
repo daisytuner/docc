@@ -2,7 +2,7 @@
 
 #include "sdfg/targets/rocm/rocm_arch.h"
 
-namespace sdfg::gpu::rocm {
+namespace sdfg::rocm {
 
 namespace {
 
@@ -119,4 +119,4 @@ TEST(RocmDeviceQueryTest, RocminfoHandlesEmptyOutput) {
     EXPECT_TRUE(detail::parse_rocminfo("").empty());
 }
 
-} // namespace sdfg::gpu::rocm
+} // namespace sdfg::rocm

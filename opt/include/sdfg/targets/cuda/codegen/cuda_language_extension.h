@@ -10,11 +10,11 @@
 namespace sdfg::cuda {
 
 class CUDALanguageExtension : public sdfg::codegen::CStyleLanguageExtension {
-    const sdfg::gpu::cuda::CudaArch* arch_;
+    const sdfg::cuda::CudaArch* arch_;
 
 public:
     CUDALanguageExtension(
-        sdfg::Function& function, const sdfg::gpu::cuda::CudaArch* arch, const std::string& external_prefix = ""
+        sdfg::Function& function, const sdfg::cuda::CudaArch* arch, const std::string& external_prefix = ""
     )
         : CStyleLanguageExtension(function, external_prefix), arch_(arch) {
     }

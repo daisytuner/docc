@@ -11,6 +11,7 @@ option(DOCC_TESTS_ENABLE_DUMP "Enable dumping intermediary files of test cases" 
 set(TEST_FILES
     arithmetic.cpp
     basics.cpp
+    ml/linear.cpp
     test.cpp
 )
 

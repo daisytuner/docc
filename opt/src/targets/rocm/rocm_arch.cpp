@@ -17,7 +17,9 @@
 #include "sdfg/targets/rocm/rocm_mma_bare_dispatcher.h"
 #include "sdfg/targets/rocm/rocm_mma_fragment_dispatcher.h"
 
-namespace sdfg::gpu::rocm {
+namespace sdfg::rocm {
+
+using namespace sdfg::gpu;
 
 // Int8 block K from rocWMMA's native instructions: WMMA i32_16x16x16_iu8 (RDNA4), MFMA i32_16x16x16i8 (CDNA2) and
 // i32_16x16x32_i8 (CDNA3).
@@ -647,4 +649,4 @@ std::vector<MmaBlockSize> RocmMmaSupport::
     return supported_sizes;
 }
 
-} // namespace sdfg::gpu::rocm
+} // namespace sdfg::rocm

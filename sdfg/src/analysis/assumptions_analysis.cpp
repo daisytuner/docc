@@ -257,8 +257,29 @@ void ensure_assumption_entries(const symbolic::Condition& cond, symbolic::Assump
     }
 }
 
-// Containers that may be written anywhere in `node`; address-taken containers count as written.
-void collect_written_containers(structured_control_flow::ControlFlowNode& node, std::unordered_set<std::string>& written) {
+// Containers that may be written anywhere in `node`, its children included.
+void collect_written_in_subtree(structured_control_flow::ControlFlowNode& node, std::unordered_set<std::string>& written) {
+    AssumptionsAnalysis::collect_written_containers(node, written);
+    if (auto* sequence = dyn_cast<structured_control_flow::Sequence*>(&node)) {
+        for (size_t i = 0; i < sequence->size(); i++) {
+            collect_written_in_subtree(sequence->at(i), written);
+        }
+    } else if (auto* if_else = dyn_cast<structured_control_flow::IfElse*>(&node)) {
+        for (size_t i = 0; i < if_else->size(); i++) {
+            collect_written_in_subtree(if_else->at(i).first, written);
+        }
+    } else if (auto* while_stmt = dyn_cast<structured_control_flow::While*>(&node)) {
+        collect_written_in_subtree(while_stmt->root(), written);
+    } else if (auto* loop = dyn_cast<structured_control_flow::StructuredLoop*>(&node)) {
+        collect_written_in_subtree(loop->root(), written);
+    }
+}
+
+} // namespace
+
+void AssumptionsAnalysis::collect_written_containers(
+    structured_control_flow::ControlFlowNode& node, std::unordered_set<std::string>& written
+) {
     if (auto* block = dyn_cast<structured_control_flow::Block*>(&node)) {
         auto& dataflow = block->dataflow();
         for (auto* access_node : dataflow.data_nodes()) {
@@ -285,16 +306,6 @@ void collect_written_containers(structured_control_flow::ControlFlowNode& node, 
         for (auto& entry : assignment_block->assignments()) {
             written.insert(entry.first->get_name());
         }
-    } else if (auto* sequence = dyn_cast<structured_control_flow::Sequence*>(&node)) {
-        for (size_t i = 0; i < sequence->size(); i++) {
-            collect_written_containers(sequence->at(i), written);
-        }
-    } else if (auto* if_else = dyn_cast<structured_control_flow::IfElse*>(&node)) {
-        for (size_t i = 0; i < if_else->size(); i++) {
-            collect_written_containers(if_else->at(i).first, written);
-        }
-    } else if (auto* while_stmt = dyn_cast<structured_control_flow::While*>(&node)) {
-        collect_written_containers(while_stmt->root(), written);
     } else if (auto* loop = dyn_cast<structured_control_flow::StructuredLoop*>(&node)) {
         written.insert(loop->indvar()->get_name());
         if (auto* reduce = dyn_cast<structured_control_flow::Reduce*>(loop)) {
@@ -302,11 +313,8 @@ void collect_written_containers(structured_control_flow::ControlFlowNode& node, 
                 written.insert(entry.container);
             }
         }
-        collect_written_containers(loop->root(), written);
     }
 }
-
-} // namespace
 
 symbolic::SymbolSet AssumptionsAnalysis::per_symbol_refined_symbols(const symbolic::Condition& cond) {
     // Structural classification, independent of scope/indvar status: a symbol is
@@ -698,6 +706,7 @@ bool AssumptionsAnalysis::invalidate(structured_control_flow::ControlFlowNode& c
         scope = known->second;
     }
     this->traverse(*subtree, *scope);
+    collect_written_in_subtree(changed, this->written_);
     return true;
 }
 
@@ -760,13 +769,13 @@ const symbolic::SymbolSet& AssumptionsAnalysis::materialize_constants(Node& scop
 
 void AssumptionsAnalysis::determine_parameters(analysis::AnalysisManager& analysis_manager) {
     // Only scalar arguments: proving pointers are never moved needs alias reasoning.
-    std::unordered_set<std::string> written;
-    collect_written_containers(this->sdfg_.root(), written);
+    this->written_.clear();
+    collect_written_in_subtree(this->sdfg_.root(), this->written_);
     for (auto& container : this->sdfg_.arguments()) {
         if (this->sdfg_.kind(container) != types::TypeID::Scalar) {
             continue;
         }
-        if (!written.contains(container)) {
+        if (!this->written_.contains(container)) {
             this->parameters_.insert(symbolic::symbol(container));
         }
     }
@@ -792,6 +801,10 @@ bool AssumptionsAnalysis::is_parameter(const symbolic::Symbol& container) {
 
 bool AssumptionsAnalysis::is_parameter(const std::string& container) {
     return this->is_parameter(symbolic::symbol(container));
+}
+
+bool AssumptionsAnalysis::is_written(const std::string& container) const {
+    return this->written_.contains(container);
 }
 
 } // namespace analysis

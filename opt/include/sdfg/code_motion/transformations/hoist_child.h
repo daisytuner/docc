@@ -17,7 +17,7 @@ namespace transformations {
  * - the child reads no container it writes, so that running it again computes the same,
  * - the child and the body's other children are movable (no return, escaping break or continue, or unmodeled
  *   library side effects),
- * - the child has no side-effecting library node, and writes no loop-header symbol,
+ * - the child has no side-effecting library node other than tile copies, and writes no loop-header symbol,
  * - the loop uses no pointer that is locally aliased or captured anywhere in the function,
  * - no other child of the body writes what the child reads or writes, in any pair of iterations, and
  * - no other child reads what it writes, except, moving before the loop, those after it in the body: every iteration

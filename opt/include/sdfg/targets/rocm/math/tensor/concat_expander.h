@@ -7,9 +7,9 @@
 #include "sdfg/targets/offloading/target_expansion.h"
 
 namespace sdfg {
-namespace offloading {
+namespace rocm {
 
-class RocmConcatExpander : public TargetLibNodeExpander {
+class RocmConcatExpander : public offloading::TargetLibNodeExpander {
 private:
     math::tensor::ConcatNode& node_;
 
@@ -20,5 +20,5 @@ public:
     bool expand(builder::StructuredSDFGBuilder& builder, analysis::AnalysisManager& analysis_manager);
 };
 
-} // namespace offloading
+} // namespace rocm
 } // namespace sdfg

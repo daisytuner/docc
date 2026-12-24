@@ -24,13 +24,6 @@ set(TEST_FILES
     tiles/transformations/tile_streaming_copy_test.cpp
     tiles/transformations/tile_vectorizer_test.cpp
     tiles/transformations/local_storage_test.cpp
-    cuda/blas/cublas_test.cpp
-    cuda/cuda_library_nodes_test.cpp
-    cuda/cuda_kernel_test.cpp
-    cuda/cuda_reduce_dispatcher_test.cpp
-    cuda/cuda_offload_reduce_dispatcher_test.cpp
-    cuda/cuda_graph_capture_test.cpp
-    cuda/softmax_dispatcher_test.cpp
     einsum/einsum_detection_test.cpp
     einsum/einsum_node_test.cpp
     einsum/einsum_replacement_test.cpp
@@ -84,11 +77,6 @@ set(TEST_FILES
     reordering/transformations/map_fusion_test.cpp
     reordering/transformations/loop_distribute_test.cpp
     reordering/transformations/loop_interchange_test.cpp
-    rocm/blas/rocblas_test.cpp
-    rocm/rocm_language_extension_test.cpp
-    rocm/rocm_library_nodes_test.cpp
-    rocm/rocm_mma_test.cpp
-    rocm/rocm_reduce_dispatcher_test.cpp
     scop/scop_test.cpp
     scop/scop_builder_test.cpp
     scop/scop_kernels_test.cpp
@@ -97,45 +85,57 @@ set(TEST_FILES
     passes/offloading/data_transfer_minimization_pass_test.cpp
     passes/offloading/device_buffer_reuse_pass_test.cpp
     passes/offloading/device_resident_arg_promotion_pass_test.cpp
-    passes/offloading/gpu_control_flow_offload_pass_test.cpp
-    passes/offloading/gpu_nested_offload_pass_test.cpp
-    passes/offloading/lanes_map_predication_test.cpp
     analysis/data_dependency_tile_copy_test.cpp
-    transformations/offloading/cuda_parallelize_nested_map_test.cpp
-    transformations/offloading/rocm_parallelize_nested_map_test.cpp
-    transformations/offloading/rocm_transform_test.cpp
-    transformations/offloading/cuda_transform_im2col_test.cpp
-    transformations/offloading/cublas_data_transfer_extraction_test.cpp
-    transformations/offloading/rocblas_data_transfer_extraction_test.cpp
-    transformations/offloading/cuda_stdlib_data_transfer_extraction_test.cpp
-    transformations/offloading/rocm_stdlib_data_transfer_extraction_test.cpp
-    transformations/offloading/gpu_offload_nested_loop_test.cpp
-    transformations/offloading/cuda_offload_transform_test.cpp
-    transformations/offloading/rocm_offload_transform_test.cpp
-    transformations/offloading/gpu_tensor_allocation_size_offload_test.cpp
     optimizations/parallelogram_tiling_test.cpp
     passes/redundant_load_elimination_pass_test.cpp
     passes/redundant_zero_init_elimination_pass_test.cpp
     passes/scalar_promotion_pass_test.cpp
-    passes/offloading/cuda_library_node_transfer_extraction_pass_test.cpp
-    passes/offloading/cuda_library_node_expand_tests.cpp
-    passes/offloading/gpu_embedding_expansion_test.cpp
-    passes/offloading/rocm_library_node_expand_tests.cpp
-    passes/offloading/rocm_library_node_transfer_extraction_pass_test.cpp
-    passes/offloading/cuda_library_node_rewriter_pass_test.cpp
-    passes/offloading/rocm_library_node_rewriter_pass_test.cpp
-    passes/scheduler/cuda_offload_scheduler_test.cpp
-    passes/scheduler/gpu_post_schedule_test.cpp
-    passes/scheduler/rocm_offload_scheduler_test.cpp
     scheduling/target_scheduling_test.cpp
+    targets/cuda/blas/cublas_test.cpp
+    targets/cuda/cuda_graph_capture_test.cpp
+    targets/cuda/cuda_kernel_test.cpp
     targets/cuda/cuda_language_extension_test.cpp
     targets/cuda/cuda_lib_dispatcher_test.cpp
+    targets/cuda/cuda_library_nodes_test.cpp
+    targets/cuda/cuda_offload_reduce_dispatcher_test.cpp
+    targets/cuda/cuda_offload_scheduler_test.cpp
+    targets/cuda/cuda_reduce_dispatcher_test.cpp
+    targets/cuda/passes/cuda_library_node_expand_tests.cpp
+    targets/cuda/passes/cuda_library_node_rewriter_pass_test.cpp
+    targets/cuda/passes/cuda_library_node_transfer_extraction_pass_test.cpp
+    targets/cuda/softmax_dispatcher_test.cpp
+    targets/cuda/transformations/cublas_data_transfer_extraction_test.cpp
+    targets/cuda/transformations/cuda_offload_transform_test.cpp
+    targets/cuda/transformations/cuda_parallelize_nested_map_test.cpp
+    targets/cuda/transformations/cuda_stdlib_data_transfer_extraction_test.cpp
+    targets/cuda/transformations/cuda_transform_im2col_test.cpp
+    targets/gpu/gpu_post_schedule_test.cpp
     targets/gpu/gpu_static_storage_test.cpp
     targets/gpu/gpu_stream_setter_link_test.cpp
     targets/gpu/gpu_tile_arrival_test.cpp
-    targets/gpu/wave_map_test.cpp
+    targets/gpu/passes/gpu_control_flow_offload_pass_test.cpp
+    targets/gpu/passes/gpu_embedding_expansion_test.cpp
+    targets/gpu/passes/gpu_nested_offload_pass_test.cpp
+    targets/gpu/passes/lanes_map_predication_test.cpp
+    targets/gpu/transformations/gpu_offload_nested_loop_test.cpp
+    targets/gpu/transformations/gpu_tensor_allocation_size_offload_test.cpp
     targets/gpu/wave_convergence_test.cpp
     targets/rocm/rocm_device_query_test.cpp
+    targets/gpu/wave_map_test.cpp
+    targets/rocm/blas/rocblas_test.cpp
+    targets/rocm/passes/rocm_library_node_expand_tests.cpp
+    targets/rocm/passes/rocm_library_node_rewriter_pass_test.cpp
+    targets/rocm/passes/rocm_library_node_transfer_extraction_pass_test.cpp
+    targets/rocm/rocm_language_extension_test.cpp
+    targets/rocm/rocm_library_nodes_test.cpp
+    targets/rocm/rocm_mma_test.cpp
+    targets/rocm/rocm_offload_scheduler_test.cpp
+    targets/rocm/rocm_reduce_dispatcher_test.cpp
+    targets/rocm/transformations/rocblas_data_transfer_extraction_test.cpp
+    targets/rocm/transformations/rocm_offload_transform_test.cpp
+    targets/rocm/transformations/rocm_parallelize_nested_map_test.cpp
+    targets/rocm/transformations/rocm_stdlib_data_transfer_extraction_test.cpp
+    targets/rocm/transformations/rocm_transform_test.cpp
     transformations/nest_annotations_test.cpp
     transformations/redundant_zero_init_elimination_test.cpp
     transformations/stream_k_test.cpp
