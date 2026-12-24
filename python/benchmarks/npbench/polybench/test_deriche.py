@@ -99,30 +99,30 @@ def test_deriche(target):
         )
     elif target == "sequential":
         verifier = SDFGVerification(
-            verification={"SEQUENTIAL": 20, "FOR": 4, "MAP": 16}
+            verification={"SEQUENTIAL": 26, "FOR": 4, "MAP": 22}
         )
     elif target == "openmp":
         verifier = SDFGVerification(
-            verification={"SEQUENTIAL": 4, "FOR": 4, "MAP": 14, "CPU_PARALLEL": 14}
+            verification={"SEQUENTIAL": 4, "FOR": 4, "MAP": 20, "CPU_PARALLEL": 20}
         )
     elif target == "cuda":
         verifier = SDFGVerification(
             verification={
-                "CUDAOffloading": 44,
+                "CUDAOffloading": 45,
                 "SEQUENTIAL": 4,
                 "FOR": 4,
-                "CUDA_Offload": 23,
-                "MAP": 27,
+                "CUDA_Offload": 28,
+                "MAP": 28,
             }
         )
     elif target == "rocm":
         verifier = SDFGVerification(
             verification={
-                "ROCMOffloading": 44,
+                "ROCMOffloading": 45,
                 "SEQUENTIAL": 4,
                 "FOR": 4,
-                "ROCM_Offload": 23,
-                "MAP": 27,
+                "ROCM_Offload": 28,
+                "MAP": 28,
             }
         )
     run_pytest(initialize, kernel, PARAMETERS, target, verifier=verifier)

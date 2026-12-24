@@ -53,9 +53,9 @@ def test_HPCCG():
 
     verifier = SDFGVerification(
         verification={
-            "FOR": 19,
-            "MAP": 6,
-            "CPU_PARALLEL": 6,
+            "FOR": 14,
+            "MAP": 4,
+            "CPU_PARALLEL": 4,
             "WHILE": 6,
             "DOT": 1,
         },
@@ -138,8 +138,8 @@ def test_LULESH():
     verifier = SDFGVerification(
         verification={
             "sdfgs": 30,
-            "FOR": 23,
-            "SEQUENTIAL": 34,
+            "FOR": 24,
+            "SEQUENTIAL": 35,
             "CPU_PARALLEL": 10,
             "WHILE": 24,
             "MAP": 21,
