@@ -184,6 +184,12 @@ data_flow::PointerAccessType TileCopyNode::pointer_access_type(int input_idx) co
         layout = copy_in ? std::optional<math::tensor::TensorLayout>(plan_.src) : buffer;
     }
     if (input_idx == 0) { // _dst
+        // A guard skips the elements outside the global extent, so only an unguarded copy writes all of them.
+        if (!guard_.trivial()) {
+            auto written = layout ? data_flow::TensorLayoutPattern::create(*layout, /*not_sparse=*/false) : nullptr;
+            return data_flow::PointerAccessMeta::
+                create_generic(data_flow::NoAccessPattern::instance(), std::move(written), /*no_capture=*/true);
+        }
         return data_flow::PointerAccessMeta::create_full_write_only(SymEngine::null, /*no_capture=*/true, layout);
     }
     if (input_idx == 1) { // _src

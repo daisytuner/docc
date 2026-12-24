@@ -20,6 +20,7 @@ set(TEST_FILES
     memory/accesses_test.cpp
     memory/layout_test.cpp
     memory/lifetime_test.cpp
+    memory/liveness_test.cpp
     memory/pointer_test.cpp
     memory/region_test.cpp
     builder/function_builder_test.cpp

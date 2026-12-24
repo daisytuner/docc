@@ -299,5 +299,174 @@ private:
     }
 };
 
+/// Per-node state of a backward analysis: the sets at the node's exit and entry, as of the last solve.
+template<typename T>
+struct BackwardDataFlowState {
+    using ExposedType = T;
+
+    virtual ~BackwardDataFlowState() = default;
+
+    /// The set leaving the node: what its successors expose.
+    T outgoing;
+    /// The set at the node's entry.
+    T backward_exposed;
+
+    /// Applies the node's own gens and kills to @p exposed, from its exit to its entry: a leaf's effect, or the uses
+    /// in a loop header or branch condition.
+    virtual void transfer(T& exposed) const = 0;
+};
+
+/**
+ * @brief Base class for backward may data-flow analyses over structured control flow, such as liveness.
+ *
+ * The analysis walks the structured CFG tree against program order and propagates sets of facts with the gen/kill
+ * framework:
+ *
+ *     in(n) = gen(n) ∪ (out(n) − kill(n))
+ *
+ * Facts hold on some path: joins (before branches, at loop headers) unite the sets of the successors
+ * (`State::join`). A loop header unites the set after the loop with the one at the start of its body, which the end
+ * of the body and each continue reach again; it is iterated to a fixed point. A break sees the set after its loop, a
+ * return the boundary. Return, break and continue also see their successors in the sequence, which only adds facts
+ * and stays sound.
+ *
+ * **Usage:**
+ *
+ * 1. Derive per-node State from BackwardDataFlowState<T>, implementing the static functions empty_in(),
+ *    join(into, other) and equal(a, b).
+ * 2. Derive from `BackwardStructuredDataFlowAnalysis<YourStateType>` and implement create_initial_state(node).
+ * 3. Optionally override `boundary` to provide the set at the function's exit.
+ * 4. Call `run_backward(root_sequence)`. Afterwards query `state(node)` for any visited node.
+ */
+template<typename State>
+class BackwardStructuredDataFlowAnalysis {
+public:
+    virtual ~BackwardStructuredDataFlowAnalysis() = default;
+
+    using ExposedType = typename State::ExposedType;
+
+    /// Runs the analysis to a fixed point from the exit of @p root, typically `sdfg.root()`.
+    void run_backward(structured_control_flow::Sequence& root) {
+        exit_ = boundary();
+        solve(root, exit_);
+    }
+
+    const State& state(const structured_control_flow::ControlFlowNode& node) const {
+        return *states_.at(&node);
+    }
+
+    bool has_state(const structured_control_flow::ControlFlowNode& node) const {
+        return states_.contains(&node);
+    }
+
+protected:
+    State& get_or_create_state(const structured_control_flow::ControlFlowNode& node) {
+        auto& ptr = states_[&node];
+        if (!ptr) {
+            ptr = create_initial_state(node);
+        }
+        return *ptr;
+    }
+
+    virtual std::unique_ptr<State> create_initial_state(const structured_control_flow::ControlFlowNode& node) = 0;
+
+    /// The set at the function's exit. Default: empty set.
+    virtual ExposedType boundary() {
+        return State::empty_in();
+    }
+
+private:
+    /// The sets a continue and a break of the innermost loop see: at its header and after it.
+    struct LoopExits {
+        ExposedType header;
+        ExposedType after;
+    };
+
+    std::unordered_map<const structured_control_flow::ControlFlowNode*, std::unique_ptr<State>> states_;
+    std::vector<LoopExits> loops_;
+    ExposedType exit_;
+
+    ExposedType solve(structured_control_flow::ControlFlowNode& node, const ExposedType& out) {
+        if (auto* seq = dyn_cast<structured_control_flow::Sequence*>(&node)) {
+            return solve(*seq, out);
+        }
+        if (auto* if_else = dyn_cast<structured_control_flow::IfElse*>(&node)) {
+            return solve(*if_else, out);
+        }
+        if (auto* loop = dyn_cast<structured_control_flow::StructuredLoop*>(&node)) {
+            return solve_loop(*loop, loop->root(), out);
+        }
+        if (auto* loop = dyn_cast<structured_control_flow::While*>(&node)) {
+            return solve_loop(*loop, loop->root(), out);
+        }
+
+        ExposedType after = out;
+        if (dyn_cast<structured_control_flow::Return*>(&node)) {
+            State::join(after, exit_);
+        } else if (dyn_cast<structured_control_flow::Break*>(&node) && !loops_.empty()) {
+            State::join(after, loops_.back().after);
+        } else if (dyn_cast<structured_control_flow::Continue*>(&node) && !loops_.empty()) {
+            State::join(after, loops_.back().header);
+        }
+        auto& state = get_or_create_state(node);
+        state.outgoing = after;
+        state.transfer(after);
+        state.backward_exposed = after;
+        return after;
+    }
+
+    ExposedType solve(structured_control_flow::Sequence& seq, const ExposedType& out) {
+        auto& state = get_or_create_state(seq);
+        state.outgoing = out;
+        ExposedType current = out;
+        for (size_t i = seq.size(); i-- > 0;) {
+            current = solve(seq.at(i), current);
+        }
+        state.backward_exposed = current;
+        return current;
+    }
+
+    ExposedType solve(structured_control_flow::IfElse& if_else, const ExposedType& out) {
+        auto& state = get_or_create_state(if_else);
+        state.outgoing = out;
+        // Without a branch covering all cases, the set after it also reaches the conditions.
+        ExposedType merged = if_else.is_complete() ? State::empty_in() : out;
+        for (size_t i = 0; i < if_else.size(); ++i) {
+            State::join(merged, solve(if_else.at(i).first, out));
+        }
+        state.transfer(merged);
+        state.backward_exposed = merged;
+        return merged;
+    }
+
+    ExposedType solve_loop(
+        structured_control_flow::ControlFlowNode& loop, structured_control_flow::Sequence& body, const ExposedType& out
+    ) {
+        auto& state = get_or_create_state(loop);
+        state.outgoing = out;
+
+        // Only grows, so it terminates: the header leads after the loop or into the body, whose end and continues
+        // lead back to the header.
+        ExposedType header = out;
+        state.transfer(header);
+        while (true) {
+            loops_.push_back({header, out});
+            ExposedType body_in = solve(body, header);
+            loops_.pop_back();
+
+            ExposedType next = out;
+            State::join(next, body_in);
+            state.transfer(next);
+            State::join(next, header);
+            if (State::equal(next, header)) {
+                break;
+            }
+            header = std::move(next);
+        }
+        state.backward_exposed = header;
+        return header;
+    }
+};
+
 } // namespace analysis
 } // namespace sdfg
