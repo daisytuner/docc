@@ -39,3 +39,4 @@ check_pytorch_version((2, 8, 0), (2, 13, 0))
 
 from docc.pytorch.pytorch_program import PyTorchProgram
 from docc.pytorch.graph_parser import GraphParser
+from docc.pytorch.ops import dft

@@ -38,6 +38,7 @@
 #include "sdfg/data_flow/library_nodes/math/tensor/elementwise_ops/sqrt_node.h"
 #include "sdfg/data_flow/library_nodes/math/tensor/elementwise_ops/sub_node.h"
 #include "sdfg/data_flow/library_nodes/math/tensor/elementwise_ops/tanh_node.h"
+#include "sdfg/data_flow/library_nodes/math/tensor/dft_node.h"
 #include "sdfg/data_flow/library_nodes/math/tensor/elu_node.h"
 #include "sdfg/data_flow/library_nodes/math/tensor/embedding_node.h"
 #include "sdfg/data_flow/library_nodes/math/tensor/embedding_renorm_node.h"

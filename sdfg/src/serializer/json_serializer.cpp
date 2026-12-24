@@ -1720,6 +1720,10 @@ void register_default_serializers() {
             return std::make_unique<math::tensor::EmbeddingRenormNodeSerializer>();
         });
     LibraryNodeSerializerRegistry::instance()
+        .register_library_node_serializer(math::tensor::LibraryNodeType_DFT.value(), []() {
+            return std::make_unique<math::tensor::DFTNodeSerializer>();
+        });
+    LibraryNodeSerializerRegistry::instance()
         .register_library_node_serializer(math::tensor::LibraryNodeType_Index.value(), []() {
             return std::make_unique<math::tensor::IndexNodeSerializer>();
         });
