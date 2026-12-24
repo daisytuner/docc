@@ -17,7 +17,6 @@
 #include "sdfg/function.h"
 #include "sdfg/loops/transformations/loop_tiling.h"
 #include "sdfg/memory/layout.h"
-#include "sdfg/passes/offloading/reduction_shared_memory_delinearization.h"
 #include "sdfg/serializer/json_serializer.h"
 #include "sdfg/structured_control_flow/block.h"
 #include "sdfg/structured_control_flow/for.h"
@@ -28,6 +27,7 @@
 #include "sdfg/symbolic/symbolic.h"
 #include "sdfg/targets/cuda/cuda.h"
 #include "sdfg/targets/gpu/gpu_schedule_type.h"
+#include "sdfg/targets/gpu/passes/reduction_shared_memory_delinearization.h"
 #include "sdfg/tiles/analysis/reduction_buffer_analysis.h"
 #include "sdfg/tiles/analysis/tile_analysis.h"
 #include "sdfg/tiles/library_nodes/tile_copy_node.h"
@@ -220,6 +220,148 @@ TEST(LocalStorageTest, Tile_Row) {
     // Row is contiguous: the varying dimension has unit stride.
     std::vector<symbolic::Expression> strides(group->tile.layout.strides().begin(), group->tile.layout.strides().end());
     EXPECT_TRUE(symbolic::eq(strides[dims[0]], symbolic::integer(1)));
+}
+
+/**
+ * Tile_SelectedRow: the row an index loaded before the loop selects.
+ *   sel = idx[0]; for j = 0..64: acc[j] = acc[j] + A[256*sel + j]
+ * The loop does not write sel, so it is opaque within the loop like a parameter: the row forms a tile, which is
+ * staged before the loop by a copy at offset 256*sel.
+ */
+TEST(LocalStorageTest, Tile_SelectedRow) {
+    builder::StructuredSDFGBuilder builder("ls_selected_row", FunctionType_CPU);
+    types::Scalar index(types::PrimitiveType::UInt64);
+    types::Scalar elem(types::PrimitiveType::Float);
+    types::Pointer ptr(elem);
+    types::Pointer index_ptr(index);
+    builder.add_container("j", index);
+    builder.add_container("sel", index);
+    builder.add_container("idx", index_ptr, true);
+    builder.add_container("A", ptr, true);
+    builder.add_container("acc", ptr, true);
+    auto& root = builder.subject().root();
+    auto& load = builder.add_block(root);
+    auto& assign = builder.add_tasklet(load, data_flow::TaskletCode::assign, "_out", {"_in"});
+    builder
+        .add_computational_memlet(load, builder.add_access(load, "idx"), assign, "_in", {symbolic::zero()}, index_ptr);
+    builder.add_computational_memlet(load, assign, "_out", builder.add_access(load, "sel"), {}, index);
+
+    auto j = symbolic::symbol("j");
+    auto& loop =
+        builder
+            .add_for(root, j, symbolic::Lt(j, symbolic::integer(64)), symbolic::zero(), symbolic::add(j, symbolic::one()));
+    auto& block = builder.add_block(loop.root());
+    auto& add = builder.add_tasklet(block, data_flow::TaskletCode::fp_add, "_out", {"_in1", "_in2"});
+    builder.add_computational_memlet(block, builder.add_access(block, "acc"), add, "_in1", {j}, ptr);
+    auto& a = builder.add_access(block, "A");
+    auto offset = symbolic::mul(symbolic::integer(256), symbolic::symbol("sel"));
+    builder.add_computational_memlet(block, a, add, "_in2", {symbolic::add(offset, j)}, ptr);
+    builder.add_computational_memlet(block, add, "_out", builder.add_access(block, "acc"), {j}, ptr);
+
+    analysis::AnalysisManager am(builder.subject());
+    ASSERT_NE(tiles::localizable_tile(loop, "A", am), nullptr);
+    transformations::LocalStorage stage(loop, a);
+    ASSERT_TRUE(stage.can_be_applied(builder, am));
+    stage.apply(builder, am);
+
+    // load, copy, loop
+    ASSERT_EQ(root.size(), 3);
+    auto& copy_block = dynamic_cast<structured_control_flow::Block&>(root.at(1));
+    auto* copy = dynamic_cast<tiles::TileCopyNode*>(*copy_block.dataflow().library_nodes().begin());
+    ASSERT_NE(copy, nullptr);
+    EXPECT_TRUE(symbolic::eq(copy->plan().src.offset(), offset));
+    EXPECT_TRUE(symbolic::eq(copy->plan().src.shape()[0], symbolic::integer(64)));
+}
+
+/**
+ * Tile_SelectedPerIteration: an index the loop itself loads selects a different row each iteration, so the row is
+ * not a tile of the loop.
+ */
+TEST(LocalStorageTest, Tile_SelectedPerIteration) {
+    builder::StructuredSDFGBuilder builder("ls_selected_per_iteration", FunctionType_CPU);
+    types::Scalar index(types::PrimitiveType::UInt64);
+    types::Scalar elem(types::PrimitiveType::Float);
+    types::Pointer ptr(elem);
+    types::Pointer index_ptr(index);
+    builder.add_container("i", index);
+    builder.add_container("j", index);
+    builder.add_container("sel", index);
+    builder.add_container("idx", index_ptr, true);
+    builder.add_container("A", ptr, true);
+    builder.add_container("acc", ptr, true);
+    auto i = symbolic::symbol("i"), j = symbolic::symbol("j");
+    auto& outer = builder.add_for(
+        builder.subject().root(),
+        i,
+        symbolic::Lt(i, symbolic::integer(4)),
+        symbolic::zero(),
+        symbolic::add(i, symbolic::one())
+    );
+    auto& load = builder.add_block(outer.root());
+    auto& assign = builder.add_tasklet(load, data_flow::TaskletCode::assign, "_out", {"_in"});
+    builder.add_computational_memlet(load, builder.add_access(load, "idx"), assign, "_in", {i}, index_ptr);
+    builder.add_computational_memlet(load, assign, "_out", builder.add_access(load, "sel"), {}, index);
+    auto& inner = builder.add_for(
+        outer.root(), j, symbolic::Lt(j, symbolic::integer(64)), symbolic::zero(), symbolic::add(j, symbolic::one())
+    );
+    auto& block = builder.add_block(inner.root());
+    auto& add = builder.add_tasklet(block, data_flow::TaskletCode::fp_add, "_out", {"_in1", "_in2"});
+    builder.add_computational_memlet(block, builder.add_access(block, "acc"), add, "_in1", {j}, ptr);
+    builder.add_computational_memlet(
+        block,
+        builder.add_access(block, "A"),
+        add,
+        "_in2",
+        {symbolic::add(symbolic::mul(symbolic::integer(256), symbolic::symbol("sel")), j)},
+        ptr
+    );
+    builder.add_computational_memlet(block, add, "_out", builder.add_access(block, "acc"), {j}, ptr);
+
+    analysis::AnalysisManager am(builder.subject());
+    EXPECT_NE(tiles::localizable_tile(inner, "A", am), nullptr);
+    EXPECT_EQ(tiles::localizable_tile(outer, "A", am), nullptr);
+}
+
+/**
+ * Tile_SelectedByAssignment: as above, with the index set by an assignment block in the loop.
+ *   for i = 0..4: { sel = i; for j = 0..64: acc[j] = A[256*sel + j] }
+ */
+TEST(LocalStorageTest, Tile_SelectedByAssignment) {
+    builder::StructuredSDFGBuilder builder("ls_selected_by_assignment", FunctionType_CPU);
+    types::Scalar index(types::PrimitiveType::UInt64);
+    types::Pointer ptr{types::Scalar(types::PrimitiveType::Float)};
+    builder.add_container("i", index);
+    builder.add_container("j", index);
+    builder.add_container("sel", index);
+    builder.add_container("A", ptr, true);
+    builder.add_container("acc", ptr, true);
+    auto i = symbolic::symbol("i"), j = symbolic::symbol("j"), sel = symbolic::symbol("sel");
+    auto& outer = builder.add_for(
+        builder.subject().root(),
+        i,
+        symbolic::Lt(i, symbolic::integer(4)),
+        symbolic::zero(),
+        symbolic::add(i, symbolic::one())
+    );
+    builder.add_assignments(outer.root(), {{sel, i}});
+    auto& inner = builder.add_for(
+        outer.root(), j, symbolic::Lt(j, symbolic::integer(64)), symbolic::zero(), symbolic::add(j, symbolic::one())
+    );
+    auto& block = builder.add_block(inner.root());
+    auto& assign = builder.add_tasklet(block, data_flow::TaskletCode::assign, "_out", {"_in"});
+    builder.add_computational_memlet(
+        block,
+        builder.add_access(block, "A"),
+        assign,
+        "_in",
+        {symbolic::add(symbolic::mul(symbolic::integer(256), sel), j)},
+        ptr
+    );
+    builder.add_computational_memlet(block, assign, "_out", builder.add_access(block, "acc"), {j}, ptr);
+
+    analysis::AnalysisManager am(builder.subject());
+    EXPECT_NE(tiles::localizable_tile(inner, "A", am), nullptr);
+    EXPECT_EQ(tiles::localizable_tile(outer, "A", am), nullptr);
 }
 
 /**
@@ -2108,7 +2250,7 @@ TEST(LocalStorageTest, CanApply_CooperativeReductionAccumulator_Rejects) {
     EXPECT_EQ(reduction_after.private_bytes, reduction_before.private_bytes);
     EXPECT_EQ(reduction_after.shared_bytes, reduction_before.shared_bytes);
     EXPECT_EQ(reduction_after.shared_owner, reduction_before.shared_owner);
-    passes::ReductionSharedMemoryDelinearization packing;
+    gpu::ReductionSharedMemoryDelinearization packing;
     ASSERT_TRUE(packing.run_pass(builder, am));
     const auto materialized = serializer.serialize(builder.subject());
     EXPECT_FALSE(xform.can_be_applied(builder, am));

@@ -1011,10 +1011,13 @@ void TileFusion::apply(builder::StructuredSDFGBuilder& builder, analysis::Analys
         types::Scalar scalar_type(cyc.element);
         // Copies read the container as K1 does: a pointer through a flat index, an array by its declaration.
         // The pointer keeps the declaration's storage and alignment so e.g. device pointers stay typed as such.
-        types::Pointer element_pointer =
-            is_pointer
-                ? types::Pointer(sdfg.storage_type(cyc.container), sdfg.type(cyc.container).alignment(), "", scalar_type)
-                : types::Pointer(scalar_type);
+        types::Pointer element_pointer = is_pointer ? types::Pointer(
+                                                          sdfg.storage_type(cyc.container),
+                                                          builder.declared_type(cyc.container)->alignment(),
+                                                          "",
+                                                          scalar_type
+                                                      )
+                                                    : types::Pointer(scalar_type);
         const types::IType& container_type = is_pointer ? static_cast<const types::IType&>(element_pointer)
                                                         : sdfg.value_type(cyc.container);
 

@@ -1,9 +1,9 @@
 #include "sdfg/tiles/analysis/reduction_analysis.h"
 #include "sdfg/loops/transformations/loop_tiling.h"
 #include "sdfg/loops/transformations/multi_level_tiling.h"
-#include "sdfg/passes/offloading/reduction_shared_memory_delinearization.h"
 #include "sdfg/reordering/transformations/loop_interchange.h"
 #include "sdfg/serializer/json_serializer.h"
+#include "sdfg/targets/gpu/passes/reduction_shared_memory_delinearization.h"
 #include "sdfg/tiles/analysis/reduction_buffer_analysis.h"
 
 #include <gtest/gtest.h>
@@ -107,7 +107,7 @@ TEST(ReductionBufferAnalysisTest, SchedulePreviewIsLocalToTargetNest) {
     EXPECT_EQ(buffers.require(unrelated, "unrelated_acc").shared_bytes, 32);
     EXPECT_TRUE(buffers.supports_schedule(target, wider));
     EXPECT_EQ(serializer.serialize(builder.subject()), before);
-    passes::ReductionSharedMemoryDelinearization packing;
+    gpu::ReductionSharedMemoryDelinearization packing;
     ASSERT_TRUE(packing.run_pass(builder, manager));
     const auto materialized = serializer.serialize(builder.subject());
     auto& packed_buffers = manager.get<tiles::ReductionBufferAnalysis>();
@@ -165,7 +165,7 @@ TEST(ReductionBufferAnalysisTest, HalfPrecisionAccumulatorsWidenToFloatWhenEnabl
             EXPECT_EQ(info.element_bytes, float_accumulation ? widened_bytes : (types::bit_width(storage) + 7) / 8);
 
             // Materialized partials have the accumulation type; the container keeps its own.
-            passes::ReductionSharedMemoryDelinearization packing;
+            gpu::ReductionSharedMemoryDelinearization packing;
             ASSERT_TRUE(packing.run_pass(builder, manager));
             const auto packed = manager.get<tiles::ReductionBufferAnalysis>().require(reduction, "acc");
             EXPECT_TRUE(packed.materialized);
@@ -514,7 +514,7 @@ TEST(ReductionBufferAnalysisTest, NestedSharedOwnersGrowWithoutDoubleCounting) {
             EXPECT_EQ(serializer.serialize(builder.subject()), unchanged);
         }
     }
-    passes::ReductionSharedMemoryDelinearization packing;
+    gpu::ReductionSharedMemoryDelinearization packing;
     ASSERT_TRUE(packing.run_pass(builder, manager));
     auto& packed_buffers = manager.get<tiles::ReductionBufferAnalysis>();
     const auto shared_name = packed_buffers.require(*reductions.front(), "acc").shared_buffer;
@@ -945,7 +945,7 @@ TEST(ReductionBufferAnalysisTest, DenseFootprintAndInvalidation) {
         cols, col, symbolic::Lt(col, symbolic::integer(2)), symbolic::zero(), symbolic::add(col, symbolic::one())
     );
     manager.invalidate_all();
-    passes::ReductionSharedMemoryDelinearization pass;
+    gpu::ReductionSharedMemoryDelinearization pass;
     EXPECT_TRUE(pass.run_pass(builder, manager));
     const auto& packed = manager.get<tiles::ReductionBufferAnalysis>().require(*new_reduction, "acc");
     EXPECT_TRUE(packed.materialized);
@@ -1015,7 +1015,7 @@ TEST(ReductionBufferAnalysisTest, MaterializationReservesExistingOwnersBeforeMut
     };
     auto& first = add_reduction("placed_shared");
     analysis::AnalysisManager manager(builder.subject());
-    passes::ReductionSharedMemoryDelinearization packing;
+    gpu::ReductionSharedMemoryDelinearization packing;
     ASSERT_TRUE(packing.run_pass(builder, manager));
     const auto original = manager.get<tiles::ReductionBufferAnalysis>().require(first, "acc");
     auto& second = add_reduction("placed_shared");

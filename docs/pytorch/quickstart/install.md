@@ -12,7 +12,7 @@ docc plugs into PyTorch as a `torch.compile` backend. You keep your model as it 
 | Component        | Requirement                                                                                                     |
 | ---------------- | --------------------------------------------------------------------------------------------------------------- |
 | Python           | 3.11 – 3.14                                                                                                     |
-| Operating system | Linux (x86-64, arm64), macOS ≥ 14 (Apple silicon, CPU only)                                                     |
+| Operating system | Linux (x86-64, arm64), macOS ≥ 15 (Apple silicon, CPU only)                                                     |
 | PyTorch          | 2.8.0 – 2.13.0; 2.13.0 recommended; other might work, but are untested                                          |
 | C++ compiler     | Linux: `clang++-21` from the [official LLVM repository](https://apt.llvm.org/); macOS: Xcode Command Line Tools |
 | NVIDIA GPUs      | CUDA 13.0 and [CuPy](https://cupy.dev/) (`cupy-cuda13x`)                                                        |

@@ -1,7 +1,5 @@
 #include "helpers.h"
 
-#include <cstdint>
-#include <memory>
 #include <string>
 
 #include <gtest/gtest.h>
@@ -16,6 +14,7 @@ module {
 }
 )",
         "test_return",
+        {},
         []() -> ScalarF32 {
             return ScalarF32::empty();
         },
@@ -34,6 +33,7 @@ module {
 }
 )",
         "test_constant_return",
+        {},
         []() -> ScalarF32 {
             return ScalarF32::empty();
         }
@@ -56,6 +56,7 @@ module {
 }
 )",
         "test_tensor_return",
+        {},
         TensorF32::values({2, 3}, {0.0f, 1.0f, 2.0f, 3.0f, 4.0f, 5.0f}),
         []() -> TensorF32 {
             return TensorF32::empty({2, 3});
@@ -74,6 +75,7 @@ module {
 }
 )",
         "test_multiple_return",
+        {},
         []() -> std::pair<ScalarF32, ScalarSI32> {
             return std::pair<ScalarF32, ScalarSI32>({ScalarF32::empty(), ScalarSI32::empty()});
         },
@@ -92,6 +94,7 @@ module {
 }
 )",
         "test_multiple_return",
+        {},
         []() -> std::tuple<ScalarF32, ScalarSI32, ScalarF32> {
             return std::tuple<
                 ScalarF32,

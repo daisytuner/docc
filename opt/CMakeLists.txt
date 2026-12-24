@@ -101,62 +101,56 @@ set(SOURCE_FILES
     src/passes/redundant_zero_init_elimination_pass.cpp
     src/passes/dot_expansion_pass.cpp
     src/passes/expansion/conv_im2col_expander.cpp
-    src/passes/offloading/cuda_library_node_expansion_pass.cpp
-    src/passes/offloading/cuda_library_node_rewriter_pass.cpp
-    src/passes/offloading/cuda_library_node_transfer_extraction_pass.cpp
     src/passes/offloading/data_transfer_minimization_pass.cpp
     src/passes/offloading/device_buffer_reuse_pass.cpp
     src/passes/offloading/device_resident_arg_promotion_pass.cpp
-    src/passes/offloading/gpu_control_flow_offload_pass.cpp
-    src/passes/offloading/gpu_nested_offload_pass.cpp
-    src/passes/offloading/lanes_map_predication.cpp
-    src/passes/offloading/reduction_shared_memory_delinearization.cpp
-    src/passes/offloading/gpu_nested_parallelization_pass.cpp
     src/passes/offloading/offloading_cleanup_pass.cpp
-    src/passes/offloading/rocm_library_node_expansion_pass.cpp
-    src/passes/offloading/rocm_library_node_rewriter_pass.cpp
-    src/passes/offloading/rocm_library_node_transfer_extraction_pass.cpp
-    src/passes/offloading/sync_condition_propagation.cpp
     src/passes/redundant_load_elimination_pass.cpp
     src/passes/scalar_promotion_pass.cpp
-    src/passes/scheduler/cuda_offload_scheduler.cpp
-    src/passes/scheduler/rocm_offload_scheduler.cpp
     src/passes/targets/device_residency.cpp
     src/passes/targets/target_mapping_pass.cpp
     src/scheduling/loops/loop_scheduling_pass.cpp
     src/scheduling/sdfg/a_priori_loop_nest_normalization.cpp
     src/scheduling/sdfg/passthrough_scheduler.cpp
     src/scheduling/target_scheduling.cpp
+    src/targets/offloading/external_offloading_node.cpp
+    src/targets/offloading/utils.cpp
     src/targets/cuda/blas/batched_gemm.cpp
     src/targets/cuda/blas/dot.cpp
     src/targets/cuda/blas/gemm.cpp
     src/targets/cuda/blas/utils.cpp
-    src/targets/cuda/tiles/pipeline_node.cpp
-    src/targets/cuda/tiles/tile_copy_node.cpp
     src/targets/cuda/codegen/cuda_language_extension.cpp
     src/targets/cuda/cuda_arch.cpp
+    src/targets/cuda/cuda.cpp
     src/targets/cuda/cuda_data_offloading_node.cpp
     src/targets/cuda/cuda_map_dispatcher.cpp
     src/targets/cuda/cuda_mma_fragment_dispatcher.cpp
     src/targets/cuda/cuda_offload_dispatcher_strategy.cpp
+    src/targets/cuda/cuda_offload_scheduler.cpp
     src/targets/cuda/cuda_reduce_dispatcher.cpp
-    src/targets/cuda/cuda.cpp
     src/targets/cuda/math/tensor/batched_matmul_expander.cpp
     src/targets/cuda/math/tensor/concat_expander.cpp
     src/targets/cuda/math/tensor/softmax.cpp
+    src/targets/cuda/passes/cuda_library_node_expansion_pass.cpp
+    src/targets/cuda/passes/cuda_library_node_rewriter_pass.cpp
+    src/targets/cuda/passes/cuda_library_node_transfer_extraction_pass.cpp
     src/targets/cuda/plugin.cpp
     src/targets/cuda/stdlib/memcpy.cpp
     src/targets/cuda/stdlib/memset.cpp
+    src/targets/cuda/tiles/pipeline_node.cpp
+    src/targets/cuda/tiles/tile_copy_node.cpp
+    src/targets/cuda/transformations/cublas_data_transfer_extraction.cpp
+    src/targets/cuda/transformations/cuda_offload_transform.cpp
+    src/targets/cuda/transformations/cuda_parallelize_nested_map.cpp
+    src/targets/cuda/transformations/cuda_softmax_data_transfer_extraction.cpp
+    src/targets/cuda/transformations/cuda_stdlib_data_transfer_extraction.cpp
+    src/targets/cuda/transformations/cuda_transform.cpp
     src/targets/gpu/barrier_local_node_dispatcher.cpp
     src/targets/gpu/gpu_arch.cpp
-    src/targets/gpu/gpu_mma_einsum_transform.cpp
     src/targets/gpu/gpu_map_utils.cpp
     src/targets/gpu/gpu_mma_dispatcher.cpp
     src/targets/gpu/gpu_mma_expander.cpp
     src/targets/gpu/gpu_mma_fill_node.cpp
-    src/targets/gpu/gpu_mma_interleave.cpp
-    src/targets/gpu/gpu_tile_arrival_node.cpp
-    src/targets/gpu/gpu_wave_barrier_node.cpp
     src/targets/gpu/gpu_mma_fragment.cpp
     src/targets/gpu/gpu_mma_fragment_eltwise_add_node.cpp
     src/targets/gpu/gpu_mma_fragment_load_node.cpp
@@ -167,46 +161,52 @@ set(SOURCE_FILES
     src/targets/gpu/gpu_offload_reduce_dispatcher.cpp
     src/targets/gpu/gpu_reduce_dispatcher.cpp
     src/targets/gpu/gpu_reduce_layout.cpp
+    src/targets/gpu/gpu_tile_arrival_node.cpp
+    src/targets/gpu/gpu_wave_barrier_node.cpp
     src/targets/gpu/math/tensor/conv_expander.cpp
-    src/targets/offloading/external_offloading_node.cpp
-    src/targets/offloading/utils.cpp
+    src/targets/gpu/passes/gpu_control_flow_offload_pass.cpp
+    src/targets/gpu/passes/gpu_nested_offload_pass.cpp
+    src/targets/gpu/passes/gpu_nested_parallelization_pass.cpp
+    src/targets/gpu/passes/lanes_map_predication.cpp
+    src/targets/gpu/passes/reduction_shared_memory_delinearization.cpp
+    src/targets/gpu/passes/sync_condition_propagation.cpp
+    src/targets/gpu/transformations/gpu_condition_propagation.cpp
+    src/targets/gpu/transformations/gpu_loop_reordering.cpp
+    src/targets/gpu/transformations/gpu_mma_einsum_transform.cpp
+    src/targets/gpu/transformations/gpu_mma_interleave.cpp
+    src/targets/gpu/transformations/gpu_offload_nested_loop.cpp
+    src/targets/gpu/transformations/gpu_offload_transform.cpp
     src/targets/rocm/blas/batched_gemm.cpp
     src/targets/rocm/blas/dot.cpp
     src/targets/rocm/blas/gemm.cpp
     src/targets/rocm/blas/utils.cpp
     src/targets/rocm/codegen/rocm_language_extension.cpp
-    src/targets/rocm/tiles/pipeline_node.cpp
-    src/targets/rocm/tiles/tile_copy_node.cpp
     src/targets/rocm/math/tensor/batched_matmul_expander.cpp
     src/targets/rocm/math/tensor/concat_expander.cpp
+    src/targets/rocm/passes/rocm_library_node_expansion_pass.cpp
+    src/targets/rocm/passes/rocm_library_node_rewriter_pass.cpp
+    src/targets/rocm/passes/rocm_library_node_transfer_extraction_pass.cpp
     src/targets/rocm/plugin.cpp
     src/targets/rocm/rocm_arch.cpp
+    src/targets/rocm/rocm.cpp
     src/targets/rocm/rocm_data_offloading_node.cpp
     src/targets/rocm/rocm_map_dispatcher.cpp
     src/targets/rocm/rocm_mma_bare_dispatcher.cpp
     src/targets/rocm/rocm_mma_fragment_dispatcher.cpp
-    src/targets/rocm/rocm_mma_transform.cpp
     src/targets/rocm/rocm_offload_dispatcher_strategy.cpp
+    src/targets/rocm/rocm_offload_scheduler.cpp
     src/targets/rocm/rocm_reduce_dispatcher.cpp
-    src/targets/rocm/rocm.cpp
     src/targets/rocm/stdlib/memcpy.cpp
     src/targets/rocm/stdlib/memset.cpp
-    src/transformations/offloading/cublas_data_transfer_extraction.cpp
-    src/transformations/offloading/cuda_offload_transform.cpp
-    src/transformations/offloading/cuda_parallelize_nested_map.cpp
-    src/transformations/offloading/cuda_softmax_data_transfer_extraction.cpp
-    src/transformations/offloading/cuda_stdlib_data_transfer_extraction.cpp
-    src/transformations/offloading/cuda_transform.cpp
-    src/transformations/offloading/gpu_condition_propagation.cpp
-    src/transformations/offloading/gpu_loop_reordering.cpp
-    src/transformations/offloading/gpu_offload_nested_loop.cpp
-    src/transformations/offloading/gpu_offload_transform.cpp
+    src/targets/rocm/tiles/pipeline_node.cpp
+    src/targets/rocm/tiles/tile_copy_node.cpp
+    src/targets/rocm/transformations/rocblas_data_transfer_extraction.cpp
+    src/targets/rocm/transformations/rocm_mma_transform.cpp
+    src/targets/rocm/transformations/rocm_offload_transform.cpp
+    src/targets/rocm/transformations/rocm_parallelize_nested_map.cpp
+    src/targets/rocm/transformations/rocm_stdlib_data_transfer_extraction.cpp
+    src/targets/rocm/transformations/rocm_transform.cpp
     src/transformations/offloading/offload_transform.cpp
-    src/transformations/offloading/rocblas_data_transfer_extraction.cpp
-    src/transformations/offloading/rocm_offload_transform.cpp
-    src/transformations/offloading/rocm_parallelize_nested_map.cpp
-    src/transformations/offloading/rocm_stdlib_data_transfer_extraction.cpp
-    src/transformations/offloading/rocm_transform.cpp
     src/transformations/register_transformations.cpp
     src/transformations/stream_k.cpp
     src/transformations/redundant_zero_init_elimination.cpp

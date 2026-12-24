@@ -347,6 +347,7 @@ void LayoutAnalysis::run(analysis::AnalysisManager& analysis_manager) {
     accesses_.clear();
     scope_memlets_.clear();
     unrecorded_containers_.clear();
+    data_dependent_symbols_.clear();
     computed_.clear();
     tiles_.clear();
     tile_groups_.clear();
@@ -413,12 +414,16 @@ void LayoutAnalysis::traverse(structured_control_flow::ControlFlowNode& node, an
     }
     std::vector<const data_flow::Memlet*> memlets;
     std::unordered_set<std::string> unrecorded;
+    std::unordered_set<std::string> written;
+    AssumptionsAnalysis::collect_written_containers(node, written);
     auto children = [&](structured_control_flow::ControlFlowNode& child) {
         traverse(child, analysis_manager);
         auto& inner = scope_memlets_[&child];
         memlets.insert(memlets.end(), inner.begin(), inner.end());
         auto& inner_unrecorded = unrecorded_containers_[&child];
         unrecorded.insert(inner_unrecorded.begin(), inner_unrecorded.end());
+        auto& inner_written = data_dependent_symbols_[&child];
+        written.insert(inner_written.begin(), inner_written.end());
     };
 
     if (auto block = dyn_cast<structured_control_flow::Block*>(&node)) {
@@ -445,9 +450,10 @@ void LayoutAnalysis::traverse(structured_control_flow::ControlFlowNode& node, an
     } else if (auto loop = dyn_cast<structured_control_flow::StructuredLoop*>(&node)) {
         children(loop->root());
     } else {
-        // Break, Continue, Return nodes don't contain blocks
+        // AssignmentBlock, Break, Continue, Return nodes don't contain blocks
         scope_memlets_[&node].clear();
         unrecorded_containers_[&node].clear();
+        data_dependent_symbols_[&node] = std::move(written);
         computed_.insert(&node);
         return;
     }
@@ -462,6 +468,7 @@ void LayoutAnalysis::traverse(structured_control_flow::ControlFlowNode& node, an
     drop(tiles_);
     drop(tile_groups_);
     unrecorded_containers_[&node] = std::move(unrecorded);
+    data_dependent_symbols_[&node] = std::move(written);
     merge_scope_layouts(node, memlets, analysis_manager);
     scope_memlets_[&node] = std::move(memlets);
     computed_.insert(&node);
@@ -529,6 +536,7 @@ void LayoutAnalysis::process_block(
                 symbolic::MultiExpression shape = {array_type->num_elements()};
                 while (array_type->element_type().type_id() == types::TypeID::Array) {
                     array_type = dynamic_cast<const types::Array*>(&array_type->element_type());
+                    shape.push_back(array_type->num_elements());
                 }
                 if (array_type->element_type().type_id() != types::TypeID::Scalar) {
                     unrecorded.insert(container_name);
@@ -595,8 +603,10 @@ void LayoutAnalysis::process_block(
 
                 auto result = symbolic::delinearize(linearized_expr, bounds);
                 if (!result.success) {
-                    unrecorded.insert(container_name);
-                    continue; // Delinearization failed, skip
+                    // Not delinearizable (e.g. a row selected by a loaded index): a flat, unbounded access.
+                    Layout layout({symbolic::symbol(kUnboundedName)});
+                    record_access(memlet, Access{container_name, {linearized_expr}, {}, layout, false});
+                    continue;
                 }
 
                 // Delinearization returns N indices but only N-1 dimensions (from stride division)
@@ -756,6 +766,20 @@ void LayoutAnalysis::merge_scope_layouts(
     for (const auto& sym : assumptions_analysis.constant_symbols(assumption_node, /*include_trivial_bounds=*/true)) {
         if (!excluded_indvars.contains(sym)) {
             parameters.insert(sym); // excluded indvars are unfolded via AA bounds, not treated as opaque
+        }
+    }
+    // Scalars written elsewhere but not in the scope, e.g. a row index loaded before a loop, are opaque in it like
+    // parameters.
+    const auto& data_dependent = data_dependent_symbols_.at(&scope);
+    for (const auto* memlet : memlets_in_scope) {
+        for (const auto& index : accesses_.at(memlet).min_subset) {
+            for (const auto& sym : symbolic::atoms(index)) {
+                auto& name = sym->get_name();
+                if (!excluded_indvars.contains(sym) && !data_dependent.contains(name) &&
+                    assumptions_analysis.is_written(name) && sdfg_.kind(name) == types::TypeID::Scalar) {
+                    parameters.insert(sym);
+                }
+            }
         }
     }
 

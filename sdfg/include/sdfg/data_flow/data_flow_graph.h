@@ -43,9 +43,7 @@ private:
 
     bool is_valid_topological_order(const std::list<const DataFlowNode*>& order) const;
 
-    std::list<const DataFlowNode*> boost_topological_sort() const;
-
-    std::list<const DataFlowNode*> semantic_topological_sort() const;
+    std::list<const DataFlowNode*> kahn_topological_sort() const;
 
     const std::list<const DataFlowNode*>& cached_topological_order() const;
 

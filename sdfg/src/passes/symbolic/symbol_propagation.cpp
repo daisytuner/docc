@@ -6,6 +6,40 @@
 namespace sdfg {
 namespace passes {
 
+namespace {
+
+/**
+ * @brief Checks if a read of a container is unordered with any write of the same container.
+ *
+ * Within a graph, a read and a write of the same container are only ordered by a path between them.
+ *
+ * @param read The read access node
+ * @param container The container name
+ * @return True if the read is unordered with any write of the container, false otherwise
+ */
+bool unordered_with_write(data_flow::AccessNode& read, const std::string& container) {
+    auto& graph = read.get_parent();
+    for (auto* write : graph.data_nodes()) {
+        if (write->data() != container || graph.in_degree(*write) == 0) {
+            continue;
+        }
+        for (auto& oedge : graph.out_edges(read)) {
+            auto& consumer = oedge.dst();
+            bool produces_write = false;
+            for (auto& iedge : graph.in_edges(*write)) {
+                produces_write |= &iedge.src() == &consumer;
+            }
+            if (!produces_write && !graph.reaches(consumer, *write)) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+} // namespace
+
+
 /**
  * @brief Computes the inverse of a simple symbolic expression.
  *
@@ -354,6 +388,9 @@ bool SymbolPropagation::run_pass(builder::StructuredSDFGBuilder& builder, analys
                         auto new_symbol = SymEngine::rcp_static_cast<const SymEngine::Symbol>(rhs_modified);
                         if (symbolic::is_nullptr(new_symbol) ||
                             sdfg.kind(new_symbol->get_name()) == types::TypeID::Pointer) {
+                            continue;
+                        }
+                        if (unordered_with_write(*access_node, new_symbol->get_name())) {
                             continue;
                         }
                         access_node->data(new_symbol->get_name());
