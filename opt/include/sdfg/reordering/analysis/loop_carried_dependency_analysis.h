@@ -128,6 +128,11 @@ public:
      */
     const std::vector<LoopCarriedDependencyPair>& pairs(structured_control_flow::StructuredLoop& loop);
 
+    /// Whether two users may access the same element in different iterations, in the given order.
+    bool may_overlap_across_iterations(
+        structured_control_flow::StructuredLoop& loop, analysis::User& first, analysis::User& second
+    );
+
     /**
      * @brief Filter `pairs(loop)` to those whose writer lies in `subtree_a` and
      * reader lies in `subtree_b` (or vice versa for WAW between two writes).
