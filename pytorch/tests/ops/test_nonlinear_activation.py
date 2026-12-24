@@ -374,6 +374,22 @@ def test_softmax_simple(target: str) -> None:
     check(SoftmaxSimpleNet(), torch.randn(2, 3), target=target)
 
 
+def test_softmax_scaled_bf16(target: str) -> None:
+    # Scaled attention scores. With -march=native on CPUs with AVX-NE-CONVERT
+    # (e.g. Arrow Lake), clang used to crash compiling the vectorized bf16 code.
+    class SoftmaxScaledNet(nn.Module):
+        def forward(self, input: torch.Tensor) -> torch.Tensor:
+            return torch.softmax(input * 0.25, dim=-1)
+
+    check(
+        SoftmaxScaledNet(),
+        torch.randn(2, 16, 16, dtype=torch.bfloat16),
+        rtol=2e-2,
+        atol=2e-2,
+        target=target,
+    )
+
+
 # --- Softmax2d ---
 
 
