@@ -1,5 +1,6 @@
 #pragma once
 #include <condition_variable>
+#include <exception>
 #include <list>
 #include <map>
 #include <memory>
@@ -47,8 +48,12 @@ private:
     std::condition_variable cv_;
     std::condition_variable done_cv_;
     bool stop_ = false;
+    // First exception thrown by a worker's codegen or compile; rethrown by await_compiles_finished()
+    // on the calling thread, since an exception escaping a worker thread would terminate the process.
+    std::exception_ptr first_error_;
 
     void worker_loop();
+    void finish_compile();
 
     // The following helpers must be called while holding queue_mutex_.
     bool has_pending_codegen_below(int order) const;
@@ -60,6 +65,7 @@ public:
     ~CodegenBuildPool() override;
 
     void add_compile_state(std::unique_ptr<CompileState> state) override;
+    // Blocks until all added states finished. Rethrows the first exception a worker ran into.
     void await_compiles_finished() override;
 
     void for_each_src(std::function<void(CompileState&)> fn) override;

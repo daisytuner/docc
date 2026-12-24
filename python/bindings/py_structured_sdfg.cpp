@@ -738,6 +738,14 @@ std::string PyStructuredSDFG::compile(
     }
 
 #if defined(__linux__) && defined(__x86_64__)
+    // On CPUs with AVX-NE-CONVERT (e.g. Arrow Lake, Lunar Lake, Sierra Forest), -march=native lets clang (at least
+    // up to 21) vectorize bf16 arithmetic into a v16bf16 broadcast it cannot select, aborting with "error in backend:
+    // Cannot select: X86ISD::VBROADCAST". Without the extension, bf16 conversions are lowered with integer ops.
+    // Checks the backend compiler rather than __clang__, which describes the compiler docc itself was built with.
+    if (fs::path(backend_compiler_exec).filename().string().find("clang") != std::string::npos) {
+        compile_builder.add_common_option("-mno-avxneconvert");
+    }
+
     // Approximate math lets the CPU targets' loops call glibc's vector math library, whose functions err by a few ulp
     // where libm's round correctly; vectorizing calls needs them not to set errno. GPU targets use device intrinsics.
     bool cpu_target = target == "none" || target == "sequential" || target == "openmp";

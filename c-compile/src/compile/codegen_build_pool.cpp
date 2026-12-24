@@ -1,5 +1,7 @@
 #include "docc/compile/codegen_build_pool.h"
 
+#include <utility>
+
 namespace docc::compile {
 
 CodegenBuildPool::CodegenBuildPool(int num_threads) {
@@ -52,26 +54,51 @@ void CodegenBuildPool::worker_loop() {
         }
 
         if (codegen_task != nullptr) {
-            codegen_task->codegen();
+            std::exception_ptr error;
+            try {
+                codegen_task->codegen();
+            } catch (...) {
+                error = std::current_exception();
+            }
             {
                 std::lock_guard lock(queue_mutex_);
                 auto it = pending_codegen_by_order_.find(codegen_task->codegen_order());
                 if (it != pending_codegen_by_order_.end() && --(it->second) == 0) {
                     pending_codegen_by_order_.erase(it);
                 }
-                compile_ready_.push_back(codegen_task);
+                if (error) {
+                    // Without generated code there is nothing to compile
+                    if (!first_error_) {
+                        first_error_ = error;
+                    }
+                } else {
+                    compile_ready_.push_back(codegen_task);
+                }
+            }
+            if (error) {
+                finish_compile();
             }
             // Finishing a codegen may open gates and adds a compilable task.
             cv_.notify_all();
             continue;
         }
 
-        compile_task->compile();
-
-        if (--outstanding_compiles_ == 0) {
+        try {
+            compile_task->compile();
+        } catch (...) {
             std::lock_guard lock(queue_mutex_);
-            done_cv_.notify_all();
+            if (!first_error_) {
+                first_error_ = std::current_exception();
+            }
         }
+        finish_compile();
+    }
+}
+
+void CodegenBuildPool::finish_compile() {
+    if (--outstanding_compiles_ == 0) {
+        std::lock_guard lock(queue_mutex_);
+        done_cv_.notify_all();
     }
 }
 
@@ -124,6 +151,9 @@ void CodegenBuildPool::add_compile_state(std::unique_ptr<CompileState> state) {
 void CodegenBuildPool::await_compiles_finished() {
     std::unique_lock lock(queue_mutex_);
     done_cv_.wait(lock, [this] { return outstanding_compiles_.load() == 0; });
+    if (auto error = std::exchange(first_error_, nullptr)) {
+        std::rethrow_exception(error);
+    }
 }
 
 void CodegenBuildPool::for_each_src(std::function<void(CompileState&)> fn) {

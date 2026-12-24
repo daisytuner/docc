@@ -8,6 +8,7 @@ FetchContent_MakeAvailable(googletest)
 
 set(TEST_FILES
     test.cpp
+    compile/codegen_build_pool_test.cpp
     util/docc_paths_test.cpp
 )
 
