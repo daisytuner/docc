@@ -77,10 +77,6 @@ bool Function::exists(const std::string& name) const {
     return this->containers_.find(name) != this->containers_.end();
 };
 
-const types::IType& Function::type(const std::string& name) const {
-    return this->raw_type(name);
-};
-
 const types::IType& Function::raw_type(const std::string& name) const {
     if (symbolic::is_nullptr(name)) {
         return this->opaque_pointer_;
