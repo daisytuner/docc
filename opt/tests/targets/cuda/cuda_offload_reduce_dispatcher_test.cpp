@@ -114,7 +114,7 @@ static std::string dispatch_block_reduce(
             "acc",
             offloading::DataTransferDirection::NONE,
             offloading::BufferLifecycle::ALLOC,
-            builder.subject().type("acc"),
+            *builder.declared_type("acc"),
             DebugInfo(),
             symbolic::integer(4),
             symbolic::zero()
@@ -178,7 +178,7 @@ static std::string dispatch_block_reduce(
         gpu::ReductionSharedMemoryDelinearization reduction_buffers;
         reduction_buffers.run(builder, analysis_manager);
         if (opaque_accumulator) {
-            EXPECT_FALSE(static_cast<const types::Pointer&>(builder.subject().type("acc")).has_pointee_type());
+            EXPECT_FALSE(static_cast<const types::Pointer&>(*builder.declared_type("acc")).has_pointee_type());
             EXPECT_FALSE(reduction_buffers.run(builder, analysis_manager));
             auto clone = builder.subject().clone();
             EXPECT_NO_THROW(clone->validate());
@@ -231,7 +231,7 @@ static std::string dispatch_block_reduce(
         );
         codegen::PrettyPrinter allocation_stream;
         allocation_dispatcher.dispatch(allocation_stream, globals_stream, library_snippet_factory);
-        EXPECT_EQ(language_extension.declaration("acc", builder.subject().type("acc")), "void* acc");
+        EXPECT_EQ(language_extension.declaration("acc", *builder.declared_type("acc")), "void* acc");
         EXPECT_NE(allocation_stream.str().find("void* _dev;"), std::string::npos);
         EXPECT_NE(allocation_stream.str().find("acc = _dev;"), std::string::npos);
     }

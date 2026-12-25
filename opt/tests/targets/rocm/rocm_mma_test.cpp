@@ -372,8 +372,8 @@ TEST(ROCMMMATest, 1K_1K_1K_64x64_gfx90a_with_explicit_32x32x8_blocks) {
     EXPECT_EQ(mma->mma_block_size().k, 8);
     EXPECT_EQ(mma->implementation_type().value(), rocm::ImplementationType_ROCM_MMA_BARE.value());
     ASSERT_TRUE(builder.subject().exists("mma_a0"));
-    auto& regs_type = builder.subject().type("mma_a0");
-    EXPECT_EQ(regs_type.storage_type().value(), rocm::RocmMmaSupport::MMA_REGS_STORAGE_TYPE);
+    auto regs_storage = builder.subject().storage_type("mma_a0");
+    EXPECT_EQ(regs_storage.value(), rocm::RocmMmaSupport::MMA_REGS_STORAGE_TYPE);
 
     test::utils::test_codegen(builder.subject(), "result", true);
 }
@@ -788,7 +788,7 @@ TEST(ROCMMMATest, LocalStorageOnWaveMapSharesCopyAcrossLanes_gfx90a) {
     // halves are equally conflict-free and 8 keeps rows 16-byte aligned.
     for (const auto& name : builder.subject().containers()) {
         if (name.rfind("__daisy_local_storage_", 0) == 0) {
-            auto& type = static_cast<const types::Array&>(builder.subject().type(name));
+            auto& type = static_cast<const types::Array&>(builder.subject().value_type(name));
             EXPECT_TRUE(symbolic::eq(type.num_elements(), symbolic::integer(32))) << name;
             auto* row = dynamic_cast<const types::Array*>(&type.element_type());
             ASSERT_NE(row, nullptr) << name;
@@ -908,7 +908,7 @@ TEST(ROCMMMATest, SoftwarePipeliningBiasesFragmentStage_gfx90a) {
     symbolic::Expression a_stage_stride = symbolic::one();
     for (const auto& name : builder.subject().containers()) {
         if (name.rfind("__daisy_local_storage_A", 0) == 0) {
-            const types::IType* t = &builder.subject().type(name);
+            const types::IType* t = &builder.subject().value_type(name);
             while (auto* arr = dynamic_cast<const types::Array*>(t)) {
                 a_stage_stride = symbolic::mul(a_stage_stride, arr->num_elements());
                 t = &arr->element_type();
@@ -987,7 +987,7 @@ TEST(ROCMMMATest, LocalStorageTransposedBStagesKMajor_gfx90a) {
 
     for (const auto& name : builder.subject().containers()) {
         if (name.rfind("__daisy_local_storage_B", 0) == 0) {
-            auto& type = static_cast<const types::Array&>(builder.subject().type(name));
+            auto& type = static_cast<const types::Array&>(builder.subject().value_type(name));
             EXPECT_TRUE(symbolic::eq(type.num_elements(), symbolic::integer(32))) << name;
             auto& row = static_cast<const types::Array&>(type.element_type());
             EXPECT_TRUE(symbolic::eq(row.num_elements(), symbolic::integer(36))) << name;
@@ -1053,12 +1053,12 @@ TEST(ROCMMMATest, SoftwarePipeliningRegisterStaged_gfx90a) {
     for (const auto& name : builder.subject().containers()) {
         if (name.rfind("__daisy_stage_", 0) == 0) {
             ++stages;
-            auto& type = static_cast<const types::Array&>(builder.subject().type(name));
+            auto& type = static_cast<const types::Array&>(builder.subject().value_type(name));
             EXPECT_EQ(type.element_type().primitive_type(), types::PrimitiveType::UInt32) << name;
         }
         if (name.rfind("__daisy_local_storage_", 0) == 0) {
             // Still one shared buffer per operand: no stage axis.
-            auto& type = static_cast<const types::Array&>(builder.subject().type(name));
+            auto& type = static_cast<const types::Array&>(builder.subject().value_type(name));
             EXPECT_TRUE(symbolic::eq(type.num_elements(), symbolic::integer(32))) << name;
         }
     }
@@ -1352,7 +1352,7 @@ TEST(ROCMMMATest, DoubleBufferedBaseFourPanels_gfx90a) {
 
     for (auto& name : d.builder->subject().containers()) {
         if (name.find("__daisy_local_storage") == 0) {
-            auto* arr = dynamic_cast<const types::Array*>(&d.builder->subject().type(name));
+            auto* arr = dynamic_cast<const types::Array*>(&d.builder->subject().value_type(name));
             ASSERT_NE(arr, nullptr) << name;
             EXPECT_TRUE(symbolic::eq(arr->num_elements(), symbolic::integer(2))) << name;
         }
@@ -1816,7 +1816,7 @@ TEST(ROCMMMATest, RawMfma32x32x8_gfx90a) {
     for (const auto& name : builder.subject().containers()) {
         if (name.rfind("mma_", 0) == 0) {
             ++fragments;
-            EXPECT_EQ(builder.subject().type(name).storage_type().value(), rocm::RocmMmaSupport::MMA_REGS_STORAGE_TYPE)
+            EXPECT_EQ(builder.subject().storage_type(name).value(), rocm::RocmMmaSupport::MMA_REGS_STORAGE_TYPE)
                 << name;
         }
     }
@@ -1828,7 +1828,7 @@ TEST(ROCMMMATest, RawMfma32x32x8_gfx90a) {
     // 8 B lane reads over 16-lane phases: 64 + 4 halves per row spread a phase over all banks.
     for (const auto& name : builder.subject().containers()) {
         if (name.rfind("__daisy_local_storage_", 0) == 0) {
-            auto& type = static_cast<const types::Array&>(builder.subject().type(name));
+            auto& type = static_cast<const types::Array&>(builder.subject().value_type(name));
             auto& row = static_cast<const types::Array&>(type.element_type());
             EXPECT_TRUE(symbolic::eq(row.num_elements(), symbolic::integer(68))) << name;
         }

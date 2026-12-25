@@ -48,7 +48,7 @@ TEST(TrivialArrayElimination, ReadArrayLate) {
     sdfg = builder_opt.move();
 
     EXPECT_TRUE(sdfg->containers().size() == 2);
-    auto& test_in = sdfg->type("test_in");
+    auto& test_in = sdfg->value_type("test_in");
     auto atype = dynamic_cast<const types::Array*>(&test_in);
     EXPECT_TRUE(atype != nullptr);
     EXPECT_TRUE(symbolic::eq(atype->num_elements(), symbolic::integer(4)));
@@ -108,7 +108,7 @@ TEST(TrivialArrayElimination, ReadArrayEarly) {
     sdfg = builder_opt.move();
 
     EXPECT_TRUE(sdfg->containers().size() == 2);
-    auto& test_in = sdfg->type("test_in");
+    auto& test_in = sdfg->value_type("test_in");
     auto atype = dynamic_cast<const types::Array*>(&test_in);
     EXPECT_TRUE(atype != nullptr);
     EXPECT_TRUE(symbolic::eq(atype->num_elements(), symbolic::integer(2)));
@@ -168,7 +168,7 @@ TEST(TrivialArrayElimination, ReadArrayMiddle) {
     sdfg = builder_opt.move();
 
     EXPECT_TRUE(sdfg->containers().size() == 2);
-    auto& test_in = sdfg->type("test_in");
+    auto& test_in = sdfg->value_type("test_in");
     auto atype = dynamic_cast<const types::Array*>(&test_in);
     EXPECT_TRUE(atype != nullptr);
     EXPECT_TRUE(symbolic::eq(atype->num_elements(), symbolic::integer(2)));
@@ -228,7 +228,7 @@ TEST(TrivialArrayElimination, WriteArrayLate) {
     sdfg = builder_opt.move();
 
     EXPECT_TRUE(sdfg->containers().size() == 2);
-    auto& test_out = sdfg->type("test_out");
+    auto& test_out = sdfg->value_type("test_out");
     auto atype = dynamic_cast<const types::Array*>(&test_out);
     EXPECT_TRUE(atype != nullptr);
     EXPECT_TRUE(symbolic::eq(atype->num_elements(), symbolic::integer(4)));
@@ -288,7 +288,7 @@ TEST(TrivialArrayElimination, WriteArrayEarly) {
     sdfg = builder_opt.move();
 
     EXPECT_TRUE(sdfg->containers().size() == 2);
-    auto& test_out = sdfg->type("test_out");
+    auto& test_out = sdfg->value_type("test_out");
     auto atype = dynamic_cast<const types::Array*>(&test_out);
     EXPECT_TRUE(atype != nullptr);
     EXPECT_TRUE(symbolic::eq(atype->num_elements(), symbolic::integer(2)));
@@ -348,7 +348,7 @@ TEST(TrivialArrayElimination, WriteArrayMiddle) {
     sdfg = builder_opt.move();
 
     EXPECT_TRUE(sdfg->containers().size() == 2);
-    auto& test_out = sdfg->type("test_out");
+    auto& test_out = sdfg->value_type("test_out");
     auto atype = dynamic_cast<const types::Array*>(&test_out);
     EXPECT_TRUE(atype != nullptr);
     EXPECT_TRUE(symbolic::eq(atype->num_elements(), symbolic::integer(2)));
