@@ -1,6 +1,8 @@
 #include "sdfg/data_flow/library_nodes/math/tensor/tensor_layout.h"
 
+#include <algorithm>
 #include <memory>
+#include <numeric>
 
 #include <symengine/add.h>
 #include <symengine/integer.h>
@@ -152,11 +154,15 @@ std::optional<symbolic::MultiExpression> TensorLayout::partition_offset_into_dim
     // Only attempt this if every stride is an integer immediate.
     std::vector<int64_t> stride_vals(n);
     for (size_t d = 0; d < n; d++) {
-        if (!SymEngine::is_a<SymEngine::Integer>(*strides_.at(d))) {
+        auto stride = symbolic::constant(strides_.at(d));
+        if (!stride) {
             return std::nullopt;
         }
-        stride_vals[d] = SymEngine::rcp_static_cast<const SymEngine::Integer>(strides_.at(d))->as_int();
+        stride_vals[d] = *stride;
     }
+    bool positive = std::ranges::all_of(stride_vals, [](int64_t stride) {
+        return stride > 0;
+    });
 
     symbolic::MultiExpression dim_offsets(n, symbolic::zero());
 
@@ -172,6 +178,27 @@ std::optional<symbolic::MultiExpression> TensorLayout::partition_offset_into_dim
     }
 
     for (auto& term : summands) {
+        // With positive strides, a constant spreads over the dimensions, largest stride first: 70 with strides
+        // {64, 1} becomes {1, 6}. If that leaves a remainder, it goes to a single dimension below.
+        if (auto value = symbolic::constant(term); value && positive) {
+            std::vector<size_t> order(n);
+            std::iota(order.begin(), order.end(), 0);
+            std::ranges::stable_sort(order, std::greater<>(), [&](size_t d) {
+                return stride_vals[d];
+            });
+            std::vector<int64_t> spread(n, 0);
+            auto rest = *value;
+            for (auto d : order) {
+                spread[d] = rest / stride_vals[d];
+                rest %= stride_vals[d];
+            }
+            if (rest == 0) {
+                for (size_t d = 0; d < n; d++) {
+                    dim_offsets[d] = symbolic::add(dim_offsets[d], symbolic::integer(spread[d]));
+                }
+                continue;
+            }
+        }
         // Each summand must be `imm * x` with `imm` an integer immediate.
         symbolic::Expression imm_expr;
         symbolic::Expression x;
@@ -278,7 +305,7 @@ bool TensorLayout::has_linear_accesses(symbolic::MultiExpression shape, symbolic
         return false;
     }
     for (size_t i = 0; i < strides.size(); i++) {
-        if (!symbolic::eq(basic_strides.at(i), strides.at(i))) {
+        if (!symbolic::eq(basic_strides.at(i), strides.at(i)) && !symbolic::eq(shape.at(i), symbolic::one())) {
             return false;
         }
     }
