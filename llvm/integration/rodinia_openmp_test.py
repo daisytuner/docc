@@ -356,15 +356,15 @@ def test_cfd(compiler="clang++-21"):
             "sdfgs": 5,
             "MAP": 3,
             "CPU_PARALLEL": 3,
-            "FOR": 9,
-            "SEQUENTIAL": 9,
+            "FOR": 12,
+            "SEQUENTIAL": 12,
         }
     else:
         verification = {
             "sdfgs": 6,
             "MAP": 4,
-            "FOR": 18,
-            "SEQUENTIAL": 19,
+            "FOR": 17,
+            "SEQUENTIAL": 18,
             "CPU_PARALLEL": 3,
         }
     verifier = SDFGVerification(verification=verification)

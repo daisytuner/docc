@@ -348,11 +348,11 @@ def test_cfd(compiler="clang++-21"):
         verification = {
             "sdfgs": 5,
             "MAP": 4,
-            "FOR": 9,
-            "SEQUENTIAL": 13,
+            "FOR": 12,
+            "SEQUENTIAL": 16,
         }
     else:
-        verification = {"sdfgs": 6, "MAP": 5, "FOR": 18, "SEQUENTIAL": 23}
+        verification = {"sdfgs": 6, "MAP": 5, "FOR": 17, "SEQUENTIAL": 22}
     verifier = SDFGVerification(verification=verification)
     runner = TestRunner(
         "Rodinia",
