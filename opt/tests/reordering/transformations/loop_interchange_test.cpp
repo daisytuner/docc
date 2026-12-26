@@ -1,4 +1,5 @@
 #include "sdfg/reordering/transformations/loop_interchange.h"
+#include <set>
 
 #include <gtest/gtest.h>
 
@@ -893,4 +894,87 @@ TEST(LoopInterchangeTest, ForFor_FM_NonUnitStride) {
 
     // New inner init uses max(..., idiv(...) + 1) — verify it references tile
     EXPECT_TRUE(symbolic::uses(inner->init(), outer->indvar()->get_name()));
+}
+
+/**
+ * A bound that shrinks as the outer counter grows, as the last band of a time-tiled and skewed loop has, still
+ * projects: for every T, the interchanged headers enumerate exactly the iterations of the original nest.
+ */
+TEST(LoopInterchangeTest, ForFor_FM_DecreasingPieces) {
+    builder::StructuredSDFGBuilder builder("sdfg_test", FunctionType_CPU);
+    auto& sdfg = builder.subject();
+
+    types::Scalar sym_desc(types::PrimitiveType::Int64);
+    builder.add_container("T", sym_desc, true);
+    builder.add_container("o", sym_desc);
+    builder.add_container("j", sym_desc);
+    types::Scalar elem_desc(types::PrimitiveType::Double);
+    types::Array arr_desc(elem_desc, symbolic::integer(64));
+    builder.add_container("A", arr_desc, true);
+
+    auto o = symbolic::symbol("o");
+    auto j = symbolic::symbol("j");
+    auto T = symbolic::symbol("T");
+    // for o = 0; o < T; o++:  for j = max(o, 6 - o); j < min(o + 8, 2*T - o); j++:  A[j] = 1.0
+    auto& loop_o =
+        builder
+            .add_for(sdfg.root(), o, symbolic::Lt(o, T), symbolic::integer(0), symbolic::add(o, symbolic::integer(1)));
+    auto& loop_j = builder.add_for(
+        loop_o.root(),
+        j,
+        symbolic::Lt(
+            j,
+            symbolic::min(symbolic::add(o, symbolic::integer(8)), symbolic::sub(symbolic::mul(symbolic::integer(2), T), o))
+        ),
+        symbolic::max(o, symbolic::sub(symbolic::integer(6), o)),
+        symbolic::add(j, symbolic::integer(1))
+    );
+    auto& block = builder.add_block(loop_j.root());
+    auto& one_node = builder.add_constant(block, "1.0", elem_desc);
+    auto& a_out = builder.add_access(block, "A");
+    auto& tasklet = builder.add_tasklet(block, data_flow::TaskletCode::assign, "_out", {"_in"});
+    builder.add_computational_memlet(block, one_node, tasklet, "_in", {});
+    builder.add_computational_memlet(block, tasklet, "_out", a_out, {j}, arr_desc);
+
+    analysis::AnalysisManager analysis_manager(sdfg);
+    reordering::transformations::LoopInterchange transformation(loop_o, loop_j);
+    auto swap = transformation.proposal(&analysis_manager);
+
+    auto value = [](const symbolic::Expression& expr, const symbolic::ExpressionMapping& at) {
+        auto folded = symbolic::fold_integer_divisions(symbolic::subs(expr, at));
+        EXPECT_TRUE(SymEngine::is_a<SymEngine::Integer>(*folded)) << folded->__str__();
+        return SymEngine::down_cast<const SymEngine::Integer&>(*folded).as_int();
+    };
+    auto holds = [](const symbolic::Condition& condition, const symbolic::ExpressionMapping& at) {
+        auto folded = symbolic::fold_integer_divisions(symbolic::subs(condition, at));
+        return symbolic::is_true(folded);
+    };
+    for (int64_t t = 0; t <= 12; t++) {
+        std::set<std::pair<int64_t, int64_t>> original;
+        for (int64_t oi = 0; holds(loop_o.condition(), {{T, symbolic::integer(t)}, {o, symbolic::integer(oi)}}); oi++) {
+            symbolic::ExpressionMapping at = {{T, symbolic::integer(t)}, {o, symbolic::integer(oi)}};
+            for (int64_t ji = value(loop_j.init(), at); holds(
+                     loop_j.condition(),
+                     {{T, symbolic::integer(t)}, {o, symbolic::integer(oi)}, {j, symbolic::integer(ji)}}
+                 );
+                 ji++) {
+                original.insert({oi, ji});
+            }
+        }
+        std::set<std::pair<int64_t, int64_t>> interchanged;
+        symbolic::ExpressionMapping params = {{T, symbolic::integer(t)}};
+        for (int64_t ji = value(swap.new_outer.init, params);
+             holds(swap.new_outer.condition, {{T, symbolic::integer(t)}, {j, symbolic::integer(ji)}});
+             ji++) {
+            symbolic::ExpressionMapping at = {{T, symbolic::integer(t)}, {j, symbolic::integer(ji)}};
+            for (int64_t oi = value(swap.new_inner.init, at); holds(
+                     swap.new_inner.condition,
+                     {{T, symbolic::integer(t)}, {j, symbolic::integer(ji)}, {o, symbolic::integer(oi)}}
+                 );
+                 oi++) {
+                interchanged.insert({oi, ji});
+            }
+        }
+        EXPECT_EQ(original, interchanged) << "T = " << t;
+    }
 }

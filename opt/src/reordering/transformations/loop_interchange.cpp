@@ -90,7 +90,7 @@ extract_strict_upper_bound(const symbolic::Condition& condition, const symbolic:
     return SymEngine::null;
 }
 
-/// `floor((coefficient * sym + constant) / divisor)` with a non-negative integer coefficient and positive divisor.
+/// `floor((coefficient * sym + constant) / divisor)` with an integer coefficient and positive divisor.
 struct AffinePiece {
     int64_t coefficient;
     symbolic::Expression constant;
@@ -266,7 +266,7 @@ static std::optional<AffinePiece> affine_piece(const symbolic::Expression& expr,
             q
         };
     }
-    if (piece.coefficient < 0 || symbolic::uses(piece.constant, "__floor_piece")) {
+    if (symbolic::uses(piece.constant, "__floor_piece")) {
         return std::nullopt;
     }
     return piece;
@@ -303,7 +303,7 @@ static std::optional<int64_t> positive_stride(const structured_control_flow::Str
 
 /// Fourier-Motzkin projection of the 2-D nest
 ///   for o = o_init; o < o_bound; o += S_o:  for j = max_l(v_l(o)); j < min_k(v_k(o)); j += S_j
-/// with pieces v(o) = floor((a*o + b) / q), a >= 0, q >= 1. Returns the new outer (j) and inner (o)
+/// with pieces v(o) = floor((a*o + b) / q), integer a, q >= 1. Returns the new outer (j) and inner (o)
 /// headers, or nullopt if unsupported.
 static std::optional<::sdfg::loops::LoopSwap> dependent_interchange(
     structured_control_flow::StructuredLoop& outer_loop,
@@ -337,22 +337,88 @@ static std::optional<::sdfg::loops::LoopSwap> dependent_interchange(
         {inner_loop.init(), inner_loop.condition(), inner_loop.update()},
         {outer_loop.init(), outer_loop.condition(), outer_loop.update()}
     };
-    // All pieces are non-decreasing in o, so the j range is spanned by the first and last o.
-    result.new_outer.init = symbolic::subs(inner_loop.init(), o, outer_loop.init());
-    result.new_outer.condition = symbolic::
-        Lt(j,
-           symbolic::simplify(symbolic::expand(symbolic::subs(j_bound, o, symbolic::sub(o_bound, symbolic::one())))));
+    // Every piece is monotonic in o, so the j range lies within each piece's extreme over the first and last o.
+    auto o_last = symbolic::sub(o_bound, symbolic::one());
+    auto piece_at = [&](const AffinePiece& piece, const symbolic::Expression& at) {
+        auto value = symbolic::add(symbolic::mul(symbolic::integer(piece.coefficient), at), piece.constant);
+        return piece.divisor == 1 ? value : symbolic::div(value, symbolic::integer(piece.divisor));
+    };
+    bool monotone = std::all_of(
+                        lowers->begin(),
+                        lowers->end(),
+                        [](auto& p) {
+                            return p.coefficient >= 0;
+                        }
+                    ) &&
+                    std::all_of(uppers->begin(), uppers->end(), [](auto& p) {
+                        return p.coefficient >= 0;
+                    });
+    if (monotone) {
+        result.new_outer.init = symbolic::subs(inner_loop.init(), o, outer_loop.init());
+        result.new_outer.condition =
+            symbolic::Lt(j, symbolic::simplify(symbolic::expand(symbolic::subs(j_bound, o, o_last))));
+    } else {
+        // Floor pieces may have negative numerators, where idiv truncates instead.
+        auto floors = [](const std::vector<AffinePiece>& pieces) {
+            return std::any_of(pieces.begin(), pieces.end(), [](auto& p) {
+                return p.divisor != 1;
+            });
+        };
+        if (floors(*lowers) || floors(*uppers)) {
+            return std::nullopt;
+        }
+        symbolic::Expression lowest = SymEngine::null;
+        for (auto& piece : *lowers) {
+            auto value = piece_at(piece, piece.coefficient >= 0 ? outer_loop.init() : o_last);
+            lowest = lowest.is_null() ? value : symbolic::max(lowest, value);
+        }
+        symbolic::Expression highest = SymEngine::null;
+        for (auto& piece : *uppers) {
+            auto value = piece_at(piece, piece.coefficient >= 0 ? o_last : outer_loop.init());
+            highest = highest.is_null() ? value : symbolic::min(highest, value);
+        }
+        result.new_outer.init = symbolic::simplify(symbolic::expand(lowest));
+        result.new_outer.condition = symbolic::Lt(j, symbolic::simplify(symbolic::expand(highest)));
+    }
 
     // Bounds on o are expressed relative to o_init, which keeps every numerator non-negative and
-    // turns floor division into plain C division. For a piece v(o) = floor((a*o + b) / q):
+    // turns floor division into plain C division. For a piece v(o) = floor((a*o + b) / q) with a > 0:
     //   j <  v(o)  <=>  o >= o_init + idiv(max(0, q*(j+1) - b - a*o_init + a - 1), a)   (with o >= o_init)
     //   j >= v(o)  <=>  o <  o_init + idiv(q*j + q - 1 - b - a*o_init, a) + 1           (j >= J_0 >= v(o_init))
+    // and for a piece v(o) = a*o + b with a = -A < 0:
+    //   j <  v(o)  <=>  o <  o_init + idiv(b - (j+1) - A*o_init + A, A)   (truncation only empties an empty range)
+    //   j >= v(o)  <=>  o >= o_init + idiv(max(0, b - j - A*o_init) + A - 1, A)            (with o >= o_init)
     auto o_init = outer_loop.init();
     auto quotient = [](const symbolic::Expression& numerator, int64_t coefficient) {
         auto simplified = symbolic::simplify(symbolic::expand(numerator));
         return coefficient == 1 ? simplified : symbolic::div(simplified, symbolic::integer(coefficient));
     };
     symbolic::Expression lower_offset = SymEngine::null;
+    symbolic::Expression o_upper = o_bound;
+    for (auto& piece : *lowers) {
+        if (piece.coefficient < 0) {
+            auto A = -piece.coefficient;
+            auto numerator =
+                symbolic::sub(symbolic::sub(piece.constant, j), symbolic::mul(symbolic::integer(A), o_init));
+            numerator = symbolic::
+                add(symbolic::max(symbolic::zero(), symbolic::simplify(symbolic::expand(numerator))),
+                    symbolic::integer(A - 1));
+            auto offset = quotient(numerator, A);
+            lower_offset = lower_offset.is_null() ? offset : symbolic::max(lower_offset, offset);
+        }
+    }
+    for (auto& piece : *uppers) {
+        if (piece.coefficient < 0) {
+            auto A = -piece.coefficient;
+            auto numerator = symbolic::
+                add(symbolic::
+                        sub(symbolic::sub(piece.constant, symbolic::add(j, symbolic::one())),
+                            symbolic::mul(symbolic::integer(A), o_init)),
+                    symbolic::integer(A));
+            auto bound = symbolic::add(o_init, quotient(numerator, A));
+            o_upper = symbolic::min(o_upper, symbolic::simplify(symbolic::expand(bound)));
+        }
+    }
     for (auto& piece : *uppers) {
         if (piece.coefficient > 0) {
             auto a = symbolic::integer(piece.coefficient);
@@ -370,7 +436,6 @@ static std::optional<::sdfg::loops::LoopSwap> dependent_interchange(
     if (lower_offset.is_null()) {
         lower_offset = symbolic::zero();
     }
-    symbolic::Expression o_upper = o_bound;
     for (auto& piece : *lowers) {
         if (piece.coefficient > 0) {
             auto a = symbolic::integer(piece.coefficient);
