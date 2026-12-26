@@ -89,6 +89,7 @@ for (int i = 0; i < N; i++)          for (int t = 0; t < N; t += T)
 ```
 
 The remainder tile is handled by conjoining the original condition into the inner bound, so `N` need not be a multiple of `T`.
+The shared symbolic stride check and projected tile domains are provided by `docc::symbolic::loops` in `docc/symbolic/loops/projections.h`.
 If the original loop is a `Map`, the tile loop stays a `Map` and the element loop becomes sequential.
 `MultiLevelTiling` applies the same split repeatedly: $n$ tile sizes produce $n + 1$ loops, each tile size dividing the next outer one.
 

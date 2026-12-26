@@ -153,3 +153,97 @@ TEST(DomainTest, RejectsUnsupportedDomains) {
     outer.init = {};
     EXPECT_FALSE(dsym::interchange_dependent_domains(outer, inner));
 }
+
+TEST(DomainTest, TilesPreserveIterationLattice) {
+    auto i = sym::symbol("i");
+    auto tile = sym::symbol("tile");
+    auto n = sym::symbol("n");
+    dsym::Domain domain{i, sym::integer(-2), sym::Lt(i, n), sym::add(i, sym::integer(2))};
+    auto projected = dsym::strip_mine_domain(domain, tile, 6);
+    ASSERT_TRUE(projected);
+    EXPECT_TRUE(projected->outer_count.is_null());
+    EXPECT_TRUE(projected->inner_count.is_null());
+    for (int64_t bound = -4; bound <= 13; ++bound) {
+        std::set<int64_t> expected;
+        for (int64_t x = -2; x < bound; x += 2) {
+            expected.insert(x);
+        }
+        auto iterations = enumerate(projected->outer, projected->inner, {{n, sym::integer(bound)}}, false);
+        std::set<int64_t> actual;
+        for (const auto& [tile_value, element] : iterations) {
+            actual.insert(element);
+        }
+        EXPECT_EQ(actual, expected) << "bound = " << bound;
+        EXPECT_EQ(iterations.size(), actual.size()) << "bound = " << bound;
+    }
+}
+
+TEST(DomainTest, TileCountsAndOptionalBoundSimplification) {
+    auto i = sym::symbol("i");
+    auto tile = sym::symbol("tile");
+    dsym::Domain domain{i, sym::zero(), sym::Lt(i, sym::integer(8)), sym::add(i, sym::one())};
+    auto projected = dsym::strip_mine_domain(domain, tile, 4, sym::integer(8));
+    ASSERT_TRUE(projected);
+    EXPECT_TRUE(sym::eq(projected->outer_count, sym::integer(2)));
+    EXPECT_TRUE(sym::eq(projected->inner_count, sym::integer(4)));
+    EXPECT_TRUE(sym::eq(projected->inner.condition, sym::Lt(i, sym::add(tile, sym::integer(4)))));
+    auto nested = dsym::strip_mine_domain(projected->inner, sym::symbol("tile_inner"), 2, projected->inner_count);
+    ASSERT_TRUE(nested);
+    EXPECT_TRUE(sym::eq(nested->outer_count, sym::integer(2)));
+    EXPECT_TRUE(sym::eq(nested->inner_count, sym::integer(2)));
+
+    projected = dsym::strip_mine_domain(domain, tile, 4, sym::integer(8), false);
+    ASSERT_TRUE(projected);
+    EXPECT_TRUE(
+        sym::eq(projected->inner.condition, sym::And(sym::Lt(i, sym::add(tile, sym::integer(4))), domain.condition))
+    );
+    EXPECT_TRUE(sym::eq(projected->inner_count, sym::integer(4)));
+
+    projected = dsym::strip_mine_domain(domain, tile, 3, sym::integer(8));
+    ASSERT_TRUE(projected);
+    EXPECT_TRUE(projected->inner_count.is_null());
+    EXPECT_TRUE(
+        sym::eq(projected->inner.condition, sym::And(sym::Lt(i, sym::add(tile, sym::integer(3))), domain.condition))
+    );
+
+    projected = dsym::strip_mine_domain(domain, tile, 4, sym::zero());
+    ASSERT_TRUE(projected);
+    EXPECT_TRUE(projected->inner_count.is_null());
+
+    domain.update = sym::add(i, sym::integer(2));
+    projected = dsym::strip_mine_domain(domain, tile, 4, sym::integer(4));
+    ASSERT_TRUE(projected);
+    EXPECT_TRUE(projected->inner_count.is_null());
+
+    auto huge = SymEngine::integer(SymEngine::integer_class("9223372036854775808"));
+    domain.update = sym::add(i, sym::one());
+    projected = dsym::strip_mine_domain(domain, tile, 4, huge);
+    ASSERT_TRUE(projected);
+    EXPECT_TRUE(projected->inner_count.is_null());
+}
+
+TEST(DomainTest, RejectsUnsupportedTiles) {
+    auto i = sym::symbol("i");
+    auto tile = sym::symbol("tile");
+    auto n = sym::symbol("n");
+    dsym::Domain domain{i, sym::zero(), sym::Lt(i, n), sym::add(i, sym::integer(2))};
+    EXPECT_FALSE(dsym::is_valid_strip_size(domain, 0));
+    EXPECT_FALSE(dsym::is_valid_strip_size(domain, 2));
+    EXPECT_FALSE(dsym::is_valid_strip_size(domain, 3));
+    EXPECT_TRUE(dsym::is_valid_strip_size(domain, 4));
+    domain.update = sym::sub(sym::mul(sym::integer(2), sym::add(i, sym::one())), i);
+    EXPECT_TRUE(dsym::is_valid_strip_size(domain, 4));
+    EXPECT_TRUE(dsym::strip_mine_domain(domain, tile, 4));
+    EXPECT_FALSE(dsym::strip_mine_domain(domain, i, 4));
+    EXPECT_FALSE(dsym::strip_mine_domain(domain, n, 4));
+    EXPECT_FALSE(dsym::strip_mine_domain(domain, {}, 4));
+    if constexpr (sizeof(size_t) >= sizeof(int64_t)) {
+        EXPECT_FALSE(dsym::is_valid_strip_size(domain, std::numeric_limits<size_t>::max()));
+    }
+    domain.update = sym::sub(i, sym::one());
+    EXPECT_FALSE(dsym::strip_mine_domain(domain, tile, 4));
+    domain.update = sym::add(i, n);
+    EXPECT_FALSE(dsym::strip_mine_domain(domain, tile, 4));
+    domain.update = {};
+    EXPECT_FALSE(dsym::strip_mine_domain(domain, tile, 4));
+}

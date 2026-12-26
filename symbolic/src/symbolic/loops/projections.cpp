@@ -267,6 +267,9 @@ affine_pieces(const Expression& expr, bool is_min, const sdfg::symbolic::Symbol&
 }
 
 static std::optional<int64_t> positive_stride(const Domain& loop) {
+    if (loop.indvar.is_null() || loop.update.is_null()) {
+        return std::nullopt;
+    }
     auto stride = sdfg::symbolic::sub(loop.update, loop.indvar);
     if (!SymEngine::is_a<SymEngine::Integer>(*stride)) {
         return std::nullopt;
@@ -276,6 +279,56 @@ static std::optional<int64_t> positive_stride(const Domain& loop) {
         return std::nullopt;
     }
     return *value;
+}
+
+static std::optional<int64_t> strip_stride(const Domain& domain) {
+    if (domain.indvar.is_null() || domain.update.is_null()) {
+        return std::nullopt;
+    }
+    auto stride = sdfg::symbolic::constant(sdfg::symbolic::sub(domain.update, domain.indvar));
+    if (!stride || *stride <= 0) {
+        return std::nullopt;
+    }
+    return stride;
+}
+
+bool is_valid_strip_size(const Domain& domain, size_t strip_size) {
+    auto stride = strip_stride(domain);
+    if (!stride || strip_size > static_cast<size_t>(std::numeric_limits<int64_t>::max())) {
+        return false;
+    }
+    const auto step = static_cast<uint64_t>(*stride);
+    const auto extent = static_cast<uint64_t>(strip_size);
+    return extent > step && extent % step == 0;
+}
+
+std::optional<StripMinedDomains> strip_mine_domain(
+    const Domain& domain, const Symbol& strip_indvar, size_t strip_size, const Expression& count, bool simplify_bounds
+) {
+    if (domain.indvar.is_null() || domain.init.is_null() || domain.condition.is_null() || domain.update.is_null() ||
+        strip_indvar.is_null() || sdfg::symbolic::eq(domain.indvar, strip_indvar) ||
+        sdfg::symbolic::uses(domain.init, strip_indvar) || sdfg::symbolic::uses(domain.condition, strip_indvar) ||
+        sdfg::symbolic::uses(domain.update, strip_indvar) || !is_valid_strip_size(domain, strip_size)) {
+        return std::nullopt;
+    }
+    auto stride = strip_stride(domain);
+    auto trip = !count.is_null() && SymEngine::is_a<SymEngine::Integer>(*count) ? sdfg::symbolic::constant(count)
+                                                                                : std::nullopt;
+    bool full_strips = *stride == 1 && trip && *trip > 0 && *trip % static_cast<int64_t>(strip_size) == 0;
+    auto extent = sdfg::symbolic::integer(static_cast<int64_t>(strip_size));
+    auto inner_condition = sdfg::symbolic::Lt(domain.indvar, sdfg::symbolic::add(strip_indvar, extent));
+    if (!simplify_bounds || !full_strips) {
+        inner_condition = sdfg::symbolic::And(inner_condition, domain.condition);
+    }
+    return StripMinedDomains{
+        {strip_indvar,
+         domain.init,
+         sdfg::symbolic::subs(domain.condition, domain.indvar, strip_indvar),
+         sdfg::symbolic::add(strip_indvar, extent)},
+        {domain.indvar, strip_indvar, inner_condition, domain.update},
+        full_strips ? sdfg::symbolic::div(count, extent) : SymEngine::null,
+        full_strips ? Expression(extent) : SymEngine::null
+    };
 }
 
 std::optional<DomainSwap>

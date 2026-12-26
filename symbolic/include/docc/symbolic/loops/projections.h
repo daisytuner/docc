@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstddef>
 #include <functional>
 #include <optional>
 
@@ -8,6 +9,34 @@
 namespace docc {
 namespace symbolic {
 namespace loops {
+
+struct StripMinedDomains {
+    Domain outer;
+    Domain inner;
+    Expression outer_count;
+    Expression inner_count;
+};
+
+/// Whether a strip extent is a representable multiple of the positive stride, greater than the stride.
+bool is_valid_strip_size(const Domain& domain, size_t strip_size);
+
+/**
+ * @brief Strip-mine a loop domain using a fresh outer induction variable.
+ *
+ * The condition must stay false after the loop terminates along its positive
+ * stride. The optional count must be the exact original trip count; pass a
+ * null expression when unknown. Counts in the result are null unless every
+ * strip is known to be full. This does not check graph-level legality.
+ *
+ * @return Projected domains and counts, or nullopt for unsupported input.
+ */
+std::optional<StripMinedDomains> strip_mine_domain(
+    const Domain& domain,
+    const Symbol& strip_indvar,
+    size_t strip_size,
+    const Expression& count = {},
+    bool simplify_bounds = true
+);
 
 struct DomainSwap {
     Domain new_outer;

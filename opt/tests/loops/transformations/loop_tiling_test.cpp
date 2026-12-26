@@ -2,6 +2,8 @@
 
 #include <gtest/gtest.h>
 
+#include <limits>
+
 #include "sdfg/analysis/analysis.h"
 #include "sdfg/builder/structured_sdfg_builder.h"
 #include "sdfg/passes/structured_control_flow/dead_cfg_elimination.h"
@@ -346,6 +348,10 @@ TEST(LoopTilingTest, InvalidTileSize) {
     analysis::AnalysisManager analysis_manager(builder.subject());
     loops::transformations::LoopTiling transformation(orig_loop, 0);
     EXPECT_FALSE(transformation.can_be_applied(builder, analysis_manager));
+    if constexpr (sizeof(size_t) >= sizeof(int64_t)) {
+        loops::transformations::LoopTiling oversized(orig_loop, std::numeric_limits<size_t>::max());
+        EXPECT_FALSE(oversized.can_be_applied(builder, analysis_manager));
+    }
 }
 
 /// Tiles of a strided loop count index values and start on its lattice; the inner loop keeps the stride.
@@ -407,6 +413,21 @@ TEST(LoopTilingTest, StridedLoopTilesOnItsLattice) {
             symbolic::subs(orig_loop.condition(), {{indvar, symbolic::integer(32)}, {outer->indvar(), symbolic::zero()}})
         )
     );
+}
+
+TEST(LoopTilingTest, ExpandedStrideTilesOnItsLattice) {
+    builder::StructuredSDFGBuilder builder("sdfg_test", FunctionType_CPU);
+    types::Scalar index_type(types::PrimitiveType::Int64);
+    builder.add_container("i", index_type);
+    auto i = symbolic::symbol("i");
+    auto update = symbolic::sub(symbolic::mul(symbolic::integer(2), symbolic::add(i, symbolic::one())), i);
+    auto& loop =
+        builder.add_for(builder.subject().root(), i, symbolic::Lt(i, symbolic::integer(16)), symbolic::zero(), update);
+    analysis::AnalysisManager analysis_manager(builder.subject());
+    loops::transformations::LoopTiling transformation(loop, 4);
+    ASSERT_TRUE(transformation.can_be_applied(builder, analysis_manager));
+    transformation.apply(builder, analysis_manager);
+    EXPECT_TRUE(symbolic::eq(loop.update(), update));
 }
 
 TEST(LoopTilingTest, Serialization) {

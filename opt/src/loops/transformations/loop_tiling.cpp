@@ -1,8 +1,8 @@
 #include "sdfg/loops/transformations/loop_tiling.h"
 
 #include <algorithm>
-#include <limits>
 
+#include "docc/symbolic/loops/projections.h"
 #include "sdfg/analysis/loop_analysis.h"
 #include "sdfg/builder/structured_sdfg_builder.h"
 #include "sdfg/structured_control_flow/for.h"
@@ -11,61 +11,24 @@
 #include "sdfg/targets/gpu/gpu_map_utils.h"
 #include "sdfg/tiles/analysis/reduction_buffer_analysis.h"
 
-#include <symengine/integer.h>
-
 namespace sdfg {
 namespace loops {
 namespace transformations {
 
 namespace {
 
-/// A unit-stride loop whose exact trip is a positive integer multiple of `tile_size` fills every
-/// tile, so the original bound is redundant after tiling and can be dropped. Cheap constant check
-/// (no assumptions analysis); works progressively -- a first cut that drops its bound makes the
-/// inner extent a constant, so a second (MultiLevelTiling) cut divides cleanly too.
-bool tile_evenly_divides(const symbolic::Integer& stride, const symbolic::Expression& trip, size_t tile_size) {
-    if (tile_size == 0 || tile_size > static_cast<size_t>(std::numeric_limits<int64_t>::max())) {
-        return false;
-    }
-    if (stride.is_null() || !SymEngine::is_a<SymEngine::Integer>(*stride) ||
-        SymEngine::rcp_static_cast<const SymEngine::Integer>(stride)->as_int() != 1) {
-        return false;
-    }
-    if (trip.is_null() || !SymEngine::is_a<SymEngine::Integer>(*trip)) {
-        return false;
-    }
-    long long trip_int = SymEngine::rcp_static_cast<const SymEngine::Integer>(trip)->as_int();
-    return trip_int > 0 && (trip_int % static_cast<long long>(tile_size)) == 0;
-}
-
-struct TileGeometry {
-    LoopHeader outer;
-    LoopHeader inner;
-    symbolic::Expression outer_count;
-    symbolic::Expression inner_count;
-};
-
-TileGeometry tile_geometry(
-    const symbolic::Symbol& indvar,
-    const LoopHeader& header,
-    const symbolic::Integer& stride,
-    const symbolic::Expression& count,
+::docc::symbolic::loops::StripMinedDomains tile_geometry(
+    const ::docc::symbolic::loops::Domain& domain,
     const symbolic::Symbol& tile_indvar,
     size_t tile_size,
+    const symbolic::Expression& count,
     bool simplify_bounds
 ) {
-    const bool full_tiles = tile_evenly_divides(stride, count, tile_size);
-    auto tile_extent = symbolic::integer(tile_size);
-    auto inner_condition = symbolic::Lt(indvar, symbolic::add(tile_indvar, tile_extent));
-    if (!simplify_bounds || !full_tiles) {
-        inner_condition = symbolic::And(inner_condition, header.condition);
+    auto result = ::docc::symbolic::loops::strip_mine_domain(domain, tile_indvar, tile_size, count, simplify_bounds);
+    if (!result) {
+        throw InvalidSDFGException("LoopTiling: unsupported tile domain");
     }
-    return {
-        {header.init, symbolic::subs(header.condition, indvar, tile_indvar), symbolic::add(tile_indvar, tile_extent)},
-        {tile_indvar, inner_condition, header.update},
-        full_tiles ? symbolic::div(count, tile_extent) : SymEngine::null,
-        full_tiles ? tile_extent : SymEngine::null
-    };
+    return *result;
 }
 
 std::vector<tiles::ReductionLoopDomain> projected_tile_domains(
@@ -81,14 +44,20 @@ std::vector<tiles::ReductionLoopDomain> projected_tile_domains(
     for (size_t level = 0; level < tile_sizes.size(); ++level) {
         auto tile_indvar = symbolic::
             symbol(builder.find_new_name(loop.indvar()->get_name() + "_tile_preview_" + std::to_string(level) + "_"));
-        auto geometry =
-            tile_geometry(loop.indvar(), header, stride, count, tile_indvar, tile_sizes[level], simplify_bounds);
-        auto outer_domain = tiles::ReductionLoopDomain::from_header(tile_indvar, geometry.outer);
+        auto geometry = tile_geometry(
+            {loop.indvar(), header.init, header.condition, header.update},
+            tile_indvar,
+            tile_sizes[level],
+            count,
+            simplify_bounds
+        );
+        auto outer_domain = tiles::ReductionLoopDomain::
+            from_header(tile_indvar, {geometry.outer.init, geometry.outer.condition, geometry.outer.update});
         if (!geometry.outer_count.is_null()) {
             outer_domain.count = geometry.outer_count;
         }
         result.push_back(std::move(outer_domain));
-        header = std::move(geometry.inner);
+        header = {geometry.inner.init, geometry.inner.condition, geometry.inner.update};
         count = geometry.inner_count.is_null() ? tiles::ReductionLoopDomain::from_header(loop.indvar(), header).count
                                                : geometry.inner_count;
     }
@@ -99,15 +68,6 @@ std::vector<tiles::ReductionLoopDomain> projected_tile_domains(
 
 } // namespace
 
-bool LoopTiling::tiles_on_stride(const structured_control_flow::StructuredLoop& loop, size_t tile_size) {
-    auto stride = loop.stride();
-    if (stride.is_null() || !stride->is_positive()) {
-        return false;
-    }
-    auto step = static_cast<size_t>(stride->as_int());
-    return tile_size > step && tile_size % step == 0;
-}
-
 LoopTiling::LoopTiling(structured_control_flow::StructuredLoop& loop, size_t tile_size, bool simplify_bounds)
     : loop_(loop), tile_size_(tile_size), simplify_bounds_(simplify_bounds) {};
 
@@ -116,7 +76,8 @@ std::string LoopTiling::name() const {
 };
 
 bool LoopTiling::can_be_applied(builder::StructuredSDFGBuilder& builder, analysis::AnalysisManager& analysis_manager) {
-    if (!tiles_on_stride(loop_, tile_size_)) {
+    if (!::docc::symbolic::loops::
+            is_valid_strip_size({loop_.indvar(), loop_.init(), loop_.condition(), loop_.update()}, tile_size_)) {
         return false;
     }
     return reduction_buffers_supported(builder, analysis_manager, {tile_size_});
@@ -213,17 +174,15 @@ structured_control_flow::StructuredLoop& LoopTiling::tile_loop(
 
     // Step 1: Define new outer loop
     auto outer_indvar_str = builder.find_new_name(indvar->get_name() + "_tile");
-    builder.copy_container(sdfg, loop.indvar()->get_name(), ContainerRole::Transient, outer_indvar_str);
     auto outer_indvar = symbolic::symbol(outer_indvar_str);
     const auto geometry = tile_geometry(
-        indvar,
-        {loop.init(), loop.condition(), loop.update()},
-        loop.stride(),
-        loop.num_iterations(),
+        {indvar, loop.init(), loop.condition(), loop.update()},
         outer_indvar,
         tile_size,
+        loop.num_iterations(),
         simplify_bounds
     );
+    builder.copy_container(sdfg, loop.indvar()->get_name(), ContainerRole::Transient, outer_indvar_str);
     const auto& outer_condition = geometry.outer.condition;
     const auto& outer_update = geometry.outer.update;
 
