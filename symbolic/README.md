@@ -7,6 +7,12 @@ and tautology checks in `docc::symbolic::conditions`. The legacy
 operations in the same namespace; `sdfg/symbolic/symbolic.h` re-exports them.
 The aliases preserve source compatibility; existing binaries must be rebuilt.
 
+`docc/symbolic/expressions/operations.h` and `expressions/casts.h` provide
+integer operations and fixed-width casts in `docc::symbolic::expressions`.
+`expressions/runtime.h` provides dynamic allocation-size expressions in
+`docc::symbolic::expressions::runtime`. The legacy `sdfg/symbolic/symbolic.h`
+re-exports these names and function classes; callers must rebuild existing binaries.
+
 `docc/symbolic/loops/projections.h` provides `docc::symbolic::loops::interchange_dependent_domains`
 for projecting a nested loop `Domain` into a `DomainSwap` without an SDFG. It does not check data
 dependences; transformations must establish legality separately. Basic expression
