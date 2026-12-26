@@ -23,6 +23,8 @@ target_link_libraries(docc_mlir_test
   docc_mlir
   MLIRExecutionEngine
   MLIRArithToLLVM
+  MLIRBufferizationPipelines
+  MLIRBufferizationToMemRef
   MLIRFuncToLLVM
   MLIRLLVMCommonConversion
   MLIRTargetLLVMIRExport
