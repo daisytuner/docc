@@ -62,7 +62,7 @@ TileGeometry tile_geometry(
     }
     return {
         {header.init, symbolic::subs(header.condition, indvar, tile_indvar), symbolic::add(tile_indvar, tile_extent)},
-        {tile_indvar, inner_condition, symbolic::add(indvar, symbolic::one())},
+        {tile_indvar, inner_condition, header.update},
         full_tiles ? symbolic::div(count, tile_extent) : SymEngine::null,
         full_tiles ? tile_extent : SymEngine::null
     };
@@ -91,7 +91,6 @@ std::vector<tiles::ReductionLoopDomain> projected_tile_domains(
         header = std::move(geometry.inner);
         count = geometry.inner_count.is_null() ? tiles::ReductionLoopDomain::from_header(loop.indvar(), header).count
                                                : geometry.inner_count;
-        stride = symbolic::one();
     }
     result.push_back({loop.indvar(), header.init, count, stride});
     std::reverse(result.begin(), result.end());
@@ -99,6 +98,15 @@ std::vector<tiles::ReductionLoopDomain> projected_tile_domains(
 }
 
 } // namespace
+
+bool LoopTiling::tiles_on_stride(const structured_control_flow::StructuredLoop& loop, size_t tile_size) {
+    auto stride = loop.stride();
+    if (stride.is_null() || !stride->is_positive()) {
+        return false;
+    }
+    auto step = static_cast<size_t>(stride->as_int());
+    return tile_size > step && tile_size % step == 0;
+}
 
 LoopTiling::LoopTiling(structured_control_flow::StructuredLoop& loop, size_t tile_size, bool simplify_bounds)
     : loop_(loop), tile_size_(tile_size), simplify_bounds_(simplify_bounds) {};
@@ -108,10 +116,10 @@ std::string LoopTiling::name() const {
 };
 
 bool LoopTiling::can_be_applied(builder::StructuredSDFGBuilder& builder, analysis::AnalysisManager& analysis_manager) {
-    if (this->tile_size_ <= 1) {
+    if (!tiles_on_stride(loop_, tile_size_)) {
         return false;
     }
-    return loop_.is_contiguous() && reduction_buffers_supported(builder, analysis_manager, {tile_size_});
+    return reduction_buffers_supported(builder, analysis_manager, {tile_size_});
 };
 
 bool LoopTiling::reduction_buffers_supported(
