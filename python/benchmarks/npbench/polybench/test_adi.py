@@ -91,15 +91,14 @@ def test_adi(target):
         )
     elif target == "sequential":
         verifier = SDFGVerification(
-            verification={"MAP": 20, "SEQUENTIAL": 26, "FOR": 5}
+            verification={"MAP": 23, "SEQUENTIAL": 28, "FOR": 5}
         )
     elif target == "openmp":
         verifier = SDFGVerification(
             verification={
                 "CPU_PARALLEL": 1,
-                "SEQUENTIAL": 18,
-                "MAP": 19,
-                "SEQUENTIAL": 5,
+                "SEQUENTIAL": 26,
+                "MAP": 22,
                 "FOR": 5,
             }
         )
@@ -108,8 +107,8 @@ def test_adi(target):
             verification={
                 "CUDA_Offload": 2,
                 "CUDAOffloading": 4,
-                "MAP": 21,
-                "SEQUENTIAL": 24,
+                "MAP": 20,
+                "SEQUENTIAL": 23,
                 "FOR": 5,
             }
         )
@@ -118,8 +117,8 @@ def test_adi(target):
             verification={
                 "ROCM_Offload": 2,
                 "ROCMOffloading": 4,
-                "MAP": 21,
-                "SEQUENTIAL": 24,
+                "MAP": 20,
+                "SEQUENTIAL": 23,
                 "FOR": 5,
             }
         )

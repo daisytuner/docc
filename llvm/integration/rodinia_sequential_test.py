@@ -81,16 +81,16 @@ def test_bplustree(compiler="clang-21"):
 
     verifier = SDFGVerification(
         verification={
-            "sdfgs": 25,
-            "Call": 60,
-            "FOR": 37,
-            "SEQUENTIAL": 62,
-            "Unreachable": 2,
-            "WHILE": 6,
-            "Free": 6,
-            "Malloc": 5,
-            "MAP": 25,
-            "CMath": 6,
+            "sdfgs": 80,
+            "Call": 247,
+            "FOR": 26,
+            "SEQUENTIAL": 28,
+            "Unreachable": 27,
+            "WHILE": 113,
+            "Free": 38,
+            "Malloc": 21,
+            "MAP": 2,
+            "CMath": 0,
         }
     )
     runner = TestRunner(
@@ -348,11 +348,11 @@ def test_cfd(compiler="clang++-21"):
         verification = {
             "sdfgs": 5,
             "MAP": 4,
-            "FOR": 9,
-            "SEQUENTIAL": 13,
+            "FOR": 12,
+            "SEQUENTIAL": 16,
         }
     else:
-        verification = {"sdfgs": 6, "MAP": 5, "FOR": 14, "SEQUENTIAL": 19}
+        verification = {"sdfgs": 6, "MAP": 5, "FOR": 17, "SEQUENTIAL": 22}
     verifier = SDFGVerification(verification=verification)
     runner = TestRunner(
         "Rodinia",
@@ -420,10 +420,10 @@ def test_heartwall(compiler="clang-21"):
     verifier = SDFGVerification(
         verification={
             "sdfgs": 50,
-            "Malloc": 27,
+            "Malloc": 30,
             "MAP": 7,
-            "FOR": 41,
-            "SEQUENTIAL": 48,
+            "FOR": 46,
+            "SEQUENTIAL": 53,
             "Free": 37,
             "WHILE": 73,
         }
@@ -526,7 +526,7 @@ def test_hotspot(compiler="clang++-21"):
     )
 
     verifier = SDFGVerification(
-        verification={"sdfgs": 8, "FOR": 8, "WHILE": 3, "Calloc": 3}
+        verification={"sdfgs": 8, "FOR": 9, "WHILE": 1, "Calloc": 3}
     )
     runner = TestRunner(
         "Rodinia",
@@ -696,11 +696,11 @@ def test_kmeans(compiler="clang-21"):
     verifier = SDFGVerification(
         verification={
             "sdfgs": 6,
-            "Free": 10,
+            "Free": 14,
             "FOR": 12,
             "MAP": 4,
             "Calloc": 2,
-            "Malloc": 6,
+            "Malloc": 10,
             "WHILE": 11,
             "SEQUENTIAL": 16,
         }
@@ -881,11 +881,11 @@ def test_lud(compiler="clang-21"):
         verification={
             "sdfgs": 14,
             "Free": 9,
-            "Malloc": 2,
-            "FOR": 40,
-            "MAP": 11,
-            "WHILE": 3,
-            "SEQUENTIAL": 11,
+            "Malloc": 6,
+            "FOR": 25,
+            "MAP": 13,
+            "WHILE": 6,
+            "SEQUENTIAL": 38,
         },
     )
     runner = TestRunner(
@@ -1010,9 +1010,9 @@ def test_particlefilter(compiler="clang-21"):
             "sdfgs": 17,
             "REDUCE": 1,
             "WHILE": 12,
-            "MAP": 16,
+            "MAP": 21,
             "FOR": 32,
-            "SEQUENTIAL": 49,
+            "SEQUENTIAL": 54,
         }
     )
     runner = TestRunner(
@@ -1124,7 +1124,7 @@ def test_srad(compiler="clang++-21"):
     )
 
     verifier = SDFGVerification(
-        verification={"sdfgs": 3, "MAP": 7, "SEQUENTIAL": 16, "FOR": 9}
+        verification={"sdfgs": 3, "MAP": 7, "SEQUENTIAL": 17, "FOR": 10}
     )
     runner = TestRunner(
         "Rodinia",

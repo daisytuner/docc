@@ -65,8 +65,8 @@ def test_mlp(target):
         verifier = SDFGVerification(
             verification={
                 "REDUCE": 2,
-                "SEQUENTIAL": 16,
-                "MAP": 14,
+                "SEQUENTIAL": 18,
+                "MAP": 16,
                 "GEMM": 3,
             }
         )
@@ -74,8 +74,8 @@ def test_mlp(target):
         verifier = SDFGVerification(
             verification={
                 "REDUCE": 2,
-                "SEQUENTIAL": 4,
-                "CPU_PARALLEL": 7,
+                "SEQUENTIAL": 2,
+                "CPU_PARALLEL": 9,
                 "MAP": 9,
                 "GEMM": 3,
             }

@@ -73,23 +73,23 @@ def test_symm(target):
     elif target == "cuda":
         verifier = SDFGVerification(
             verification={
-                "REDUCE": 1,
-                "SEQUENTIAL": 8,
+                "REDUCE": 0,
+                "SEQUENTIAL": 5,
                 "FOR": 2,
-                "CUDA_Offload": 4,
-                "MAP": 9,
-                "CUDAOffloading": 4,
+                "CUDA_Offload": 2,
+                "MAP": 5,
+                "CUDAOffloading": 8,
             }
         )
     elif target == "rocm":
         verifier = SDFGVerification(
             verification={
-                "REDUCE": 1,
-                "SEQUENTIAL": 8,
+                "REDUCE": 0,
+                "SEQUENTIAL": 5,
                 "FOR": 2,
-                "ROCM_Offload": 4,
-                "MAP": 9,
-                "ROCMOffloading": 4,
+                "ROCM_Offload": 2,
+                "MAP": 5,
+                "ROCMOffloading": 8,
             }
         )
     run_pytest(initialize, kernel, PARAMETERS, target, verifier=verifier)

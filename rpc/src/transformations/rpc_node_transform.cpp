@@ -88,12 +88,11 @@ RPCNodeTransform::RPCNodeTransform(
     const std::string& target,
     const std::string& category,
     sdfg::passes::rpc::RpcContext& rpc_context,
-    bool normalize,
     bool schedule_loops,
     bool dump_steps
 )
     : context_(context), node_(node), target_(target), category_(category), rpc_context_(rpc_context),
-      dump_steps_(dump_steps), normalize_(normalize), schedule_loops_(schedule_loops) {
+      dump_steps_(dump_steps), schedule_loops_(schedule_loops) {
 }
 
 std::string RPCNodeTransform::name() const {
@@ -149,7 +148,6 @@ bool RPCNodeTransform::
         {.sdfg = builder.subject(),
          .category = this->category_,
          .target = this->target_,
-         .normalize = this->normalize_,
          .schedule_loops = this->schedule_loops_,
          .session_id = this->session_id_,
          .collection = env_opts.collection,
@@ -203,9 +201,7 @@ std::variant<std::unique_ptr<passes::rpc::RpcOptResponse>, std::string> RPCNodeT
         {"sdfg", sdfg_json},
         {"category", request.category},
         {"target", request.target},
-        // The normal form fuses (see reordering::normalize); older servers default to not fusing.
-        {"enable_fusion", true},
-        {"normalize", request.normalize},
+        // The client brings the SDFG into the target's normal form; the server tunes it as it is.
         {"schedule_loops", request.schedule_loops}
     };
     if (request.session_id.has_value()) {

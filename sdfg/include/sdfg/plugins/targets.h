@@ -123,8 +123,6 @@ struct TargetScheduling {
     SDFGSchedulerFactory create_sdfg_scheduler = nullptr;
     /// The loop schedulers run after remote tuning, possibly none.
     LoopSchedulersFactory create_loop_schedulers = nullptr;
-    /// Whether remote tuning asks the server to normalize, for targets whose SDFG scheduler does not.
-    bool remote_normalization = false;
 };
 
 struct DoccTarget {

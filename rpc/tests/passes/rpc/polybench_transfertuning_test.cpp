@@ -11,6 +11,7 @@
 #include "sdfg/passes/rpc/daisytuner_rpc_context.h"
 #include "sdfg/passes/rpc/rpc_scheduling_pass.h"
 #include "sdfg/reordering/reordering.h"
+#include "sdfg/scheduling/sdfg/a_priori_loop_nest_normalization.h"
 #include "sdfg/structured_sdfg.h"
 
 #include "fixtures/polybench.h"
@@ -31,8 +32,8 @@ static bool run_rpc_scheduling(std::unique_ptr<StructuredSDFG> init_sdfg) {
     passes::Pipeline data_parallelism = parallelization::data_parallelism();
     data_parallelism.run(builder, analysis_manager);
 
-    passes::Pipeline lp_pipeline = reordering::loop_normalization();
-    lp_pipeline.run(builder, analysis_manager);
+    scheduling::sdfg::APrioriLoopNestNormalization sdfg_scheduler;
+    sdfg_scheduler.schedule(builder, analysis_manager);
 
     analysis_manager.invalidate_all();
 
