@@ -53,7 +53,8 @@ bool MultiLevelTiling::can_be_applied(builder::StructuredSDFGBuilder& builder, a
         if (this->additional_tile_sizes_[i] >= previous_tile_size) {
             return false;
         }
-        if (previous_tile_size % this->additional_tile_sizes_[i] != 0) {
+        if (previous_tile_size % this->additional_tile_sizes_[i] != 0 ||
+            !tiles_on_stride(this->loop_, this->additional_tile_sizes_[i])) {
             return false;
         }
     }
