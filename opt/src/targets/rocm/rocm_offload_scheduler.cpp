@@ -10,9 +10,9 @@
 #include "sdfg/structured_control_flow/map.h"
 #include "sdfg/symbolic/symbolic.h"
 #include "sdfg/targets/gpu/gpu_map_utils.h"
-#include "sdfg/targets/gpu/passes/gpu_control_flow_offload_pass.h"
 #include "sdfg/targets/gpu/passes/gpu_nested_offload_pass.h"
 #include "sdfg/targets/gpu/passes/gpu_nested_parallelization_pass.h"
+#include "sdfg/targets/rocm/passes/rocm_control_flow_offload_pass.h"
 #include "sdfg/targets/rocm/passes/rocm_library_node_transfer_extraction_pass.h"
 #include "sdfg/targets/rocm/transformations/rocm_offload_transform.h"
 
@@ -168,7 +168,7 @@ bool ROCMOffloadScheduler::post_schedule(
     changed |= transfer_extraction_pass.run(builder, analysis_manager);
     analysis_manager.invalidate_all();
 
-    gpu::ROCMControlFlowOffloadPass control_flow_offload_pass;
+    rocm::ROCMControlFlowOffloadPass control_flow_offload_pass;
     changed |= control_flow_offload_pass.run(builder, analysis_manager);
     analysis_manager.invalidate_all();
 

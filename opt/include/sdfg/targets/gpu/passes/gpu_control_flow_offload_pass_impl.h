@@ -1,4 +1,4 @@
-#include "sdfg/targets/gpu/passes/gpu_control_flow_offload_pass.h"
+#pragma once
 
 #include <string>
 #include <utility>
@@ -15,18 +15,15 @@
 #include "sdfg/structured_control_flow/structured_loop.h"
 #include "sdfg/structured_control_flow/while.h"
 #include "sdfg/symbolic/symbolic.h"
-#include "sdfg/targets/cuda/cuda.h"
+#include "sdfg/targets/gpu/passes/gpu_control_flow_offload_pass.h"
 #include "sdfg/targets/offloading/data_offloading_node.h"
-#include "sdfg/targets/rocm/rocm.h"
 #include "sdfg/types/scalar.h"
 #include "sdfg/visitor/immutable_structured_sdfg_visitor.h"
 
 namespace sdfg {
 namespace gpu {
 
-using namespace sdfg::passes;
-
-namespace {
+namespace detail {
 
 // Scans a root child; visit() returns true if the child must stay on the host.
 template<typename Traits>
@@ -96,19 +93,19 @@ public:
 };
 
 // Single-iteration map wrapping consecutive children of a sequence.
-struct Wrapper {
+struct ControlFlowOffloadWrapper {
     structured_control_flow::Map* map;
     std::string indvar;
 };
 
 // A run of root children. Multi-node runs nest one wrapper per node inside the run's wrapper, so the
 // fused run and its single-node fallbacks are checked against the same analyses.
-struct Candidate {
-    Wrapper run;
-    std::vector<Wrapper> nodes;
+struct ControlFlowOffloadCandidate {
+    ControlFlowOffloadWrapper run;
+    std::vector<ControlFlowOffloadWrapper> nodes;
 };
 
-Wrapper wrap(
+inline ControlFlowOffloadWrapper wrap_control_flow_nodes(
     builder::StructuredSDFGBuilder& builder,
     structured_control_flow::Sequence& parent,
     const std::vector<structured_control_flow::ControlFlowNode*>& nodes
@@ -135,25 +132,13 @@ Wrapper wrap(
 }
 
 // Moves the map's children into its parent and removes the map; its indvar container is kept.
-void dissolve(builder::StructuredSDFGBuilder& builder, structured_control_flow::Map& map) {
+inline void dissolve_control_flow_wrapper(builder::StructuredSDFGBuilder& builder, structured_control_flow::Map& map) {
     auto& parent = *static_cast<structured_control_flow::Sequence*>(map.get_parent());
     builder.move_children(map.root(), parent, parent.index(map));
     builder.remove_child(parent, parent.index(map));
 }
 
-} // namespace
-
-bool CUDAControlFlowOffloadTraits::is_gpu_implementation(const data_flow::ImplementationType& implementation_type) {
-    return implementation_type == cuda::ImplementationType_CUDA ||
-           implementation_type == cuda::ImplementationType_CUDAWithTransfers ||
-           implementation_type == cuda::ImplementationType_CUDAWithoutTransfers;
-}
-
-bool ROCMControlFlowOffloadTraits::is_gpu_implementation(const data_flow::ImplementationType& implementation_type) {
-    return implementation_type == rocm::ImplementationType_ROCM ||
-           implementation_type == rocm::ImplementationType_ROCMWithTransfers ||
-           implementation_type == rocm::ImplementationType_ROCMWithoutTransfers;
-}
+} // namespace detail
 
 template<typename Traits>
 GPUControlFlowOffloadPass<Traits>::GPUControlFlowOffloadPass(bool allow_dynamic_sizes)
@@ -168,7 +153,7 @@ bool GPUControlFlowOffloadPass<
     std::vector<std::vector<structured_control_flow::ControlFlowNode*>> runs(1);
     for (size_t i = 0; i < root.size(); ++i) {
         auto& child = root.at(i);
-        ControlFlowOffloadScanner<Traits> scanner(builder.subject(), analysis_manager, child);
+        detail::ControlFlowOffloadScanner<Traits> scanner(builder.subject(), analysis_manager, child);
         if (!scanner.visit()) {
             runs.back().push_back(&child);
         } else if (!runs.back().empty()) {
@@ -182,12 +167,12 @@ bool GPUControlFlowOffloadPass<
         return false;
     }
 
-    std::vector<Candidate> candidates;
+    std::vector<detail::ControlFlowOffloadCandidate> candidates;
     for (auto& nodes : runs) {
-        Candidate candidate{wrap(builder, root, nodes), {}};
+        detail::ControlFlowOffloadCandidate candidate{detail::wrap_control_flow_nodes(builder, root, nodes), {}};
         if (nodes.size() > 1) {
             for (auto* node : nodes) {
-                candidate.nodes.push_back(wrap(builder, candidate.run.map->root(), {node}));
+                candidate.nodes.push_back(detail::wrap_control_flow_nodes(builder, candidate.run.map->root(), {node}));
             }
         }
         candidates.push_back(std::move(candidate));
@@ -195,7 +180,7 @@ bool GPUControlFlowOffloadPass<
     analysis_manager.invalidate_all();
 
     // Collect: decide every wrapper before the SDFG is mutated again.
-    auto can_offload = [&](const Wrapper& wrapper) {
+    auto can_offload = [&](const detail::ControlFlowOffloadWrapper& wrapper) {
         typename Traits::OffloadTransform
             transform(*wrapper.map, symbolic::one(), gpu::TargetLevel::X_GRID, allow_dynamic_sizes_);
         return transform.can_be_applied(builder, analysis_manager);
@@ -203,7 +188,7 @@ bool GPUControlFlowOffloadPass<
     std::vector<structured_control_flow::Map*> offloaded;
     std::vector<structured_control_flow::Map*> dissolved;
     std::vector<std::string> unused_indvars;
-    auto drop = [&](const Wrapper& wrapper) {
+    auto drop = [&](const detail::ControlFlowOffloadWrapper& wrapper) {
         dissolved.push_back(wrapper.map);
         unused_indvars.push_back(wrapper.indvar);
     };
@@ -227,7 +212,7 @@ bool GPUControlFlowOffloadPass<
 
     // Sweep: offloading only reads the per-map analyses cached above, so nothing is invalidated in between.
     for (auto* map : dissolved) {
-        dissolve(builder, *map);
+        detail::dissolve_control_flow_wrapper(builder, *map);
     }
     for (auto* map : offloaded) {
         typename Traits::OffloadTransform
@@ -241,9 +226,6 @@ bool GPUControlFlowOffloadPass<
     analysis_manager.invalidate_all();
     return !offloaded.empty();
 }
-
-template class GPUControlFlowOffloadPass<CUDAControlFlowOffloadTraits>;
-template class GPUControlFlowOffloadPass<ROCMControlFlowOffloadTraits>;
 
 } // namespace gpu
 } // namespace sdfg

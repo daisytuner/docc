@@ -1,4 +1,5 @@
-#include "sdfg/targets/gpu/passes/gpu_control_flow_offload_pass.h"
+#include "sdfg/targets/cuda/passes/cuda_control_flow_offload_pass.h"
+#include "sdfg/targets/rocm/passes/rocm_control_flow_offload_pass.h"
 
 #include <gtest/gtest.h>
 
@@ -30,7 +31,7 @@ using namespace sdfg::structured_control_flow;
 namespace {
 
 struct CUDACase {
-    using Pass = gpu::CUDAControlFlowOffloadPass;
+    using Pass = cuda::CUDAControlFlowOffloadPass;
     using Scheduler = cuda::CUDAOffloadScheduler;
     using OffloadSchedule = cuda::ScheduleType_CUDA_Offload;
 
@@ -43,7 +44,7 @@ struct CUDACase {
 };
 
 struct ROCMCase {
-    using Pass = gpu::ROCMControlFlowOffloadPass;
+    using Pass = rocm::ROCMControlFlowOffloadPass;
     using Scheduler = rocm::ROCMOffloadScheduler;
     using OffloadSchedule = rocm::ScheduleType_ROCM_Offload;
 

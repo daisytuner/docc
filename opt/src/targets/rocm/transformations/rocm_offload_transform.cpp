@@ -1,6 +1,7 @@
 #include "sdfg/targets/rocm/transformations/rocm_offload_transform.h"
 
 #include "sdfg/builder/structured_sdfg_builder.h"
+#include "sdfg/targets/gpu/transformations/gpu_offload_transform_impl.h"
 #include "sdfg/targets/rocm/rocm.h"
 #include "sdfg/transformations/transformation.h"
 #include "symengine/symengine_rcp.h"
@@ -49,4 +50,66 @@ std::string ROCMOffloadTransform::copy_prefix() {
 }
 
 } // namespace rocm
+
+namespace gpu {
+
+template bool GPUOffloadTransform<
+    rocm::ROCMDataOffloadingNode>::can_be_applied(builder::StructuredSDFGBuilder&, analysis::AnalysisManager&);
+template void GPUOffloadTransform<rocm::ROCMDataOffloadingNode>::
+    add_device_buffer(builder::StructuredSDFGBuilder&, std::string, std::string, symbolic::Expression);
+template void GPUOffloadTransform<rocm::ROCMDataOffloadingNode>::allocate_device_arg(
+    builder::StructuredSDFGBuilder&,
+    Block&,
+    std::string,
+    std::string,
+    const types::IType&,
+    symbolic::Expression,
+    symbolic::Expression
+);
+template void GPUOffloadTransform<rocm::ROCMDataOffloadingNode>::deallocate_device_arg(
+    builder::StructuredSDFGBuilder&, Block&, std::string, const types::IType&, symbolic::Expression, symbolic::Expression
+);
+template void GPUOffloadTransform<rocm::ROCMDataOffloadingNode>::copy_to_device(
+    builder::StructuredSDFGBuilder&,
+    std::string,
+    std::string,
+    const types::IType&,
+    const types::IType&,
+    symbolic::Expression,
+    symbolic::Expression,
+    Block&
+);
+template void GPUOffloadTransform<rocm::ROCMDataOffloadingNode>::copy_to_device_with_allocation(
+    builder::StructuredSDFGBuilder&,
+    std::string,
+    std::string,
+    const types::IType&,
+    const types::IType&,
+    symbolic::Expression,
+    symbolic::Expression,
+    Block&
+);
+template void GPUOffloadTransform<rocm::ROCMDataOffloadingNode>::copy_from_device(
+    builder::StructuredSDFGBuilder&,
+    Block&,
+    std::string,
+    std::string,
+    const types::IType&,
+    const types::IType&,
+    symbolic::Expression,
+    symbolic::Expression
+);
+template void GPUOffloadTransform<rocm::ROCMDataOffloadingNode>::copy_from_device_with_free(
+    builder::StructuredSDFGBuilder&,
+    Block&,
+    std::string,
+    std::string,
+    const types::IType&,
+    const types::IType&,
+    symbolic::Expression,
+    symbolic::Expression
+);
+template void GPUOffloadTransform<rocm::ROCMDataOffloadingNode>::to_json(nlohmann::json&) const;
+
+} // namespace gpu
 } // namespace sdfg

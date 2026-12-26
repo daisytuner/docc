@@ -4,6 +4,9 @@
 #include <sdfg/codegen/dispatchers/sequence_dispatcher.h>
 #include <string>
 
+#include "sdfg/targets/gpu/gpu_map_utils_impl.h"
+#include "sdfg/targets/gpu/transformations/gpu_offload_nested_loop_impl.h"
+
 namespace sdfg {
 namespace cuda {
 
@@ -57,4 +60,34 @@ void emit_cuda_stream_global(codegen::CodeSnippetFactory& library_snippet_factor
     );
 }
 } // namespace cuda
+
+namespace gpu {
+
+template<>
+int64_t gpu_warp_size<cuda::ScheduleType_CUDA_Offload>() {
+    return cuda::CUDA_WARP_SIZE;
+}
+
+template symbolic::Expression find_nested_gpu_blocksize<cuda::ScheduleType_CUDA>(
+    structured_control_flow::Map& node, analysis::AnalysisManager& analysis_manager, GPUDimension dimension
+);
+
+template symbolic::Expression find_nested_gpu_iterations<cuda::ScheduleType_CUDA>(
+    structured_control_flow::Map& node, analysis::AnalysisManager& analysis_manager, GPUDimension dimension
+);
+
+template bool is_outermost_gpu_map<
+    cuda::ScheduleType_CUDA>(structured_control_flow::Map& node, analysis::AnalysisManager& analysis_manager);
+
+template symbolic::SymbolSet get_gpu_indvars<cuda::ScheduleType_CUDA>(
+    structured_control_flow::Map& node, analysis::AnalysisManager& analysis_manager, GPUDimension dimension
+);
+
+template std::vector<structured_control_flow::Map*> get_gpu_maps<cuda::ScheduleType_CUDA>(
+    structured_control_flow::Map& node, analysis::AnalysisManager& analysis_manager, GPUDimension dimension
+);
+
+template class GPUOffloadNestedLoop<cuda::ScheduleType_CUDA_Offload>;
+
+} // namespace gpu
 } // namespace sdfg

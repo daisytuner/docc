@@ -2,8 +2,6 @@
 
 #include "sdfg/codegen/language_extensions/c_language_extension.h"
 #include "sdfg/codegen/language_extensions/cpp_language_extension.h"
-#include "sdfg/targets/cuda/codegen/cuda_language_extension.h"
-#include "sdfg/targets/rocm/codegen/rocm_language_extension.h"
 
 namespace sdfg::gpu {
 
@@ -32,9 +30,9 @@ void BarrierLocalNodeDispatcher::dispatch(
             "ThreadBarrierDispatcher is not supported for C++ language extension. Use CUDA or ROCM "
             "language extension instead."
         );
-    } else if (dynamic_cast<::sdfg::cuda::CUDALanguageExtension*>(&this->language_extension_) != nullptr) {
+    } else if (this->language_extension_.language() == "CUDA") {
         stream << "__syncthreads();" << std::endl;
-    } else if (dynamic_cast<::sdfg::rocm::ROCMLanguageExtension*>(&this->language_extension_) != nullptr) {
+    } else if (this->language_extension_.language() == "ROCM") {
         stream << "__syncthreads();" << std::endl;
     } else {
         throw std::runtime_error("Unsupported language extension for ThreadBarrierDispatcher");

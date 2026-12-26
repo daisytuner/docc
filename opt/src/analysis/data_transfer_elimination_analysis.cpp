@@ -1,7 +1,4 @@
 #include "sdfg/analysis/data_transfer_elimination_analysis.h"
-
-
-#include "sdfg/targets/cuda/cuda.h"
 #include "sdfg/targets/offloading/data_offloading_node.h"
 
 namespace sdfg::analysis {

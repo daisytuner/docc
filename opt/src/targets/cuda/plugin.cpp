@@ -4,6 +4,7 @@
 
 #include "sdfg/data_flow/library_nodes/barrier_local_node.h"
 #include "sdfg/targets/cuda/cuda.h"
+#include "sdfg/targets/cuda/cuda_arch.h"
 #include "sdfg/targets/cuda/cuda_mma_fragment_dispatcher.h"
 #include "sdfg/targets/cuda/cuda_offload_dispatcher_strategy.h"
 #include "sdfg/targets/cuda/cuda_offload_scheduler.h"
@@ -14,6 +15,8 @@
 #include "sdfg/targets/cuda/transformations/cuda_parallelize_nested_map.h"
 #include "sdfg/targets/cuda/transformations/cuda_transform.h"
 #include "sdfg/targets/gpu/barrier_local_node_dispatcher.h"
+#include "sdfg/targets/gpu/gpu_arch.h"
+#include "sdfg/targets/gpu/gpu_map_utils.h"
 #include "sdfg/targets/gpu/gpu_mma_fill_node.h"
 #include "sdfg/targets/gpu/gpu_mma_fragment_eltwise_add_node.h"
 #include "sdfg/targets/gpu/gpu_mma_fragment_load_node.h"
@@ -24,6 +27,9 @@
 #include "sdfg/targets/gpu/gpu_tile_arrival_node.h"
 #include "sdfg/targets/gpu/gpu_tile_target.h"
 #include "sdfg/targets/gpu/gpu_wave_barrier_node.h"
+#include "sdfg/targets/gpu/passes/gpu_nested_offload_pass.h"
+#include "sdfg/targets/gpu/passes/gpu_nested_parallelization_pass.h"
+#include "sdfg/targets/gpu/transformations/gpu_offload_nested_loop.h"
 #include "sdfg/tiles/tile_target_registry.h"
 
 
@@ -34,6 +40,33 @@ void register_cuda_plugin(plugins::Context& context) {
     registry.add<CUDATransform>("CUDATransform");
     registry.add<CUDAOffloadTransform>("CUDAOffloadTransform");
     registry.add<cuda::CUDAParallelizeNestedMap>("CUDAParallelizeNestedMap");
+
+    static_assert(transformations::replayable_transformation_concept<
+                  gpu::GPUOffloadNestedLoop<ScheduleType_CUDA_Offload>>);
+    gpu::register_gpu_offload_nested_loop_factory(
+        ScheduleType_CUDA_Offload::value(), [](builder::StructuredSDFGBuilder& builder, const nlohmann::json& desc) {
+            using T = gpu::GPUOffloadNestedLoop<ScheduleType_CUDA_Offload>;
+            return std::unique_ptr<transformations::Transformation>(new T(T::from_json(builder, desc)));
+        }
+    );
+    gpu::GpuArch::register_provider(ScheduleType_CUDA_Offload::value(), cuda_arch_from_schedule_type, cuda_arch_parse);
+    gpu::register_gpu_warp_size(ScheduleType_CUDA::value(), []() -> int64_t {
+        return CUDA_WARP_SIZE;
+    });
+    gpu::register_gpu_warp_size(ScheduleType_CUDA_Offload::value(), []() -> int64_t {
+        return CUDA_WARP_SIZE;
+    });
+    gpu::GPUNestedParallelizationPass::register_transform_factory(
+        gpu::GPUTarget::CUDA, [](structured_control_flow::StructuredLoop& loop, size_t block_size) {
+            return std::make_unique<CUDAParallelizeNestedMap>(loop, block_size);
+        }
+    );
+    gpu::GPUNestedOffloadPass::register_transform_factory(
+        gpu::GPUTarget::CUDA,
+        [](structured_control_flow::StructuredLoop& loop, gpu::TargetLevel level, symbolic::Integer parallel_size) {
+            return std::make_unique<gpu::GPUOffloadNestedLoop<ScheduleType_CUDA_Offload>>(loop, level, parallel_size);
+        }
+    );
     auto& libNodeDispatcherRegistry = context.get_library_node_dispatcher_registry();
     auto& mapDispatcherRegistry = context.get_map_dispatcher_registry();
     auto& reduceDispatcherRegistry = context.get_reduce_dispatcher_registry();
