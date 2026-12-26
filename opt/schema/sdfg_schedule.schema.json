@@ -1,0 +1,169 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://daisytuner.com/schemas/docc/sdfg_schedule.schema.json",
+  "title": "SDFGSchedule",
+  "description": "A schedule of a whole SDFG over a hierarchy of fast memories and the processors that own them (see sdfg/scheduling/sdfg/sdfg_schedule.h). A planner makes it; RemoteSDFGScheduler realizes it and records it in the SDFG's metadata under \"schedule\".",
+  "type": "object",
+  "required": ["scheduler", "processor", "bytes", "levels", "subgraphs", "placement", "aliases"],
+  "properties": {
+    "version": {
+      "description": "Format version; absent means 1. Readers reject versions newer than theirs.",
+      "type": "integer",
+      "minimum": 1,
+      "default": 1
+    },
+    "scheduler": { "description": "The planner that made it.", "type": "string" },
+    "processor": { "description": "The machine model's processor it is made for.", "type": "string" },
+    "bytes": { "description": "Bytes all processors move over all subgraphs.", "type": "integer" },
+    "bounds": {
+      "description": "Per level, a lower bound on the bytes any schedule moves into and out of that level's memory and those within it; empty if unknown.",
+      "type": "array",
+      "items": { "type": "integer" }
+    },
+    "levels": {
+      "description": "The hierarchy, outermost first: one per scratchpad tier not dedicated to a contraction unit.",
+      "type": "array",
+      "items": { "$ref": "#/$defs/level" }
+    },
+    "subgraphs": {
+      "description": "Top-level steps that run together, in program order.",
+      "type": "array",
+      "items": { "$ref": "#/$defs/subgraph" }
+    },
+    "placement": {
+      "description": "Per transient kept in a fast memory instead of main memory, the scratchpad tier.",
+      "type": "object",
+      "additionalProperties": { "type": "string" }
+    },
+    "aliases": {
+      "description": "Per container that takes over from another, the container whose distribution it shares.",
+      "type": "object",
+      "additionalProperties": { "type": "string" }
+    }
+  },
+  "$defs": {
+    "extents": {
+      "type": "array",
+      "items": { "type": "integer", "minimum": 1 }
+    },
+    "per_loop": {
+      "description": "Keyed by the element id of a loop of the planned SDFG, as a decimal string.",
+      "type": "object",
+      "propertyNames": { "pattern": "^[0-9]+$" }
+    },
+    "level": {
+      "type": "object",
+      "required": ["tier", "owner", "processors", "bytes"],
+      "properties": {
+        "tier": { "description": "The machine model's scratchpad tier, e.g. \"l1\".", "type": "string" },
+        "owner": {
+          "description": "The concurrency tier whose units each own a copy; empty if all processors share one.",
+          "type": "string"
+        },
+        "processors": { "description": "The units that own a copy; 1 if shared.", "type": "integer", "minimum": 1 },
+        "bytes": { "description": "Bytes of one copy.", "type": "integer", "minimum": 0 }
+      }
+    },
+    "subgraph_level": {
+      "type": "object",
+      "required": ["level", "splits", "tiles", "resident", "bytes"],
+      "properties": {
+        "level": { "description": "Index into levels.", "type": "integer", "minimum": 0 },
+        "splits": {
+          "description": "Per container the subgraph writes, the processors each of its dimensions splits over.",
+          "type": "object",
+          "additionalProperties": { "$ref": "#/$defs/extents" }
+        },
+        "tiles": {
+          "description": "Per container, the extent of a processor's tile in each dimension, within the enclosing level's tile.",
+          "type": "object",
+          "additionalProperties": { "$ref": "#/$defs/extents" }
+        },
+        "resident": {
+          "description": "Containers kept in the level's memory for the whole subgraph.",
+          "type": "array",
+          "items": { "type": "string" },
+          "uniqueItems": true
+        },
+        "bytes": {
+          "description": "Bytes the level's processors move between their memory and the levels outside it.",
+          "type": "integer"
+        },
+        "properties": {
+          "description": "Loop-level instructions for realizing the subgraph. The keys below are what RemoteSDFGScheduler reads; planners and targets may add their own.",
+          "type": "object",
+          "properties": {
+            "variables": {
+              "description": "At the distributed level: per iteration variable, the processors it splits over.",
+              "type": "object",
+              "additionalProperties": { "type": "integer", "minimum": 1 }
+            },
+            "blocks": {
+              "description": "At the distributed level: per loop, the extent of a processor's block.",
+              "allOf": [{ "$ref": "#/$defs/per_loop" }],
+              "additionalProperties": { "type": "integer", "minimum": 1 }
+            },
+            "loop_variables": {
+              "description": "At the distributed level: per loop, the iteration variable it counts. Loops of the subgraph's steps counting the same variable are fused.",
+              "allOf": [{ "$ref": "#/$defs/per_loop" }],
+              "additionalProperties": { "type": "string" }
+            },
+            "loops": {
+              "description": "Per loop, the extent of a tile at this level.",
+              "allOf": [{ "$ref": "#/$defs/per_loop" }],
+              "additionalProperties": { "type": "integer", "minimum": 1 }
+            },
+            "reuse": {
+              "description": "Per iteration variable, the bytes of the level's tiles its tile loop keeps staged; at levels the target stages tiles in, loops keeping fewer bytes run outermost.",
+              "type": "object",
+              "additionalProperties": { "type": "integer", "minimum": 0 }
+            }
+          }
+        }
+      }
+    },
+    "contraction": {
+      "type": "object",
+      "required": ["unit", "operands"],
+      "properties": {
+        "unit": { "description": "The machine model's contraction unit, e.g. \"mvm\".", "type": "string" },
+        "operands": {
+          "description": "Inputs in the unit's order, then the output.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["container", "tier"],
+            "properties": {
+              "container": { "type": "string" },
+              "tier": { "description": "The scratchpad tier the unit keeps it in.", "type": "string" },
+              "stationary": {
+                "description": "Whether it stays in the tier while the unit streams the others through.",
+                "type": "boolean",
+                "default": false
+              }
+            }
+          }
+        }
+      }
+    },
+    "subgraph": {
+      "type": "object",
+      "required": ["nodes", "outputs", "levels"],
+      "properties": {
+        "nodes": {
+          "description": "Element ids of the SDFG's top-level nodes the subgraph runs.",
+          "type": "array",
+          "items": { "type": "integer", "minimum": 0 }
+        },
+        "outputs": {
+          "description": "Containers it writes that other subgraphs, or the caller, read.",
+          "type": "array",
+          "items": { "type": "string" },
+          "uniqueItems": true
+        },
+        "levels": { "type": "array", "items": { "$ref": "#/$defs/subgraph_level" } },
+        "contractions": { "type": "array", "items": { "$ref": "#/$defs/contraction" } }
+      }
+    }
+  }
+}
