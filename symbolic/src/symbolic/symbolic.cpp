@@ -43,14 +43,6 @@ Integer one() {
     return symbolic::integer(1);
 };
 
-Condition __false__() {
-    return SymEngine::boolean(false);
-};
-
-Condition __true__() {
-    return SymEngine::boolean(true);
-};
-
 Symbol __nullptr__() {
     return SymEngine::symbol("__daisy_nullptr");
 };
@@ -126,28 +118,6 @@ Expression ceil_count(const Expression dividend, const Expression divisor) {
     // For dividend <= 0 the truncated quotient is <= 0 as well, so the clamp makes this exact.
     return symbolic::max(zero(), symbolic::div(symbolic::add(dividend, symbolic::sub(divisor, one())), divisor));
 }
-
-/***** Logical Expressions *****/
-
-Condition And(const Condition lhs, const Condition rhs) {
-    return SymEngine::logical_and({lhs, rhs});
-};
-
-Condition Or(const Condition lhs, const Condition rhs) {
-    return SymEngine::logical_or({lhs, rhs});
-};
-
-Condition Not(const Condition expr) {
-    return expr->logical_not();
-};
-
-bool is_true(const Expression expr) {
-    return SymEngine::eq(*SymEngine::boolTrue, *expr);
-};
-
-bool is_false(const Expression expr) {
-    return SymEngine::eq(*SymEngine::boolFalse, *expr);
-};
 
 /***** Integer Functions *****/
 
@@ -267,32 +237,6 @@ Expression malloc_usable_size(const Symbol symbol) {
     auto mus = SymEngine::make_rcp<MallocUsableSizeFunction>(symbol);
     return mus;
 }
-
-/***** Comparisions *****/
-
-Condition Eq(const Expression lhs, const Expression rhs) {
-    return SymEngine::Eq(lhs, rhs);
-};
-
-Condition Ne(const Expression lhs, const Expression rhs) {
-    return SymEngine::Ne(lhs, rhs);
-};
-
-Condition Lt(const Expression lhs, const Expression rhs) {
-    return SymEngine::Lt(lhs, rhs);
-};
-
-Condition Gt(const Expression lhs, const Expression rhs) {
-    return SymEngine::Gt(lhs, rhs);
-};
-
-Condition Le(const Expression lhs, const Expression rhs) {
-    return SymEngine::Le(lhs, rhs);
-};
-
-Condition Ge(const Expression lhs, const Expression rhs) {
-    return SymEngine::Ge(lhs, rhs);
-};
 
 /***** Modification *****/
 

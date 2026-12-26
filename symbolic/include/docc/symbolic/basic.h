@@ -1,13 +1,15 @@
 #pragma once
 
-#include "sdfg/symbolic/symbolic.h"
+#include <symengine/basic.h>
+#include <symengine/logic.h>
+#include <symengine/symbol.h>
 
 namespace docc {
 namespace symbolic {
 
-using ::sdfg::symbolic::Condition;
-using ::sdfg::symbolic::Expression;
-using ::sdfg::symbolic::Symbol;
+using Condition = SymEngine::RCP<const SymEngine::Boolean>;
+using Expression = SymEngine::RCP<const SymEngine::Basic>;
+using Symbol = SymEngine::RCP<const SymEngine::Symbol>;
 
 } // namespace symbolic
 } // namespace docc

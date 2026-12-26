@@ -1,12 +1,15 @@
-#include "sdfg/symbolic/conjunctive_normal_form.h"
+#include "docc/symbolic/conditions/conjunctive_normal_form.h"
+#include "docc/symbolic/conditions/operations.h"
 
 #include <symengine/logic.h>
 
-#include "sdfg/symbolic/extreme_values.h"
 #include "sdfg/symbolic/symbolic.h"
 
-namespace sdfg {
+namespace docc {
 namespace symbolic {
+namespace conditions {
+
+namespace symbolic = ::sdfg::symbolic;
 
 CNF distribute_or(const CNF& C, const CNF& D) {
     CNF out;
@@ -33,23 +36,23 @@ CNF conjunctive_normal_form(const Condition cond) {
         }
 
         if (SymEngine::is_a<SymEngine::Equality>(*expr)) {
-            if (symbolic::is_true(arg1)) {
+            if (is_true(arg1)) {
                 return conjunctive_normal_form(SymEngine::rcp_static_cast<const SymEngine::Boolean>(arg2));
-            } else if (symbolic::is_true(arg2)) {
+            } else if (is_true(arg2)) {
                 return conjunctive_normal_form(SymEngine::rcp_static_cast<const SymEngine::Boolean>(arg1));
-            } else if (symbolic::is_false(arg1)) {
-                return conjunctive_normal_form(symbolic::Not(SymEngine::rcp_static_cast<const SymEngine::Boolean>(arg2)));
-            } else if (symbolic::is_false(arg2)) {
-                return conjunctive_normal_form(symbolic::Not(SymEngine::rcp_static_cast<const SymEngine::Boolean>(arg1)));
+            } else if (is_false(arg1)) {
+                return conjunctive_normal_form(Not(SymEngine::rcp_static_cast<const SymEngine::Boolean>(arg2)));
+            } else if (is_false(arg2)) {
+                return conjunctive_normal_form(Not(SymEngine::rcp_static_cast<const SymEngine::Boolean>(arg1)));
             }
         } else if (SymEngine::is_a<SymEngine::Unequality>(*expr)) {
-            if (symbolic::is_true(arg1)) {
-                return conjunctive_normal_form(symbolic::Not(SymEngine::rcp_static_cast<const SymEngine::Boolean>(arg2)));
-            } else if (symbolic::is_true(arg2)) {
-                return conjunctive_normal_form(symbolic::Not(SymEngine::rcp_static_cast<const SymEngine::Boolean>(arg1)));
-            } else if (symbolic::is_false(arg1)) {
+            if (is_true(arg1)) {
+                return conjunctive_normal_form(Not(SymEngine::rcp_static_cast<const SymEngine::Boolean>(arg2)));
+            } else if (is_true(arg2)) {
+                return conjunctive_normal_form(Not(SymEngine::rcp_static_cast<const SymEngine::Boolean>(arg1)));
+            } else if (is_false(arg1)) {
                 return conjunctive_normal_form(SymEngine::rcp_static_cast<const SymEngine::Boolean>(arg2));
-            } else if (symbolic::is_false(arg2)) {
+            } else if (is_false(arg2)) {
                 return conjunctive_normal_form(SymEngine::rcp_static_cast<const SymEngine::Boolean>(arg1));
             }
         }
@@ -79,7 +82,7 @@ CNF conjunctive_normal_form(const Condition cond) {
             }
             auto arg0 = SymEngine::rcp_dynamic_cast<const SymEngine::Boolean>(args[0]);
             auto arg1 = SymEngine::rcp_dynamic_cast<const SymEngine::Boolean>(args[1]);
-            auto de_morgan = symbolic::Or(symbolic::Not(arg0), symbolic::Not(arg1));
+            auto de_morgan = Or(Not(arg0), Not(arg1));
             return conjunctive_normal_form(de_morgan);
         }
 
@@ -92,7 +95,7 @@ CNF conjunctive_normal_form(const Condition cond) {
             }
             auto arg0 = SymEngine::rcp_dynamic_cast<const SymEngine::Boolean>(args[0]);
             auto arg1 = SymEngine::rcp_dynamic_cast<const SymEngine::Boolean>(args[1]);
-            auto de_morgan = symbolic::And(symbolic::Not(arg0), symbolic::Not(arg1));
+            auto de_morgan = And(Not(arg0), Not(arg1));
             return conjunctive_normal_form(de_morgan);
         }
 
@@ -101,25 +104,25 @@ CNF conjunctive_normal_form(const Condition cond) {
             auto eq_ = SymEngine::rcp_static_cast<const SymEngine::Equality>(arg);
             auto lhs = eq_->get_arg1();
             auto rhs = eq_->get_arg2();
-            return conjunctive_normal_form(symbolic::Ne(lhs, rhs));
+            return conjunctive_normal_form(conditions::Ne(lhs, rhs));
         }
         if (SymEngine::is_a<SymEngine::Unequality>(*arg)) {
             auto ne_ = SymEngine::rcp_static_cast<const SymEngine::Unequality>(arg);
             auto lhs = ne_->get_arg1();
             auto rhs = ne_->get_arg2();
-            return conjunctive_normal_form(symbolic::Eq(lhs, rhs));
+            return conjunctive_normal_form(conditions::Eq(lhs, rhs));
         }
         if (SymEngine::is_a<SymEngine::LessThan>(*arg)) {
             auto lt_ = SymEngine::rcp_static_cast<const SymEngine::LessThan>(arg);
             auto lhs = lt_->get_arg1();
             auto rhs = lt_->get_arg2();
-            return conjunctive_normal_form(symbolic::Gt(lhs, rhs));
+            return conjunctive_normal_form(conditions::Gt(lhs, rhs));
         }
         if (SymEngine::is_a<SymEngine::StrictLessThan>(*arg)) {
             auto lt_ = SymEngine::rcp_static_cast<const SymEngine::StrictLessThan>(arg);
             auto lhs = lt_->get_arg1();
             auto rhs = lt_->get_arg2();
-            return conjunctive_normal_form(symbolic::Ge(lhs, rhs));
+            return conjunctive_normal_form(conditions::Ge(lhs, rhs));
         }
 
         throw CNFException("Unknown Not encountered");
@@ -242,11 +245,11 @@ bool is_tautology(const std::vector<symbolic::Condition>& clause) {
     }
 
     // Structural simplification (handles complementary pairs like Gt/Le).
-    auto disj = symbolic::__false__();
+    auto disj = __false__();
     for (auto& lit : clause) {
-        disj = symbolic::Or(disj, lit);
+        disj = Or(disj, lit);
     }
-    if (symbolic::is_true(disj)) {
+    if (is_true(disj)) {
         return true;
     }
 
@@ -288,5 +291,6 @@ bool is_tautology(const std::vector<symbolic::Condition>& clause) {
 }
 
 
+} // namespace conditions
 } // namespace symbolic
-} // namespace sdfg
+} // namespace docc

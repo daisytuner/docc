@@ -1,8 +1,25 @@
+#include "docc/symbolic/conditions/conjunctive_normal_form.h"
 #include "sdfg/symbolic/conjunctive_normal_form.h"
 
 #include <gtest/gtest.h>
+#include <type_traits>
 
 using namespace sdfg;
+
+TEST(ConjunctiveNormalFormTest, NamespaceCompatibility) {
+    namespace conditions = docc::symbolic::conditions;
+    static_assert(std::is_same_v<symbolic::CNF, conditions::CNF>);
+    static_assert(std::is_same_v<symbolic::CNFException, conditions::CNFException>);
+    EXPECT_EQ(&symbolic::conjunctive_normal_form, &conditions::conjunctive_normal_form);
+    EXPECT_EQ(&symbolic::is_tautology, &conditions::is_tautology);
+    auto x = symbolic::symbol("x");
+    auto cond = symbolic::Lt(x, symbolic::integer(3));
+    auto cnf = conditions::conjunctive_normal_form(cond);
+    ASSERT_EQ(cnf.size(), 1u);
+    ASSERT_EQ(cnf[0].size(), 1u);
+    EXPECT_TRUE(symbolic::eq(cnf[0][0], cond));
+    EXPECT_TRUE(conditions::is_tautology({cond, symbolic::Not(cond)}));
+}
 
 TEST(ConjunctiveNormalFormTest, Literal_Eq_Integral) {
     auto a = symbolic::symbol("a");

@@ -51,6 +51,7 @@
 #include <symengine/symbol.h>
 
 #include <unordered_map>
+#include "docc/symbolic/conditions/operations.h"
 #include "symengine/functions.h"
 #include "symengine/subs.h"
 
@@ -65,7 +66,7 @@ namespace symbolic {
  */
 
 /** @brief Reference-counted pointer to a SymEngine Symbol */
-typedef SymEngine::RCP<const SymEngine::Symbol> Symbol;
+using ::docc::symbolic::Symbol;
 
 /** @brief Reference-counted pointer to a SymEngine Number */
 typedef SymEngine::RCP<const SymEngine::Number> Number;
@@ -77,10 +78,24 @@ typedef SymEngine::RCP<const SymEngine::Integer> Integer;
 typedef SymEngine::RCP<const SymEngine::Infty> Infty;
 
 /** @brief Reference-counted pointer to a symbolic expression (SymEngine Basic) */
-typedef SymEngine::RCP<const SymEngine::Basic> Expression;
+using ::docc::symbolic::Expression;
 
 /** @brief Reference-counted pointer to a boolean condition expression */
-typedef SymEngine::RCP<const SymEngine::Boolean> Condition;
+using ::docc::symbolic::Condition;
+
+using ::docc::symbolic::conditions::__false__;
+using ::docc::symbolic::conditions::__true__;
+using ::docc::symbolic::conditions::And;
+using ::docc::symbolic::conditions::Eq;
+using ::docc::symbolic::conditions::Ge;
+using ::docc::symbolic::conditions::Gt;
+using ::docc::symbolic::conditions::is_false;
+using ::docc::symbolic::conditions::is_true;
+using ::docc::symbolic::conditions::Le;
+using ::docc::symbolic::conditions::Lt;
+using ::docc::symbolic::conditions::Ne;
+using ::docc::symbolic::conditions::Not;
+using ::docc::symbolic::conditions::Or;
 
 /** @brief Vector of symbolic expressions for multi-dimensional operations */
 typedef std::vector<Expression> MultiExpression;
@@ -151,18 +166,6 @@ Integer zero();
 Integer one();
 
 /**
- * @brief Creates a boolean false condition
- * @return False as a Condition
- */
-Condition __false__();
-
-/**
- * @brief Creates a boolean true condition
- * @return True as a Condition
- */
-Condition __true__();
-
-/**
  * @brief Creates a special null pointer symbol
  * @return A Symbol representing the null pointer
  *
@@ -199,59 +202,6 @@ bool is_pointer(const Symbol symbol);
 bool is_nv(const Symbol symbol);
 
 /** @} */ // end of symbolic_creation group
-
-/**
- * @defgroup symbolic_logic Logical Operations
- * @brief Functions for building and evaluating logical conditions
- *
- * These functions construct boolean conditions used in control flow (if-else statements)
- * and loop guards. They follow standard boolean logic semantics.
- * @{
- */
-
-/**
- * @brief Logical AND of two conditions
- * @param lhs Left-hand side condition
- * @param rhs Right-hand side condition
- * @return A condition representing (lhs AND rhs)
- *
- * @code
- * auto cond = symbolic::And(symbolic::Ge(x, zero()), symbolic::Lt(x, integer(10)));
- * // Represents: x >= 0 AND x < 10
- * @endcode
- */
-Condition And(const Condition lhs, const Condition rhs);
-
-/**
- * @brief Logical OR of two conditions
- * @param lhs Left-hand side condition
- * @param rhs Right-hand side condition
- * @return A condition representing (lhs OR rhs)
- */
-Condition Or(const Condition lhs, const Condition rhs);
-
-/**
- * @brief Logical NOT (negation) of a condition
- * @param expr Condition to negate
- * @return A condition representing NOT expr
- */
-Condition Not(const Condition expr);
-
-/**
- * @brief Tests if an expression evaluates to true
- * @param expr Expression to test
- * @return true if expr is the constant true value
- */
-bool is_true(const Expression expr);
-
-/**
- * @brief Tests if an expression evaluates to false
- * @param expr Expression to test
- * @return true if expr is the constant false value
- */
-bool is_false(const Expression expr);
-
-/** @} */ // end of symbolic_logic group
 
 /**
  * @defgroup symbolic_arithmetic Arithmetic Operations
@@ -468,65 +418,6 @@ public:
 };
 
 /** @} */ // end of symbolic_sizeof group
-
-/**
- * @defgroup symbolic_comparison Comparison Operations
- * @brief Functions for building comparison conditions
- *
- * These functions construct relational comparison expressions that evaluate to boolean conditions.
- * Used extensively in loop bounds and conditional statements.
- * @{
- */
-
-/**
- * @brief Equality comparison
- * @param lhs Left-hand side expression
- * @param rhs Right-hand side expression
- * @return Condition representing (lhs == rhs)
- */
-Condition Eq(const Expression lhs, const Expression rhs);
-
-/**
- * @brief Inequality comparison
- * @param lhs Left-hand side expression
- * @param rhs Right-hand side expression
- * @return Condition representing (lhs != rhs)
- */
-Condition Ne(const Expression lhs, const Expression rhs);
-
-/**
- * @brief Less-than comparison
- * @param lhs Left-hand side expression
- * @param rhs Right-hand side expression
- * @return Condition representing (lhs < rhs)
- */
-Condition Lt(const Expression lhs, const Expression rhs);
-
-/**
- * @brief Greater-than comparison
- * @param lhs Left-hand side expression
- * @param rhs Right-hand side expression
- * @return Condition representing (lhs > rhs)
- */
-Condition Gt(const Expression lhs, const Expression rhs);
-
-/**
- * @brief Less-than-or-equal comparison
- * @param lhs Left-hand side expression
- * @param rhs Right-hand side expression
- * @return Condition representing (lhs <= rhs)
- */
-Condition Le(const Expression lhs, const Expression rhs);
-
-/**
- * @brief Greater-than-or-equal comparison
- * @param lhs Left-hand side expression
- * @param rhs Right-hand side expression
- * @return Condition representing (lhs >= rhs)
- */
-Condition Ge(const Expression lhs, const Expression rhs);
-
-/** @} */ // end of symbolic_comparison group
 
 /**
  * @defgroup symbolic_manipulation Expression Manipulation

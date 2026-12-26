@@ -1,4 +1,5 @@
 #include "docc/symbolic/loops/projections.h"
+#include "sdfg/symbolic/symbolic.h"
 
 #include <gtest/gtest.h>
 
