@@ -3,7 +3,6 @@
 #include <gtest/gtest.h>
 
 #include "sdfg/symbolic/delinearization.h"
-#include "sdfg/types/scalar.h"
 
 using namespace sdfg;
 
@@ -12,22 +11,22 @@ TEST(DelinearizeTest, Delinearize2D) {
     auto y = symbolic::symbol("y");
     auto N = symbolic::symbol("N");
     auto M = symbolic::symbol("M");
-    types::Scalar desc(types::PrimitiveType::Int8);
+    using desc = int8_t;
 
-    auto assum_x = symbolic::Assumption::create(x, desc);
+    auto assum_x = symbolic::Assumption::create<desc>(x);
     assum_x.add_lower_bound(symbolic::zero());
     assum_x.add_upper_bound(symbolic::sub(N, symbolic::integer(1)));
 
-    auto assum_y = symbolic::Assumption::create(y, desc);
+    auto assum_y = symbolic::Assumption::create<desc>(y);
     assum_y.add_lower_bound(symbolic::zero());
     assum_y.add_upper_bound(symbolic::sub(M, symbolic::integer(1)));
 
-    auto assum_N = symbolic::Assumption::create(N, desc);
+    auto assum_N = symbolic::Assumption::create<desc>(N);
     assum_N.add_lower_bound(symbolic::integer(1));
     assum_N.add_upper_bound(symbolic::integer(10));
     assum_N.constant(true);
 
-    auto assum_M = symbolic::Assumption::create(M, desc);
+    auto assum_M = symbolic::Assumption::create<desc>(M);
     assum_M.add_lower_bound(symbolic::integer(1));
     assum_M.add_upper_bound(symbolic::integer(20));
     assum_M.constant(true);
@@ -56,31 +55,31 @@ TEST(DelinearizeTest, Delinearize3D) {
     auto N = symbolic::symbol("N");
     auto M = symbolic::symbol("M");
     auto K = symbolic::symbol("K");
-    types::Scalar desc(types::PrimitiveType::Int8);
+    using desc = int8_t;
 
-    auto assum_x = symbolic::Assumption::create(x, desc);
+    auto assum_x = symbolic::Assumption::create<desc>(x);
     assum_x.add_lower_bound(symbolic::zero());
     assum_x.add_upper_bound(symbolic::sub(N, symbolic::integer(1)));
 
-    auto assum_y = symbolic::Assumption::create(y, desc);
+    auto assum_y = symbolic::Assumption::create<desc>(y);
     assum_y.add_lower_bound(symbolic::zero());
     assum_y.add_upper_bound(symbolic::sub(M, symbolic::integer(1)));
 
-    auto assum_z = symbolic::Assumption::create(z, desc);
+    auto assum_z = symbolic::Assumption::create<desc>(z);
     assum_z.add_lower_bound(symbolic::zero());
     assum_z.add_upper_bound(symbolic::sub(K, symbolic::integer(1)));
 
-    auto assum_N = symbolic::Assumption::create(N, desc);
+    auto assum_N = symbolic::Assumption::create<desc>(N);
     assum_N.add_lower_bound(symbolic::integer(1));
     assum_N.add_upper_bound(symbolic::integer(10));
     assum_N.constant(true);
 
-    auto assum_M = symbolic::Assumption::create(M, desc);
+    auto assum_M = symbolic::Assumption::create<desc>(M);
     assum_M.add_lower_bound(symbolic::integer(1));
     assum_M.add_upper_bound(symbolic::integer(20));
     assum_M.constant(true);
 
-    auto assum_K = symbolic::Assumption::create(K, desc);
+    auto assum_K = symbolic::Assumption::create<desc>(K);
     assum_K.add_lower_bound(symbolic::integer(1));
     assum_K.add_upper_bound(symbolic::integer(30));
     assum_K.constant(true);
@@ -114,51 +113,51 @@ TEST(DelinearizeTest, Delinearize3D) {
 
 
 TEST(DelinearizeTest, Delinearize4D) {
-    types::Scalar desc_i64(types::PrimitiveType::Int64);
-    types::Scalar desc_i32(types::PrimitiveType::Int32);
+    using desc_i64 = int64_t;
+    using desc_i32 = int32_t;
 
     // Bounds
     auto _19 = symbolic::symbol("_19");
-    auto assums_19 = symbolic::Assumption::create(_19, desc_i32);
+    auto assums_19 = symbolic::Assumption::create<desc_i32>(_19);
     assums_19.add_lower_bound(symbolic::integer(1));
     assums_19.constant(true);
 
     auto _1 = symbolic::symbol("_1");
-    auto assums_1 = symbolic::Assumption::create(_1, desc_i64);
+    auto assums_1 = symbolic::Assumption::create<desc_i64>(_1);
     assums_1.add_lower_bound(symbolic::integer(1));
     assums_1.constant(true);
 
     auto _2 = symbolic::symbol("_2");
-    auto assums_2 = symbolic::Assumption::create(_2, desc_i64);
+    auto assums_2 = symbolic::Assumption::create<desc_i64>(_2);
     assums_2.add_lower_bound(symbolic::integer(1));
     assums_2.constant(true);
 
     auto _3 = symbolic::symbol("_3");
-    auto assums_3 = symbolic::Assumption::create(_3, desc_i64);
+    auto assums_3 = symbolic::Assumption::create<desc_i64>(_3);
     assums_3.add_lower_bound(symbolic::integer(1));
     assums_3.constant(true);
 
     // Indvars
     auto _13 = symbolic::symbol("_13");
-    auto assum_13 = symbolic::Assumption::create(_13, desc_i64);
+    auto assum_13 = symbolic::Assumption::create<desc_i64>(_13);
     assum_13.add_lower_bound(symbolic::zero());
     assum_13.add_upper_bound(symbolic::sub(_19, symbolic::one()));
     assum_13.map(symbolic::add(_13, symbolic::one()));
 
     auto _24 = symbolic::symbol("_24");
-    auto assum_24 = symbolic::Assumption::create(_24, desc_i64);
+    auto assum_24 = symbolic::Assumption::create<desc_i64>(_24);
     assum_24.add_lower_bound(symbolic::zero());
     assum_24.add_upper_bound(symbolic::sub(_1, symbolic::one()));
     assum_24.map(symbolic::add(_24, symbolic::one()));
 
     auto _28 = symbolic::symbol("_28");
-    auto assum_28 = symbolic::Assumption::create(_28, desc_i64);
+    auto assum_28 = symbolic::Assumption::create<desc_i64>(_28);
     assum_28.add_lower_bound(symbolic::zero());
     assum_28.add_upper_bound(symbolic::sub(_2, symbolic::one()));
     assum_28.map(symbolic::add(_28, symbolic::one()));
 
     auto _32 = symbolic::symbol("_32");
-    auto assum_32 = symbolic::Assumption::create(_32, desc_i64);
+    auto assum_32 = symbolic::Assumption::create<desc_i64>(_32);
     assum_32.add_lower_bound(symbolic::zero());
     assum_32.add_upper_bound(symbolic::sub(_3, symbolic::one()));
     assum_32.map(symbolic::add(_32, symbolic::one()));
@@ -191,51 +190,51 @@ TEST(DelinearizeTest, Delinearize4D) {
 }
 
 TEST(DelinearizeTest, Delinearize4D_WithOffsets) {
-    types::Scalar desc_i64(types::PrimitiveType::Int64);
-    types::Scalar desc_i32(types::PrimitiveType::Int32);
+    using desc_i64 = int64_t;
+    using desc_i32 = int32_t;
 
     // Bounds
     auto _19 = symbolic::symbol("_19");
-    auto assums_19 = symbolic::Assumption::create(_19, desc_i32);
+    auto assums_19 = symbolic::Assumption::create<desc_i32>(_19);
     assums_19.add_lower_bound(symbolic::integer(1));
     assums_19.constant(true);
 
     auto _1 = symbolic::symbol("_1");
-    auto assums_1 = symbolic::Assumption::create(_1, desc_i64);
+    auto assums_1 = symbolic::Assumption::create<desc_i64>(_1);
     assums_1.add_lower_bound(symbolic::integer(1));
     assums_1.constant(true);
 
     auto _2 = symbolic::symbol("_2");
-    auto assums_2 = symbolic::Assumption::create(_2, desc_i64);
+    auto assums_2 = symbolic::Assumption::create<desc_i64>(_2);
     assums_2.add_lower_bound(symbolic::integer(1));
     assums_2.constant(true);
 
     auto _3 = symbolic::symbol("_3");
-    auto assums_3 = symbolic::Assumption::create(_3, desc_i64);
+    auto assums_3 = symbolic::Assumption::create<desc_i64>(_3);
     assums_3.add_lower_bound(symbolic::integer(1));
     assums_3.constant(true);
 
     // Indvars
     auto _13 = symbolic::symbol("_13");
-    auto assum_13 = symbolic::Assumption::create(_13, desc_i64);
+    auto assum_13 = symbolic::Assumption::create<desc_i64>(_13);
     assum_13.add_lower_bound(symbolic::zero());
     assum_13.add_upper_bound(symbolic::sub(_19, symbolic::one()));
     assum_13.map(symbolic::add(_13, symbolic::one()));
 
     auto _24 = symbolic::symbol("_24");
-    auto assum_24 = symbolic::Assumption::create(_24, desc_i64);
+    auto assum_24 = symbolic::Assumption::create<desc_i64>(_24);
     assum_24.add_lower_bound(symbolic::zero());
     assum_24.add_upper_bound(symbolic::sub(_1, symbolic::one()));
     assum_24.map(symbolic::add(_24, symbolic::one()));
 
     auto _28 = symbolic::symbol("_28");
-    auto assum_28 = symbolic::Assumption::create(_28, desc_i64);
+    auto assum_28 = symbolic::Assumption::create<desc_i64>(_28);
     assum_28.add_lower_bound(symbolic::zero());
     assum_28.add_upper_bound(symbolic::sub(_2, symbolic::one()));
     assum_28.map(symbolic::add(_28, symbolic::one()));
 
     auto _32 = symbolic::symbol("_32");
-    auto assum_32 = symbolic::Assumption::create(_32, desc_i64);
+    auto assum_32 = symbolic::Assumption::create<desc_i64>(_32);
     assum_32.add_lower_bound(symbolic::zero());
     assum_32.add_upper_bound(symbolic::sub(_3, symbolic::one()));
     assum_32.map(symbolic::add(_32, symbolic::one()));
@@ -275,59 +274,59 @@ TEST(DelinearizeTest, Delinearize4D_WithOffsets) {
 }
 
 TEST(DelinearizeTest, Delinearize4D_WithOffsets_Symbolic) {
-    types::Scalar desc_i64(types::PrimitiveType::Int64);
-    types::Scalar desc_i32(types::PrimitiveType::Int32);
+    using desc_i64 = int64_t;
+    using desc_i32 = int32_t;
 
     // Bounds
     auto _19 = symbolic::symbol("_19");
-    auto assums_19 = symbolic::Assumption::create(_19, desc_i32);
+    auto assums_19 = symbolic::Assumption::create<desc_i32>(_19);
     assums_19.add_lower_bound(symbolic::integer(1));
     assums_19.constant(true);
 
     auto _1 = symbolic::symbol("_1");
-    auto assums_1 = symbolic::Assumption::create(_1, desc_i64);
+    auto assums_1 = symbolic::Assumption::create<desc_i64>(_1);
     assums_1.add_lower_bound(symbolic::integer(1));
     assums_1.constant(true);
 
     auto _2 = symbolic::symbol("_2");
-    auto assums_2 = symbolic::Assumption::create(_2, desc_i64);
+    auto assums_2 = symbolic::Assumption::create<desc_i64>(_2);
     assums_2.add_lower_bound(symbolic::integer(1));
     assums_2.constant(true);
 
     auto _3 = symbolic::symbol("_3");
-    auto assums_3 = symbolic::Assumption::create(_3, desc_i64);
+    auto assums_3 = symbolic::Assumption::create<desc_i64>(_3);
     assums_3.add_lower_bound(symbolic::integer(1));
     assums_3.constant(true);
 
     auto _4 = symbolic::symbol("_4");
-    auto assums_4 = symbolic::Assumption::create(_4, desc_i64);
+    auto assums_4 = symbolic::Assumption::create<desc_i64>(_4);
     assums_4.constant(true);
 
     auto _5 = symbolic::symbol("_5");
-    auto assums_5 = symbolic::Assumption::create(_5, desc_i64);
+    auto assums_5 = symbolic::Assumption::create<desc_i64>(_5);
     assums_5.constant(true);
 
     // Indvars
     auto _13 = symbolic::symbol("_13");
-    auto assum_13 = symbolic::Assumption::create(_13, desc_i64);
+    auto assum_13 = symbolic::Assumption::create<desc_i64>(_13);
     assum_13.add_lower_bound(symbolic::zero());
     assum_13.add_upper_bound(symbolic::sub(_19, symbolic::one()));
     assum_13.map(symbolic::add(_13, symbolic::one()));
 
     auto _24 = symbolic::symbol("_24");
-    auto assum_24 = symbolic::Assumption::create(_24, desc_i64);
+    auto assum_24 = symbolic::Assumption::create<desc_i64>(_24);
     assum_24.add_lower_bound(symbolic::zero());
     assum_24.add_upper_bound(symbolic::sub(_1, symbolic::one()));
     assum_24.map(symbolic::add(_24, symbolic::one()));
 
     auto _28 = symbolic::symbol("_28");
-    auto assum_28 = symbolic::Assumption::create(_28, desc_i64);
+    auto assum_28 = symbolic::Assumption::create<desc_i64>(_28);
     assum_28.add_lower_bound(symbolic::zero());
     assum_28.add_upper_bound(symbolic::sub(_2, symbolic::one()));
     assum_28.map(symbolic::add(_28, symbolic::one()));
 
     auto _32 = symbolic::symbol("_32");
-    auto assum_32 = symbolic::Assumption::create(_32, desc_i64);
+    auto assum_32 = symbolic::Assumption::create<desc_i64>(_32);
     assum_32.add_lower_bound(symbolic::zero());
     assum_32.add_upper_bound(symbolic::sub(_3, symbolic::one()));
     assum_32.map(symbolic::add(_32, symbolic::one()));
@@ -378,7 +377,7 @@ TEST(DelinearizeTest, Delinearize4D_WithOffsets_Symbolic) {
 TEST(DelinearizeTest, Delinearize4D_PowStride) {
     // 4D: T[i + s0*i1 + s0*s1*i2 + s0*s1**2*i3]
     using namespace symbolic;
-    types::Scalar desc(types::PrimitiveType::Int64);
+    using desc = int64_t;
     auto i0 = symbolic::symbol("i0");
     auto i1 = symbolic::symbol("i1");
     auto i2 = symbolic::symbol("i2");
@@ -387,40 +386,40 @@ TEST(DelinearizeTest, Delinearize4D_PowStride) {
     auto s1 = symbolic::symbol("s1");
 
     symbolic::Assumptions assums;
-    auto assum_i0 = symbolic::Assumption::create(i0, desc);
+    auto assum_i0 = symbolic::Assumption::create<desc>(i0);
     assum_i0.add_lower_bound(symbolic::zero());
     assum_i0.add_upper_bound(symbolic::sub(s0, symbolic::one()));
     assum_i0.map(symbolic::add(i0, symbolic::one()));
     assum_i0.constant(true);
     assums.insert({i0, assum_i0});
 
-    auto assum_i1 = symbolic::Assumption::create(i1, desc);
+    auto assum_i1 = symbolic::Assumption::create<desc>(i1);
     assum_i1.add_lower_bound(symbolic::zero());
     assum_i1.add_upper_bound(symbolic::sub(s1, symbolic::one()));
     assum_i1.map(symbolic::add(i1, symbolic::one()));
     assum_i1.constant(true);
     assums.insert({i1, assum_i1});
 
-    auto assum_i2 = symbolic::Assumption::create(i2, desc);
+    auto assum_i2 = symbolic::Assumption::create<desc>(i2);
     assum_i2.add_lower_bound(symbolic::zero());
     assum_i2.add_upper_bound(symbolic::sub(s1, symbolic::one()));
     assum_i2.map(symbolic::add(i2, symbolic::one()));
     assum_i2.constant(true);
     assums.insert({i2, assum_i2});
 
-    auto assum_i3 = symbolic::Assumption::create(i3, desc);
+    auto assum_i3 = symbolic::Assumption::create<desc>(i3);
     assum_i3.add_lower_bound(symbolic::zero());
     assum_i3.add_upper_bound(symbolic::sub(s1, symbolic::one()));
     assum_i3.map(symbolic::add(i3, symbolic::one()));
     assum_i3.constant(true);
     assums.insert({i3, assum_i3});
 
-    auto assum_s0 = symbolic::Assumption::create(s0, desc);
+    auto assum_s0 = symbolic::Assumption::create<desc>(s0);
     assum_s0.add_lower_bound(symbolic::integer(1));
     assum_s0.constant(true);
     assums.insert({s0, assum_s0});
 
-    auto assum_s1 = symbolic::Assumption::create(s1, desc);
+    auto assum_s1 = symbolic::Assumption::create<desc>(s1);
     assum_s1.add_lower_bound(symbolic::integer(1));
     assum_s1.constant(true);
     assums.insert({s1, assum_s1});
@@ -450,22 +449,22 @@ TEST(DelinearizeTest, ZeroStride) {
     auto y = symbolic::symbol("y");
     auto N = symbolic::symbol("N");
     auto M = symbolic::symbol("M");
-    types::Scalar desc(types::PrimitiveType::Int8);
+    using desc = int8_t;
 
-    auto assum_x = symbolic::Assumption::create(x, desc);
+    auto assum_x = symbolic::Assumption::create<desc>(x);
     assum_x.add_lower_bound(symbolic::zero());
     assum_x.add_upper_bound(symbolic::sub(N, symbolic::integer(1)));
 
-    auto assum_y = symbolic::Assumption::create(y, desc);
+    auto assum_y = symbolic::Assumption::create<desc>(y);
     assum_y.add_lower_bound(symbolic::zero());
     assum_y.add_upper_bound(symbolic::sub(M, symbolic::integer(1)));
 
-    auto assum_N = symbolic::Assumption::create(N, desc);
+    auto assum_N = symbolic::Assumption::create<desc>(N);
     assum_N.add_lower_bound(symbolic::integer(0));
     assum_N.add_upper_bound(symbolic::integer(10));
     assum_N.constant(true);
 
-    auto assum_M = symbolic::Assumption::create(M, desc);
+    auto assum_M = symbolic::Assumption::create<desc>(M);
     assum_M.add_lower_bound(symbolic::integer(0));
     assum_M.add_upper_bound(symbolic::integer(20));
     assum_M.constant(true);
@@ -490,22 +489,22 @@ TEST(DelinearizeTest, NegativeStride) {
     auto y = symbolic::symbol("y");
     auto N = symbolic::symbol("N");
     auto M = symbolic::symbol("M");
-    types::Scalar desc(types::PrimitiveType::Int8);
+    using desc = int8_t;
 
-    auto assum_x = symbolic::Assumption::create(x, desc);
+    auto assum_x = symbolic::Assumption::create<desc>(x);
     assum_x.add_lower_bound(symbolic::integer(-1));
     assum_x.add_upper_bound(symbolic::sub(N, symbolic::integer(1)));
 
-    auto assum_y = symbolic::Assumption::create(y, desc);
+    auto assum_y = symbolic::Assumption::create<desc>(y);
     assum_y.add_lower_bound(symbolic::integer(-1));
     assum_y.add_upper_bound(symbolic::sub(M, symbolic::integer(1)));
 
-    auto assum_N = symbolic::Assumption::create(N, desc);
+    auto assum_N = symbolic::Assumption::create<desc>(N);
     assum_N.add_lower_bound(symbolic::integer(1));
     assum_N.add_upper_bound(symbolic::integer(10));
     assum_N.constant(true);
 
-    auto assum_M = symbolic::Assumption::create(M, desc);
+    auto assum_M = symbolic::Assumption::create<desc>(M);
     assum_M.add_lower_bound(symbolic::integer(1));
     assum_M.add_upper_bound(symbolic::integer(20));
     assum_M.constant(true);
@@ -531,23 +530,23 @@ TEST(DelinearizeTest, NegativeStride) {
 //     _tmp_5[_slice_iter_1_0 + (-2 + _s0)*_slice_iter_0_0]
 //     B[1 + _slice_iter_1_0 + _s0*(1 + _slice_iter_0_0)]
 TEST(DelinearizeTest, Jacobi2D_SlicePattern) {
-    types::Scalar desc(types::PrimitiveType::Int64);
+    using desc = int64_t;
 
     // Symbolic stride
     auto _s0 = symbolic::symbol("_s0");
-    auto assum_s0 = symbolic::Assumption::create(_s0, desc);
+    auto assum_s0 = symbolic::Assumption::create<desc>(_s0);
     assum_s0.add_lower_bound(symbolic::integer(3)); // Must be >= 3 for -2 + _s0 >= 1
     assum_s0.constant(true);
 
     // Loop induction variables with bounds [0, _s0 - 3]
     auto iter0 = symbolic::symbol("_slice_iter_0_0");
-    auto assum_iter0 = symbolic::Assumption::create(iter0, desc);
+    auto assum_iter0 = symbolic::Assumption::create<desc>(iter0);
     assum_iter0.add_lower_bound(symbolic::zero());
     assum_iter0.add_upper_bound(symbolic::sub(_s0, symbolic::integer(3)));
     assum_iter0.map(symbolic::add(iter0, symbolic::one()));
 
     auto iter1 = symbolic::symbol("_slice_iter_1_0");
-    auto assum_iter1 = symbolic::Assumption::create(iter1, desc);
+    auto assum_iter1 = symbolic::Assumption::create<desc>(iter1);
     assum_iter1.add_lower_bound(symbolic::zero());
     assum_iter1.add_upper_bound(symbolic::sub(_s0, symbolic::integer(3)));
     assum_iter1.map(symbolic::add(iter1, symbolic::one()));
@@ -589,24 +588,24 @@ TEST(DelinearizeTest, Jacobi2D_SlicePattern) {
 // Test for simple 2D linearized access like _tmp_3[_i1 + _s0*_i0]
 // Both loops iterate 0 to _s0 with the same bound
 TEST(DelinearizeTest, Simple2D_SameBounds) {
-    types::Scalar desc(types::PrimitiveType::Int64);
+    using desc = int64_t;
 
     // Symbolic stride
     auto _s0 = symbolic::symbol("_s0");
-    auto assum_s0 = symbolic::Assumption::create(_s0, desc);
+    auto assum_s0 = symbolic::Assumption::create<desc>(_s0);
     assum_s0.add_lower_bound(symbolic::integer(1));
     assum_s0.constant(true);
 
     // Loop induction variables with bounds [0, _s0-1]
     auto _i0 = symbolic::symbol("_i0");
-    auto assum_i0 = symbolic::Assumption::create(_i0, desc);
+    auto assum_i0 = symbolic::Assumption::create<desc>(_i0);
     assum_i0.add_lower_bound(symbolic::zero());
     assum_i0.add_upper_bound(symbolic::sub(_s0, symbolic::one()));
     assum_i0.tight_lower_bound(symbolic::zero());
     assum_i0.tight_upper_bound(symbolic::sub(_s0, symbolic::one()));
 
     auto _i1 = symbolic::symbol("_i1");
-    auto assum_i1 = symbolic::Assumption::create(_i1, desc);
+    auto assum_i1 = symbolic::Assumption::create<desc>(_i1);
     assum_i1.add_lower_bound(symbolic::zero());
     assum_i1.add_upper_bound(symbolic::sub(_s0, symbolic::one()));
     assum_i1.tight_lower_bound(symbolic::zero());
@@ -649,43 +648,43 @@ TEST(DelinearizeTest, Simple2D_SameBounds) {
 // _tmp_5[_i17 + _s1*_i16 + _s1*_s1*_i15 + _s0*_s1*_s1*_i14]
 // Loops: _i14 in [0,_s0), _i15 in [0,_s0), _i16 in [0,_s1), _i17 in [0,_s1)
 TEST(DelinearizeTest, Simple4D_RepeatedStrides) {
-    types::Scalar desc(types::PrimitiveType::Int64);
+    using desc = int64_t;
 
     // Symbolic bounds
     auto _s0 = symbolic::symbol("_s0");
-    auto assum_s0 = symbolic::Assumption::create(_s0, desc);
+    auto assum_s0 = symbolic::Assumption::create<desc>(_s0);
     assum_s0.add_lower_bound(symbolic::integer(1));
     assum_s0.constant(true);
 
     auto _s1 = symbolic::symbol("_s1");
-    auto assum_s1 = symbolic::Assumption::create(_s1, desc);
+    auto assum_s1 = symbolic::Assumption::create<desc>(_s1);
     assum_s1.add_lower_bound(symbolic::integer(1));
     assum_s1.constant(true);
 
     // Loop induction variables
     auto _i14 = symbolic::symbol("_i14");
-    auto assum_i14 = symbolic::Assumption::create(_i14, desc);
+    auto assum_i14 = symbolic::Assumption::create<desc>(_i14);
     assum_i14.add_lower_bound(symbolic::zero());
     assum_i14.add_upper_bound(symbolic::sub(_s0, symbolic::one()));
     assum_i14.tight_lower_bound(symbolic::zero());
     assum_i14.tight_upper_bound(symbolic::sub(_s0, symbolic::one()));
 
     auto _i15 = symbolic::symbol("_i15");
-    auto assum_i15 = symbolic::Assumption::create(_i15, desc);
+    auto assum_i15 = symbolic::Assumption::create<desc>(_i15);
     assum_i15.add_lower_bound(symbolic::zero());
     assum_i15.add_upper_bound(symbolic::sub(_s0, symbolic::one()));
     assum_i15.tight_lower_bound(symbolic::zero());
     assum_i15.tight_upper_bound(symbolic::sub(_s0, symbolic::one()));
 
     auto _i16 = symbolic::symbol("_i16");
-    auto assum_i16 = symbolic::Assumption::create(_i16, desc);
+    auto assum_i16 = symbolic::Assumption::create<desc>(_i16);
     assum_i16.add_lower_bound(symbolic::zero());
     assum_i16.add_upper_bound(symbolic::sub(_s1, symbolic::one()));
     assum_i16.tight_lower_bound(symbolic::zero());
     assum_i16.tight_upper_bound(symbolic::sub(_s1, symbolic::one()));
 
     auto _i17 = symbolic::symbol("_i17");
-    auto assum_i17 = symbolic::Assumption::create(_i17, desc);
+    auto assum_i17 = symbolic::Assumption::create<desc>(_i17);
     assum_i17.add_lower_bound(symbolic::zero());
     assum_i17.add_upper_bound(symbolic::sub(_s1, symbolic::one()));
     assum_i17.tight_lower_bound(symbolic::zero());
@@ -717,21 +716,21 @@ TEST(DelinearizeTest, Simple4D_RepeatedStrides) {
 // {_s0:i, -2:i, 1:j} instead of {(_s0-2):i, 1:j} and fails dimension
 // matching downstream (e.g. MapFusion).
 TEST(DelinearizeTest, ExpandedNegativeIntegerStride) {
-    types::Scalar desc(types::PrimitiveType::Int64);
+    using desc = int64_t;
 
     auto _s0 = symbolic::symbol("_s0");
-    auto assum_s0 = symbolic::Assumption::create(_s0, desc);
+    auto assum_s0 = symbolic::Assumption::create<desc>(_s0);
     assum_s0.add_lower_bound(symbolic::integer(3));
     assum_s0.constant(true);
 
     auto i = symbolic::symbol("_i0");
-    auto assum_i = symbolic::Assumption::create(i, desc);
+    auto assum_i = symbolic::Assumption::create<desc>(i);
     assum_i.add_lower_bound(symbolic::zero());
     assum_i.add_upper_bound(symbolic::sub(_s0, symbolic::integer(3)));
     assum_i.map(symbolic::add(i, symbolic::one()));
 
     auto j = symbolic::symbol("_i1");
-    auto assum_j = symbolic::Assumption::create(j, desc);
+    auto assum_j = symbolic::Assumption::create<desc>(j);
     assum_j.add_lower_bound(symbolic::zero());
     assum_j.add_upper_bound(symbolic::sub(_s0, symbolic::integer(3)));
     assum_j.map(symbolic::add(j, symbolic::one()));
@@ -761,27 +760,27 @@ TEST(DelinearizeTest, ExpandedNegativeIntegerStride) {
 // Several stride monomials here are non-positive (-4*_s0, -2, 4) and must be
 // merged into the parametric sibling sharing the same index.
 TEST(DelinearizeTest, ExpandedSquaredSymbolicStride3D) {
-    types::Scalar desc(types::PrimitiveType::Int64);
+    using desc = int64_t;
 
     auto _s0 = symbolic::symbol("_s0");
-    auto assum_s0 = symbolic::Assumption::create(_s0, desc);
+    auto assum_s0 = symbolic::Assumption::create<desc>(_s0);
     assum_s0.add_lower_bound(symbolic::integer(3));
     assum_s0.constant(true);
 
     auto i = symbolic::symbol("_i36");
-    auto assum_i = symbolic::Assumption::create(i, desc);
+    auto assum_i = symbolic::Assumption::create<desc>(i);
     assum_i.add_lower_bound(symbolic::zero());
     assum_i.add_upper_bound(symbolic::sub(_s0, symbolic::integer(3)));
     assum_i.map(symbolic::add(i, symbolic::one()));
 
     auto j = symbolic::symbol("_i37");
-    auto assum_j = symbolic::Assumption::create(j, desc);
+    auto assum_j = symbolic::Assumption::create<desc>(j);
     assum_j.add_lower_bound(symbolic::zero());
     assum_j.add_upper_bound(symbolic::sub(_s0, symbolic::integer(3)));
     assum_j.map(symbolic::add(j, symbolic::one()));
 
     auto k = symbolic::symbol("_i38");
-    auto assum_k = symbolic::Assumption::create(k, desc);
+    auto assum_k = symbolic::Assumption::create<desc>(k);
     assum_k.add_lower_bound(symbolic::zero());
     assum_k.add_upper_bound(symbolic::sub(_s0, symbolic::integer(3)));
     assum_k.map(symbolic::add(k, symbolic::one()));
@@ -843,14 +842,14 @@ TEST(DelinearizeTest, ExpandedSquaredSymbolicStride3D) {
 // the natural 2D / 3D shape.
 // ---------------------------------------------------------------------------
 TEST(DelinearizeTest, Halo2D_RequiresCoupledConstraint) {
-    types::Scalar desc(types::PrimitiveType::Int64);
+    using desc = int64_t;
 
     constexpr long long N = 5;
     constexpr long long K = 3;
 
     auto make_iv = [&](const std::string& name, long long ub) {
         auto s = symbolic::symbol(name);
-        auto a = symbolic::Assumption::create(s, desc);
+        auto a = symbolic::Assumption::create<desc>(s);
         a.add_lower_bound(symbolic::zero());
         a.add_upper_bound(symbolic::integer(ub - 1));
         a.map(symbolic::add(s, symbolic::one()));
@@ -892,7 +891,7 @@ TEST(DelinearizeTest, Halo2D_RequiresCoupledConstraint) {
 }
 
 TEST(DelinearizeTest, Halo3D_RequiresCoupledConstraints) {
-    types::Scalar desc(types::PrimitiveType::Int64);
+    using desc = int64_t;
 
     constexpr long long N = 5;
     constexpr long long K = 3;
@@ -900,7 +899,7 @@ TEST(DelinearizeTest, Halo3D_RequiresCoupledConstraints) {
 
     auto make_iv = [&](const std::string& name, long long ub) {
         auto s = symbolic::symbol(name);
-        auto a = symbolic::Assumption::create(s, desc);
+        auto a = symbolic::Assumption::create<desc>(s);
         a.add_lower_bound(symbolic::zero());
         a.add_upper_bound(symbolic::integer(ub - 1));
         a.map(symbolic::add(s, symbolic::one()));
@@ -966,7 +965,7 @@ TEST(DelinearizeTest, Halo3D_RequiresCoupledConstraints) {
 // on (hout, kh) and (wout, kw) respectively.
 // ---------------------------------------------------------------------------
 TEST(DelinearizeTest, Im2colExplicit6D_RequiresOffsetAwareStrideCheck) {
-    types::Scalar desc(types::PrimitiveType::Int64);
+    using desc = int64_t;
 
     constexpr long long kN = 32;
     constexpr long long kCin = 3;
@@ -976,7 +975,7 @@ TEST(DelinearizeTest, Im2colExplicit6D_RequiresOffsetAwareStrideCheck) {
 
     auto make_iv = [&](const std::string& name, long long ub) {
         auto s = symbolic::symbol(name);
-        auto a = symbolic::Assumption::create(s, desc);
+        auto a = symbolic::Assumption::create<desc>(s);
         a.add_lower_bound(symbolic::zero());
         a.add_upper_bound(symbolic::integer(ub - 1));
         a.map(symbolic::add(s, symbolic::one()));

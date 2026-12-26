@@ -2,8 +2,6 @@
 
 #include <gtest/gtest.h>
 
-#include "sdfg/types/scalar.h"
-
 using namespace sdfg;
 
 TEST(AssumptionsTest, Init) {
@@ -22,39 +20,39 @@ TEST(AssumptionsTest, Init) {
 TEST(AssumptionsTest, Create) {
     auto x = symbolic::symbol("x");
 
-    auto a = symbolic::Assumption::create(x, types::Scalar(types::PrimitiveType::Bool));
+    auto a = symbolic::Assumption::create<bool>(x);
     EXPECT_TRUE(symbolic::eq(*a.lower_bounds().begin(), symbolic::zero()));
     EXPECT_TRUE(symbolic::eq(*a.upper_bounds().begin(), symbolic::one()));
 
-    a = symbolic::Assumption::create(x, types::Scalar(types::PrimitiveType::UInt8));
+    a = symbolic::Assumption::create<uint8_t>(x);
     EXPECT_TRUE(symbolic::eq(*a.lower_bounds().begin(), symbolic::zero()));
     EXPECT_TRUE(symbolic::eq(*a.upper_bounds().begin(), symbolic::integer(std::numeric_limits<uint8_t>::max())));
 
-    a = symbolic::Assumption::create(x, types::Scalar(types::PrimitiveType::Int8));
+    a = symbolic::Assumption::create<int8_t>(x);
     EXPECT_TRUE(symbolic::eq(*a.lower_bounds().begin(), symbolic::integer(std::numeric_limits<int8_t>::min())));
     EXPECT_TRUE(symbolic::eq(*a.upper_bounds().begin(), symbolic::integer(std::numeric_limits<int8_t>::max())));
 
-    a = symbolic::Assumption::create(x, types::Scalar(types::PrimitiveType::UInt16));
+    a = symbolic::Assumption::create<uint16_t>(x);
     EXPECT_TRUE(symbolic::eq(*a.lower_bounds().begin(), symbolic::zero()));
     EXPECT_TRUE(symbolic::eq(*a.upper_bounds().begin(), symbolic::integer(std::numeric_limits<uint16_t>::max())));
 
-    a = symbolic::Assumption::create(x, types::Scalar(types::PrimitiveType::Int16));
+    a = symbolic::Assumption::create<int16_t>(x);
     EXPECT_TRUE(symbolic::eq(*a.lower_bounds().begin(), symbolic::integer(std::numeric_limits<int16_t>::min())));
     EXPECT_TRUE(symbolic::eq(*a.upper_bounds().begin(), symbolic::integer(std::numeric_limits<int16_t>::max())));
 
-    a = symbolic::Assumption::create(x, types::Scalar(types::PrimitiveType::UInt32));
+    a = symbolic::Assumption::create<uint32_t>(x);
     EXPECT_TRUE(symbolic::eq(*a.lower_bounds().begin(), symbolic::integer(std::numeric_limits<uint32_t>::min())));
     EXPECT_TRUE(symbolic::eq(*a.upper_bounds().begin(), symbolic::integer(std::numeric_limits<uint32_t>::max())));
 
-    a = symbolic::Assumption::create(x, types::Scalar(types::PrimitiveType::Int32));
+    a = symbolic::Assumption::create<int32_t>(x);
     EXPECT_TRUE(symbolic::eq(*a.lower_bounds().begin(), symbolic::integer(std::numeric_limits<int32_t>::min())));
     EXPECT_TRUE(symbolic::eq(*a.upper_bounds().begin(), symbolic::integer(std::numeric_limits<int32_t>::max())));
 
-    a = symbolic::Assumption::create(x, types::Scalar(types::PrimitiveType::UInt64));
+    a = symbolic::Assumption::create<uint64_t>(x);
     EXPECT_TRUE(symbolic::eq(*a.lower_bounds().begin(), symbolic::integer(std::numeric_limits<uint64_t>::min())));
     EXPECT_TRUE(symbolic::eq(*a.upper_bounds().begin(), SymEngine::Inf));
 
-    a = symbolic::Assumption::create(x, types::Scalar(types::PrimitiveType::Int64));
+    a = symbolic::Assumption::create<int64_t>(x);
     EXPECT_TRUE(symbolic::eq(*a.lower_bounds().begin(), symbolic::integer(std::numeric_limits<int64_t>::min())));
     EXPECT_TRUE(symbolic::eq(*a.upper_bounds().begin(), symbolic::integer(std::numeric_limits<int64_t>::max())));
 }

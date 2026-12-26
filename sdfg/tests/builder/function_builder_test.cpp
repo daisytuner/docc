@@ -28,6 +28,56 @@ TEST(FunctionBuilderTest, AddTransient) {
     EXPECT_TRUE(sdfg->is_transient("i"));
 }
 
+TEST(FunctionBuilderTest, SymbolTypeAssumptions) {
+    builder::SDFGBuilder builder("type_assumptions", FunctionType_CPU);
+    builder.add_container("boolean", types::Scalar(types::PrimitiveType::Bool));
+    builder.add_container("signed_small", types::Scalar(types::PrimitiveType::Int8));
+    builder.add_container("signed_16", types::Scalar(types::PrimitiveType::Int16));
+    builder.add_container("signed_32", types::Scalar(types::PrimitiveType::Int32));
+    builder.add_container("signed_64", types::Scalar(types::PrimitiveType::Int64));
+    builder.add_container("unsigned_8", types::Scalar(types::PrimitiveType::UInt8));
+    builder.add_container("unsigned_small", types::Scalar(types::PrimitiveType::UInt16));
+    builder.add_container("unsigned_32", types::Scalar(types::PrimitiveType::UInt32));
+    builder.add_container("unsigned_64", types::Scalar(types::PrimitiveType::UInt64));
+    builder.add_container("signed_wide", types::Scalar(types::PrimitiveType::Int128));
+    builder.add_container("unsigned_wide", types::Scalar(types::PrimitiveType::UInt128));
+    builder.add_container("pointer", types::Pointer());
+
+    auto sdfg = builder.move();
+    const auto& assumptions = sdfg->assumptions();
+    auto check = [&](const char* name, const symbolic::Expression& lower, const symbolic::Expression& upper) {
+        const auto& a = assumptions.at(symbolic::symbol(name));
+        ASSERT_EQ(a.lower_bounds().size(), 1);
+        ASSERT_EQ(a.upper_bounds().size(), 1);
+        EXPECT_TRUE(symbolic::eq(*a.lower_bounds().begin(), lower));
+        EXPECT_TRUE(symbolic::eq(*a.upper_bounds().begin(), upper));
+    };
+    check("boolean", symbolic::zero(), symbolic::one());
+    check("signed_small", symbolic::integer(-128), symbolic::integer(127));
+    check("signed_16", symbolic::integer(INT16_MIN), symbolic::integer(INT16_MAX));
+    check("signed_32", symbolic::integer(INT32_MIN), symbolic::integer(INT32_MAX));
+    check("signed_64", symbolic::integer(INT64_MIN), symbolic::integer(INT64_MAX));
+    check("unsigned_8", symbolic::zero(), symbolic::integer(UINT8_MAX));
+    check("unsigned_small", symbolic::zero(), symbolic::integer(65535));
+    check("unsigned_32", symbolic::zero(), symbolic::integer(UINT32_MAX));
+    check("unsigned_64", symbolic::zero(), SymEngine::Inf);
+    check("signed_wide", SymEngine::NegInf, SymEngine::Inf);
+    check("unsigned_wide", symbolic::zero(), SymEngine::Inf);
+    check("pointer", symbolic::zero(), SymEngine::Inf);
+}
+
+TEST(FunctionBuilderTest, NVPTXSymbolAssumptions) {
+    builder::SDFGBuilder builder("gpu_assumptions", FunctionType_NV_GLOBAL);
+    auto sdfg = builder.move();
+    ASSERT_EQ(sdfg->assumptions().size(), 12);
+    for (const auto& [symbol, assumption] : sdfg->assumptions()) {
+        ASSERT_EQ(assumption.lower_bounds().size(), 1);
+        ASSERT_EQ(assumption.upper_bounds().size(), 1);
+        EXPECT_TRUE(symbolic::eq(*assumption.lower_bounds().begin(), symbolic::zero()));
+        EXPECT_TRUE(symbolic::eq(*assumption.upper_bounds().begin(), symbolic::integer(UINT32_MAX)));
+    }
+}
+
 TEST(FunctionBuilderTest, AddArgument) {
     builder::SDFGBuilder builder("sdfg_1", FunctionType_CPU);
 

@@ -9,7 +9,6 @@
 
 #include <iostream>
 
-#include "sdfg/helpers/helpers.h"
 #include "sdfg/symbolic/delinearization.h"
 #include "sdfg/symbolic/extreme_values.h"
 #include "sdfg/symbolic/polyhedral.h"
@@ -100,7 +99,6 @@ void intersection_maps(
     if (expressions_to_intersection_maps(ctx, expr1, expr2, indvar, assums1, assums2, map_1, map_2, map_3)) {
         return;
     }
-    DEBUG_PRINTLN("Slow path: parsing ISL map strings for dependence deltas");
     auto maps = expressions_to_intersection_map_str(expr1, expr2, indvar, assums1, assums2);
     *map_1 = isl_map_read_from_str(ctx, std::get<0>(maps).c_str());
     *map_2 = isl_map_read_from_str(ctx, std::get<1>(maps).c_str());

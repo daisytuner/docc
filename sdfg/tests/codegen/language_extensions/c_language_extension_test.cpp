@@ -235,6 +235,16 @@ TEST(CLanguageExtensionTest, SubsetToCpp_Struct) {
     EXPECT_EQ(result, ".member_1");
 }
 
+TEST(CLanguageExtensionTest, Expression_IntegerDivisionAndRemainder) {
+    builder::SDFGBuilder builder("sdfg", FunctionType_CPU);
+    codegen::CLanguageExtension generator(builder.subject());
+    auto x = symbolic::symbol("x");
+    auto q = SymEngine::function_symbol("idiv", {x, symbolic::integer(4)});
+    auto r = SymEngine::function_symbol("imod", {x, symbolic::integer(4)});
+    EXPECT_EQ(generator.expression(q), "((x) / (4))");
+    EXPECT_EQ(generator.expression(r), "((x) % (4))");
+}
+
 TEST(CLanguageExtensionTest, Expression_Pow2) {
     builder::SDFGBuilder builder("sdfg", FunctionType_CPU);
     auto& sdfg = builder.subject();

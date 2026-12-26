@@ -1,8 +1,5 @@
 #include "sdfg/symbolic/assumptions.h"
 
-#include "sdfg/types/pointer.h"
-#include "sdfg/types/scalar.h"
-
 namespace sdfg {
 namespace symbolic {
 
@@ -116,82 +113,6 @@ const Expression Assumption::map() const {
 void Assumption::map(const Expression map) {
     mut().map = map;
 };
-
-Assumption Assumption::create(const Symbol symbol, const types::IType& type) {
-    if (auto scalar_type = dynamic_cast<const types::Scalar*>(&type)) {
-        auto assum = Assumption(symbol);
-
-        types::PrimitiveType primitive_type = scalar_type->primitive_type();
-        switch (primitive_type) {
-            case types::PrimitiveType::Bool: {
-                assum.add_lower_bound(zero());
-                assum.add_upper_bound(one());
-                break;
-            }
-            case types::PrimitiveType::UInt8: {
-                assum.add_lower_bound(integer(std::numeric_limits<uint8_t>::min()));
-                assum.add_upper_bound(integer(std::numeric_limits<uint8_t>::max()));
-                break;
-            }
-            case types::PrimitiveType::UInt16: {
-                assum.add_lower_bound(integer(std::numeric_limits<uint16_t>::min()));
-                assum.add_upper_bound(integer(std::numeric_limits<uint16_t>::max()));
-                break;
-            }
-            case types::PrimitiveType::UInt32: {
-                assum.add_lower_bound(integer(std::numeric_limits<uint32_t>::min()));
-                assum.add_upper_bound(integer(std::numeric_limits<uint32_t>::max()));
-                break;
-            }
-            case types::PrimitiveType::UInt64: {
-                assum.add_lower_bound(integer(std::numeric_limits<uint64_t>::min()));
-                assum.add_upper_bound(SymEngine::Inf);
-                break;
-            }
-            case types::PrimitiveType::UInt128: {
-                assum.add_lower_bound(integer(0));
-                assum.add_upper_bound(SymEngine::Inf);
-                break;
-            }
-            case types::PrimitiveType::Int8: {
-                assum.add_lower_bound(integer(std::numeric_limits<int8_t>::min()));
-                assum.add_upper_bound(integer(std::numeric_limits<int8_t>::max()));
-                break;
-            }
-            case types::PrimitiveType::Int16: {
-                assum.add_lower_bound(integer(std::numeric_limits<int16_t>::min()));
-                assum.add_upper_bound(integer(std::numeric_limits<int16_t>::max()));
-                break;
-            }
-            case types::PrimitiveType::Int32: {
-                assum.add_lower_bound(integer(std::numeric_limits<int32_t>::min()));
-                assum.add_upper_bound(integer(std::numeric_limits<int32_t>::max()));
-                break;
-            }
-            case types::PrimitiveType::Int64: {
-                assum.add_lower_bound(integer(std::numeric_limits<int64_t>::min()));
-                assum.add_upper_bound(integer(std::numeric_limits<int64_t>::max()));
-                break;
-            }
-            case types::PrimitiveType::Int128: {
-                assum.add_lower_bound(SymEngine::NegInf);
-                assum.add_upper_bound(SymEngine::Inf);
-                break;
-            }
-            default: {
-                throw std::runtime_error("Unsupported type");
-            }
-        };
-        return assum;
-    } else if (auto ptr_type = dynamic_cast<const types::Pointer*>(&type)) {
-        auto assum = Assumption(symbol);
-        assum.add_lower_bound(integer(std::numeric_limits<uint64_t>::min()));
-        assum.add_upper_bound(SymEngine::Inf);
-        return assum;
-    } else {
-        throw std::runtime_error("Unsupported type");
-    }
-}
 
 Assumption::ReplaceResult Assumption::replace(const symbolic::ExpressionMapping& replacements) {
     auto& d = mut();

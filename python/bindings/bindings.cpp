@@ -26,6 +26,7 @@
 #include "sdfg/passes/rpc/rpc_context.h"
 #include "sdfg/structured_control_flow/block.h"
 #include "sdfg/symbolic/extreme_values.h"
+#include "sdfg/symbolic/options.h"
 #include "targets/py_gpu_arch.h"
 #include "transformations/py_replayer.h"
 #include "transformations/py_transformations.h"

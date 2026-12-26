@@ -1,6 +1,6 @@
 // idiv/imod are defined as signed C/C++ `/` and `%` on int64 (truncation toward zero, remainder with the
 // sign of the dividend). These tests pin that definition across folding, simplification, derived floor/ceil
-// divisions, bound analysis, C codegen and the ISL encoding.
+// divisions, bound analysis and the ISL encoding.
 
 #include <gtest/gtest.h>
 
@@ -15,9 +15,6 @@
 #include <string>
 #include <vector>
 
-#include "sdfg/builder/sdfg_builder.h"
-#include "sdfg/codegen/language_extensions/c_language_extension.h"
-#include "sdfg/codegen/language_extensions/cpp_language_extension.h"
 #include "sdfg/symbolic/extreme_values.h"
 #include "sdfg/symbolic/symbolic.h"
 #include "sdfg/symbolic/utils.h"
@@ -395,22 +392,6 @@ TEST(IntegerDivisionTest, ImodSymbolicRangeDoesNotAssumeNoWrap) {
     auto expr = symbolic::mod(a, symbolic::integer(4));
     EXPECT_EQ(literal(symbolic::minimum(expr, {}, assums, false)), 0);
     EXPECT_EQ(literal(symbolic::maximum(expr, {}, assums, false)), 3);
-}
-
-/***** Codegen emits C operators *****/
-
-TEST(IntegerDivisionTest, CodegenEmitsCOperators) {
-    builder::SDFGBuilder builder("sdfg", FunctionType_CPU);
-    auto& sdfg = builder.subject();
-    codegen::CLanguageExtension c(sdfg);
-    codegen::CPPLanguageExtension cpp(sdfg);
-    auto x = symbolic::symbol("x");
-    auto q = SymEngine::function_symbol("idiv", {x, symbolic::integer(4)});
-    auto r = SymEngine::function_symbol("imod", {x, symbolic::integer(4)});
-    EXPECT_EQ(c.expression(q), "((x) / (4))");
-    EXPECT_EQ(c.expression(r), "((x) % (4))");
-    EXPECT_EQ(cpp.expression(q), "((x) / (4))");
-    EXPECT_EQ(cpp.expression(r), "((x) % (4))");
 }
 
 /***** The ISL encoding agrees with C *****/

@@ -1076,6 +1076,25 @@ TEST(InequalityProofs, IsEq_Trivial) {
     EXPECT_FALSE(symbolic::is_eq(symbolic::integer(7), symbolic::integer(8), {}, empty, false));
 }
 
+TEST(BoundAnalysisTest, DirectQueriesRespectAndResetBudget) {
+    symbolic::SymbolSet parameters;
+    symbolic::Assumptions assumptions;
+    symbolic::BoundAnalysis limited(parameters, assumptions, false, 0);
+    auto two = symbolic::integer(2);
+    EXPECT_TRUE(limited.bound(two).failed());
+    EXPECT_TRUE(limited.lower_bound(two).is_null());
+    EXPECT_TRUE(limited.upper_bound(two).is_null());
+
+    symbolic::BoundAnalysis enough(parameters, assumptions, false, 1);
+    auto interval = enough.bound(two);
+    ASSERT_TRUE(interval.has_lower());
+    ASSERT_TRUE(interval.has_upper());
+    EXPECT_TRUE(symbolic::eq(interval.lower, two));
+    EXPECT_TRUE(symbolic::eq(interval.upper, two));
+    EXPECT_TRUE(symbolic::eq(enough.lower_bound(symbolic::integer(3)), symbolic::integer(3)));
+    EXPECT_TRUE(symbolic::eq(enough.upper_bound(symbolic::integer(4)), symbolic::integer(4)));
+}
+
 // ----- Max descent respects the sign of the Max -----
 
 TEST(InequalityProofs, IsGe_NegatedMaxNeedsEveryArg) {

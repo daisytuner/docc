@@ -5,6 +5,49 @@
 namespace sdfg {
 namespace builder {
 
+namespace {
+
+symbolic::Assumption type_assumption(const symbolic::Symbol& symbol, const types::IType& type) {
+    using symbolic::Assumption;
+    if (dynamic_cast<const types::Pointer*>(&type)) {
+        return Assumption::create<uint64_t>(symbol);
+    }
+    if (const auto* scalar = dynamic_cast<const types::Scalar*>(&type)) {
+        switch (scalar->primitive_type()) {
+            case types::PrimitiveType::Bool:
+                return Assumption::create<bool>(symbol);
+            case types::PrimitiveType::Int8:
+                return Assumption::create<int8_t>(symbol);
+            case types::PrimitiveType::Int16:
+                return Assumption::create<int16_t>(symbol);
+            case types::PrimitiveType::Int32:
+                return Assumption::create<int32_t>(symbol);
+            case types::PrimitiveType::Int64:
+                return Assumption::create<int64_t>(symbol);
+            case types::PrimitiveType::UInt8:
+                return Assumption::create<uint8_t>(symbol);
+            case types::PrimitiveType::UInt16:
+                return Assumption::create<uint16_t>(symbol);
+            case types::PrimitiveType::UInt32:
+                return Assumption::create<uint32_t>(symbol);
+            case types::PrimitiveType::UInt64:
+            case types::PrimitiveType::UInt128:
+                return Assumption::create<uint64_t>(symbol);
+            case types::PrimitiveType::Int128: {
+                Assumption assumption(symbol);
+                assumption.add_lower_bound(SymEngine::NegInf);
+                assumption.add_upper_bound(SymEngine::Inf);
+                return assumption;
+            }
+            default:
+                break;
+        }
+    }
+    throw std::runtime_error("Unsupported type");
+}
+
+} // namespace
+
 void check_name(const std::string& name) {
     if (name.find(".") != std::string::npos) {
         throw InvalidSDFGException("Container name " + name + " contains a dot");
@@ -130,7 +173,7 @@ const types::IType& FunctionBuilder::
     }
     if (type.is_symbol()) {
         auto sym = symbolic::symbol(name);
-        this->function().assumptions_.insert({sym, symbolic::Assumption::create(sym, type)});
+        this->function().assumptions_.insert({sym, type_assumption(sym, type)});
     }
 
     return *(*res.first).second;

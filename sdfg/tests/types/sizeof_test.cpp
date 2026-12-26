@@ -6,6 +6,27 @@
 
 using namespace sdfg;
 
+TEST(SizeOfTest, ScalarExpressionsFoldToBytes) {
+    for (auto [primitive, size] : {
+             std::pair{types::Bool, 1},
+             {types::Int8, 1},
+             {types::Int16, 2},
+             {types::Int32, 4},
+             {types::Int64, 8},
+             {types::Int128, 16},
+         }) {
+        EXPECT_TRUE(symbolic::eq(symbolic::size_of_type(types::Scalar(primitive)), symbolic::integer(size)));
+    }
+}
+
+TEST(SizeOfTest, PointerExpressionRemainsSymbolic) {
+    types::Pointer type{types::Scalar(types::Float)};
+    auto size = symbolic::size_of_type(type);
+    auto function = SymEngine::rcp_dynamic_cast<const symbolic::SizeOfTypeFunction>(size);
+    ASSERT_FALSE(function.is_null());
+    EXPECT_EQ(function->get_type(), type);
+}
+
 TEST(SizeOfTest, StaticElementSizeOf2DArrayLike) {
     auto type = types::Pointer(types::Array(types::Scalar(types::Float), symbolic::integer(1000)));
 

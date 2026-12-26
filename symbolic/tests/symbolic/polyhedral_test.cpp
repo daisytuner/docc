@@ -4,7 +4,6 @@
 
 #include "sdfg/symbolic/assumptions.h"
 #include "sdfg/symbolic/symbolic.h"
-#include "sdfg/types/scalar.h"
 
 using namespace sdfg;
 
@@ -12,8 +11,8 @@ namespace {
 
 // Helper: a loop-style induction variable in [0, ub-1].
 symbolic::Assumption make_indvar(const symbolic::Symbol& sym, const symbolic::Symbol& ub) {
-    types::Scalar desc(types::PrimitiveType::Int64);
-    auto a = symbolic::Assumption::create(sym, desc);
+    using desc = int64_t;
+    auto a = symbolic::Assumption::create<desc>(sym);
     a.add_lower_bound(symbolic::zero());
     a.add_upper_bound(symbolic::sub(ub, symbolic::one()));
     return a;
@@ -21,8 +20,8 @@ symbolic::Assumption make_indvar(const symbolic::Symbol& sym, const symbolic::Sy
 
 // Helper: a constant parameter (e.g. a dimension size) >= 1.
 symbolic::Assumption make_param(const symbolic::Symbol& sym) {
-    types::Scalar desc(types::PrimitiveType::Int64);
-    auto a = symbolic::Assumption::create(sym, desc);
+    using desc = int64_t;
+    auto a = symbolic::Assumption::create<desc>(sym);
     a.add_lower_bound(symbolic::one());
     a.constant(true);
     return a;
