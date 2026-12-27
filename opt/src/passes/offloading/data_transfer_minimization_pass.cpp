@@ -180,7 +180,7 @@ std::optional<MapNest> map_nest(structured_control_flow::ControlFlowNode& node) 
     auto* map = dynamic_cast<structured_control_flow::Map*>(&node);
     while (map) {
         auto counter = map->indvar();
-        auto bound = map->canonical_bound_upper();
+        auto bound = map->canonical_bound();
         if (bound.is_null() || !symbolic::eq(map->init(), symbolic::zero()) ||
             !symbolic::eq(map->update(), symbolic::add(counter, symbolic::one()))) {
             return std::nullopt;

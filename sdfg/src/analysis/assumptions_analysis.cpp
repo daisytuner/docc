@@ -8,6 +8,7 @@
 #include <utility>
 #include <vector>
 
+#include "docc/symbolic/conditions/bounds.h"
 #include "sdfg/analysis/analysis.h"
 #include "sdfg/data_flow/access_node.h"
 #include "sdfg/data_flow/library_node.h"
@@ -105,14 +106,10 @@ void extract_bound_from_literal(
         // because the bound expression mentions only constants and other
         // constant-marked symbols.
         symbolic::Symbol target = indvar_targets.front();
-        auto neg_delta = symbolic::expand(symbolic::mul(symbolic::integer(-1), delta));
-
         auto try_emit = [&](const symbolic::Expression& K, bool is_lower) {
             if (K.is_null()) {
                 return;
             }
-            auto neg_K = symbolic::expand(symbolic::mul(symbolic::integer(-1), K));
-
             auto add_bound = [&](const symbolic::Expression& b, bool lower) {
                 if (b.is_null()) {
                     return false;
@@ -166,12 +163,13 @@ void extract_bound_from_literal(
                 return true;
             };
 
-            if (auto b = symbolic::solve_affine_bound(delta, target, K, is_lower); !b.is_null()) {
-                add_bound(b, is_lower);
-                return;
+            auto condition = is_lower ? symbolic::Ge(delta, K) : symbolic::Le(delta, K);
+            auto bounds = ::docc::symbolic::conditions::extract_bounds(condition, target);
+            if (bounds.lower) {
+                add_bound(*bounds.lower, true);
             }
-            if (auto b = symbolic::solve_affine_bound(neg_delta, target, neg_K, !is_lower); !b.is_null()) {
-                add_bound(b, !is_lower);
+            if (bounds.upper) {
+                add_bound(*bounds.upper, false);
             }
         };
 
@@ -610,9 +608,9 @@ void AssumptionsAnalysis::traverse_structured_loop(structured_control_flow::Stru
                 }
                 auto atoms = symbolic::atoms(expr);
                 for (const auto& sym : atoms) {
-                    auto bound = symbolic::solve_affine_bound(expr, sym, min_ub_value, true);
-                    if (!bound.is_null()) {
-                        body_assumptions[sym].add_lower_bound(bound);
+                    auto bounds = ::docc::symbolic::conditions::extract_bounds(symbolic::Ge(expr, min_ub_value), sym);
+                    if (bounds.lower) {
+                        body_assumptions[sym].add_lower_bound(*bounds.lower);
                     }
                 }
             };

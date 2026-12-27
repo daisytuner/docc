@@ -4,6 +4,8 @@
 #include <limits>
 #include <vector>
 
+#include "docc/symbolic/conditions/bounds.h"
+#include "docc/symbolic/conditions/operations.h"
 #include "sdfg/symbolic/polynomials.h"
 
 namespace docc {
@@ -16,39 +18,11 @@ namespace loops {
 /// Returns SymEngine::null if the condition is not extractable.
 static Expression
 extract_strict_upper_bound(const sdfg::symbolic::Condition& condition, const sdfg::symbolic::Symbol& indvar) {
-    if (SymEngine::is_a<SymEngine::StrictLessThan>(*condition)) {
-        auto lt = SymEngine::rcp_static_cast<const SymEngine::StrictLessThan>(condition);
-        auto lhs = lt->get_arg1();
-        auto rhs = lt->get_arg2();
-        if (sdfg::symbolic::eq(lhs, indvar)) {
-            return rhs;
-        }
-        // Handle: Lt(indvar + offset, bound) → indvar < bound - offset
-        if (sdfg::symbolic::uses(lhs, indvar->get_name()) && !sdfg::symbolic::uses(rhs, indvar->get_name())) {
-            auto offset = sdfg::symbolic::sub(lhs, indvar);
-            if (!sdfg::symbolic::uses(offset, indvar->get_name())) {
-                return sdfg::symbolic::sub(rhs, offset);
-            }
-        }
+    auto bounds = conditions::extract_bounds(condition, indvar);
+    if (!bounds.upper || bounds.lower || !conditions::is_true(bounds.residual)) {
+        return SymEngine::null;
     }
-    // Handle: And(cond1, cond2, ...) → min of extracted bounds
-    if (SymEngine::is_a<SymEngine::And>(*condition)) {
-        auto conj = SymEngine::rcp_static_cast<const SymEngine::And>(condition);
-        Expression result = SymEngine::null;
-        for (auto& arg : conj->get_container()) {
-            auto bound = extract_strict_upper_bound(SymEngine::rcp_dynamic_cast<const SymEngine::Boolean>(arg), indvar);
-            if (bound == SymEngine::null) {
-                return SymEngine::null;
-            }
-            if (result == SymEngine::null) {
-                result = bound;
-            } else {
-                result = sdfg::symbolic::min(result, bound);
-            }
-        }
-        return result;
-    }
-    return SymEngine::null;
+    return upper_bound({indvar, {}, condition, {}});
 }
 
 /// `floor((coefficient * sym + constant) / divisor)` with an integer coefficient and positive divisor.

@@ -81,6 +81,55 @@ void check_equivalent(
 
 } // namespace
 
+TEST(DomainTest, CanonicalBoundsAndCountsFollowStride) {
+    auto i = sym::symbol("i");
+    auto n = sym::symbol("n");
+    for (int64_t coefficient : {-2, 2}) {
+        for (int64_t step : {-2, -1, 1, 2}) {
+            if ((coefficient > 0) != (step > 0)) {
+                continue;
+            }
+            for (bool inclusive : {false, true}) {
+                auto lhs = sym::mul(sym::integer(coefficient), i);
+                auto condition = inclusive ? sym::Le(lhs, n) : sym::Lt(lhs, n);
+                for (int64_t init : {-3, 0, 3}) {
+                    dsym::Domain domain{i, sym::integer(init), condition, sym::add(i, sym::integer(step))};
+                    auto bound = dsym::canonical_bound(domain);
+                    auto count = dsym::num_iterations(domain);
+                    ASSERT_FALSE(bound.is_null());
+                    ASSERT_FALSE(count.is_null());
+                    for (int64_t threshold = -5; threshold <= 5; ++threshold) {
+                        int64_t expected = 0;
+                        for (int64_t current = init;
+                             inclusive ? coefficient * current <= threshold : coefficient * current < threshold;
+                             current += step) {
+                            ASSERT_LT(expected++, 100);
+                        }
+                        EXPECT_EQ(value(count, {{n, sym::integer(threshold)}}), expected)
+                            << "coefficient=" << coefficient << ", step=" << step << ", init=" << init
+                            << ", threshold=" << threshold << ", inclusive=" << inclusive;
+                    }
+                }
+            }
+        }
+    }
+}
+
+TEST(DomainTest, CanonicalBoundsRequireAllConditions) {
+    auto i = sym::symbol("i");
+    auto n = sym::symbol("n");
+    auto p = sym::symbol("p");
+    dsym::Domain domain{i, sym::zero(), sym::And(sym::Lt(i, n), sym::Ge(i, sym::integer(3))), sym::add(i, sym::one())};
+    EXPECT_TRUE(sym::eq(dsym::upper_bound(domain), n));
+    EXPECT_TRUE(dsym::canonical_bound(domain).is_null());
+    EXPECT_TRUE(dsym::num_iterations(domain).is_null());
+
+    domain.init = sym::integer(4);
+    EXPECT_TRUE(sym::eq(dsym::canonical_bound(domain), n));
+    domain.condition = sym::And(sym::Lt(i, n), sym::Gt(p, sym::zero()));
+    EXPECT_TRUE(dsym::canonical_bound(domain).is_null());
+}
+
 TEST(DomainTest, ProjectsDependentDomains) {
     auto o = sym::symbol("o");
     auto j = sym::symbol("j");

@@ -19,7 +19,9 @@ find_package(PkgConfig REQUIRED)
 pkg_check_modules(ISL REQUIRED IMPORTED_TARGET isl)
 
 set(SOURCE_FILES
+    src/symbolic/loops/domain.cpp
     src/symbolic/loops/projections.cpp
+    src/symbolic/conditions/bounds.cpp
     src/symbolic/conditions/conjunctive_normal_form.cpp
     src/symbolic/conditions/operations.cpp
     src/symbolic/assumptions.cpp

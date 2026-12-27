@@ -1010,6 +1010,44 @@ TEST(StructuredLoopTest, IsMonotonicFalseNullStride) {
 // Tests for canonical_bound_upper() / canonical_bound_lower() directly
 // ============================================================================
 
+TEST(StructuredLoopTest, CanonicalBoundRoundsNonUnitCoefficients) {
+    builder::StructuredSDFGBuilder builder("test_sdfg", FunctionType_CPU);
+    builder.add_container("i", types::Scalar(types::PrimitiveType::Int32));
+    auto i = symbolic::symbol("i");
+    auto twice_i = symbolic::mul(symbolic::integer(2), i);
+    auto& ascending = builder.add_for(
+        builder.subject().root(),
+        i,
+        symbolic::Lt(twice_i, symbolic::integer(5)),
+        symbolic::zero(),
+        symbolic::add(i, symbolic::one())
+    );
+    EXPECT_TRUE(symbolic::eq(ascending.canonical_bound(), symbolic::integer(3)));
+    EXPECT_TRUE(symbolic::eq(ascending.num_iterations(), symbolic::integer(3)));
+
+    auto& descending = builder.add_for(
+        builder.subject().root(),
+        i,
+        symbolic::Lt(symbolic::integer(-1), twice_i),
+        symbolic::integer(2),
+        symbolic::sub(i, symbolic::one())
+    );
+    EXPECT_TRUE(symbolic::eq(descending.canonical_bound(), symbolic::integer(-1)));
+    EXPECT_TRUE(symbolic::eq(descending.num_iterations(), symbolic::integer(3)));
+}
+
+TEST(StructuredLoopTest, CanonicalBoundDoesNotDiscardOtherConditions) {
+    builder::StructuredSDFGBuilder builder("test_sdfg", FunctionType_CPU);
+    builder.add_container("i", types::Scalar(types::PrimitiveType::Int32));
+    auto i = symbolic::symbol("i");
+    auto condition = symbolic::And(symbolic::Lt(i, symbolic::integer(10)), symbolic::Ge(i, symbolic::integer(3)));
+    auto& loop =
+        builder.add_for(builder.subject().root(), i, condition, symbolic::zero(), symbolic::add(i, symbolic::one()));
+    EXPECT_TRUE(symbolic::eq(loop.canonical_bound_upper(), symbolic::integer(10)));
+    EXPECT_TRUE(loop.canonical_bound().is_null());
+    EXPECT_TRUE(loop.num_iterations().is_null());
+}
+
 // Upper bound for i <= N gives N + 1
 TEST(StructuredLoopTest, CanonicalBoundUpperLessEqualDirect) {
     builder::StructuredSDFGBuilder builder("test_sdfg", FunctionType_CPU);

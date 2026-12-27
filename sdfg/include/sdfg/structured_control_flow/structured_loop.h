@@ -398,6 +398,9 @@ public:
      *
      * Example: i <= N && i < M -> i < min(N + 1, M)
      *
+     * The bound describes the whole condition along the loop's stride; returns
+     * null if remaining conditions cannot be proved redundant.
+     *
      * @return The bound of the loop as a closed-form expression, otherwise null.
      */
     symbolic::Expression canonical_bound() const;
@@ -410,6 +413,7 @@ public:
      *   - i <= N -> N + 1
      *   - i + offset < N -> N - offset
      *
+     * This is a necessary bound, not necessarily an equivalent loop condition.
      * @return The upper bound expression, or null if not extractable.
      */
     symbolic::Expression canonical_bound_upper() const;
@@ -421,6 +425,7 @@ public:
      *   - bound < i -> bound
      *   - bound <= i -> bound - 1
      *
+     * This is a necessary bound, not necessarily an equivalent loop condition.
      * @return The lower bound expression, or null if not extractable.
      */
     symbolic::Expression canonical_bound_lower() const;

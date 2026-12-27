@@ -149,13 +149,14 @@ AffineDecomposition affine_decomposition(const Expression& expr, const Symbol& s
  * @param symbol The symbol to solve for
  * @param bound_value The value that expr must be >= (for lower) or <= (for upper)
  * @param is_lower_bound True if solving expr >= bound_value, false for expr <= bound_value
- * @return The bound on the symbol, or null if cannot be solved
+ * @return A conservative bound on the symbol, or null if it cannot be solved
  *
  * Given an affine expression `expr = coeff * symbol + offset` and a constraint:
  * - For lower bound (expr >= bound_value): symbol >= (bound_value - offset) / coeff (if coeff > 0)
  * - For upper bound (expr <= bound_value): symbol <= (bound_value - offset) / coeff (if coeff > 0)
  *
- * Only works when coeff is a positive integer.
+ * Only works when coeff is a positive integer. Division truncates toward zero,
+ * so a non-unit coefficient can produce a weaker bound than the exact one.
  *
  * @code
  * // For loop bound: -2 + _s0 >= 1 (loop must execute at least once)

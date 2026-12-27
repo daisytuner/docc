@@ -7,6 +7,11 @@ and tautology checks in `docc::symbolic::conditions`. The legacy
 operations in the same namespace; `sdfg/symbolic/symbolic.h` re-exports them.
 The aliases preserve source compatibility; existing binaries must be rebuilt.
 
+`docc/symbolic/conditions/bounds.h` extracts inclusive affine bounds and keeps
+unhandled clauses as a residual condition. `docc/symbolic/loops/domain.h`
+combines these bounds with a loop's initializer and stride; exact canonical bounds
+and trip counts require invariant parameters and redundant residual conditions.
+
 `docc/symbolic/expressions/operations.h` and `expressions/casts.h` provide
 integer operations and fixed-width casts in `docc::symbolic::expressions`.
 `expressions/runtime.h` provides dynamic allocation-size expressions in
