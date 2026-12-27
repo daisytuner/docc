@@ -19,6 +19,7 @@
 #include "sdfg/data_flow/library_nodes/math/tensor/elementwise_ops/sqrt_node.h"
 #include "sdfg/data_flow/library_nodes/math/tensor/elementwise_ops/sub_node.h"
 #include "sdfg/data_flow/library_nodes/math/tensor/elementwise_ops/tanh_node.h"
+#include "sdfg/passes/dataflow/tensor_to_pointer_conversion.h"
 #include "sdfg/passes/expansion/library_node_expansion_pass.h"
 
 using namespace sdfg;
@@ -709,4 +710,61 @@ void TestSerializeRoundTrip(const data_flow::LibraryNodeCode& code, const std::v
 
 TEST(ErfNodeTest, SerializeDeserialize_RoundTrip) {
     TestSerializeRoundTrip<math::tensor::ErfNode>(math::tensor::LibraryNodeType_Erf, {});
+}
+
+// Connects one container per connector with a whole-tensor memlet of the given type
+template<typename NodeType>
+NodeType& AddElementWiseNode(
+    builder::StructuredSDFGBuilder& builder,
+    const std::vector<std::string>& connectors,
+    const types::Tensor& tensor_type,
+    const symbolic::MultiExpression& shape
+) {
+    auto& block = builder.add_block(builder.subject().root());
+    auto& node = static_cast<NodeType&>(builder.add_library_node<NodeType>(block, DebugInfo(), shape));
+    for (auto& conn : connectors) {
+        builder.add_container(conn, types::Pointer(types::Scalar(types::PrimitiveType::Float)));
+        builder.add_computational_memlet(block, builder.add_access(block, conn), node, conn, {}, tensor_type);
+    }
+    return node;
+}
+
+// After TensorToPointerConversion, the memlets of an elementwise node are pointers without a shape, which validation
+// has to accept instead of interpreting them as tensors
+template<typename NodeType>
+void TestValidateAfterTensorToPointerConversion(const std::vector<std::string>& connectors) {
+    builder::StructuredSDFGBuilder builder("sdfg", FunctionType_CPU);
+    symbolic::MultiExpression shape = {symbolic::integer(64), symbolic::integer(128)};
+    types::Tensor tensor_type(types::PrimitiveType::Float, shape);
+    auto& node = AddElementWiseNode<NodeType>(builder, connectors, tensor_type, shape);
+    ASSERT_NO_THROW(builder.subject().validate());
+
+    analysis::AnalysisManager analysis_manager(builder.subject());
+    passes::TensorToPointerConversionPass pass;
+    EXPECT_TRUE(pass.run(builder, analysis_manager));
+
+    auto& dataflow = node.get_parent();
+    for (auto& conn : connectors) {
+        auto* edge = dataflow.in_edge_for_connector(node, conn);
+        ASSERT_NE(edge, nullptr);
+        EXPECT_EQ(edge->base_type().type_id(), types::TypeID::Pointer) << "Connector " << conn;
+    }
+    EXPECT_NO_THROW(builder.subject().validate());
+}
+
+TEST(ElementWiseNodeValidateTest, Binary_AfterTensorToPointerConversion) {
+    TestValidateAfterTensorToPointerConversion<math::tensor::AddNode>({"A", "B", "C"});
+}
+
+TEST(ElementWiseNodeValidateTest, Unary_AfterTensorToPointerConversion) {
+    TestValidateAfterTensorToPointerConversion<math::tensor::ExpNode>({"X", "Y"});
+}
+
+// Skipping pointers must not skip the shape check of tensors
+TEST(ElementWiseNodeValidateTest, TensorShapeMismatchIsRejected) {
+    builder::StructuredSDFGBuilder builder("sdfg", FunctionType_CPU);
+    symbolic::MultiExpression shape = {symbolic::integer(64), symbolic::integer(128)};
+    types::Tensor wrong_tensor_type(types::PrimitiveType::Float, {symbolic::integer(64)});
+    AddElementWiseNode<math::tensor::AddNode>(builder, {"A", "B", "C"}, wrong_tensor_type, shape);
+    EXPECT_THROW(builder.subject().validate(), InvalidSDFGException);
 }
