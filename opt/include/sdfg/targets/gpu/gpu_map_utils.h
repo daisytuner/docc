@@ -1,5 +1,6 @@
 #pragma once
 
+#include <functional>
 #include <unordered_map>
 #include <vector>
 
@@ -12,17 +13,6 @@
 #include "sdfg/targets/gpu/gpu_types.h"
 
 namespace sdfg {
-
-// Forward declarations for explicit template instantiation
-namespace cuda {
-class ScheduleType_CUDA;
-class ScheduleType_CUDA_Offload;
-} // namespace cuda
-namespace rocm {
-class ScheduleType_ROCM;
-class ScheduleType_ROCM_Offload;
-} // namespace rocm
-
 namespace gpu {
 
 /**
@@ -93,10 +83,8 @@ bool is_gpu_schedule(const structured_control_flow::ScheduleType& schedule);
 template<typename GPUType>
 int64_t gpu_warp_size();
 
-template<>
-int64_t gpu_warp_size<sdfg::cuda::ScheduleType_CUDA_Offload>();
-template<>
-int64_t gpu_warp_size<sdfg::rocm::ScheduleType_ROCM_Offload>();
+// Register a runtime warp/wavefront size provider for a GPU schedule type value.
+void register_gpu_warp_size(const std::string& schedule_value, std::function<int64_t()> provider);
 
 // Runtime variant dispatching on an offload schedule's target (defaults to the
 // CUDA warp size for any non-ROCm schedule).
@@ -228,32 +216,6 @@ bool is_wave_converged(
 // A loop is perfectly nested when its body sequence has exactly one child and
 // that child is another map or reduce node.
 size_t perfectly_nested_depth(structured_control_flow::StructuredLoop* loop);
-
-// Extern template declarations to prevent implicit instantiation
-extern template symbolic::Expression find_nested_gpu_blocksize<
-    sdfg::cuda::ScheduleType_CUDA>(structured_control_flow::Map&, analysis::AnalysisManager&, GPUDimension);
-extern template symbolic::Expression find_nested_gpu_blocksize<
-    sdfg::rocm::ScheduleType_ROCM>(structured_control_flow::Map&, analysis::AnalysisManager&, GPUDimension);
-
-extern template symbolic::Expression find_nested_gpu_iterations<
-    sdfg::cuda::ScheduleType_CUDA>(structured_control_flow::Map&, analysis::AnalysisManager&, GPUDimension);
-extern template symbolic::Expression find_nested_gpu_iterations<
-    sdfg::rocm::ScheduleType_ROCM>(structured_control_flow::Map&, analysis::AnalysisManager&, GPUDimension);
-
-extern template bool is_outermost_gpu_map<
-    sdfg::cuda::ScheduleType_CUDA>(structured_control_flow::Map&, analysis::AnalysisManager&);
-extern template bool is_outermost_gpu_map<
-    sdfg::rocm::ScheduleType_ROCM>(structured_control_flow::Map&, analysis::AnalysisManager&);
-
-extern template symbolic::SymbolSet get_gpu_indvars<
-    sdfg::cuda::ScheduleType_CUDA>(structured_control_flow::Map&, analysis::AnalysisManager&, GPUDimension);
-extern template symbolic::SymbolSet get_gpu_indvars<
-    sdfg::rocm::ScheduleType_ROCM>(structured_control_flow::Map&, analysis::AnalysisManager&, GPUDimension);
-
-extern template std::vector<structured_control_flow::Map*> get_gpu_maps<
-    sdfg::cuda::ScheduleType_CUDA>(structured_control_flow::Map&, analysis::AnalysisManager&, GPUDimension);
-extern template std::vector<structured_control_flow::Map*> get_gpu_maps<
-    sdfg::rocm::ScheduleType_ROCM>(structured_control_flow::Map&, analysis::AnalysisManager&, GPUDimension);
 
 } // namespace gpu
 } // namespace sdfg

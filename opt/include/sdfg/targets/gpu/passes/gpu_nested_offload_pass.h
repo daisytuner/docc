@@ -1,9 +1,14 @@
 #pragma once
 
+#include <functional>
+#include <memory>
 #include <vector>
 #include "sdfg/passes/pass.h"
 #include "sdfg/structured_control_flow/structured_loop.h"
+#include "sdfg/symbolic/symbolic.h"
+#include "sdfg/targets/gpu/gpu_offload_schedule_type.h"
 #include "sdfg/targets/gpu/passes/gpu_nested_parallelization_pass.h"
+#include "sdfg/transformations/transformation.h"
 
 namespace sdfg {
 namespace gpu {
@@ -27,6 +32,11 @@ private:
     GPUTarget target_;
 
 public:
+    using TransformFactory = std::function<std::unique_ptr<
+        transformations::Transformation>(structured_control_flow::StructuredLoop&, gpu::TargetLevel, symbolic::Integer)>;
+
+    static void register_transform_factory(GPUTarget target, TransformFactory factory);
+
     GPUNestedOffloadPass(const std::vector<structured_control_flow::StructuredLoop*>& loops, GPUTarget target);
     ~GPUNestedOffloadPass() override = default;
 

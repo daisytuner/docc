@@ -1,5 +1,6 @@
 #pragma once
 
+#include <functional>
 #include <ostream>
 #include <stdint.h>
 #include <string>
@@ -26,6 +27,11 @@ public:
     virtual const GpuMmaSupport* mma_support() const = 0;
 
     virtual structured_control_flow::ScheduleType create_schedule_type() const = 0;
+
+    using FromScheduleFn = std::function<const GpuArch*(const structured_control_flow::ScheduleType&)>;
+    using ParseNameFn = std::function<const GpuArch*(const std::string&)>;
+
+    static void register_provider(const std::string& schedule_value, FromScheduleFn from_schedule, ParseNameFn parse_name);
 
     static const GpuArch* get_from_schedule_type(const structured_control_flow::ScheduleType& schedule);
 

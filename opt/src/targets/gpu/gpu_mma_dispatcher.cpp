@@ -7,7 +7,6 @@
 #include "sdfg/targets/gpu/gpu_mma_fragment_load_node.h"
 #include "sdfg/targets/gpu/gpu_mma_fragment_store_node.h"
 #include "sdfg/targets/gpu/gpu_mma_matmul_node.h"
-#include "sdfg/targets/rocm/codegen/rocm_language_extension.h"
 #include "sdfg/types/pointer.h"
 #include "sdfg/types/scalar.h"
 
@@ -18,7 +17,7 @@ namespace {
 /// Coherent transfers are emitted for ROCm only; elsewhere both sides use the regular transfer and the arrival
 /// keeps its device-wide fences.
 bool emits_coherent_transfer(const codegen::CodegenOutput& out, bool coherent) {
-    return coherent && dynamic_cast<const ::sdfg::rocm::ROCMLanguageExtension*>(&out.language_extension) != nullptr;
+    return coherent && out.language_extension.language() == "ROCM";
 }
 
 /// Lane-ordered transfer with device-scope atomics: element e of lane l lives at offset + e * warpSize + l. An

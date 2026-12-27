@@ -4,8 +4,6 @@
 
 #include "sdfg/builder/structured_sdfg_builder.h"
 #include "sdfg/exceptions.h"
-#include "sdfg/targets/cuda/codegen/cuda_language_extension.h"
-#include "sdfg/targets/rocm/codegen/rocm_language_extension.h"
 
 namespace sdfg::gpu {
 
@@ -79,9 +77,9 @@ void GpuWaveBarrierDispatcher::dispatch(
     codegen::PrettyPrinter& globals_stream,
     codegen::CodeSnippetFactory& library_snippet_factory
 ) {
-    if (dynamic_cast<::sdfg::cuda::CUDALanguageExtension*>(&this->language_extension_) != nullptr) {
+    if (this->language_extension_.language() == "CUDA") {
         stream << "__syncwarp();" << std::endl;
-    } else if (dynamic_cast<::sdfg::rocm::ROCMLanguageExtension*>(&this->language_extension_) != nullptr) {
+    } else if (this->language_extension_.language() == "ROCM") {
         // A wavefront executes in lockstep; the fences order the lanes' memory accesses at wavefront scope.
         stream << "__builtin_amdgcn_fence(__ATOMIC_RELEASE, \"wavefront\");" << std::endl;
         stream << "__builtin_amdgcn_wave_barrier();" << std::endl;

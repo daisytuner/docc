@@ -5,6 +5,9 @@
 #include <sdfg/codegen/dispatchers/sequence_dispatcher.h>
 #include <string>
 
+#include "sdfg/targets/gpu/gpu_map_utils_impl.h"
+#include "sdfg/targets/gpu/transformations/gpu_offload_nested_loop_impl.h"
+
 namespace sdfg {
 namespace rocm {
 
@@ -82,4 +85,34 @@ int rocm_wavefront_size() {
 }
 
 } // namespace rocm
+
+namespace gpu {
+
+template<>
+int64_t gpu_warp_size<rocm::ScheduleType_ROCM_Offload>() {
+    return rocm::rocm_wavefront_size();
+}
+
+template symbolic::Expression find_nested_gpu_blocksize<rocm::ScheduleType_ROCM>(
+    structured_control_flow::Map& node, analysis::AnalysisManager& analysis_manager, GPUDimension dimension
+);
+
+template symbolic::Expression find_nested_gpu_iterations<rocm::ScheduleType_ROCM>(
+    structured_control_flow::Map& node, analysis::AnalysisManager& analysis_manager, GPUDimension dimension
+);
+
+template bool is_outermost_gpu_map<
+    rocm::ScheduleType_ROCM>(structured_control_flow::Map& node, analysis::AnalysisManager& analysis_manager);
+
+template symbolic::SymbolSet get_gpu_indvars<rocm::ScheduleType_ROCM>(
+    structured_control_flow::Map& node, analysis::AnalysisManager& analysis_manager, GPUDimension dimension
+);
+
+template std::vector<structured_control_flow::Map*> get_gpu_maps<rocm::ScheduleType_ROCM>(
+    structured_control_flow::Map& node, analysis::AnalysisManager& analysis_manager, GPUDimension dimension
+);
+
+template class GPUOffloadNestedLoop<rocm::ScheduleType_ROCM_Offload>;
+
+} // namespace gpu
 } // namespace sdfg
