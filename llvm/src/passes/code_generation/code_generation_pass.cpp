@@ -137,6 +137,8 @@ void add_schedule_type_specific_linker_args(const ScheduleType& schedule_type, s
             throw std::runtime_error("Neither TT_METAL_INSTALL_DIR nor TT_METAL_HOME environment variable are set");
         }
         linker_args.emplace("-ltt_metal");
+        linker_args.emplace("-ltt_stl");
+        linker_args.emplace("-lfmt");
         linker_args.emplace("-lstdc++");
     } else {
         // no 2nd link stage needed
@@ -217,6 +219,7 @@ void add_schedule_type_specific_compile_args(
         }
         compile_args.emplace_back("-I" + tt_path + "/include");
         compile_args.emplace_back("-I" + tt_path + "/include/metalium-thirdparty");
+        compile_args.emplace_back("-I" + tt_path + "/include/tracy");
         compile_args.emplace_back("-DSPDLOG_FMT_EXTERNAL");
         compile_args.emplace_back("-std=c++20");
         language = llvm::dwarf::DW_LANG_C_plus_plus;

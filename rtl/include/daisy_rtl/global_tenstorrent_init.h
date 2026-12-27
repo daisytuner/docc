@@ -1,8 +1,8 @@
 #pragma once
 
+#include <cstdlib>
 #include <memory>
-#include <tt-metalium/device_pool.hpp>
-#include <tt-metalium/host_api.hpp>
+#include <tt-metalium/mesh/mesh_device.hpp>
 #include <unordered_map>
 
 #ifndef DAISY_TT_DEVICE_IDX
@@ -11,47 +11,41 @@
 
 namespace daisy::tenstorrent {
 
-struct __daisy_DeviceDeleter {
-    explicit __daisy_DeviceDeleter(int id = -1) : id(id) {}
+using TTDevice = tt::tt_metal::distributed::MeshDevice;
 
-    void operator()(tt::tt_metal::IDevice* ptr) const {
-        // Device mgmt of Tenstorrent is itself a global var that gets descructed at C++ exit handlers. So it may have
-        // already destructed the devices...
-    }
+// Devices opened by generated code, by logical id. One process-wide handle per device, shared by Metalium kernels
+// and TT-NN operations.
+__attribute__((weak)) std::unordered_map<int, std::shared_ptr<TTDevice>> __daisy_global_tt_devices;
 
-private:
-    int id;
-};
-
-__attribute__((weak)) std::unordered_map<int, std::unique_ptr<tt::tt_metal::IDevice, __daisy_DeviceDeleter>>
-    __daisy_global_tt_devices;
-
-__attribute__((weak)) tt::tt_metal::IDevice* daisy_get_tt_device(int device_id = 0) {
-    auto& holder = __daisy_global_tt_devices[device_id];
-    auto* ptr = holder.get();
-    if (!ptr) {
-        if (tt::DevicePool::is_initialized()) {
-            auto& pool = tt::DevicePool::instance();
-            if (pool.is_device_active(device_id)) {
-                ptr = pool.get_active_device(device_id);
-            }
+__attribute__((weak)) void daisy_force_close_all_tt_devices() {
+    for (auto& [id, device] : __daisy_global_tt_devices) {
+        if (device) {
+            device->close();
         }
-        if (!ptr) {
-            ptr = tt::tt_metal::CreateDevice(DAISY_TT_DEVICE_IDX);
-        }
-        holder = std::unique_ptr<tt::tt_metal::IDevice, __daisy_DeviceDeleter>(ptr, __daisy_DeviceDeleter(device_id));
     }
-    return ptr;
+    __daisy_global_tt_devices.clear();
 }
 
-__attribute__((weak)) bool daisy_force_close_tt_device(tt::tt_metal::IDevice* device) {
-    auto id = device->id();
-    auto& holder = __daisy_global_tt_devices[id];
-    auto* ptr = holder.get();
-    holder.reset();
-    return ptr != nullptr;
+__attribute__((weak)) TTDevice* daisy_get_tt_device(int device_id = 0) {
+    auto& device = __daisy_global_tt_devices[device_id];
+    if (!device) {
+        device = TTDevice::create_unit_mesh(DAISY_TT_DEVICE_IDX + device_id);
+        // Registered after tt-metal created its global state, so this runs before that state is destructed
+        static bool close_at_exit = (std::atexit(daisy_force_close_all_tt_devices), true);
+        (void) close_at_exit;
+    }
+    return device.get();
 }
 
-__attribute__((weak)) void daisy_force_close_all_tt_devices() { __daisy_global_tt_devices.clear(); }
+__attribute__((weak)) bool daisy_force_close_tt_device(TTDevice* device) {
+    for (auto it = __daisy_global_tt_devices.begin(); it != __daisy_global_tt_devices.end(); ++it) {
+        if (it->second.get() == device) {
+            device->close();
+            __daisy_global_tt_devices.erase(it);
+            return true;
+        }
+    }
+    return false;
+}
 
 } // namespace daisy::tenstorrent

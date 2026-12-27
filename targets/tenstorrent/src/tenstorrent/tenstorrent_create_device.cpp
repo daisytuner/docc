@@ -72,7 +72,8 @@ void TTCreateDeviceDispatcher::dispatch(
     // Assumes node_ is of type CUDAMalloc
     auto& tt_node = static_cast<const TTCreateDevice&>(node_);
     // Change the targeted device ID if necessary
-    stream << "CreateDevice(" << language_extension_.expression(tt_node.device_id()) << ");" << std::endl;
+    stream << "daisy::tenstorrent::daisy_get_tt_device(" << language_extension_.expression(tt_node.device_id()) << ");"
+           << std::endl;
 }
 
 // CUDAMallocSerializer Implementation

@@ -29,15 +29,8 @@ void emit_tt_device_ready(
             if (false) {
                 init_stream << "ZoneScopedN(\"" << sdfg.name() << "\");" << std::endl;
             }
-            init_stream << "tt::tt_metal::IDevice* " << handle << " = " << "daisy::tenstorrent::daisy_get_tt_device("
-                        << device_id << ");" << std::endl;
-            //            init_stream << "std::shared_ptr<tt::tt_metal::IDevice> tt_device0 = "
-            //                           "std::shared_ptr<tt::tt_metal::IDevice>(tt::tt_metal::CreateDevice("
-            //                        << device_id << "), __daisy_DeviceDeleter());" << std::endl;
-
-            //            auto& deinit_stream =
-            //                library_snippet_factory.require(codegen::CODE_SNIPPET_DEINIT_ONCE, "cpp", false).stream();
-            //            deinit_stream << "tt::tt_metal::CloseDevice(tt_device0);" << std::endl;
+            init_stream << "tt::tt_metal::distributed::MeshDevice* " << handle << " = "
+                        << "daisy::tenstorrent::daisy_get_tt_device(" << device_id << ");" << std::endl;
         }
     }
 }
@@ -260,45 +253,40 @@ void emit_untilized_unpadded_copy_helper(
     }
 }
 
+// Buffers are allocated on a unit mesh, so all transfers go to its only shard at (0, 0)
 static const std::string tt_h2d_transfer_helper_code = R"a(void __daisy_tt_h2d_transfer(
-    tt::tt_metal::IDevice* device,
+    tt::tt_metal::distributed::MeshDevice* device,
     int cq_no,
-    std::shared_ptr<tt::tt_metal::Buffer> buffer,
+    const std::shared_ptr<tt::tt_metal::distributed::MeshBuffer>& buffer,
     const void* src_ptr,
     size_t size,
     bool blocking
 ) {
     ZoneScopedN("daisy_tt_h2d_transfer");
-    auto page_size = buffer->page_size();
+    auto& cq = device->mesh_command_queue(cq_no);
+    auto page_size = buffer->device_local_config().page_size;
 
-    auto safe_read_bytes = tt::round_down(size, page_size);
+    auto write_region = [&](const void* data, size_t offset, size_t bytes, bool block) {
+        tt::tt_metal::distributed::ShardDataTransfer transfer{tt::tt_metal::distributed::MeshCoordinate(0, 0)};
+        transfer.host_data(const_cast<void*>(data)).region(tt::tt_metal::BufferRegion(offset, bytes));
+        cq.enqueue_write_shards(buffer, {transfer}, block);
+    };
+
+    auto safe_read_bytes = size - size % page_size;
     auto left_bytes = size - safe_read_bytes;
 
     if (safe_read_bytes > 0) {
-        tt::tt_metal::EnqueueWriteSubBuffer(
-            device->command_queue(cq_no),
-            buffer,
-            src_ptr,
-            {0, safe_read_bytes},
-            false
-        );
+        write_region(src_ptr, 0, safe_read_bytes, blocking && left_bytes == 0);
     }
 
-    if (safe_read_bytes < size) {
-
+    if (left_bytes > 0) {
         uint8_t* temp = new uint8_t[page_size]{};
 
         const uint8_t* byte_src = reinterpret_cast<const uint8_t*>(src_ptr);
 
         memcpy(temp, byte_src+safe_read_bytes, left_bytes);
 
-        tt::tt_metal::EnqueueWriteSubBuffer(
-            device->command_queue(cq_no),
-            buffer,
-            temp,
-            {safe_read_bytes, page_size},
-            true
-        );
+        write_region(temp, safe_read_bytes, page_size, true);
 
         delete[] temp;
     }
@@ -306,40 +294,34 @@ static const std::string tt_h2d_transfer_helper_code = R"a(void __daisy_tt_h2d_t
 )a";
 
 static const std::string tt_d2h_transfer_helper_code = R"a(void __daisy_tt_d2h_transfer(
-    tt::tt_metal::IDevice* device,
+    tt::tt_metal::distributed::MeshDevice* device,
     int cq_no,
-    std::shared_ptr<tt::tt_metal::Buffer> buffer,
+    const std::shared_ptr<tt::tt_metal::distributed::MeshBuffer>& buffer,
     void* dst_ptr,
     size_t size,
     bool blocking
 ) {
     ZoneScopedN("daisy_tt_d2h_transfer");
-    auto page_size = buffer->page_size();
+    auto& cq = device->mesh_command_queue(cq_no);
+    auto page_size = buffer->device_local_config().page_size;
 
-    auto safe_write_bytes = tt::round_down(size, page_size);
+    auto read_region = [&](void* data, size_t offset, size_t bytes, bool block) {
+        tt::tt_metal::distributed::ShardDataTransfer transfer{tt::tt_metal::distributed::MeshCoordinate(0, 0)};
+        transfer.host_data(data).region(tt::tt_metal::BufferRegion(offset, bytes));
+        cq.enqueue_read_shards({transfer}, buffer, block);
+    };
+
+    auto safe_write_bytes = size - size % page_size;
     auto left_bytes = size - safe_write_bytes;
 
     if (safe_write_bytes > 0) {
-        tt::tt_metal::EnqueueReadSubBuffer(
-            device->command_queue(cq_no),
-            buffer,
-            dst_ptr,
-            {0, safe_write_bytes},
-            left_bytes == 0
-        );
+        read_region(dst_ptr, 0, safe_write_bytes, left_bytes == 0);
     }
 
-    if (safe_write_bytes < size) {
-
+    if (left_bytes > 0) {
         uint8_t* temp = new uint8_t[page_size];
 
-        tt::tt_metal::EnqueueReadSubBuffer(
-            device->command_queue(cq_no),
-            buffer,
-            temp,
-            {safe_write_bytes, page_size},
-            true
-        );
+        read_region(temp, safe_write_bytes, page_size, true);
 
         uint8_t* byte_dst = reinterpret_cast<uint8_t*>(dst_ptr);
 
@@ -384,7 +366,9 @@ void emit_d2h_transfer_helper_once(
     }
 }
 
-std::string TTDataMovementConfig::get_device_address_var() const { return device_name + "->address()"; }
+std::string TTDataMovementConfig::get_device_address_var() const {
+    return "static_cast<uint32_t>(" + device_name + "->address())";
+}
 
 std::string KernelConfig::handle_var(int sub, const std::string& instance_suffix) const {
     std::string base;
@@ -659,8 +643,13 @@ void TTKernelManagementCodegen::emit_set_runtime_args(
 }
 
 void TTKernelManagementCodegen::emit_launch(bool blocking) {
-    stream_ << "tt::tt_metal::EnqueueProgram(" << dev_handle_var_ << "->command_queue(0), " << prog_var_ << ", "
-            << blocking << ");" << std::endl;
+    // The workload takes over the program and has to outlive the (possibly non-blocking) launch, like the program did
+    auto workload_var = prog_var_ + "_workload";
+    stream_ << "tt::tt_metal::distributed::MeshWorkload " << workload_var << ";" << std::endl;
+    stream_ << workload_var << ".add_program(tt::tt_metal::distributed::MeshCoordinateRange(" << dev_handle_var_
+            << "->shape()), std::move(" << prog_var_ << "));" << std::endl;
+    stream_ << "tt::tt_metal::distributed::EnqueueMeshWorkload(" << dev_handle_var_ << "->mesh_command_queue(0), "
+            << workload_var << ", " << blocking << ");" << std::endl;
 }
 
 void TTKernelManagementCodegen::emit_resolved_args(

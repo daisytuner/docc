@@ -127,10 +127,10 @@ public:
         const symbolic::Expression page_size
     );
 
-    void dispatch(
-        codegen::PrettyPrinter& stream,
-        codegen::PrettyPrinter& globals_stream,
-        codegen::CodeSnippetFactory& library_snippet_factory
+    void dispatch_code_with_edges(
+        codegen::CodegenOutput& out,
+        std::vector<codegen::DispatchInput>& inputs,
+        std::vector<codegen::DispatchOutput>& outputs
     ) override;
 
     virtual codegen::InstrumentationInfo instrumentation_info() const override;
