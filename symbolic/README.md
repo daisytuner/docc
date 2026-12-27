@@ -13,6 +13,12 @@ integer operations and fixed-width casts in `docc::symbolic::expressions`.
 `docc::symbolic::expressions::runtime`. The legacy `sdfg/symbolic/symbolic.h`
 re-exports these names and function classes; callers must rebuild existing binaries.
 
+`docc/symbolic/indexing/multi_index.h` defines `indexing::MultiIndex` for
+coordinate expressions. `indexing/delinearization.h` provides delinearization
+into indices and inferred inner dimensions. The legacy
+`sdfg/symbolic/delinearization.h` re-exports its names; existing binaries must
+be rebuilt.
+
 `docc/symbolic/loops/projections.h` provides `docc::symbolic::loops::interchange_dependent_domains`
 for projecting a nested loop `Domain` into a `DomainSwap` without an SDFG. It does not check data
 dependences; transformations must establish legality separately. Basic expression

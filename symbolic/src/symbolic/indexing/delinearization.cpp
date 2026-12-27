@@ -1,4 +1,4 @@
-#include "sdfg/symbolic/delinearization.h"
+#include "docc/symbolic/indexing/delinearization.h"
 
 #include <algorithm>
 #include <optional>
@@ -442,17 +442,6 @@ std::optional<sdfg::symbolic::DelinearizeResult> delinearize_affine(
 } // namespace
 
 static DelinearizeResult delinearize_impl(const Expression& expr, AssumptionsBounds& bounds);
-
-DelinearizeResult delinearize(const Expression& expr, AssumptionsBounds& bounds) {
-    auto& memo = bounds.delinearize_memo();
-    auto it = memo.find(expr);
-    if (it != memo.end()) {
-        return *it->second;
-    }
-    auto result = std::make_shared<const DelinearizeResult>(delinearize_impl(expr, bounds));
-    memo.emplace(expr, result);
-    return *result;
-}
 
 static DelinearizeResult delinearize_impl(const Expression& expr, AssumptionsBounds& bounds) {
     static const SymbolSet kNoParams;
@@ -931,10 +920,29 @@ static DelinearizeResult delinearize_impl(const Expression& expr, AssumptionsBou
     return result;
 }
 
-DelinearizeResult delinearize(const Expression& expr, const Assumptions& assums) {
-    AssumptionsBounds bounds(assums);
+} // namespace symbolic
+} // namespace sdfg
+
+namespace docc {
+namespace symbolic {
+namespace indexing {
+
+DelinearizeResult delinearize(const Expression& expr, sdfg::symbolic::AssumptionsBounds& bounds) {
+    auto& memo = bounds.delinearize_memo();
+    auto it = memo.find(expr);
+    if (it != memo.end()) {
+        return *it->second;
+    }
+    auto result = std::make_shared<const DelinearizeResult>(sdfg::symbolic::delinearize_impl(expr, bounds));
+    memo.emplace(expr, result);
+    return *result;
+}
+
+DelinearizeResult delinearize(const Expression& expr, const sdfg::symbolic::Assumptions& assums) {
+    sdfg::symbolic::AssumptionsBounds bounds(assums);
     return delinearize(expr, bounds);
 }
 
+} // namespace indexing
 } // namespace symbolic
-} // namespace sdfg
+} // namespace docc

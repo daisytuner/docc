@@ -1,10 +1,44 @@
+#include "docc/symbolic/indexing/delinearization.h"
 #include "sdfg/symbolic/sets.h"
 
 #include <gtest/gtest.h>
 
+#include <type_traits>
+
 #include "sdfg/symbolic/delinearization.h"
 
 using namespace sdfg;
+
+TEST(DelinearizeTest, IndexingAndLegacyApisShareTypesAndMemo) {
+    namespace indexing = docc::symbolic::indexing;
+    static_assert(std::is_same_v<indexing::MultiIndex, symbolic::MultiExpression>);
+    static_assert(std::is_same_v<indexing::DelinearizeResult, symbolic::DelinearizeResult>);
+    using CachedDelinearize =
+        indexing::DelinearizeResult (*)(const symbolic::Expression&, symbolic::AssumptionsBounds&);
+    using UncachedDelinearize =
+        indexing::DelinearizeResult (*)(const symbolic::Expression&, const symbolic::Assumptions&);
+    EXPECT_EQ(
+        static_cast<CachedDelinearize>(&indexing::delinearize), static_cast<CachedDelinearize>(&symbolic::delinearize)
+    );
+    EXPECT_EQ(
+        static_cast<UncachedDelinearize>(&indexing::delinearize),
+        static_cast<UncachedDelinearize>(&symbolic::delinearize)
+    );
+
+    symbolic::Assumptions assums;
+    symbolic::AssumptionsBounds bounds(assums);
+    auto x = symbolic::symbol("x");
+    auto result = indexing::delinearize(x, bounds);
+    ASSERT_TRUE(result.success);
+    ASSERT_EQ(result.indices.size(), 1);
+    EXPECT_TRUE(symbolic::eq(result.indices[0], x));
+    EXPECT_TRUE(result.dimensions.empty());
+    ASSERT_EQ(bounds.delinearize_memo().size(), 1);
+    auto cached = bounds.delinearize_memo().at(x);
+    auto legacy_result = symbolic::delinearize(x, bounds);
+    EXPECT_TRUE(legacy_result.success);
+    EXPECT_EQ(bounds.delinearize_memo().at(x), cached);
+}
 
 TEST(DelinearizeTest, Delinearize2D) {
     auto x = symbolic::symbol("x");
@@ -46,6 +80,13 @@ TEST(DelinearizeTest, Delinearize2D) {
     EXPECT_TRUE(symbolic::eq(result.indices.at(0), x));
     EXPECT_TRUE(symbolic::eq(result.indices.at(1), y));
     EXPECT_TRUE(symbolic::eq(result.dimensions.at(0), M));
+    auto indexed = docc::symbolic::indexing::delinearize(expr, assums);
+    ASSERT_TRUE(indexed.success);
+    ASSERT_EQ(indexed.indices.size(), 2);
+    ASSERT_EQ(indexed.dimensions.size(), 1);
+    EXPECT_TRUE(symbolic::eq(indexed.indices[0], x));
+    EXPECT_TRUE(symbolic::eq(indexed.indices[1], y));
+    EXPECT_TRUE(symbolic::eq(indexed.dimensions[0], M));
 }
 
 TEST(DelinearizeTest, Delinearize3D) {

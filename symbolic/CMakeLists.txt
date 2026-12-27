@@ -23,7 +23,7 @@ set(SOURCE_FILES
     src/symbolic/conditions/conjunctive_normal_form.cpp
     src/symbolic/conditions/operations.cpp
     src/symbolic/assumptions.cpp
-    src/symbolic/delinearization.cpp
+    src/symbolic/indexing/delinearization.cpp
     src/symbolic/extreme_values.cpp
     src/symbolic/maps.cpp
     src/symbolic/polyhedral.cpp
