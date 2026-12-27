@@ -29,7 +29,6 @@
 
 #pragma once
 
-#include "sdfg/options.h"
 #include "sdfg/symbolic/assumptions.h"
 #include "sdfg/symbolic/polynomials.h"
 #include "sdfg/symbolic/symbolic.h"
@@ -51,10 +50,6 @@ inline constexpr int64_t DEFAULT_BOUND_BUDGET = 50000;
 // Budget for the bound queries of delinearization (`AssumptionsBounds`). A
 // failed proof only keeps an access 1-D, and failing proofs exhaust the budget on every candidate split.
 inline constexpr int64_t DELINEARIZATION_PROOF_BUDGET = 5000;
-
-// Discoverable, threadable override for the budget above; shared by any analysis
-// or pass that constructs a BoundAnalysis.
-inline constexpr OptionKey<int64_t> BOUND_BUDGET{"symbolic.bound_budget"};
 
 /**
  * @brief Result of bounding an expression: an interval [lower, upper]

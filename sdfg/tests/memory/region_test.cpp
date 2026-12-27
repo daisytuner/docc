@@ -12,7 +12,7 @@ namespace {
 /// The elements `A[i + shift]` over a counter `i` in [0, 7], which varies.
 memory::Elements shifted(int64_t shift) {
     auto i = symbolic::symbol("i");
-    auto assumption = symbolic::Assumption::create(i, types::Scalar(types::PrimitiveType::Int64));
+    auto assumption = symbolic::Assumption::create<int64_t>(i);
     assumption.add_lower_bound(symbolic::zero());
     assumption.add_upper_bound(symbolic::integer(7));
     assumption.tight_lower_bound(symbolic::zero());

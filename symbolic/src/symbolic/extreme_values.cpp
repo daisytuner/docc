@@ -107,6 +107,25 @@ const ConstraintProjection& project_constraint(const Expression& c, const Symbol
 // BoundAnalysis implementation
 // ============================================================================
 
+// Work is shared by nested proofs and reset for each outermost query.
+namespace {
+thread_local int64_t g_bound_work = 0;
+thread_local int g_bound_depth = 0;
+// Bumped whenever the budget cuts a visit short; results computed meanwhile are not cached.
+thread_local uint64_t g_budget_hits = 0;
+
+struct BoundWorkGuard {
+    BoundWorkGuard() {
+        if (g_bound_depth++ == 0) {
+            g_bound_work = 0;
+        }
+    }
+    ~BoundWorkGuard() {
+        --g_bound_depth;
+    }
+};
+} // namespace
+
 BoundAnalysis::BoundAnalysis(
     const SymbolSet& parameters,
     const Assumptions& assumptions,
@@ -119,45 +138,23 @@ BoundAnalysis::BoundAnalysis(
 }
 
 Interval BoundAnalysis::bound(const Expression& expr) {
+    BoundWorkGuard guard;
     return visit(expr, 0);
 }
 
 Expression BoundAnalysis::lower_bound(const Expression& expr) {
+    BoundWorkGuard guard;
     return visit(expr, 0).lower;
 }
 
 Expression BoundAnalysis::upper_bound(const Expression& expr) {
+    BoundWorkGuard guard;
     return visit(expr, 0).upper;
 }
 
 // ============================================================================
 // Main dispatch
 // ============================================================================
-
-// Proof-search work budget. Some queries over deeply-nested tile nests (e.g.
-// blocked LU) trigger a large fan-out of speculative sub-proofs that ultimately
-// return "unknown"; the successful bounds resolve in far fewer steps. Capping
-// the total node visits per top-level query bails those fruitless searches early
-// with the same (conservative "unknown") result, keeping analysis time bounded.
-// Tunable via DOCC_BOUND_BUDGET for diagnostics.
-namespace {
-thread_local int64_t g_bound_work = 0;
-thread_local int g_bound_depth = 0;
-// Bumped whenever the budget cuts a visit short; results computed meanwhile are not cached.
-thread_local uint64_t g_budget_hits = 0;
-
-// Resets the work counter on the outermost top-level query only.
-struct BoundWorkGuard {
-    BoundWorkGuard() {
-        if (g_bound_depth++ == 0) {
-            g_bound_work = 0;
-        }
-    }
-    ~BoundWorkGuard() {
-        --g_bound_depth;
-    }
-};
-} // namespace
 
 Interval BoundAnalysis::visit(const Expression& expr, size_t depth) {
     if (depth > MAX_DEPTH) {

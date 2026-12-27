@@ -20,6 +20,7 @@
 #include "sdfg/structured_control_flow/while.h"
 #include "sdfg/symbolic/delinearization.h"
 #include "sdfg/symbolic/extreme_values.h"
+#include "sdfg/symbolic/options.h"
 #include "sdfg/symbolic/polynomials.h"
 #include "sdfg/types/tensor.h"
 

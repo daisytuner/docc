@@ -7,13 +7,14 @@
 #include <isl/set.h>
 #include <isl/space.h>
 #include <isl/val.h>
+
 #include <symengine/ntheory.h>
+#include <symengine/printers/codegen.h>
 
 #include <algorithm>
 #include <unordered_set>
 
-#include "sdfg/builder/sdfg_builder.h"
-#include "sdfg/codegen/language_extensions/c_language_extension.h"
+#include "sdfg/helpers/helpers.h"
 #include "sdfg/symbolic/assumptions.h"
 #include "sdfg/symbolic/extreme_values.h"
 #include "sdfg/symbolic/polyhedral.h"

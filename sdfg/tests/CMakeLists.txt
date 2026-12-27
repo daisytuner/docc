@@ -119,17 +119,6 @@ set(TEST_FILES
     structured_control_flow/return_test.cpp
     structured_control_flow/sequence_test.cpp
     structured_sdfg_test.cpp
-    symbolic/assumptions_test.cpp
-    symbolic/conjunctive_normal_form_test.cpp
-    symbolic/delinearization_test.cpp
-    symbolic/extreme_values_test.cpp
-    symbolic/integer_division_test.cpp
-    symbolic/isl_maps_test.cpp
-    symbolic/maps_test.cpp
-    symbolic/polyhedral_test.cpp
-    symbolic/polynomials_test.cpp
-    symbolic/sets_test.cpp
-    symbolic/symbolic_test.cpp
     test.cpp
     types/array_test.cpp
     types/function_test.cpp

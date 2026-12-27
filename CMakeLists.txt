@@ -95,6 +95,7 @@ if(NOT DEFINED PARENT_PROJECT_INSTALL_PREFIX)
             "Path prefix (trailing /!) for installing sdfglib artifacts. For example 'lib/docc-0.1.6/'" )
 endif()
 
+add_subdirectory(symbolic)
 add_subdirectory(sdfg)
 add_subdirectory(opt)
 add_subdirectory(rpc)

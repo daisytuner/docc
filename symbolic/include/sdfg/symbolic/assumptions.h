@@ -20,8 +20,7 @@
  * @code
  * // Create a symbol with type-based assumptions
  * auto i = symbolic::symbol("i");
- * auto int32_type = types::Scalar::create(types::PrimitiveType::Int32);
- * auto assumption = Assumption::create(i, int32_type);
+ * auto assumption = Assumption::create<int32_t>(i);
  *
  * // Add loop bounds (e.g., 0 <= i < 10)
  * assumption.add_lower_bound(symbolic::zero());
@@ -41,15 +40,19 @@
 #pragma once
 
 #include <cstddef>
+#include <cstdint>
 #include <initializer_list>
 #include <iterator>
+#include <limits>
 #include <memory>
 #include <stdexcept>
+#include <type_traits>
 #include <unordered_map>
 #include <utility>
 
+#include <symengine/constants.h>
+
 #include "sdfg/symbolic/symbolic.h"
-#include "sdfg/types/type.h"
 
 namespace sdfg {
 namespace symbolic {
@@ -280,19 +283,35 @@ public:
     /**
      * @brief Creates an assumption with bounds derived from a type
      * @param symbol The symbol to create assumption for
-     * @param type The type to derive bounds from
+     * @tparam T Integral type to derive bounds from
      * @return Assumption with bounds matching the type's range
      *
      * Creates an assumption initialized with bounds appropriate for the given type.
-     * For example, an Int32 type would set bounds to [-2^31, 2^31-1].
+     * For example, int32_t sets bounds to [-2^31, 2^31-1]. Bounds not
+     * representable by symbolic::integer are conservatively set to infinity.
      *
      * @code
      * auto i = symbolic::symbol("i");
-     * auto int32_type = types::Scalar::create(types::PrimitiveType::Int32);
-     * auto assumption = Assumption::create(i, int32_type);
+     * auto assumption = Assumption::create<int32_t>(i);
      * @endcode
      */
-    static Assumption create(const Symbol symbol, const types::IType& type);
+    template<typename T>
+        requires std::is_integral_v<T>
+    static Assumption create(const Symbol symbol) {
+        Assumption assumption(symbol);
+        if constexpr (std::numeric_limits<T>::digits > std::numeric_limits<int64_t>::digits &&
+                      std::numeric_limits<T>::is_signed) {
+            assumption.add_lower_bound(SymEngine::NegInf);
+        } else {
+            assumption.add_lower_bound(integer(static_cast<int64_t>(std::numeric_limits<T>::min())));
+        }
+        if constexpr (std::numeric_limits<T>::digits > std::numeric_limits<int64_t>::digits) {
+            assumption.add_upper_bound(SymEngine::Inf);
+        } else {
+            assumption.add_upper_bound(integer(static_cast<int64_t>(std::numeric_limits<T>::max())));
+        }
+        return assumption;
+    }
 
     enum class ReplaceResult { IdSame = 0, IdChanged };
 

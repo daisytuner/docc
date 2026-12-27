@@ -746,4 +746,34 @@ public:
 };
 
 } // namespace types
+
+namespace symbolic {
+
+/**
+ * @brief Computes the size of a type, folding scalar sizes to integer expressions.
+ * @param type The type to compute the size of
+ * @return Expression representing sizeof(type)
+ */
+Expression size_of_type(const types::IType& type);
+
+/**
+ * @brief Symbolic sizeof expression for a type whose size is not folded.
+ *
+ * The referenced type must outlive the expression.
+ */
+class SizeOfTypeFunction : public SymEngine::FunctionSymbol {
+private:
+    const types::IType& type_;
+
+public:
+    explicit SizeOfTypeFunction(const types::IType& type)
+        : FunctionSymbol("sizeof", SymEngine::vec_basic{}), type_(type) {
+    }
+
+    const types::IType& get_type() const {
+        return type_;
+    }
+};
+
+} // namespace symbolic
 } // namespace sdfg

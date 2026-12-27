@@ -7,14 +7,12 @@
 #include <regex>
 #include <string>
 
+#include "sdfg/symbolic/polynomials.h"
+
+#include <symengine/functions.h>
+#include <symengine/logic.h>
 #include <symengine/parser.h>
 #include <symengine/subs.h>
-#include "sdfg/exceptions.h"
-#include "sdfg/symbolic/polynomials.h"
-#include "sdfg/types/scalar.h"
-#include "sdfg/types/type.h"
-#include "symengine/functions.h"
-#include "symengine/logic.h"
 
 
 namespace sdfg {
@@ -22,11 +20,11 @@ namespace symbolic {
 
 Symbol symbol(const std::string& name) {
     if (name == "null") {
-        throw InvalidSDFGException("null is not a valid symbol");
+        throw std::runtime_error("null is not a valid symbol");
     } else if (name == "NULL") {
-        throw InvalidSDFGException("NULL is not a valid symbol");
+        throw std::runtime_error("NULL is not a valid symbol");
     } else if (name == "nullptr") {
-        throw InvalidSDFGException("nullptr is not a valid symbol");
+        throw std::runtime_error("nullptr is not a valid symbol");
     }
 
     return SymEngine::symbol(name);
@@ -257,14 +255,6 @@ Expression zext_i64(const Expression expr) {
 Expression trunc_i32(const Expression expr) {
     auto trunc = SymEngine::make_rcp<TruncI32Function>(expr);
     return trunc;
-}
-
-Expression size_of_type(const types::IType& type) {
-    if (auto scalar = dynamic_cast<const types::Scalar*>(&type)) {
-        return integer((types::bit_width(scalar->primitive_type()) + 7) / 8);
-    }
-    auto so = SymEngine::make_rcp<SizeOfTypeFunction>(type);
-    return so;
 }
 
 Expression dynamic_sizeof(const Symbol symbol) {

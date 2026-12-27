@@ -80,6 +80,10 @@
 
 namespace sdfg {
 
+namespace types {
+class IType;
+} // namespace types
+
 namespace builder {
 class SDFGBuilder;
 class StructuredSDFGBuilder;

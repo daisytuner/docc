@@ -15,30 +15,18 @@ const std::unique_ptr<types::Pointer> Function::CONST_POINTER_TYPE =
 Function::Function(const std::string& name, FunctionType type, const types::IType& return_type)
     : element_counter_(0), name_(name), type_(type), return_type_(return_type.clone()) {
     if (this->type_ == FunctionType_NV_GLOBAL) {
-        this->assumptions_[symbolic::threadIdx_x()] =
-            symbolic::Assumption::create(symbolic::threadIdx_x(), *NVPTX_SYMBOL_TYPE);
-        this->assumptions_[symbolic::threadIdx_y()] =
-            symbolic::Assumption::create(symbolic::threadIdx_y(), *NVPTX_SYMBOL_TYPE);
-        this->assumptions_[symbolic::threadIdx_z()] =
-            symbolic::Assumption::create(symbolic::threadIdx_z(), *NVPTX_SYMBOL_TYPE);
-        this->assumptions_[symbolic::blockIdx_x()] =
-            symbolic::Assumption::create(symbolic::blockIdx_x(), *NVPTX_SYMBOL_TYPE);
-        this->assumptions_[symbolic::blockIdx_y()] =
-            symbolic::Assumption::create(symbolic::blockIdx_y(), *NVPTX_SYMBOL_TYPE);
-        this->assumptions_[symbolic::blockIdx_z()] =
-            symbolic::Assumption::create(symbolic::blockIdx_z(), *NVPTX_SYMBOL_TYPE);
-        this->assumptions_[symbolic::blockDim_x()] =
-            symbolic::Assumption::create(symbolic::blockDim_x(), *NVPTX_SYMBOL_TYPE);
-        this->assumptions_[symbolic::blockDim_y()] =
-            symbolic::Assumption::create(symbolic::blockDim_y(), *NVPTX_SYMBOL_TYPE);
-        this->assumptions_[symbolic::blockDim_z()] =
-            symbolic::Assumption::create(symbolic::blockDim_z(), *NVPTX_SYMBOL_TYPE);
-        this->assumptions_[symbolic::gridDim_x()] =
-            symbolic::Assumption::create(symbolic::gridDim_x(), *NVPTX_SYMBOL_TYPE);
-        this->assumptions_[symbolic::gridDim_y()] =
-            symbolic::Assumption::create(symbolic::gridDim_y(), *NVPTX_SYMBOL_TYPE);
-        this->assumptions_[symbolic::gridDim_z()] =
-            symbolic::Assumption::create(symbolic::gridDim_z(), *NVPTX_SYMBOL_TYPE);
+        this->assumptions_[symbolic::threadIdx_x()] = symbolic::Assumption::create<uint32_t>(symbolic::threadIdx_x());
+        this->assumptions_[symbolic::threadIdx_y()] = symbolic::Assumption::create<uint32_t>(symbolic::threadIdx_y());
+        this->assumptions_[symbolic::threadIdx_z()] = symbolic::Assumption::create<uint32_t>(symbolic::threadIdx_z());
+        this->assumptions_[symbolic::blockIdx_x()] = symbolic::Assumption::create<uint32_t>(symbolic::blockIdx_x());
+        this->assumptions_[symbolic::blockIdx_y()] = symbolic::Assumption::create<uint32_t>(symbolic::blockIdx_y());
+        this->assumptions_[symbolic::blockIdx_z()] = symbolic::Assumption::create<uint32_t>(symbolic::blockIdx_z());
+        this->assumptions_[symbolic::blockDim_x()] = symbolic::Assumption::create<uint32_t>(symbolic::blockDim_x());
+        this->assumptions_[symbolic::blockDim_y()] = symbolic::Assumption::create<uint32_t>(symbolic::blockDim_y());
+        this->assumptions_[symbolic::blockDim_z()] = symbolic::Assumption::create<uint32_t>(symbolic::blockDim_z());
+        this->assumptions_[symbolic::gridDim_x()] = symbolic::Assumption::create<uint32_t>(symbolic::gridDim_x());
+        this->assumptions_[symbolic::gridDim_y()] = symbolic::Assumption::create<uint32_t>(symbolic::gridDim_y());
+        this->assumptions_[symbolic::gridDim_z()] = symbolic::Assumption::create<uint32_t>(symbolic::gridDim_z());
     }
 };
 

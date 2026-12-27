@@ -536,7 +536,7 @@ bool TileFusion::can_be_applied(builder::StructuredSDFGBuilder& builder, analysi
     }
     // Both maps' accesses at the iteration number k in [0, iterations - 1].
     auto k = symbolic::symbol("__tile_fusion_iteration");
-    auto iteration = symbolic::Assumption::create(k, types::Scalar(types::PrimitiveType::Int64));
+    auto iteration = symbolic::Assumption::create<int64_t>(k);
     auto last = symbolic::sub(iterations, symbolic::one());
     iteration.add_lower_bound(symbolic::zero());
     iteration.add_upper_bound(last);
