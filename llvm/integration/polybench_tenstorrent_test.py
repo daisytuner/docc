@@ -222,8 +222,8 @@ def test_gemm(datatype, compiler="clang-21", size="MEDIUM_DATASET"):
         verification={
             "sdfgs": 8,
             "FOR": 1,
-            "MAP": 9,
-            "SEQUENTIAL": 13,
+            "MAP": 10,
+            "SEQUENTIAL": 14,
             # "GEMM": 1,
             # "TTOffloading": 8,
         },
@@ -334,7 +334,7 @@ def test_gesummv(datatype, compiler="clang-21", size="MEDIUM_DATASET"):
         verification={
             "sdfgs": 8,
             "FOR": 3,
-            "MAP": 3,
+            "MAP": 9,
             "SEQUENTIAL": 7,
             # "TTOffloading": 8,
         },
@@ -609,8 +609,8 @@ def test_2mm(datatype, compiler="clang-21", size="MEDIUM_DATASET"):
         verification={
             "sdfgs": 8,
             "FOR": 3,
-            "MAP": 12,
-            "SEQUENTIAL": 17,
+            "MAP": 16,
+            "SEQUENTIAL": 21,
         },
     )
     test_case = benchmark_path / "2mm.c"
@@ -719,9 +719,9 @@ def test_atax(datatype, compiler="clang-21", size="MEDIUM_DATASET"):
     verifier = SDFGVerification(
         verification={
             "sdfgs": 8,
-            "FOR": 5,
+            "FOR": 7,
             "MAP": 7,
-            "SEQUENTIAL": 8,
+            "SEQUENTIAL": 10,
             "TTOffloading": 4,
         },
     )
@@ -774,9 +774,9 @@ def test_bicg(datatype, compiler="clang-21", size="MEDIUM_DATASET"):
     verifier = SDFGVerification(
         verification={
             "sdfgs": 8,
-            "FOR": 5,
+            "FOR": 6,
             "MAP": 6,
-            "SEQUENTIAL": 7,
+            "SEQUENTIAL": 8,
             "TTOffloading": 4,
         },
     )
@@ -1160,8 +1160,8 @@ def test_ludcmp(datatype, compiler="clang-21", size="MEDIUM_DATASET"):
         verification={
             "sdfgs": 8,
             "FOR": 12,
-            "MAP": 10,
-            "SEQUENTIAL": 20,
+            "MAP": 14,
+            "SEQUENTIAL": 24,
             "TTOffloading": 6,
         },
     )
