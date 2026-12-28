@@ -86,6 +86,8 @@ class EinsumResult {
     bool direct_;
     std::string buffer_;
     bool local_buffer_ = false;
+    /// A result without dims, as a total, is buffered in a scalar, which tensors of no dims address.
+    bool scalar_buffer_ = false;
 
 public:
     EinsumResult(

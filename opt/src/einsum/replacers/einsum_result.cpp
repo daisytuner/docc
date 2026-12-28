@@ -155,6 +155,11 @@ EinsumResult::EinsumResult(
     }
     types::Scalar scalar(element_);
     buffer_ = builder_.find_new_name("_einsum_result");
+    if (layout_y_.shape().empty()) {
+        scalar_buffer_ = true;
+        builder_.add_container(buffer_, scalar);
+        return;
+    }
     auto elements = layout_y_.total_elements();
     // A single element lives on the stack, as the sum of a dot product.
     if (symbolic::eq(elements, symbolic::one())) {
@@ -233,7 +238,8 @@ void EinsumResult::finish() {
             return out;
         };
 
-        Value value = local_buffer_
+        Value value = scalar_buffer_ ? Value{&builder_.add_access(block, buffer_, debug_info), {}, element.clone()}
+                      : local_buffer_
                           ? Value{&builder_.add_access(block, buffer_, debug_info), {symbolic::zero()}, local.clone()}
                           : Value{
                                 &builder_.add_access(block, buffer_, debug_info),
@@ -274,7 +280,7 @@ void EinsumResult::finish() {
             block, store, "_out", builder_.add_access(block, result, debug_info), y_subset, y_type, debug_info
         );
 
-        if (!local_buffer_) {
+        if (!local_buffer_ && !scalar_buffer_) {
             stdlib::add_free_block(builder_, sequence_, buffer_, pointer, debug_info);
         }
     }

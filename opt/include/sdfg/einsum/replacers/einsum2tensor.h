@@ -11,8 +11,8 @@ namespace sdfg::einsum {
 /**
  * @brief Replaces a sum over one operand, `Y[i] += X[i, j]`, with a SumNode.
  *
- * Every dim indexes X; those that do not index Y are summed, at least one. The sum keeps the summed dims as extent 1,
- * so Y's layout lists its dims first and the summed ones after. Y and X share their element type; scalar factors
+ * Every dim indexes X; those that do not index Y are summed, at least one, and drop out of Y: X lists Y's dims first
+ * and the summed ones after, and a total is a scalar. Y and X share their element type; scalar factors
  * scale the sum (EinsumResult).
  */
 class Einsum2Sum : public EinsumReplacer {

@@ -70,18 +70,15 @@ std::optional<SumAnalysis> analyze_sum(const EinsumCluster& cluster) {
     }
     analysis.dims = kept;
     analysis.dims.insert(analysis.dims.end(), summed.begin(), summed.end());
-    std::vector<int> y_dims = kept;
-    symbolic::MultiExpression y_shape(kept_extents.begin(), kept_extents.end());
     for (size_t p = 0; p < analysis.dims.size(); ++p) {
         analysis.shape.push_back(extent(cluster.dims[analysis.dims[p]]));
         if (p >= kept.size()) {
             analysis.axes.push_back(static_cast<int64_t>(p));
-            y_dims.push_back(-1);
-            y_shape.push_back(symbolic::one());
         }
     }
     analysis.layout_x = dims_layout(x, analysis.dims, analysis.shape);
-    analysis.layout_y = dims_layout(y, y_dims, y_shape);
+    // The summed dims drop out of Y: a total is a scalar, no loop of one iteration around it.
+    analysis.layout_y = dims_layout(y, kept, symbolic::MultiExpression(kept_extents.begin(), kept_extents.end()));
     return analysis;
 }
 
@@ -155,7 +152,7 @@ ReplaceOutcome Einsum2Sum::replace(EinsumReplacementContext& context, const Eins
 
     auto& block = builder.add_block(sequence, debug_info);
     auto& sum =
-        builder.add_library_node<math::tensor::SumNode>(block, debug_info, analysis->shape, analysis->axes, true);
+        builder.add_library_node<math::tensor::SumNode>(block, debug_info, analysis->shape, analysis->axes, false);
     types::Scalar element(analysis->type);
     builder.add_computational_memlet(
         block,
