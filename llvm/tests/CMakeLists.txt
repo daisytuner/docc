@@ -17,12 +17,12 @@ set(TEST_FILES
     test.cpp
 )
 
-# Now simply link against gtest or gtest_main as needed. Eg
+# Link against gtest (not gtest_main) because test.cpp already provides a main method
 add_executable(docc_llvm_pass_test ${TEST_FILES})
 target_include_directories(docc_llvm_pass_test PRIVATE ./)
 # The frontend's passes run under a PassBuilder of the test's own, as under clang.
 llvm_map_components_to_libnames(LLVM_PASSES_LIBS passes)
-target_link_libraries(docc_llvm_pass_test gtest_main docc_llvm_pass_internal docc_test_support ${LLVM_PASSES_LIBS})
+target_link_libraries(docc_llvm_pass_test gtest docc_llvm_pass_internal docc_test_support ${LLVM_PASSES_LIBS})
 
 if(SDFG_ENABLE_COVERAGE)
 target_compile_options(docc_llvm_pass_test PRIVATE

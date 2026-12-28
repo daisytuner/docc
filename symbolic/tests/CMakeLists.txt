@@ -26,10 +26,10 @@ set(TEST_FILES
     test.cpp
 )
 
-# Now simply link against gtest or gtest_main as needed. Eg
+# Link against gtest (not gtest_main) because test.cpp already provides a main method
 add_executable(docc-symbolic_test ${TEST_FILES})
 target_include_directories(docc-symbolic_test PRIVATE ./)
-target_link_libraries(docc-symbolic_test gtest_main docc::symbolic)
+target_link_libraries(docc-symbolic_test gtest docc::symbolic)
 if(DOCC_TESTS_ENABLE_DUMP)
     target_compile_definitions(docc-symbolic_test PRIVATE
         DOCC_TESTS_ENABLE_DUMP

@@ -15,10 +15,10 @@ set(TEST_FILES
     test.cpp
 )
 
-# Now simply link against gtest or gtest_main as needed. Eg
+# Link against gtest (not gtest_main) because test.cpp already provides a main method
 add_executable(docc-target-omp_test ${TEST_FILES})
 target_include_directories(docc-target-omp_test PRIVATE ./)
-target_link_libraries(docc-target-omp_test gtest_main docc::target::omp)
+target_link_libraries(docc-target-omp_test gtest docc::target::omp)
 if(SDFG_ENABLE_COVERAGE)
   target_compile_options(docc-target-omp_test PRIVATE
     -fprofile-instr-generate

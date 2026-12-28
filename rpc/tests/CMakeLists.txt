@@ -12,10 +12,10 @@ set(TEST_FILES
     test.cpp
 )
 
-# Now simply link against gtest or gtest_main as needed. Eg
+# Link against gtest (not gtest_main) because test.cpp/test_daisytuner_rpc.cpp already provides a main method
 add_executable(sdfgrpc_test ${TEST_FILES})
 target_include_directories(sdfgrpc_test PRIVATE ./ ${CMAKE_CURRENT_SOURCE_DIR}/../../opt/tests)
-target_link_libraries(sdfgrpc_test gtest_main sdfgrpc)
+target_link_libraries(sdfgrpc_test gtest sdfgrpc)
 
 # Daisytuner RPC tests (polybench transfer tuning regression tests)
 set(DAISYTUNER_RPC_TEST_FILES
@@ -25,7 +25,7 @@ set(DAISYTUNER_RPC_TEST_FILES
 
 add_executable(sdfgrpc_daisytuner_rpc_test ${DAISYTUNER_RPC_TEST_FILES})
 target_include_directories(sdfgrpc_daisytuner_rpc_test PRIVATE ./ ${CMAKE_CURRENT_SOURCE_DIR}/../../opt/tests)
-target_link_libraries(sdfgrpc_daisytuner_rpc_test gtest_main sdfgrpc)
+target_link_libraries(sdfgrpc_daisytuner_rpc_test gtest sdfgrpc)
 if(SDFG_ENABLE_COVERAGE)
   target_compile_options(sdfgrpc_test PRIVATE
     -fprofile-instr-generate

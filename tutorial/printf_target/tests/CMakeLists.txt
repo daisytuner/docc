@@ -13,10 +13,11 @@ set(TEST_FILES
     test_main.cpp
 )
 
+# Link against gtest (not gtest_main) because test_main.cpp already provides a main method
 add_executable(printf_target_test ${TEST_FILES})
 target_include_directories(printf_target_test PRIVATE ./)
 target_link_libraries(printf_target_test
-    gtest_main
+    gtest
     sdfg::tutorial_printf_target
     sdfg::opt
 )
