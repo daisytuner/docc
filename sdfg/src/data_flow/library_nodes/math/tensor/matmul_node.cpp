@@ -4,6 +4,7 @@
 
 #include "sdfg/builder/structured_sdfg_builder.h"
 #include "sdfg/data_flow/library_nodes/math/blas/blas_node.h"
+#include "sdfg/data_flow/library_nodes/math/blas/dot_node.h"
 #include "sdfg/data_flow/library_nodes/math/blas/gemm_node.h"
 #include "sdfg/data_flow/library_nodes/stdlib/free.h"
 #include "sdfg/data_flow/library_nodes/stdlib/malloc.h"
@@ -920,12 +921,10 @@ passes::LibNodeExpander::ExpandOutcome MatMulBlasExpander::handle_expand(
         return context.unable();
     }
 
-    if (!symbolic::is_false(node.accumulate())) {
+    // A condition chooses between overwriting and accumulating at run time, which no single BLAS call does.
+    if (!symbolic::is_false(node.accumulate()) && !symbolic::is_true(node.accumulate())) {
         return context.unable();
     }
-
-    auto& parent = static_cast<structured_control_flow::Sequence&>(*block.get_parent());
-    int index = parent.index(block);
 
     // Determine BLAS precision from primitive type
     auto prim_type = node.uniform_quantization(dataflow);
@@ -959,253 +958,218 @@ passes::LibNodeExpander::ExpandOutcome MatMulBlasExpander::handle_expand(
             return context.unable();
     };
 
-    if (!node.layout_y().is_last_dims_expressible_as_row_major()) {
+    // A matrix BLAS reads: its last two dims, the inner one contiguous unless transposed, rows a leading dim apart.
+    struct BlasMatrix {
+        blas::BLAS_Transpose trans;
+        symbolic::Expression ld;
+    };
+    auto at_least = [](const symbolic::Expression& ld, const symbolic::Expression& extent) {
+        auto slack = symbolic::expand(symbolic::sub(ld, extent));
+        return symbolic::eq(slack, symbolic::zero()) ||
+               (SymEngine::is_a<SymEngine::Integer>(*slack) &&
+                !SymEngine::rcp_static_cast<const SymEngine::Integer>(slack)->is_negative());
+    };
+    auto blas_matrix = [&](const TensorLayout& layout) -> std::optional<BlasMatrix> {
+        if (layout.dims() < 2) {
+            return std::nullopt;
+        }
+        auto rows = layout.get_dim(layout.dims() - 2), columns = layout.get_dim(layout.dims() - 1);
+        auto row_stride = layout.get_stride(layout.dims() - 2), column_stride = layout.get_stride(layout.dims() - 1);
+        symbolic::Expression one = symbolic::one();
+        // A single column or row is a vector: only the stride along it matters.
+        if (symbolic::eq(columns, one)) {
+            return BlasMatrix{blas::BLAS_Transpose::No, symbolic::eq(rows, one) ? one : row_stride};
+        }
+        if (symbolic::eq(rows, one)) {
+            if (symbolic::eq(column_stride, one)) {
+                return BlasMatrix{blas::BLAS_Transpose::No, columns};
+            }
+            return BlasMatrix{blas::BLAS_Transpose::Trans, column_stride};
+        }
+        if (symbolic::eq(column_stride, one) && at_least(row_stride, columns)) {
+            return BlasMatrix{blas::BLAS_Transpose::No, row_stride};
+        }
+        if (symbolic::eq(row_stride, one) && at_least(column_stride, rows)) {
+            return BlasMatrix{blas::BLAS_Transpose::Trans, column_stride};
+        }
+        return std::nullopt;
+    };
+    auto a_matrix = blas_matrix(node.layout_a());
+    auto b_matrix = blas_matrix(node.layout_b());
+    auto y_matrix = blas_matrix(node.layout_y());
+    if (!a_matrix || !b_matrix || !y_matrix || y_matrix->trans != blas::BLAS_Transpose::No) {
         DEBUG_PRINTLN(
             "MatMulBlasExpander: Matmul #" << node.element_id()
-                                           << " uses a custom result layout, that does not fulfill GEMM requirements"
+                                           << " has a layout BLAS cannot address: " << node.layout_a().toStr() << ", "
+                                           << node.layout_b().toStr() << ", " << node.layout_y().toStr()
         );
         return context.unable();
     }
-
-    // Check if A and B have basic strides and whether they are transposed in the last dimension
-    blas::BLAS_Transpose trans_a, trans_b;
-    if (node.layout_a().has_linear_accesses_no_padding()) {
-        trans_a = blas::BLAS_Transpose::No;
-    } else if (node.layout_a().has_transposed_strides_no_padding()) {
-        trans_a = blas::BLAS_Transpose::Trans;
-    } else {
-        DEBUG_PRINTLN("MatMulBlasExpander: A must be in c-order but got: " + node.layout_a().toStr());
+    size_t batch_dims = node.layout_y().dims() - 2;
+    if (node.layout_a().dims() - 2 > batch_dims || node.layout_b().dims() - 2 > batch_dims) {
         return context.unable();
     }
-    if (node.layout_b().has_linear_accesses_no_padding()) {
-        trans_b = blas::BLAS_Transpose::No;
-    } else if (node.layout_b().has_transposed_strides_no_padding()) {
-        trans_b = blas::BLAS_Transpose::Trans;
-    } else {
-        DEBUG_PRINTLN("MatMulBlasExpander: B must be in c-order but got: " + node.layout_b().toStr());
-        return context.unable();
-    }
+    const bool accumulate = symbolic::is_true(node.accumulate());
+    // A single row times a single column is a dot product.
+    const bool dot = symbolic::eq(node.m(), symbolic::one()) && symbolic::eq(node.n(), symbolic::one());
 
     auto standalone =
         context.replacement_requires_access_nodes({Dir::IndirectReadWrite, Dir::IndirectRead, Dir::IndirectRead});
-
-    if (standalone) {
-        auto& builder = standalone->builder();
-
-        // Add new graph after the current block
-        auto& new_sequence = standalone->replace_with_sequence();
-
-        // Create maps for batch dimensions and M, N dimensions
-        structured_control_flow::Sequence* last_scope = &new_sequence;
-        structured_control_flow::Map* last_map = nullptr;
-        symbolic::MultiExpression batch_vars;
-
-        // Compute batch dimensions (all except last 2)
-        size_t batch_dims_a = node.layout_a().dims() - 2;
-        size_t batch_dims_b = node.layout_b().dims() - 2;
-        size_t max_batch_dims = std::max(batch_dims_a, batch_dims_b);
-
-        // Create maps for batch dimensions (using broadcasting)
-        for (size_t i = 0; i < max_batch_dims; ++i) {
-            // Determine the bound for this batch dimension (max of A and B for broadcasting)
-            symbolic::Expression bound;
-            size_t a_idx = batch_dims_a >= (max_batch_dims - i) ? i - (max_batch_dims - batch_dims_a) : SIZE_MAX;
-            size_t b_idx = batch_dims_b >= (max_batch_dims - i) ? i - (max_batch_dims - batch_dims_b) : SIZE_MAX;
-
-            if (a_idx != SIZE_MAX && b_idx != SIZE_MAX) {
-                // Both have this dimension - they should be equal or one should be 1 (broadcasting)
-                bound = node.layout_a().get_dim(a_idx); // Assume they match or broadcasting is handled
-            } else if (a_idx != SIZE_MAX) {
-                bound = node.layout_a().get_dim(a_idx);
-            } else {
-                bound = node.layout_b().get_dim(b_idx);
-            }
-
-            std::string indvar_str = builder.find_new_name("_b");
-            builder.add_container(indvar_str, types::Scalar(TensorLayout::get_tensor_indvar_type_for_shape({bound})));
-
-            auto indvar = symbolic::symbol(indvar_str);
-            auto init = symbolic::zero();
-            auto update = symbolic::add(indvar, symbolic::one());
-
-            auto condition = symbolic::Lt(indvar, bound);
-            last_map = &builder.add_map(
-                *last_scope,
-                indvar,
-                condition,
-                init,
-                update,
-                structured_control_flow::ScheduleType_Sequential::create(),
-                block.debug_info()
-            );
-            last_scope = &last_map->root();
-            batch_vars.push_back(indvar);
-        }
-
-        auto& ref_block = builder.add_block(*last_scope, {}, block.debug_info());
-
-        auto scalar_type = types::Scalar(prim_type.value());
-
-        // Compute offsets for this batch iteration
-        // For A: base_offset_a = offset_a + sum_i(batch_idx_i * batch_stride_a_i)
-        symbolic::Expression a_batch_offset = node.layout_a().offset();
-        for (size_t i = 0; i < batch_dims_a; ++i) {
-            size_t batch_idx = max_batch_dims - batch_dims_a + i;
-            a_batch_offset =
-                symbolic::add(a_batch_offset, symbolic::mul(batch_vars[batch_idx], node.layout_a().get_stride(i)));
-        }
-
-        // For B: base_offset_b = offset_b + sum_i(batch_idx_i * batch_stride_b_i)
-        symbolic::Expression b_batch_offset = node.layout_b().offset();
-        for (size_t i = 0; i < batch_dims_b; ++i) {
-            size_t batch_idx = max_batch_dims - batch_dims_b + i;
-            b_batch_offset =
-                symbolic::add(b_batch_offset, symbolic::mul(batch_vars[batch_idx], node.layout_b().get_stride(i)));
-        }
-
-        // Compute output batch offset (same as batch_vars pattern for Y)
-        symbolic::Expression c_batch_offset = symbolic::integer(0);
-        for (size_t i = 0; i < batch_vars.size(); ++i) {
-            // Output has shape [batch..., M, N] with row-major strides
-            // Stride for batch dim i is: M * N * product of remaining batch dims
-            symbolic::Expression c_stride = symbolic::mul(node.m(), node.n());
-            for (size_t j = i + 1; j < batch_vars.size(); ++j) {
-                // Multiply by subsequent batch dimensions
-                if (j < batch_dims_a) {
-                    c_stride = symbolic::mul(c_stride, node.layout_a().get_dim(j));
-                } else if (j - batch_dims_a < batch_dims_b) {
-                    c_stride = symbolic::mul(c_stride, node.layout_b().get_dim(j - batch_dims_a));
-                }
-            }
-            c_batch_offset = symbolic::add(c_batch_offset, symbolic::mul(batch_vars[i], c_stride));
-        }
-
-        // Create input access nodes
-        auto& a_access = standalone->add_scalar_input_access(ref_block, MatMulNode::A_INPUT_IDX);
-        auto& b_access = standalone->add_scalar_input_access(ref_block, MatMulNode::B_INPUT_IDX);
-        auto& c_access_in = standalone->add_indirect_read_access(ref_block, MatMulNode::Y_INPUT_IDX);
-
-        auto copy_name_a = a_access.data();
-        auto copy_name_b = b_access.data();
-        auto output_name = c_access_in.data();
-
-        std::string ref_name_a = builder.find_new_name(copy_name_a + "_ref");
-        builder.add_container(ref_name_a, types::Pointer(types::Scalar(types::PrimitiveType::Void)));
-        auto& a_access_ref = builder.add_access(ref_block, ref_name_a, node.debug_info());
-        std::string ref_name_b = builder.find_new_name(copy_name_b + "_ref");
-        builder.add_container(ref_name_b, types::Pointer(types::Scalar(types::PrimitiveType::Void)));
-        auto& b_access_ref = builder.add_access(ref_block, ref_name_b, node.debug_info());
-        std::string ref_name_c = builder.find_new_name(output_name + "_ref");
-        builder.add_container(ref_name_c, types::Pointer(types::Scalar(types::PrimitiveType::Void)));
-        auto& c_access_ref_in = builder.add_access(ref_block, ref_name_c, node.debug_info());
-
-        builder.add_reference_memlet(
-            ref_block, a_access, a_access_ref, {a_batch_offset}, ::sdfg::types::Pointer(scalar_type), node.debug_info()
-        );
-        builder.add_reference_memlet(
-            ref_block, b_access, b_access_ref, {b_batch_offset}, ::sdfg::types::Pointer(scalar_type), node.debug_info()
-        );
-        builder.add_reference_memlet(
-            ref_block,
-            c_access_in,
-            c_access_ref_in,
-            {c_batch_offset},
-            ::sdfg::types::Pointer(scalar_type),
-            node.debug_info()
-        );
-
-        // Create block with GEMM library node
-        auto& gemm_block = builder.add_block(*last_scope, {}, node.debug_info());
-
-        // Leading dimensions: stride of the row dimension (second-to-last dim)
-        symbolic::Expression lda, ldb;
-        if (trans_a == blas::BLAS_Transpose::No) {
-            // For row-major A [m * k] -> lda = k
-            lda = node.layout_a().get_stride_innermost(1);
-        } else {
-            // For row-major A [m * k] -> lda = m
-            lda = node.layout_a().get_stride_innermost(0);
-        }
-        if (trans_b == blas::BLAS_Transpose::No) {
-            // For row-major B [k * n] -> ldb = n
-            ldb = node.layout_b().get_stride_innermost(1);
-        } else {
-            // For row-major B [k * n] -> ldb = k
-            ldb = node.layout_b().get_stride_innermost(0);
-        }
-        // For row-major C [m * n] -> ldc = n
-        auto ldc = node.n();
-
-        // Add GEMM node: C = alpha * A * B + beta * C
-        // With alpha = 1.0, beta = 0.0: C = A * B
-        auto& gemm_node = builder.add_library_node<blas::GEMMNode>(
-            gemm_block,
-            node.debug_info(),
-            blas::ImplementationType_BLAS,
-            precision,
-            blas::BLAS_Layout::RowMajor,
-            trans_a,
-            trans_b,
-            node.m(),
-            node.n(),
-            node.k(),
-            lda,
-            ldb,
-            ldc
-        );
-
-        auto& a_access_ref_in_gemm = builder.add_access(gemm_block, ref_name_a, node.debug_info());
-        auto& b_access_ref_in_gemm = builder.add_access(gemm_block, ref_name_b, node.debug_info());
-        auto& c_access_ref_in_gemm = builder.add_access(gemm_block, ref_name_c, node.debug_info());
-
-        // Create alpha and beta constants
-        auto& alpha_const = builder.add_constant(gemm_block, "1.0", scalar_type, node.debug_info());
-        auto& beta_const = builder.add_constant(gemm_block, "0.0", scalar_type, node.debug_info());
-
-        // Connect memlets with batch offsets
-        // Input A with offset
-        builder.add_computational_memlet(
-            gemm_block,
-            a_access_ref_in_gemm,
-            gemm_node,
-            "__A",
-            {},
-            ::sdfg::types::Pointer(scalar_type),
-            node.debug_info()
-        );
-        // Input B with offset
-        builder.add_computational_memlet(
-            gemm_block,
-            b_access_ref_in_gemm,
-            gemm_node,
-            "__B",
-            {},
-            ::sdfg::types::Pointer(scalar_type),
-            node.debug_info()
-        );
-        // Input C (for beta * C, but beta=0 so just needs to be connected)
-        builder.add_computational_memlet(
-            gemm_block,
-            c_access_ref_in_gemm,
-            gemm_node,
-            "__C",
-            {},
-            ::sdfg::types::Pointer(scalar_type),
-            node.debug_info()
-        );
-        // Alpha constant
-        builder
-            .add_computational_memlet(gemm_block, alpha_const, gemm_node, "__alpha", {}, scalar_type, node.debug_info());
-        // Beta constant
-        builder
-            .add_computational_memlet(gemm_block, beta_const, gemm_node, "__beta", {}, scalar_type, node.debug_info());
-
-        return standalone->successfully_expanded();
-    } else {
+    if (!standalone) {
         // lib node was not "standalone" in its block (all inputs and outputs come from access nodes solely used with
         // this libnode) or could not be transformed into a form that can be used as if
         return context.unable();
     }
+    auto& builder = standalone->builder();
+    auto& new_sequence = standalone->replace_with_sequence();
+
+    // One map per batch dim of Y; operands with fewer batch dims align to the innermost ones.
+    structured_control_flow::Sequence* scope = &new_sequence;
+    symbolic::MultiExpression batch_vars;
+    for (size_t i = 0; i < batch_dims; ++i) {
+        auto bound = node.layout_y().get_dim(i);
+        auto indvar = symbolic::symbol(builder.find_new_name("_b"));
+        builder
+            .add_container(indvar->get_name(), types::Scalar(TensorLayout::get_tensor_indvar_type_for_shape({bound})));
+        scope = &builder
+                     .add_map(
+                         *scope,
+                         indvar,
+                         symbolic::Lt(indvar, bound),
+                         symbolic::zero(),
+                         symbolic::add(indvar, symbolic::one()),
+                         structured_control_flow::ScheduleType_Sequential::create(),
+                         block.debug_info()
+                     )
+                     .root();
+        batch_vars.push_back(indvar);
+    }
+    // The first element of an operand's matrix in this batch; a batch dim of extent 1 broadcasts.
+    auto batch_offset = [&](const TensorLayout& layout) {
+        size_t dims = layout.dims() - 2;
+        symbolic::Expression offset = layout.offset();
+        for (size_t i = 0; i < dims; ++i) {
+            if (!symbolic::eq(layout.get_dim(i), symbolic::one())) {
+                offset = symbolic::add(offset, symbolic::mul(batch_vars[batch_dims - dims + i], layout.get_stride(i)));
+            }
+        }
+        return offset;
+    };
+
+    auto scalar_type = types::Scalar(prim_type.value());
+    types::Pointer pointer_type(scalar_type);
+    auto& ref_block = builder.add_block(*scope, {}, block.debug_info());
+    auto reference = [&](data_flow::AccessNode& access, const TensorLayout& layout) {
+        auto name = builder.find_new_name(access.data() + "_ref");
+        builder.add_container(name, types::Pointer(types::Scalar(types::PrimitiveType::Void)));
+        auto& ref = builder.add_access(ref_block, name, node.debug_info());
+        builder.add_reference_memlet(ref_block, access, ref, {batch_offset(layout)}, pointer_type, node.debug_info());
+        return name;
+    };
+    auto ref_a = reference(standalone->add_scalar_input_access(ref_block, MatMulNode::A_INPUT_IDX), node.layout_a());
+    auto ref_b = reference(standalone->add_scalar_input_access(ref_block, MatMulNode::B_INPUT_IDX), node.layout_b());
+    auto ref_y = reference(standalone->add_indirect_read_access(ref_block, MatMulNode::Y_INPUT_IDX), node.layout_y());
+
+    auto& call_block = builder.add_block(*scope, {}, node.debug_info());
+    auto operand = [&](const std::string& ref, data_flow::LibraryNode& call, const std::string& connector) {
+        builder.add_computational_memlet(
+            call_block,
+            builder.add_access(call_block, ref, node.debug_info()),
+            call,
+            connector,
+            {},
+            pointer_type,
+            node.debug_info()
+        );
+    };
+
+    if (dot) {
+        // Along K, A is a row and B a column.
+        auto k_stride = [](const TensorLayout& layout, size_t dim) {
+            return layout.get_stride(layout.dims() - 2 + dim);
+        };
+        auto& dot_node = builder.add_library_node<blas::DotNode>(
+            call_block,
+            node.debug_info(),
+            blas::ImplementationType_BLAS,
+            precision,
+            node.k(),
+            k_stride(node.layout_a(), 1),
+            k_stride(node.layout_b(), 0)
+        );
+        operand(ref_a, dot_node, "__x");
+        operand(ref_b, dot_node, "__y");
+        auto result = builder.find_new_name("_dot");
+        builder.add_container(result, scalar_type);
+        builder.add_computational_memlet(
+            call_block,
+            dot_node,
+            "__out",
+            builder.add_access(call_block, result, node.debug_info()),
+            {},
+            scalar_type,
+            node.debug_info()
+        );
+
+        // Y = dot, or Y += dot
+        auto& store_block = builder.add_block(*scope, {}, node.debug_info());
+        auto& sum = builder.add_access(store_block, result, node.debug_info());
+        auto& store =
+            accumulate
+                ? builder.add_tasklet(
+                      store_block, data_flow::TaskletCode::fp_add, "_out", {"_in1", "_in2"}, node.debug_info()
+                  )
+                : builder.add_tasklet(store_block, data_flow::TaskletCode::assign, "_out", {"_in"}, node.debug_info());
+        builder.add_computational_memlet(
+            store_block, sum, store, accumulate ? "_in1" : "_in", {}, scalar_type, node.debug_info()
+        );
+        if (accumulate) {
+            builder.add_computational_memlet(
+                store_block,
+                builder.add_access(store_block, ref_y, node.debug_info()),
+                store,
+                "_in2",
+                {symbolic::zero()},
+                pointer_type,
+                node.debug_info()
+            );
+        }
+        builder.add_computational_memlet(
+            store_block,
+            store,
+            "_out",
+            builder.add_access(store_block, ref_y, node.debug_info()),
+            {symbolic::zero()},
+            pointer_type,
+            node.debug_info()
+        );
+        return standalone->successfully_expanded();
+    }
+
+    // C = A B, or C += A B
+    auto& gemm_node = builder.add_library_node<blas::GEMMNode>(
+        call_block,
+        node.debug_info(),
+        blas::ImplementationType_BLAS,
+        precision,
+        blas::BLAS_Layout::RowMajor,
+        a_matrix->trans,
+        b_matrix->trans,
+        node.m(),
+        node.n(),
+        node.k(),
+        a_matrix->ld,
+        b_matrix->ld,
+        y_matrix->ld
+    );
+    operand(ref_a, gemm_node, "__A");
+    operand(ref_b, gemm_node, "__B");
+    operand(ref_y, gemm_node, "__C");
+    auto& alpha = builder.add_constant(call_block, "1.0", scalar_type, node.debug_info());
+    auto& beta = builder.add_constant(call_block, accumulate ? "1.0" : "0.0", scalar_type, node.debug_info());
+    builder.add_computational_memlet(call_block, alpha, gemm_node, "__alpha", {}, scalar_type, node.debug_info());
+    builder.add_computational_memlet(call_block, beta, gemm_node, "__beta", {}, scalar_type, node.debug_info());
+    return standalone->successfully_expanded();
 }
 
 

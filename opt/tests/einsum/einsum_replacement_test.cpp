@@ -3,8 +3,14 @@
 
 #include <gtest/gtest.h>
 
+#include <random>
+#include <vector>
+
+#include "compile_and_load.h"
 #include "sdfg/analysis/analysis.h"
 #include "sdfg/builder/structured_sdfg_builder.h"
+#include "sdfg/data_flow/library_nodes/math/blas/dot_node.h"
+#include "sdfg/data_flow/library_nodes/math/blas/gemm_node.h"
 #include "sdfg/data_flow/library_nodes/math/tensor/matmul_node.h"
 #include "sdfg/einsum/einsum_detection.h"
 #include "sdfg/einsum/passes/einsum_passes.h"
@@ -295,14 +301,13 @@ TEST(Einsum2MatMulTest, ClusterPassKeepsWidenedLoops) {
 namespace {
 
 /// `for (name < bound)...: y[y_idx] += a[a_idx] * b[b_idx]` over the loops in order, with a, b and y declared by the
-/// caller; analyzes its single cluster.
-bool analyze_contraction(
+/// caller.
+void add_contraction(
     builder::StructuredSDFGBuilder& builder,
     const std::vector<std::pair<std::string, symbolic::Expression>>& loops,
     const data_flow::Subset& a_idx,
     const data_flow::Subset& b_idx,
-    const data_flow::Subset& y_idx,
-    einsum::Einsum2MatMul::MatMulAnalysis& analysis
+    const data_flow::Subset& y_idx
 ) {
     auto* scope = &builder.subject().root();
     for (auto& [name, bound] : loops) {
@@ -319,7 +324,18 @@ bool analyze_contraction(
     builder.add_computational_memlet(block, builder.add_access(block, "b"), fma, "_in2", b_idx);
     builder.add_computational_memlet(block, builder.add_access(block, "y"), fma, "_in3", y_idx);
     builder.add_computational_memlet(block, fma, "_out", builder.add_access(block, "y"), y_idx);
+}
 
+/// add_contraction, then analyzes its single cluster.
+bool analyze_contraction(
+    builder::StructuredSDFGBuilder& builder,
+    const std::vector<std::pair<std::string, symbolic::Expression>>& loops,
+    const data_flow::Subset& a_idx,
+    const data_flow::Subset& b_idx,
+    const data_flow::Subset& y_idx,
+    einsum::Einsum2MatMul::MatMulAnalysis& analysis
+) {
+    add_contraction(builder, loops, a_idx, b_idx, y_idx);
     einsum::EinsumDetection detection;
     if (detection.run(builder.subject().root()) != 1) {
         return false;
@@ -498,4 +514,133 @@ TEST(Einsum2MatMulTest, TwoDimsOfOneRoleAreNoMatMul) {
         {ij},
         analysis
     ));
+}
+
+namespace {
+
+using Kernel = void (*)(double*, double*, double*);
+
+/// Lifts the single contraction of @p builder's SDFG into a MatMul, expands that for BLAS into a node of type
+/// @p Call and loads the result.
+template<typename Call>
+Kernel lift_to_blas(builder::StructuredSDFGBuilder& builder) {
+    auto& root = builder.subject().root();
+    einsum::EinsumDetection detection;
+    EXPECT_EQ(detection.run(root), 1);
+    EXPECT_TRUE(einsum::replace_einsum_cluster(builder, *detection.einsums().at(0), einsum::Einsum2MatMul()).applied);
+    auto* matmul = find_matmul(root);
+    EXPECT_TRUE(matmul);
+    if (!matmul) {
+        return nullptr;
+    }
+    analysis::AnalysisManager analysis_manager(builder.subject());
+    auto& block = static_cast<structured_control_flow::Block&>(*matmul->get_parent().get_parent());
+    EXPECT_TRUE(
+        passes::expansion::expand_single_node(builder, analysis_manager, block, *matmul, math::tensor::MatMulBlasExpander())
+            .expanded
+    );
+    bool called = false;
+    visitor::for_each_block(root, [&](structured_control_flow::Block& block) {
+        for (auto* node : block.dataflow().library_nodes()) {
+            called |= dynamic_cast<Call*>(node) != nullptr;
+        }
+    });
+    EXPECT_TRUE(called);
+    return reinterpret_cast<Kernel>(test::compile_and_load(builder, test::blas_link_flags));
+}
+
+std::vector<double> random_values(size_t count, unsigned seed) {
+    std::mt19937 generator(seed);
+    std::uniform_real_distribution<double> distribution(-1.0, 1.0);
+    std::vector<double> values(count);
+    for (auto& value : values) {
+        value = distribution(generator);
+    }
+    return values;
+}
+
+void expect_near(const std::vector<double>& actual, const std::vector<double>& expected) {
+    ASSERT_EQ(actual.size(), expected.size());
+    for (size_t i = 0; i < actual.size(); ++i) {
+        EXPECT_NEAR(actual[i], expected[i], 1e-12) << "element " << i;
+    }
+}
+
+} // namespace
+
+TEST(Einsum2MatMulTest, PartialMatMulAddsToTheResultThroughBlas) {
+    // An 8 x 16 x 32 block of 64 x 64 row-major matrices, added to what y holds.
+    builder::StructuredSDFGBuilder builder("einsum_blas_partial_gemm", FunctionType_CPU);
+    add_pointers(builder);
+    auto i = symbolic::symbol("i"), j = symbolic::symbol("j"), k = symbolic::symbol("k");
+    auto c64 = symbolic::integer(64);
+    auto at = [&](const symbolic::Symbol& row, const symbolic::Symbol& column) {
+        return symbolic::add(symbolic::mul(row, c64), column);
+    };
+    add_contraction(
+        builder,
+        {{"i", symbolic::integer(8)}, {"j", symbolic::integer(16)}, {"k", symbolic::integer(32)}},
+        {at(i, k)},
+        {at(k, j)},
+        {at(i, j)}
+    );
+    auto kernel = lift_to_blas<math::blas::GEMMNode>(builder);
+    ASSERT_TRUE(kernel);
+
+    auto a = random_values(64 * 64, 1), b = random_values(64 * 64, 2), y = random_values(64 * 64, 3);
+    auto expected = y;
+    for (int ii = 0; ii < 8; ++ii) {
+        for (int jj = 0; jj < 16; ++jj) {
+            for (int kk = 0; kk < 32; ++kk) {
+                expected[ii * 64 + jj] += a[ii * 64 + kk] * b[kk * 64 + jj];
+            }
+        }
+    }
+    kernel(a.data(), b.data(), y.data());
+    expect_near(y, expected);
+}
+
+TEST(Einsum2MatMulTest, MatrixVectorProductRunsAsBlasGemm) {
+    builder::StructuredSDFGBuilder builder("einsum_blas_gemv", FunctionType_CPU);
+    add_pointers(builder);
+    auto i = symbolic::symbol("i"), k = symbolic::symbol("k");
+    add_contraction(
+        builder,
+        {{"i", symbolic::integer(12)}, {"k", symbolic::integer(20)}},
+        {symbolic::add(symbolic::mul(i, symbolic::integer(20)), k)},
+        {k},
+        {i}
+    );
+    auto kernel = lift_to_blas<math::blas::GEMMNode>(builder);
+    ASSERT_TRUE(kernel);
+
+    auto a = random_values(12 * 20, 4), b = random_values(20, 5), y = random_values(12, 6);
+    auto expected = y;
+    for (int ii = 0; ii < 12; ++ii) {
+        for (int kk = 0; kk < 20; ++kk) {
+            expected[ii] += a[ii * 20 + kk] * b[kk];
+        }
+    }
+    kernel(a.data(), b.data(), y.data());
+    expect_near(y, expected);
+}
+
+TEST(Einsum2MatMulTest, StridedDotProductRunsAsBlasDot) {
+    // y[3] += a[2 k] * b[k]
+    builder::StructuredSDFGBuilder builder("einsum_blas_dot", FunctionType_CPU);
+    add_pointers(builder);
+    auto k = symbolic::symbol("k");
+    add_contraction(
+        builder, {{"k", symbolic::integer(32)}}, {symbolic::mul(symbolic::integer(2), k)}, {k}, {symbolic::integer(3)}
+    );
+    auto kernel = lift_to_blas<math::blas::DotNode>(builder);
+    ASSERT_TRUE(kernel);
+
+    auto a = random_values(64, 7), b = random_values(32, 8), y = random_values(8, 9);
+    auto expected = y;
+    for (int kk = 0; kk < 32; ++kk) {
+        expected[3] += a[2 * kk] * b[kk];
+    }
+    kernel(a.data(), b.data(), y.data());
+    expect_near(y, expected);
 }
