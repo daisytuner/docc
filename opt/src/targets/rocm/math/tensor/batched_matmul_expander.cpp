@@ -19,7 +19,9 @@ bool RocmBatchedMatMulExpander::
     auto& dataflow = node_.get_parent();
     auto& block = static_cast<structured_control_flow::Block&>(*dataflow.get_parent());
 
-    if (dataflow.in_degree(node_) != 3 || dataflow.out_degree(node_) != 0 || !symbolic::is_false(node_.accumulate())) {
+    // Y = A B or Y += A B; a condition choosing between them at run time is no single call.
+    if (dataflow.in_degree(node_) != 3 || dataflow.out_degree(node_) != 0 ||
+        (!symbolic::is_false(node_.accumulate()) && !symbolic::is_true(node_.accumulate()))) {
         return false;
     }
 
@@ -41,6 +43,17 @@ bool RocmBatchedMatMulExpander::
     // Verify batch dimensions match
     for (size_t i = 0; i < batch_dims_a; ++i) {
         if (!symbolic::eq(layout_a.get_dim(i), layout_b.get_dim(i))) {
+            return false;
+        }
+    }
+
+    // The call writes packed row-major matrices of Y, one per batch.
+    auto& layout_y = node_.layout_y();
+    if (layout_y.dims() != layout_a.dims() || !layout_y.has_linear_accesses_no_padding()) {
+        return false;
+    }
+    for (size_t i = 0; i < batch_dims_a; ++i) {
+        if (!symbolic::eq(layout_y.get_dim(i), layout_a.get_dim(i))) {
             return false;
         }
     }
@@ -160,7 +173,9 @@ bool RocmBatchedMatMulExpander::
     auto& b_access = builder.add_access(gemm_block, input_node_b.data(), node_.debug_info());
     auto& c_access = builder.add_access(gemm_block, output_ptr.data(), node_.debug_info());
     auto& alpha_const = builder.add_constant(gemm_block, "1.0", scalar_type, node_.debug_info());
-    auto& beta_const = builder.add_constant(gemm_block, "0.0", scalar_type, node_.debug_info());
+    auto& beta_const = builder.add_constant(
+        gemm_block, symbolic::is_true(node_.accumulate()) ? "1.0" : "0.0", scalar_type, node_.debug_info()
+    );
 
     // Connect edges
     builder.add_computational_memlet(

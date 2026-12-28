@@ -96,6 +96,7 @@ set(TEST_FILES
     passes/scalar_promotion_pass_test.cpp
     scheduling/target_scheduling_test.cpp
     targets/cuda/blas/cublas_test.cpp
+    targets/cuda/math/batched_matmul_expander_test.cpp
     targets/cuda/cuda_graph_capture_test.cpp
     targets/cuda/cuda_kernel_test.cpp
     targets/cuda/cuda_language_extension_test.cpp
