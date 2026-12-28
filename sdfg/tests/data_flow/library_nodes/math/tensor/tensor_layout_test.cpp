@@ -121,3 +121,40 @@ TEST(TensorLayoutTest, BroadcastZeroesStrideOfGenuineBroadcast) {
     // Incompatible extents cannot be broadcast.
     EXPECT_EQ(layout.broadcast({symbolic::integer(2), symbolic::integer(4)}), nullptr);
 }
+
+TEST(TensorLayoutTest, StridesOfSingleElementDimensionsDoNotMatter) {
+    auto i = [](int64_t v) {
+        return symbolic::integer(v);
+    };
+    // One row of 64 elements, stored as a row of a wider matrix: still contiguous.
+    math::tensor::TensorLayout row({i(1), i(64)}, {i(256), i(1)}, i(0));
+    EXPECT_TRUE(row.has_linear_accesses_no_padding());
+    // A batch of one 32 x 64 matrix whose batch stride is any.
+    math::tensor::TensorLayout batch({i(1), i(32), i(64)}, {i(7), i(64), i(1)}, i(0));
+    EXPECT_TRUE(batch.has_linear_accesses_no_padding());
+    // Two rows that lie apart are not.
+    math::tensor::TensorLayout apart({i(2), i(64)}, {i(256), i(1)}, i(0));
+    EXPECT_FALSE(apart.has_linear_accesses_no_padding());
+    // A column of 32 elements, transposed, is a row.
+    math::tensor::TensorLayout column({i(32), i(1)}, {i(1), i(32)}, i(0));
+    EXPECT_TRUE(column.has_transposed_strides_no_padding());
+}
+
+TEST(TensorLayoutTest, PartitionSpreadsConstantsOverPositiveStrides) {
+    auto t = symbolic::symbol("t");
+    auto i = [](int64_t v) {
+        return symbolic::integer(v);
+    };
+    // 64*t + 70 over rows of 64 elements: row t + 1, element 6.
+    math::tensor::TensorLayout rows({i(4), i(64)}, {i(64), i(1)}, symbolic::add(symbolic::mul(i(64), t), i(70)));
+    auto result = rows.partition_offset_into_dimensions();
+    ASSERT_TRUE(result.has_value());
+    EXPECT_TRUE(symbolic::eq(symbolic::expand(result->at(0)), symbolic::add(t, symbolic::one())));
+    EXPECT_TRUE(symbolic::eq(result->at(1), i(6)));
+    // Strides {6, 4}: spreading 8 leaves a remainder, so it goes whole to the dimension whose stride divides it.
+    math::tensor::TensorLayout uneven({i(4), i(4)}, {i(6), i(4)}, i(8));
+    auto fallback = uneven.partition_offset_into_dimensions();
+    ASSERT_TRUE(fallback.has_value());
+    EXPECT_TRUE(symbolic::eq(fallback->at(0), i(0)));
+    EXPECT_TRUE(symbolic::eq(fallback->at(1), i(2)));
+}

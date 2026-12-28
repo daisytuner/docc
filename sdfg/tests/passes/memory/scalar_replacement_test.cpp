@@ -98,7 +98,7 @@ struct Program {
 
     /// Whether t is a float that no memlet indexes, and no library node allocates or frees it.
     bool replaced() {
-        if (sdfg().type("t") != FLOAT) {
+        if (*builder.declared_type("t") != FLOAT) {
             return false;
         }
         bool clean = true;
@@ -168,7 +168,7 @@ TEST(ScalarReplacementTest, KeepsAPointerReadAsAnotherElementOfTheSameWidth) {
     program.free(program.root());
 
     EXPECT_FALSE(program.run());
-    EXPECT_EQ(program.sdfg().type("t"), types::Pointer());
+    EXPECT_EQ(*program.builder.declared_type("t"), types::Pointer());
 }
 
 // Its memory from the stack instead.
@@ -241,7 +241,7 @@ TEST(ScalarReplacementTest, KeepsAnElementTheLoopsAroundItIndexElsewhere) {
     program.free(program.root());
 
     EXPECT_FALSE(program.run());
-    EXPECT_EQ(program.sdfg().type("t"), POINTER);
+    EXPECT_EQ(*program.builder.declared_type("t"), POINTER);
 }
 
 // Element 1 is no scalar's.
@@ -251,7 +251,7 @@ TEST(ScalarReplacementTest, KeepsAPointerAccessedAtAnotherElement) {
     program.copy(program.root(), "x", "t", 1);
 
     EXPECT_FALSE(program.run());
-    EXPECT_EQ(program.sdfg().type("t"), POINTER);
+    EXPECT_EQ(*program.builder.declared_type("t"), POINTER);
 }
 
 // calloc's memory starts zeroed, a scalar's does not.
@@ -262,7 +262,7 @@ TEST(ScalarReplacementTest, KeepsACalloc) {
     program.free(program.root());
 
     EXPECT_FALSE(program.run());
-    EXPECT_EQ(program.sdfg().type("t"), POINTER);
+    EXPECT_EQ(*program.builder.declared_type("t"), POINTER);
 }
 
 // memset takes the pointer itself.
@@ -275,7 +275,7 @@ TEST(ScalarReplacementTest, KeepsAPointerALibraryNodeTakes) {
     program.builder.add_computational_memlet(block, program.builder.add_access(block, "t"), memset, "_ptr", {}, POINTER);
 
     EXPECT_FALSE(program.run());
-    EXPECT_EQ(program.sdfg().type("t"), POINTER);
+    EXPECT_EQ(*program.builder.declared_type("t"), POINTER);
 }
 
 // u = &t[0] reaches t's memory under another name.
@@ -293,7 +293,7 @@ TEST(ScalarReplacementTest, KeepsAPointerThatEscapes) {
     );
 
     EXPECT_FALSE(program.run());
-    EXPECT_EQ(program.sdfg().type("t"), POINTER);
+    EXPECT_EQ(*program.builder.declared_type("t"), POINTER);
 }
 
 // t = x makes t another name for the argument's memory.
@@ -310,7 +310,7 @@ TEST(ScalarReplacementTest, KeepsAPointerAssignedOtherwise) {
     );
 
     EXPECT_FALSE(program.run());
-    EXPECT_EQ(program.sdfg().type("t"), POINTER);
+    EXPECT_EQ(*program.builder.declared_type("t"), POINTER);
 }
 
 // The caller's memory.
@@ -319,5 +319,5 @@ TEST(ScalarReplacementTest, KeepsArguments) {
     program.copy(program.root(), "x", "y");
 
     EXPECT_FALSE(program.run());
-    EXPECT_EQ(program.sdfg().type("y"), POINTER);
+    EXPECT_EQ(*program.builder.declared_type("y"), POINTER);
 }

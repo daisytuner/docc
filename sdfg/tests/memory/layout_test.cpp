@@ -9,6 +9,8 @@
 #include "sdfg/data_flow/library_nodes/math/blas/gemm_node.h"
 #include "sdfg/data_flow/library_nodes/math/tensor/matmul_node.h"
 #include "sdfg/data_flow/tasklet.h"
+#include "sdfg/symbolic/extreme_values.h"
+#include "sdfg/symbolic/options.h"
 #include "sdfg/symbolic/symbolic.h"
 #include "sdfg/types/array.h"
 #include "sdfg/types/pointer.h"
@@ -17,6 +19,42 @@
 #include "sdfg/types/type.h"
 
 using namespace sdfg;
+
+TEST(MemoryLayoutAnalysisTest, BoundBudgetOptionIsPerAnalysis) {
+    builder::StructuredSDFGBuilder builder("budget", FunctionType_CPU);
+    builder.add_container("i", types::Scalar(types::PrimitiveType::Int64));
+    builder.add_container("A", types::Pointer(types::Scalar(types::PrimitiveType::Float)), true);
+    auto i = symbolic::symbol("i");
+    auto& loop = builder.add_map(
+        builder.subject().root(),
+        i,
+        symbolic::Lt(i, symbolic::integer(10)),
+        symbolic::zero(),
+        symbolic::add(i, symbolic::one()),
+        ScheduleType_Sequential::create()
+    );
+    auto& block = builder.add_block(loop.root());
+    auto& input = builder.add_access(block, "A");
+    auto& output = builder.add_access(block, "A");
+    auto& tasklet = builder.add_tasklet(block, data_flow::TaskletCode::assign, "_out", {"_in"});
+    builder.add_computational_memlet(block, input, tasklet, "_in", {i});
+    builder.add_computational_memlet(block, tasklet, "_out", output, {i});
+
+    OptionRegistry registry;
+    registry.register_option(symbolic::BOUND_BUDGET.spec(symbolic::DEFAULT_BOUND_BUDGET, "Bound budget"));
+    Options limited;
+    limited.set_option(registry, "symbolic.bound_budget", int64_t{0});
+    analysis::AnalysisManager limited_manager(builder.subject(), limited);
+    EXPECT_EQ(limited_manager.get<memory::LayoutAnalysis>().tile(loop, "A"), nullptr);
+
+    analysis::AnalysisManager default_manager(builder.subject());
+    auto* tile = default_manager.get<memory::LayoutAnalysis>().tile(loop, "A");
+    ASSERT_NE(tile, nullptr);
+    ASSERT_EQ(tile->min_subset.size(), 1);
+    ASSERT_EQ(tile->max_subset.size(), 1);
+    EXPECT_TRUE(symbolic::eq(tile->min_subset[0], symbolic::zero()));
+    EXPECT_TRUE(symbolic::eq(tile->max_subset[0], symbolic::integer(9)));
+}
 
 TEST(MemoryLayoutAnalysisTest, Linearized_2D_RowMajor) {
     builder::StructuredSDFGBuilder builder("sdfg_test", FunctionType_CPU);
@@ -3947,6 +3985,40 @@ TEST(MemoryLayoutAnalysisTest, TileIncludesAccessesBesideInnerLoops) {
     EXPECT_TRUE(symbolic::eq(range.first, symbolic::zero()));
     EXPECT_TRUE(SymEngine::is_a<SymEngine::Integer>(*range.second));
     EXPECT_GE(SymEngine::rcp_static_cast<const SymEngine::Integer>(range.second)->as_int(), 7 * 8 + 6);
+}
+
+// for i < 4: for j < 8: x = L[i][j], L a local float[4][8]: the layout has both dimensions.
+TEST(MemoryLayoutAnalysisTest, NestedArrayKeepsInnerDimensions) {
+    builder::StructuredSDFGBuilder builder("sdfg_test", FunctionType_CPU);
+    auto& sdfg = builder.subject();
+    types::Scalar index_type(types::PrimitiveType::Int64);
+    types::Scalar scalar_type(types::PrimitiveType::Float);
+    types::Array array_type(types::Array(scalar_type, symbolic::integer(8)), symbolic::integer(4));
+    builder.add_container("i", index_type);
+    builder.add_container("j", index_type);
+    builder.add_container("L", array_type);
+    builder.add_container("x", scalar_type);
+
+    auto i = symbolic::symbol("i");
+    auto j = symbolic::symbol("j");
+    auto& loop_i = builder.add_for(
+        sdfg.root(), i, symbolic::Lt(i, symbolic::integer(4)), symbolic::zero(), symbolic::add(i, symbolic::one())
+    );
+    auto& loop_j = builder.add_for(
+        loop_i.root(), j, symbolic::Lt(j, symbolic::integer(8)), symbolic::zero(), symbolic::add(j, symbolic::one())
+    );
+    auto& block = builder.add_block(loop_j.root());
+    auto& tasklet = builder.add_tasklet(block, data_flow::TaskletCode::assign, "_out", {"_in"});
+    auto& read =
+        builder.add_computational_memlet(block, builder.add_access(block, "L"), tasklet, "_in", {i, j}, array_type);
+    builder.add_computational_memlet(block, tasklet, "_out", builder.add_access(block, "x"), {});
+
+    analysis::AnalysisManager analysis_manager(sdfg);
+    auto* access = analysis_manager.get<memory::LayoutAnalysis>().access(read);
+    ASSERT_NE(access, nullptr);
+    ASSERT_EQ(access->layout.shape().size(), 2);
+    EXPECT_TRUE(symbolic::eq(access->layout.shape().at(0), symbolic::integer(4)));
+    EXPECT_TRUE(symbolic::eq(access->layout.shape().at(1), symbolic::integer(8)));
 }
 
 TEST(MemoryLayoutAnalysisTest, OpaquePointerAccessSkipped) {

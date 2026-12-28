@@ -13,7 +13,7 @@ std::optional<std::string> rocm_select_offload_arch() {
         return std::string(arch_env);
     }
 
-    const auto& devs = sdfg::gpu::rocm::query_rocm_devices();
+    const auto& devs = sdfg::rocm::query_rocm_devices();
     if (devs.empty()) {
         return std::nullopt;
     }

@@ -76,6 +76,7 @@ class DataFlowDispatcher {
 private:
     LanguageExtension& language_extension_;
     const Function& function_;
+    analysis::AnalysisManager& analysis_manager_;
     const data_flow::DataFlowGraph& data_flow_graph_;
     const InstrumentationPlan& instrumentation_plan_;
 
@@ -98,6 +99,7 @@ public:
     DataFlowDispatcher(
         LanguageExtension& language_extension,
         const Function& function,
+        analysis::AnalysisManager& analysis_manager,
         const data_flow::DataFlowGraph& data_flow_graph,
         const InstrumentationPlan& instrumentation_plan
     );
@@ -164,6 +166,7 @@ class LibraryNodeDispatcher {
 protected:
     LanguageExtension& language_extension_; ///< Language extension for code generation
     const Function& function_; ///< Function context
+    analysis::AnalysisManager& analysis_manager_; ///< Analyses of the function, e.g. its declarations
     const data_flow::DataFlowGraph& data_flow_graph_; ///< Containing dataflow graph
     const data_flow::LibraryNode& node_; ///< Library node being dispatched
 
@@ -172,12 +175,14 @@ public:
      * @brief Construct a library node dispatcher
      * @param language_extension Language extension for code generation
      * @param function Function context
+     * @param analysis_manager Analyses of @p function (TypeAnalysis::declaration decides input casts)
      * @param data_flow_graph Containing dataflow graph
      * @param node Library node to dispatch
      */
     LibraryNodeDispatcher(
         LanguageExtension& language_extension,
         const Function& function,
+        analysis::AnalysisManager& analysis_manager,
         const data_flow::DataFlowGraph& data_flow_graph,
         const data_flow::LibraryNode& node
     );

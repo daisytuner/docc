@@ -13,7 +13,7 @@
 #include "sdfg/types/tensor.h"
 
 namespace sdfg {
-namespace offloading {
+namespace gpu {
 
 passes::LibNodeExpander::ExpandOutcome GPUConvExpander::handle_expand(
     passes::LibNodeExpander::ExpandContext& context, structured_control_flow::Block& block, math::tensor::ConvNode& node
@@ -380,5 +380,5 @@ passes::LibNodeExpander::ExpandOutcome GPUConvExpander::handle_expand_im2row(
     return standalone->successfully_expanded();
 }
 
-} // namespace offloading
+} // namespace gpu
 } // namespace sdfg

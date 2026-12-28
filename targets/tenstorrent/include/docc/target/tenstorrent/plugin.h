@@ -26,10 +26,12 @@ inline data_flow::ImplementationType ImplementationType_Tenstorrent_WithoutTrans
  */
 class ScheduleType_Tenstorrent_Device {
 public:
-    static constexpr const char *BLOCKING_KEY = "blocking";
-    static const std::string value() { return "TENSTORRENT_Dev"; }
+    static constexpr const char* BLOCKING_KEY = "blocking";
+    static const std::string value() {
+        return "TENSTORRENT_Dev";
+    }
 
-    static void set_blocking(structured_control_flow::ScheduleType &schedule, bool blocking) {
+    static void set_blocking(structured_control_flow::ScheduleType& schedule, bool blocking) {
         if (blocking) {
             schedule.set_property(BLOCKING_KEY, "true");
         } else {
@@ -37,8 +39,8 @@ public:
         }
     }
 
-    static bool is_blocking(const structured_control_flow::ScheduleType &schedule) {
-        auto &props = schedule.properties();
+    static bool is_blocking(const structured_control_flow::ScheduleType& schedule) {
+        auto& props = schedule.properties();
         auto it = props.find(BLOCKING_KEY);
         if (it != props.end()) {
             return it->second == "true";
@@ -58,13 +60,15 @@ public:
  */
 class ScheduleType_Tenstorrent_Kernel {
 public:
-    static const std::string value() { return "TENSTORRENT"; }
+    static const std::string value() {
+        return "TENSTORRENT";
+    }
     static structured_control_flow::ScheduleType create() {
         return {value(), structured_control_flow::ScheduleTypeCategory::Offloader};
     }
 };
 
-inline bool is_tenstorrent_schedule(const structured_control_flow::ScheduleType &type) {
+inline bool is_tenstorrent_schedule(const structured_control_flow::ScheduleType& type) {
     return type.value() == ScheduleType_Tenstorrent_Kernel::value() ||
            type.value() == ScheduleType_Tenstorrent_Device::value();
 }
@@ -76,23 +80,26 @@ private:
     TenstorrentRuntimeDependency() = default;
 
 public:
-    static const TenstorrentRuntimeDependency *instance() {
+    static const TenstorrentRuntimeDependency* instance() {
         static TenstorrentRuntimeDependency inst;
         return &inst;
     }
 
-    std::string_view name() const override { return "tenstorrent_runtime"; }
-    void enumerate_includes(std::vector<std::string> &out_list) const override {
+    std::string_view name() const override {
+        return "tenstorrent_runtime";
+    }
+    void enumerate_includes(std::vector<std::string>& out_list) const override {
         out_list.push_back("memory");
         out_list.push_back("vector");
-        out_list.push_back("tt-metalium/host_api.hpp");
-        out_list.push_back("tt-metalium/work_split.hpp");
-        out_list.push_back("tt-metalium/tensor_accessor_args.hpp");
+        out_list.push_back("tt-metalium/workload/legacy/host_api.hpp");
+        out_list.push_back("tt-metalium/utils/work_split.hpp");
+        out_list.push_back("tt-metalium/workload/legacy/tensor_accessor_args.hpp");
+        out_list.push_back("tt-metalium/execution/distributed.hpp");
+        out_list.push_back("tt-metalium/observability/profiler/device_profiler.hpp");
         out_list.push_back("daisy_rtl/global_tenstorrent_init.h");
         out_list.push_back("tracy/Tracy.hpp");
-        out_list.push_back("tt-metalium/tt_metal_profiler.hpp");
     }
-    std::vector<std::string_view> &globally_unique_ids() const override {
+    std::vector<std::string_view>& globally_unique_ids() const override {
         static std::vector<std::string_view> ids{"bfloat16"};
         return ids;
     }
@@ -101,7 +108,7 @@ public:
 extern bool tt_emit_full_metrics;
 extern bool tt_force_close_devices_after_kernel;
 
-void register_tenstorrent_plugin(plugins::Context &docc_context);
+void register_tenstorrent_plugin(plugins::Context& docc_context);
 
 /**
  * @deprecated, not everything can be registers w/o context

@@ -73,9 +73,11 @@ class Function {
     const types::IType& raw_type(const std::string& name) const;
 
     /**
-     * @brief The pointee recorded with the pointer declaration of @p name, or nullptr if there is none.
+     * @brief The pointee stripped from @p name's declaration (see types::without_pointee), also of the pointers in an
+     * array of pointers; nullptr if there is none.
      *
-     * Only a hint; callers ask analysis::TypeAnalysis.
+     * Only a hint; callers ask analysis::TypeAnalysis. types::with_pointee(raw_type(name), pointee_hint(name)) is the
+     * declaration @p name was declared with.
      *
      * @throws InvalidSDFGException if @p name is not declared
      */
@@ -93,7 +95,12 @@ protected:
     std::unique_ptr<types::IType> return_type_;
 
     // Data definition
+    /// Declarations; pointer pointees are stripped into pointee_hints_ (see types::without_pointee).
     std::unordered_map<std::string, std::unique_ptr<types::IType>> containers_;
+    /// The pointee stripped from each declaration that had one.
+    std::unordered_map<std::string, std::unique_ptr<types::IType>> pointee_hints_;
+    /// The object type of each external declared as a pointer to it.
+    std::unordered_map<std::string, std::unique_ptr<types::IType>> external_object_types_;
     std::unordered_map<std::string, std::unique_ptr<types::StructureDefinition>> structures_;
 
     // External data

@@ -176,6 +176,7 @@ public:
     LoadConstNodeDispatcher(
         codegen::LanguageExtension& language_extension,
         const Function& function,
+        analysis::AnalysisManager& analysis_manager,
         const DataFlowGraph& data_flow_graph,
         const LoadConstNode& node
     );

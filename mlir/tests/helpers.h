@@ -1,11 +1,16 @@
 #pragma once
 
+#include <algorithm>
+#include <cstddef>
 #include <cstdint>
+#include <cstdlib>
 #include <functional>
 #include <memory>
 #include <optional>
+#include <random>
 #include <string>
 #include <tuple>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
@@ -14,10 +19,18 @@
 #include <llvm/Support/Error.h>
 
 #include "mlir/Conversion/ArithToLLVM/ArithToLLVM.h"
+#include "mlir/Conversion/ControlFlowToLLVM/ControlFlowToLLVM.h"
 #include "mlir/Conversion/FuncToLLVM/ConvertFuncToLLVM.h"
 #include "mlir/Conversion/FuncToLLVM/ConvertFuncToLLVMPass.h"
+#include "mlir/Conversion/MathToLLVM/MathToLLVM.h"
+#include "mlir/Conversion/MemRefToLLVM/MemRefToLLVM.h"
 #include "mlir/Conversion/Passes.h"
+#include "mlir/Conversion/SCFToControlFlow/SCFToControlFlow.h"
+#include "mlir/Dialect/Bufferization/IR/BufferizableOpInterface.h"
+#include "mlir/Dialect/Bufferization/Pipelines/Passes.h"
 #include "mlir/Dialect/Bufferization/Transforms/Passes.h"
+#include "mlir/Dialect/Linalg/Passes.h"
+#include "mlir/Dialect/MemRef/Transforms/Passes.h"
 #include "mlir/ExecutionEngine/ExecutionEngine.h"
 #include "mlir/IR/BuiltinOps.h"
 #include "mlir/IR/DialectRegistry.h"
@@ -110,6 +123,67 @@ struct TensorBuffer : Buffer<Base[]> {
         buffer.dims = dims;
         return buffer;
     }
+
+    static TensorBuffer<Base> zeros(const std::vector<size_t>& dims) {
+        size_t n = num_elements(dims);
+        auto data = std::make_shared<Base[]>(n);
+        Base* raw_data = data.get();
+        for (size_t i = 0; i < n; i++) {
+            raw_data[i] = 0;
+        }
+        TensorBuffer<Base> buffer;
+        buffer.data = data;
+        buffer.dims = dims;
+        return buffer;
+    }
+
+    static TensorBuffer<Base> rand(const std::vector<size_t>& dims, Base low = 0, Base high = 1) {
+        std::mt19937 rng(std::random_device{}());
+        std::uniform_real_distribution<Base> dist(low, high);
+
+        size_t n = num_elements(dims);
+        auto data = std::make_shared<Base[]>(n);
+        Base* raw_data = data.get();
+        for (size_t i = 0; i < n; i++) {
+            raw_data[i] = dist(rng);
+        }
+        TensorBuffer<Base> buffer;
+        buffer.data = data;
+        buffer.dims = dims;
+        return buffer;
+    }
+
+    static TensorBuffer<Base> randint(const std::vector<size_t>& dims, Base low, Base high) {
+        std::mt19937 rng(std::random_device{}());
+        std::uniform_int_distribution<Base> dist(low, high);
+
+        size_t n = num_elements(dims);
+        auto data = std::make_shared<Base[]>(n);
+        Base* raw_data = data.get();
+        for (size_t i = 0; i < n; i++) {
+            raw_data[i] = dist(rng);
+        }
+        TensorBuffer<Base> buffer;
+        buffer.data = data;
+        buffer.dims = dims;
+        return buffer;
+    }
+
+    static TensorBuffer<Base> randn(const std::vector<size_t>& dims) {
+        std::mt19937 rng(std::random_device{}());
+        std::normal_distribution<Base> dist(0.0, 1.0);
+
+        size_t n = num_elements(dims);
+        auto data = std::make_shared<Base[]>(n);
+        Base* raw_data = data.get();
+        for (size_t i = 0; i < n; i++) {
+            raw_data[i] = dist(rng);
+        }
+        TensorBuffer<Base> buffer;
+        buffer.data = data;
+        buffer.dims = dims;
+        return buffer;
+    }
 };
 
 typedef TensorBuffer<bool> TensorI1;
@@ -136,11 +210,6 @@ typedef TensorBuffer<__float128> TensorF128;
 template<typename T>
 void append_packed_arg(std::vector<void*>& packed_args, T& arg) {
     packed_args.push_back(static_cast<void*>(&arg));
-}
-
-template<typename T>
-void append_packed_arg(std::vector<void*>& packed_args, T* arg) {
-    packed_args.push_back(static_cast<void*>(arg));
 }
 
 template<typename T>
@@ -178,12 +247,24 @@ void compute_ref_impl(const std::string& mlir_str, const std::string& func_name,
     mlir::PassManager pass_manager(&context);
     mlir::bufferization::OneShotBufferizePassOptions bufferize_options;
     bufferize_options.bufferizeFunctionBoundaries = true;
+    bufferize_options.functionBoundaryTypeConversion = mlir::bufferization::LayoutMapOption::IdentityLayoutMap;
+    bufferize_options.bufferAlignment = 0;
     pass_manager.addPass(mlir::bufferization::createOneShotBufferizePass(bufferize_options));
+    mlir::bufferization::buildBufferDeallocationPipeline(pass_manager, {});
+    pass_manager.addPass(mlir::createConvertBufferizationToMemRefPass());
+    pass_manager.addPass(mlir::createConvertLinalgToLoopsPass());
+    pass_manager.addPass(mlir::createSCFToControlFlowPass());
+    pass_manager.addPass(mlir::createConvertMathToLLVMPass());
     pass_manager.addPass(mlir::createArithToLLVMConversionPass());
-    pass_manager.addPass(mlir::createFinalizeMemRefToLLVMConversionPass());
+    pass_manager.addPass(mlir::memref::createExpandStridedMetadataPass());
+    mlir::FinalizeMemRefToLLVMConversionPassOptions memref_options;
+    memref_options.useAlignedAlloc = true;
+    pass_manager.addPass(mlir::createFinalizeMemRefToLLVMConversionPass(memref_options));
     mlir::ConvertFuncToLLVMPassOptions func_options;
     func_options.useBarePtrCallConv = true;
     pass_manager.addPass(mlir::createConvertFuncToLLVMPass(func_options));
+    pass_manager.addPass(mlir::createConvertControlFlowToLLVMPass());
+    pass_manager.addPass(mlir::createReconcileUnrealizedCastsPass());
     ASSERT_TRUE(mlir::succeeded(pass_manager.run(*module))) << "Failed to lower MLIR to the LLVM dialect";
 
     auto engine = mlir::ExecutionEngine::create(*module);
@@ -195,6 +276,32 @@ void compute_ref_impl(const std::string& mlir_str, const std::string& func_name,
     packed_args.push_back(out_buffer);
     if (auto error = (*engine)->invokePacked(func_name, packed_args)) {
         FAIL() << "Failed to invoke lowered function: " << llvm::toString(std::move(error));
+    }
+}
+
+template<typename... Args>
+bool aliases_any_arg(const void* ptr, const Args&... args) {
+    bool aliases = false;
+    (
+        [&] {
+            if constexpr (std::is_pointer_v<Args>) {
+                aliases |= static_cast<const void*>(args) == ptr;
+            }
+        }(),
+        ...
+    );
+    return aliases;
+}
+
+// Frees buffers returned by the lowered function, skipping null pointers, duplicates and input arguments.
+template<typename... Args>
+void free_ref_results(std::vector<void*> results, const Args&... args) {
+    std::sort(results.begin(), results.end());
+    results.erase(std::unique(results.begin(), results.end()), results.end());
+    for (void* result : results) {
+        if (result != nullptr && !aliases_any_arg(result, args...)) {
+            free(result);
+        }
     }
 }
 
@@ -210,7 +317,11 @@ void compute_ref(const std::string& mlir_str, const std::string& func_name, Scal
 
 template<typename Base, typename... Args>
 void compute_ref(const std::string& mlir_str, const std::string& func_name, TensorBuffer<Base>& out_buffer, Args... args) {
-    compute_ref_impl(mlir_str, func_name, static_cast<void*>(out_buffer.data.get()), args...);
+    Base* result = nullptr;
+    compute_ref_impl(mlir_str, func_name, static_cast<void*>(&result), args...);
+    ASSERT_NE(result, nullptr) << "Lowered function returned a null pointer";
+    std::copy(result, result + out_buffer.num_elements(), out_buffer.data.get());
+    free_ref_results({result}, args...);
 }
 
 template<typename Base>
@@ -228,6 +339,18 @@ struct buffer_value<TensorBuffer<Base>> {
 
 template<typename Buffer>
 using buffer_value_t = typename buffer_value<Buffer>::type;
+
+template<typename Base>
+void store_ref_result(ScalarBuffer<Base>& out_buffer, Base value, std::vector<void*>&) {
+    *out_buffer.data = value;
+}
+
+template<typename Base>
+void store_ref_result(TensorBuffer<Base>& out_buffer, Base* value, std::vector<void*>& to_free) {
+    to_free.push_back(static_cast<void*>(value));
+    ASSERT_NE(value, nullptr) << "Lowered function returned a null pointer";
+    std::copy(value, value + out_buffer.num_elements(), out_buffer.data.get());
+}
 
 template<typename T1, typename T2, typename... Args>
 void compute_ref(
@@ -248,17 +371,19 @@ void compute_ref(
 ) {
     std::tuple<buffer_value_t<Buffers>...> result{};
     compute_ref_impl(mlir_str, func_name, static_cast<void*>(&result), args...);
+    std::vector<void*> to_free;
     std::apply(
-        [&out_buffer](auto&... result_values) {
+        [&out_buffer, &to_free](auto&... result_values) {
             std::apply(
-                [&result_values...](auto&... output_buffers) {
-                    ((*(output_buffers.data) = result_values), ...);
+                [&to_free, &result_values...](auto&... output_buffers) {
+                    (store_ref_result(output_buffers, result_values, to_free), ...);
                 },
                 out_buffer
             );
         },
         result
     );
+    free_ref_results(std::move(to_free), args...);
 }
 
 /* SDFG execution */
@@ -428,6 +553,14 @@ void compare(std::tuple<Ts...> res, std::tuple<Ts...> ref, double rtol, double a
 
 /* Check functionality */
 
+struct CheckOptions {
+    double rtol = 1e-4;
+    double atol = 1e-5;
+    std::string target = "none";
+    std::string category = "server";
+    bool remote_tuning = false;
+};
+
 template<typename Base>
 Base get_in_buffer(const ScalarBuffer<Base>& buf) {
     return *buf.data;
@@ -440,7 +573,11 @@ Base* get_in_buffer(const TensorBuffer<Base>& buf) {
 
 template<typename Return, typename... Args>
 void check(
-    const std::string& mlir_str, const std::string& func_name, std::function<Return()> out_buffer_factory, Args... args
+    const std::string& mlir_str,
+    const std::string& func_name,
+    CheckOptions check_options,
+    std::function<Return()> out_buffer_factory,
+    Args... args
 ) {
     Return ref = out_buffer_factory();
     compute_ref(mlir_str, func_name, ref, get_in_buffer(args)...);
@@ -448,13 +585,14 @@ void check(
     Return res = out_buffer_factory();
     compute_res(mlir_str, func_name, res, get_in_buffer(args)...);
 
-    compare(res, ref, 1e-4, 1e-5);
+    compare(res, ref, check_options.rtol, check_options.atol);
 }
 
 template<typename Return, typename... Args>
 void check_static(
     const std::string& mlir_str,
     const std::string& func_name,
+    CheckOptions check_options,
     Return ref,
     std::function<Return()> out_buffer_factory,
     Args... args
@@ -462,5 +600,5 @@ void check_static(
     Return res = out_buffer_factory();
     compute_res(mlir_str, func_name, res, get_in_buffer(args)...);
 
-    compare(res, ref, 1e-4, 1e-5);
+    compare(res, ref, check_options.rtol, check_options.atol);
 }

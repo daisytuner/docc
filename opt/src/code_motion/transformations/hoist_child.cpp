@@ -9,6 +9,7 @@
 #include "sdfg/serializer/json_serializer.h"
 #include "sdfg/structured_control_flow/sequence.h"
 #include "sdfg/symbolic/extreme_values.h"
+#include "sdfg/tiles/library_nodes/tile_copy_node.h"
 #include "sdfg/visitor/for_each.h"
 
 namespace sdfg {
@@ -49,13 +50,14 @@ bool HoistChild::can_be_applied(builder::StructuredSDFGBuilder& builder, analysi
         }
     }
 
-    // Commuting a side effect is not enough to replace its repeated execution with one execution.
+    // Commuting a side effect is not enough to replace its repeated execution with one execution. Tile copies only
+    // have the effects their memlets describe.
     bool side_effect = false;
     visitor::for_each_block(
         child_,
         [&](structured_control_flow::Block& block) {
             for (auto* library : block.dataflow().library_nodes()) {
-                side_effect |= library->side_effect();
+                side_effect |= library->side_effect() && !dynamic_cast<tiles::TileCopyNode*>(library);
             }
         },
         /*include_while=*/true

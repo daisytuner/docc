@@ -1,26 +1,7 @@
 include(GNUInstallDirs)
 
-# Enable packaging of symengine
-set(_CMAKE_INSTALL_DEFAULT_COMPONENT_NAME ${CMAKE_INSTALL_DEFAULT_COMPONENT_NAME})
-set(CMAKE_INSTALL_DEFAULT_COMPONENT_NAME sdfglib-development)
-
-set(WITH_SYMENGINE_THREAD_SAFE ON CACHE BOOL "override" FORCE)
-set(WITH_SYMENGINE_RCP ON CACHE BOOL "override" FORCE)
-set(_BUILD_TESTS ${BUILD_TESTS})
-set(BUILD_TESTS OFF)
-
-add_subdirectory(3rdParty/symengine)
-# Restore install dirs for sub-projects to avoid conflicts
-set(CMAKE_INSTALL_DEFAULT_COMPONENT_NAME ${_CMAKE_INSTALL_DEFAULT_COMPONENT_NAME})
-set(BUILD_TESTS ${_BUILD_TESTS})
-
 # NLohmann json
 find_package(nlohmann_json REQUIRED)
-
-
-# Find the ISL library
-find_package(PkgConfig REQUIRED)
-pkg_check_modules(ISL REQUIRED IMPORTED_TARGET isl)
 
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/json/transformation.schema.json")
@@ -46,6 +27,7 @@ set(SOURCE_FILES
     src/memory/accesses.cpp
     src/memory/layout.cpp
     src/memory/lifetime.cpp
+    src/memory/liveness.cpp
     src/memory/pointer.cpp
     src/memory/region.cpp
     src/builder/function_builder.cpp
@@ -213,22 +195,13 @@ set(SOURCE_FILES
     src/structured_control_flow/structured_loop.cpp
     src/structured_control_flow/while.cpp
     src/structured_sdfg.cpp
-    src/symbolic/assumptions.cpp
-    src/symbolic/conjunctive_normal_form.cpp
-    src/symbolic/delinearization.cpp
-    src/symbolic/extreme_values.cpp
-    src/symbolic/maps.cpp
-    src/symbolic/polyhedral.cpp
-    src/symbolic/polynomials.cpp
-    src/symbolic/sets.cpp
-    src/symbolic/symbolic.cpp
-    src/symbolic/utils.cpp
     src/types/array.cpp
     src/types/function.cpp
     src/types/pointer.cpp
     src/types/scalar.cpp
     src/types/structure.cpp
     src/types/tensor.cpp
+    src/types/type.cpp
     src/types/utils.cpp
     src/users/base_user_visitor.cpp
     src/users/legacy_user_visitor.cpp
@@ -255,10 +228,6 @@ target_include_directories(sdfglib
     PUBLIC
         $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
         $<INSTALL_INTERFACE:include>
-        $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/3rdParty/symengine>
-        $<BUILD_INTERFACE:${CMAKE_CURRENT_BINARY_DIR}/3rdParty/symengine>
-        $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/3rdParty/symengine/symengine/utilities/cereal/include>
-        $<BUILD_INTERFACE:${CMAKE_CURRENT_BINARY_DIR}/3rdParty/symengine/symengine/utilities/cereal/include>
 )
 
 target_compile_options(sdfglib PRIVATE ${SDFG_COMPILE_OPTS})
@@ -284,11 +253,10 @@ endif()
 
 
 target_link_libraries(sdfglib PUBLIC
+    docc::symbolic
     nlohmann_json::nlohmann_json
     $<BUILD_INTERFACE:Boost::graph>
     $<BUILD_INTERFACE:Boost::boost>
-    PkgConfig::ISL
-    symengine
     sdfg::arg_capture_io
 )
 set_target_properties(sdfglib PROPERTIES

@@ -8,7 +8,7 @@ namespace sdfg::codegen {
 class LanguageExtension;
 }
 
-namespace sdfg::gpu::cuda {
+namespace sdfg::cuda {
 
 /// A CUDA compute capability together with the name(s) of the device(s) that
 /// report it.
@@ -36,7 +36,7 @@ struct CudaComputeCapability {
 ///         (e.g. `nvidia-smi` is not available).
 std::vector<CudaComputeCapability> query_cuda_compute_capabilities();
 
-struct CudaMmaSupport : public GpuMmaSupport {
+struct CudaMmaSupport : public gpu::GpuMmaSupport {
     const bool base_support;
     const bool tf32_support;
     const bool fp64_support;
@@ -46,7 +46,7 @@ struct CudaMmaSupport : public GpuMmaSupport {
     }
 
 protected:
-    static constexpr MmaBlockSize DEFAULT_BLOCK_SIZE = {16, 16, 16};
+    static constexpr gpu::MmaBlockSize DEFAULT_BLOCK_SIZE = {16, 16, 16};
     static constexpr int THREADS_PER_WAVEFRONT = 32;
 
 public:
@@ -57,25 +57,28 @@ public:
         types::PrimitiveType input_type, types::PrimitiveType output_type, types::PrimitiveType desired_acc_type
     ) const override;
 
-    data_flow::ImplementationType get_mma_impl_type(const GpuMmaTiling& tiling) const override;
+    data_flow::ImplementationType get_mma_impl_type(const gpu::GpuMmaTiling& tiling) const override;
 
     bool is_valid_block_size(
-        const MmaBlockSize& block_size, types::PrimitiveType input_type, types::PrimitiveType acc_type
+        const gpu::MmaBlockSize& block_size, types::PrimitiveType input_type, types::PrimitiveType acc_type
     ) const override;
 
-    std::optional<GpuMmaTiling> get_mma_tiling(
+    std::optional<gpu::GpuMmaTiling> get_mma_tiling(
         const symbolic::MultiExpression& res_shape,
         types::PrimitiveType input_type,
         types::PrimitiveType acc_type,
-        const MmaBlockSize* block_size_hint,
-        const BlockCounts* wave_tile_hint
+        const gpu::MmaBlockSize* block_size_hint,
+        const gpu::BlockCounts* wave_tile_hint
     ) const override;
 
     void set_mma_fragment_storage_type(
-        types::StorageType& storage_type, const GpuMmaTiling& size, MmaFragmentType type, MmaFragmentLayout layout
+        types::StorageType& storage_type,
+        const gpu::GpuMmaTiling& size,
+        gpu::MmaFragmentType type,
+        gpu::MmaFragmentLayout layout
     ) const override;
 
-    std::vector<MmaBlockSize>
+    std::vector<gpu::MmaBlockSize>
     get_supported_block_sizes(types::PrimitiveType input_type, types::PrimitiveType acc_type) const override;
 
     void emit_block_frag_type(
@@ -88,9 +91,9 @@ public:
     static void emit_block_frag_type(
         std::ostream& os,
         codegen::LanguageExtension& lang_ext,
-        MmaFragmentType type,
-        const MmaBlockSize& dims,
-        MmaFragmentLayout layout,
+        gpu::MmaFragmentType type,
+        const gpu::MmaBlockSize& dims,
+        gpu::MmaFragmentLayout layout,
         types::PrimitiveType scalar_type,
         std::optional<std::pair<int, int>> coop_dims
     );
@@ -99,7 +102,7 @@ public:
 };
 
 
-class CudaArch : public GpuArch {
+class CudaArch : public gpu::GpuArch {
     int sm_version_;
     CudaMmaSupport mma_support_;
 
@@ -146,4 +149,4 @@ const CudaArch* cuda_arch_from_env();
 const CudaArch* cuda_arch_from_available_hardware();
 const CudaArch* cuda_arch_parse(const std::string& name);
 
-} // namespace sdfg::gpu::cuda
+} // namespace sdfg::cuda

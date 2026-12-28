@@ -22,9 +22,11 @@ bool TilingPass::run_pass(builder::StructuredSDFGBuilder& builder, analysis::Ana
     std::vector<TilingCandidate> candidates;
 
     for (size_t i = 0; i < loops_.size(); ++i) {
-        transformations::LoopTiling tiling(*loops_[i], tile_size_);
-        if (tiling.can_be_applied(builder, analysis_manager)) {
-            candidates.push_back({i, std::move(tiling)});
+        if (loops_[i]->is_contiguous()) {
+            transformations::LoopTiling tiling(*loops_[i], tile_size_);
+            if (tiling.can_be_applied(builder, analysis_manager)) {
+                candidates.push_back({i, std::move(tiling)});
+            }
         }
     }
 

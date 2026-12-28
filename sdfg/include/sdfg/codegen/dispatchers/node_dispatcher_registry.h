@@ -29,7 +29,7 @@
  *     "GEMM",
  *     [](LanguageExtension& lang, const Function& func,
  *        const data_flow::DataFlowGraph& dfg, const data_flow::LibraryNode& node) {
- *         return std::make_unique<GemmDispatcher>(lang, func, dfg, node);
+ *         return std::make_unique<GemmDispatcher>(lang, func, analysis_manager, dfg, node);
  *     }
  * );
  * @endcode
@@ -205,7 +205,11 @@ public:
 };
 
 using LibraryNodeDispatcherFn = std::function<std::unique_ptr<LibraryNodeDispatcher>(
-    LanguageExtension&, const Function&, const data_flow::DataFlowGraph&, const data_flow::LibraryNode&
+    LanguageExtension&,
+    const Function&,
+    analysis::AnalysisManager&,
+    const data_flow::DataFlowGraph&,
+    const data_flow::LibraryNode&
 )>;
 
 /**
@@ -227,7 +231,7 @@ using LibraryNodeDispatcherFn = std::function<std::unique_ptr<LibraryNodeDispatc
  *     "MyOperation",
  *     [](LanguageExtension& lang, const Function& func,
  *        const data_flow::DataFlowGraph& dfg, const data_flow::LibraryNode& node) {
- *         return std::make_unique<MyOperationDispatcher>(lang, func, dfg, node);
+ *         return std::make_unique<MyOperationDispatcher>(lang, func, analysis_manager, dfg, node);
  *     }
  * );
  * @endcode
@@ -237,7 +241,7 @@ using LibraryNodeDispatcherFn = std::function<std::unique_ptr<LibraryNodeDispatc
  * auto factory = LibraryNodeDispatcherRegistry::instance()
  *                    .get_library_node_dispatcher("MyOperation");
  * if (factory) {
- *     auto dispatcher = factory(lang, func, dfg, node);
+ *     auto dispatcher = factory(lang, func, analysis_manager, dfg, node);
  *     // Use dispatcher...
  * }
  * @endcode

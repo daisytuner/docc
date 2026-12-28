@@ -125,11 +125,11 @@ TEST(BlasTest, GemmNode) {
     // ---- Init nest: for i, j: C[i,j] = beta * C[i,j] ----
     auto init_map_i = dyn_cast<structured_control_flow::Map*>(&new_sequence->at(0));
     ASSERT_NE(init_map_i, nullptr);
-    EXPECT_EQ(sdfg.type(init_map_i->indvar()->get_name()).primitive_type(), types::PrimitiveType::Int32);
+    EXPECT_EQ(sdfg.scalar_type(init_map_i->indvar()->get_name()).primitive_type(), types::PrimitiveType::Int32);
     ASSERT_EQ(init_map_i->root().size(), 1);
     auto init_map_j = dyn_cast<structured_control_flow::Map*>(&init_map_i->root().at(0));
     ASSERT_NE(init_map_j, nullptr);
-    EXPECT_EQ(sdfg.type(init_map_j->indvar()->get_name()).primitive_type(), types::PrimitiveType::Int32);
+    EXPECT_EQ(sdfg.scalar_type(init_map_j->indvar()->get_name()).primitive_type(), types::PrimitiveType::Int32);
     ASSERT_EQ(init_map_j->root().size(), 1);
     {
         auto block_init = dyn_cast<structured_control_flow::Block*>(&init_map_j->root().at(0));
@@ -144,15 +144,15 @@ TEST(BlasTest, GemmNode) {
     // ---- Compute nest: for i, j, k: C[i,j] = alpha * A[i,k] * B[k,j] + C[i,j] ----
     auto comp_map_i = dyn_cast<structured_control_flow::Map*>(&new_sequence->at(1));
     ASSERT_NE(comp_map_i, nullptr);
-    EXPECT_EQ(sdfg.type(comp_map_i->indvar()->get_name()).primitive_type(), types::PrimitiveType::Int32);
+    EXPECT_EQ(sdfg.scalar_type(comp_map_i->indvar()->get_name()).primitive_type(), types::PrimitiveType::Int32);
     ASSERT_EQ(comp_map_i->root().size(), 1);
     auto comp_map_j = dyn_cast<structured_control_flow::Map*>(&comp_map_i->root().at(0));
     ASSERT_NE(comp_map_j, nullptr);
-    EXPECT_EQ(sdfg.type(comp_map_j->indvar()->get_name()).primitive_type(), types::PrimitiveType::Int32);
+    EXPECT_EQ(sdfg.scalar_type(comp_map_j->indvar()->get_name()).primitive_type(), types::PrimitiveType::Int32);
     ASSERT_EQ(comp_map_j->root().size(), 1);
     auto comp_for_k = dyn_cast<structured_control_flow::For*>(&comp_map_j->root().at(0));
     ASSERT_NE(comp_for_k, nullptr);
-    EXPECT_EQ(sdfg.type(comp_for_k->indvar()->get_name()).primitive_type(), types::PrimitiveType::Int32);
+    EXPECT_EQ(sdfg.scalar_type(comp_for_k->indvar()->get_name()).primitive_type(), types::PrimitiveType::Int32);
     ASSERT_EQ(comp_for_k->root().size(), 1);
 
     // Only the outermost loop of each nest is excluded from fusion.
@@ -773,9 +773,9 @@ TEST_P(GemmNodeIndvarTypeTest, ExpandedIndvarTypesMatchDimensionMagnitude) {
     auto comp_for_k = dyn_cast<structured_control_flow::For*>(&comp_map_j->root().at(0));
     ASSERT_NE(comp_for_k, nullptr);
 
-    EXPECT_EQ(sdfg.type(comp_map_i->indvar()->get_name()).primitive_type(), p.expected_i);
-    EXPECT_EQ(sdfg.type(comp_map_j->indvar()->get_name()).primitive_type(), p.expected_j);
-    EXPECT_EQ(sdfg.type(comp_for_k->indvar()->get_name()).primitive_type(), p.expected_k);
+    EXPECT_EQ(sdfg.scalar_type(comp_map_i->indvar()->get_name()).primitive_type(), p.expected_i);
+    EXPECT_EQ(sdfg.scalar_type(comp_map_j->indvar()->get_name()).primitive_type(), p.expected_j);
+    EXPECT_EQ(sdfg.scalar_type(comp_for_k->indvar()->get_name()).primitive_type(), p.expected_k);
 }
 
 INSTANTIATE_TEST_SUITE_P(

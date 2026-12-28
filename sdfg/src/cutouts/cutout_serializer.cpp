@@ -6,6 +6,7 @@
 #include "sdfg/analysis/users.h"
 #include "sdfg/builder/structured_sdfg_builder.h"
 #include "sdfg/codegen/utils.h"
+#include "sdfg/types/utils.h"
 
 
 #include "symengine/expression.h"
@@ -58,7 +59,7 @@ nlohmann::json CutoutSerializer::serialize(
             (arguments.at(container).is_output)) {
             type_to_json(desc, sdfg::codegen::Reference(sdfg.raw_type(container)));
         } else {
-            type_to_json(desc, sdfg.raw_type(container));
+            type_to_json(desc, *types::with_pointee(sdfg.raw_type(container), sdfg.pointee_hint(container)));
         }
         j["containers"][container] = desc;
         cutout_containers.insert(container);

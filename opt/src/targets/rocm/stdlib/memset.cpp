@@ -6,10 +6,11 @@ namespace sdfg::rocm::stdlib {
 MemsetNodeDispatcher_ROCMWithTransfers::MemsetNodeDispatcher_ROCMWithTransfers(
     codegen::LanguageExtension& language_extension,
     const Function& function,
+    analysis::AnalysisManager& analysis_manager,
     const data_flow::DataFlowGraph& data_flow_graph,
     const sdfg::stdlib::MemsetNode& node
 )
-    : codegen::LibraryNodeDispatcher(language_extension, function, data_flow_graph, node) {
+    : codegen::LibraryNodeDispatcher(language_extension, function, analysis_manager, data_flow_graph, node) {
 }
 
 void MemsetNodeDispatcher_ROCMWithTransfers::dispatch_code(
@@ -44,10 +45,11 @@ void MemsetNodeDispatcher_ROCMWithTransfers::dispatch_code(
 MemsetNodeDispatcher_ROCMWithoutTransfers::MemsetNodeDispatcher_ROCMWithoutTransfers(
     codegen::LanguageExtension& language_extension,
     const Function& function,
+    analysis::AnalysisManager& analysis_manager,
     const data_flow::DataFlowGraph& data_flow_graph,
     const sdfg::stdlib::MemsetNode& node
 )
-    : codegen::LibraryNodeDispatcher(language_extension, function, data_flow_graph, node) {
+    : codegen::LibraryNodeDispatcher(language_extension, function, analysis_manager, data_flow_graph, node) {
 }
 
 void MemsetNodeDispatcher_ROCMWithoutTransfers::dispatch_code_with_edges(

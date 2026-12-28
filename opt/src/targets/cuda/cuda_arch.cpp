@@ -12,7 +12,9 @@
 #include "sdfg/targets/cuda/cuda.h"
 #include "sdfg/targets/gpu/gpu_arch.h"
 
-namespace sdfg::gpu::cuda {
+namespace sdfg::cuda {
+
+using namespace sdfg::gpu;
 
 namespace {
 
@@ -387,4 +389,4 @@ CudaArch CUDA_ARCH_SM107{107, true, true, true};
 CudaArch CUDA_ARCH_SM110{111, true, true, false};
 CudaArch CUDA_ARCH_SM120{120, true, false, false};
 
-} // namespace sdfg::gpu::cuda
+} // namespace sdfg::cuda

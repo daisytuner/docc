@@ -7,9 +7,9 @@
 #include "sdfg/targets/offloading/target_expansion.h"
 
 namespace sdfg {
-namespace offloading {
+namespace cuda {
 
-class CudaBatchedMatMulExpander : public TargetLibNodeExpander {
+class CudaBatchedMatMulExpander : public offloading::TargetLibNodeExpander {
 private:
     math::tensor::MatMulNode& node_;
 
@@ -19,5 +19,5 @@ public:
     bool expand(builder::StructuredSDFGBuilder& builder, analysis::AnalysisManager& analysis_manager);
 };
 
-} // namespace offloading
+} // namespace cuda
 } // namespace sdfg

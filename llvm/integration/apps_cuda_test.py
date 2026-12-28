@@ -141,11 +141,11 @@ def test_LULESH():
             "sdfgs": 30,
             "FOR": 23,
             "WHILE": 24,
-            "CUDAOffloading": 78,
-            "MAP": 47,
-            "CUDA_Offload": 30,
+            "CUDAOffloading": 46,
+            "MAP": 50,
+            "CUDA_Offload": 25,
             "Free": 16,
-            "SEQUENTIAL": 40,
+            "SEQUENTIAL": 48,
         },
     )
     runner = TestRunner(
@@ -393,9 +393,9 @@ def test_miniAMR2():
     verifier = SDFGVerification(
         verification={
             "sdfgs": 48,
-            "CUDAOffloading": 246,
-            "MAP": 79,
-            "CUDA_Offload": 77,
+            "CUDAOffloading": 250,
+            "MAP": 80,
+            "CUDA_Offload": 78,
             "FOR": 21,
             "SEQUENTIAL": 23,
         }

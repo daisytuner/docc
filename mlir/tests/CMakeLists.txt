@@ -11,17 +11,21 @@ option(DOCC_TESTS_ENABLE_DUMP "Enable dumping intermediary files of test cases" 
 set(TEST_FILES
     arithmetic.cpp
     basics.cpp
+    ml/attention.cpp
+    ml/linear.cpp
     test.cpp
 )
 
-# Now simply link against gtest or gtest_main as needed. Eg
+# Link against gtest (not gtest_main) because test.cpp already provides a main method
 add_executable(docc_mlir_test ${TEST_FILES})
 target_include_directories(docc_mlir_test PRIVATE ./)
 target_link_libraries(docc_mlir_test
-  gtest_main
+  gtest
   docc_mlir
   MLIRExecutionEngine
   MLIRArithToLLVM
+  MLIRBufferizationPipelines
+  MLIRBufferizationToMemRef
   MLIRFuncToLLVM
   MLIRLLVMCommonConversion
   MLIRTargetLLVMIRExport

@@ -14,8 +14,9 @@ namespace transformations {
  * Loop tiling improves data locality by ensuring that data accessed within
  * a tile fits in cache.
  *
- * @note The loop must be contiguous (analyzed via LoopAnalysis)
- * @note The tile size must be greater than 1
+ * @note The loop must have a positive constant stride
+ * @note The tile size counts index values, like the stride, and must be a multiple of the stride greater than it, so
+ *       that every tile starts on the loop's lattice
  */
 class LoopTiling : public ::sdfg::transformations::Transformation {
 protected:

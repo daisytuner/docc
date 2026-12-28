@@ -316,8 +316,6 @@ TEST(DataTransferMinimizationPassTest, ReadOnlyDataReuseTest) {
     builder.add_container("A", desc, true);
     builder.add_container("__daisy_offload_A", desc);
 
-    auto& in_type = builder.subject().type("A");
-    auto& out_type = builder.subject().type("A");
 
     // -- Malloc
     auto& block_malloc = builder.add_block(root);
@@ -493,8 +491,6 @@ TEST(DataTransferMinimizationPassTest, ReadOnlyDataPureDeviceTest) {
     builder.add_container("A", desc);
     builder.add_container("__daisy_offload_A", desc);
 
-    auto& in_type = builder.subject().type("A");
-    auto& out_type = builder.subject().type("A");
 
     // -- Malloc
     auto& block_malloc = builder.add_block(root);
@@ -684,8 +680,6 @@ TEST(DataTransferMinimizationPassTest, NotReadOnlyDataReuseTest) {
     types::Scalar indvar_desc(types::PrimitiveType::Int32);
     builder.add_container("i", indvar_desc);
 
-    auto& in_type = builder.subject().type("A");
-    auto& out_type = builder.subject().type("A");
 
     auto arr_size = symbolic::integer(400);
     auto device_id = symbolic::integer(0);

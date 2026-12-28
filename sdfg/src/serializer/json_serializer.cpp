@@ -39,6 +39,7 @@
 #include "sdfg/types/function.h"
 #include "sdfg/types/scalar.h"
 #include "sdfg/types/type.h"
+#include "sdfg/types/utils.h"
 #include "symengine/expression.h"
 #include "symengine/logic.h"
 #include "symengine/symengine_rcp.h"
@@ -118,7 +119,7 @@ nlohmann::json JSONSerializer::serialize(
     j["containers"] = nlohmann::json::object();
     for (const auto& container : sdfg.containers()) {
         nlohmann::json desc;
-        type_to_json(desc, sdfg.raw_type(container));
+        type_to_json(desc, *types::with_pointee(sdfg.raw_type(container), sdfg.pointee_hint(container)));
         j["containers"][container] = desc;
     }
 

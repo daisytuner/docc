@@ -6,6 +6,7 @@
 
 #include "sdfg/element.h"
 #include "sdfg/symbolic/symbolic.h"
+#include "sdfg/types/type.h"
 
 namespace sdfg {
 

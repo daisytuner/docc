@@ -65,10 +65,10 @@ struct StaticChain {
             auto& in = builder.add_access(block, chain[k]);
             auto& out = builder.add_access(block, chain[k + 1]);
             auto& tasklet = builder.add_tasklet(block, data_flow::TaskletCode::assign, "_out", {"_in"});
-            const types::IType& in_type = builder.subject().type(chain[k]);
-            const types::IType& out_type = builder.subject().type(chain[k + 1]);
-            builder.add_computational_memlet(block, in, tasklet, "_in", {indvar}, in_type);
-            builder.add_computational_memlet(block, tasklet, "_out", out, {indvar}, out_type);
+            auto in_type = builder.declared_type(chain[k]);
+            auto out_type = builder.declared_type(chain[k + 1]);
+            builder.add_computational_memlet(block, in, tasklet, "_in", {indvar}, *in_type);
+            builder.add_computational_memlet(block, tasklet, "_out", out, {indvar}, *out_type);
         }
     }
 

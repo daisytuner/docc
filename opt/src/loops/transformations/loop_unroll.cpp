@@ -102,7 +102,7 @@ void LoopUnroll::apply(builder::StructuredSDFGBuilder& builder, analysis::Analys
     }
     bool used_after = whole.uses(indvar->get_name()).size() != users.uses(indvar->get_name()).size();
 
-    auto& counter_type = sdfg.type(indvar->get_name());
+    auto& counter_type = sdfg.scalar_type(indvar->get_name());
     auto value_at = [&](int64_t k) {
         return symbolic::expand(symbolic::add(loop_.init(), symbolic::mul(loop_.stride(), symbolic::integer(k))));
     };
@@ -112,7 +112,7 @@ void LoopUnroll::apply(builder::StructuredSDFGBuilder& builder, analysis::Analys
         if (k > 0) {
             for (auto& name : fresh) {
                 auto renamed = builder.find_new_name(name);
-                builder.add_container(renamed, *sdfg.type(name).clone());
+                builder.copy_container(sdfg, name, ContainerRole::Transient, renamed);
                 copy.replace(symbolic::symbol(name), symbolic::symbol(renamed));
             }
         }

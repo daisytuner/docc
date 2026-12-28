@@ -2,6 +2,7 @@
 
 #include <memory>
 #include <unordered_map>
+#include <unordered_set>
 
 #include "sdfg/analysis/analysis.h"
 #include "sdfg/structured_control_flow/structured_loop.h"
@@ -33,6 +34,7 @@ private:
     std::shared_ptr<const symbolic::Assumptions::Map> root_with_trivial_;
 
     symbolic::SymbolSet parameters_;
+    std::unordered_set<std::string> written_;
 
     // When false (default), IfElse branch conditions are not refined into
     // per-branch assumption bounds / coupled constraints. The branch bodies
@@ -78,7 +80,15 @@ public:
 
     bool is_parameter(const std::string& container);
 
+    /// Whether `container` may be written anywhere. After an invalidate(), writes removed by it may still count.
+    bool is_written(const std::string& container) const;
+
     static symbolic::SymbolSet per_symbol_refined_symbols(const symbolic::Condition& cond);
+
+    /// Adds the containers `node` itself may write, its children excluded; address-taken containers count as written.
+    static void collect_written_containers(
+        structured_control_flow::ControlFlowNode& node, std::unordered_set<std::string>& written
+    );
 };
 
 } // namespace analysis

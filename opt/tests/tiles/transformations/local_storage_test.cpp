@@ -2,6 +2,8 @@
 
 #include <gtest/gtest.h>
 
+#include <set>
+
 #include "sdfg/memory/pointer.h"
 
 #include "sdfg/analysis/analysis.h"
@@ -17,7 +19,6 @@
 #include "sdfg/function.h"
 #include "sdfg/loops/transformations/loop_tiling.h"
 #include "sdfg/memory/layout.h"
-#include "sdfg/passes/offloading/reduction_shared_memory_delinearization.h"
 #include "sdfg/serializer/json_serializer.h"
 #include "sdfg/structured_control_flow/block.h"
 #include "sdfg/structured_control_flow/for.h"
@@ -28,6 +29,7 @@
 #include "sdfg/symbolic/symbolic.h"
 #include "sdfg/targets/cuda/cuda.h"
 #include "sdfg/targets/gpu/gpu_schedule_type.h"
+#include "sdfg/targets/gpu/passes/reduction_shared_memory_delinearization.h"
 #include "sdfg/tiles/analysis/reduction_buffer_analysis.h"
 #include "sdfg/tiles/analysis/tile_analysis.h"
 #include "sdfg/tiles/library_nodes/tile_copy_node.h"
@@ -220,6 +222,148 @@ TEST(LocalStorageTest, Tile_Row) {
     // Row is contiguous: the varying dimension has unit stride.
     std::vector<symbolic::Expression> strides(group->tile.layout.strides().begin(), group->tile.layout.strides().end());
     EXPECT_TRUE(symbolic::eq(strides[dims[0]], symbolic::integer(1)));
+}
+
+/**
+ * Tile_SelectedRow: the row an index loaded before the loop selects.
+ *   sel = idx[0]; for j = 0..64: acc[j] = acc[j] + A[256*sel + j]
+ * The loop does not write sel, so it is opaque within the loop like a parameter: the row forms a tile, which is
+ * staged before the loop by a copy at offset 256*sel.
+ */
+TEST(LocalStorageTest, Tile_SelectedRow) {
+    builder::StructuredSDFGBuilder builder("ls_selected_row", FunctionType_CPU);
+    types::Scalar index(types::PrimitiveType::UInt64);
+    types::Scalar elem(types::PrimitiveType::Float);
+    types::Pointer ptr(elem);
+    types::Pointer index_ptr(index);
+    builder.add_container("j", index);
+    builder.add_container("sel", index);
+    builder.add_container("idx", index_ptr, true);
+    builder.add_container("A", ptr, true);
+    builder.add_container("acc", ptr, true);
+    auto& root = builder.subject().root();
+    auto& load = builder.add_block(root);
+    auto& assign = builder.add_tasklet(load, data_flow::TaskletCode::assign, "_out", {"_in"});
+    builder
+        .add_computational_memlet(load, builder.add_access(load, "idx"), assign, "_in", {symbolic::zero()}, index_ptr);
+    builder.add_computational_memlet(load, assign, "_out", builder.add_access(load, "sel"), {}, index);
+
+    auto j = symbolic::symbol("j");
+    auto& loop =
+        builder
+            .add_for(root, j, symbolic::Lt(j, symbolic::integer(64)), symbolic::zero(), symbolic::add(j, symbolic::one()));
+    auto& block = builder.add_block(loop.root());
+    auto& add = builder.add_tasklet(block, data_flow::TaskletCode::fp_add, "_out", {"_in1", "_in2"});
+    builder.add_computational_memlet(block, builder.add_access(block, "acc"), add, "_in1", {j}, ptr);
+    auto& a = builder.add_access(block, "A");
+    auto offset = symbolic::mul(symbolic::integer(256), symbolic::symbol("sel"));
+    builder.add_computational_memlet(block, a, add, "_in2", {symbolic::add(offset, j)}, ptr);
+    builder.add_computational_memlet(block, add, "_out", builder.add_access(block, "acc"), {j}, ptr);
+
+    analysis::AnalysisManager am(builder.subject());
+    ASSERT_NE(tiles::localizable_tile(loop, "A", am), nullptr);
+    transformations::LocalStorage stage(loop, a);
+    ASSERT_TRUE(stage.can_be_applied(builder, am));
+    stage.apply(builder, am);
+
+    // load, copy, loop
+    ASSERT_EQ(root.size(), 3);
+    auto& copy_block = dynamic_cast<structured_control_flow::Block&>(root.at(1));
+    auto* copy = dynamic_cast<tiles::TileCopyNode*>(*copy_block.dataflow().library_nodes().begin());
+    ASSERT_NE(copy, nullptr);
+    EXPECT_TRUE(symbolic::eq(copy->plan().src.offset(), offset));
+    EXPECT_TRUE(symbolic::eq(copy->plan().src.shape()[0], symbolic::integer(64)));
+}
+
+/**
+ * Tile_SelectedPerIteration: an index the loop itself loads selects a different row each iteration, so the row is
+ * not a tile of the loop.
+ */
+TEST(LocalStorageTest, Tile_SelectedPerIteration) {
+    builder::StructuredSDFGBuilder builder("ls_selected_per_iteration", FunctionType_CPU);
+    types::Scalar index(types::PrimitiveType::UInt64);
+    types::Scalar elem(types::PrimitiveType::Float);
+    types::Pointer ptr(elem);
+    types::Pointer index_ptr(index);
+    builder.add_container("i", index);
+    builder.add_container("j", index);
+    builder.add_container("sel", index);
+    builder.add_container("idx", index_ptr, true);
+    builder.add_container("A", ptr, true);
+    builder.add_container("acc", ptr, true);
+    auto i = symbolic::symbol("i"), j = symbolic::symbol("j");
+    auto& outer = builder.add_for(
+        builder.subject().root(),
+        i,
+        symbolic::Lt(i, symbolic::integer(4)),
+        symbolic::zero(),
+        symbolic::add(i, symbolic::one())
+    );
+    auto& load = builder.add_block(outer.root());
+    auto& assign = builder.add_tasklet(load, data_flow::TaskletCode::assign, "_out", {"_in"});
+    builder.add_computational_memlet(load, builder.add_access(load, "idx"), assign, "_in", {i}, index_ptr);
+    builder.add_computational_memlet(load, assign, "_out", builder.add_access(load, "sel"), {}, index);
+    auto& inner = builder.add_for(
+        outer.root(), j, symbolic::Lt(j, symbolic::integer(64)), symbolic::zero(), symbolic::add(j, symbolic::one())
+    );
+    auto& block = builder.add_block(inner.root());
+    auto& add = builder.add_tasklet(block, data_flow::TaskletCode::fp_add, "_out", {"_in1", "_in2"});
+    builder.add_computational_memlet(block, builder.add_access(block, "acc"), add, "_in1", {j}, ptr);
+    builder.add_computational_memlet(
+        block,
+        builder.add_access(block, "A"),
+        add,
+        "_in2",
+        {symbolic::add(symbolic::mul(symbolic::integer(256), symbolic::symbol("sel")), j)},
+        ptr
+    );
+    builder.add_computational_memlet(block, add, "_out", builder.add_access(block, "acc"), {j}, ptr);
+
+    analysis::AnalysisManager am(builder.subject());
+    EXPECT_NE(tiles::localizable_tile(inner, "A", am), nullptr);
+    EXPECT_EQ(tiles::localizable_tile(outer, "A", am), nullptr);
+}
+
+/**
+ * Tile_SelectedByAssignment: as above, with the index set by an assignment block in the loop.
+ *   for i = 0..4: { sel = i; for j = 0..64: acc[j] = A[256*sel + j] }
+ */
+TEST(LocalStorageTest, Tile_SelectedByAssignment) {
+    builder::StructuredSDFGBuilder builder("ls_selected_by_assignment", FunctionType_CPU);
+    types::Scalar index(types::PrimitiveType::UInt64);
+    types::Pointer ptr{types::Scalar(types::PrimitiveType::Float)};
+    builder.add_container("i", index);
+    builder.add_container("j", index);
+    builder.add_container("sel", index);
+    builder.add_container("A", ptr, true);
+    builder.add_container("acc", ptr, true);
+    auto i = symbolic::symbol("i"), j = symbolic::symbol("j"), sel = symbolic::symbol("sel");
+    auto& outer = builder.add_for(
+        builder.subject().root(),
+        i,
+        symbolic::Lt(i, symbolic::integer(4)),
+        symbolic::zero(),
+        symbolic::add(i, symbolic::one())
+    );
+    builder.add_assignments(outer.root(), {{sel, i}});
+    auto& inner = builder.add_for(
+        outer.root(), j, symbolic::Lt(j, symbolic::integer(64)), symbolic::zero(), symbolic::add(j, symbolic::one())
+    );
+    auto& block = builder.add_block(inner.root());
+    auto& assign = builder.add_tasklet(block, data_flow::TaskletCode::assign, "_out", {"_in"});
+    builder.add_computational_memlet(
+        block,
+        builder.add_access(block, "A"),
+        assign,
+        "_in",
+        {symbolic::add(symbolic::mul(symbolic::integer(256), sel), j)},
+        ptr
+    );
+    builder.add_computational_memlet(block, assign, "_out", builder.add_access(block, "acc"), {j}, ptr);
+
+    analysis::AnalysisManager am(builder.subject());
+    EXPECT_NE(tiles::localizable_tile(inner, "A", am), nullptr);
+    EXPECT_EQ(tiles::localizable_tile(outer, "A", am), nullptr);
 }
 
 /**
@@ -1482,7 +1626,7 @@ TEST(LocalStorageTest, Apply_In_Array) {
 
     auto buf = xform.local_container();
     ASSERT_TRUE(builder.subject().exists(buf));
-    EXPECT_TRUE(builder.subject().type(buf) == types::Array(elem, symbolic::integer(8)));
+    EXPECT_TRUE(builder.subject().value_type(buf) == types::Array(elem, symbolic::integer(8)));
 
     // Structure: [copy_in_block (TileCopyNode), main_loop].
     auto& root = builder.subject().root();
@@ -1556,7 +1700,7 @@ TEST(LocalStorageTest, Apply_SameWidthViews_KeepTheirScalar) {
     xform.apply(f.builder, am);
 
     auto buf = xform.local_container();
-    EXPECT_EQ(f.builder.subject().type(buf).primitive_type(), types::PrimitiveType::Float);
+    EXPECT_EQ(f.builder.subject().value_type(buf).primitive_type(), types::PrimitiveType::Float);
     EXPECT_EQ(f.float_read->base_type().primitive_type(), types::PrimitiveType::Float);
     EXPECT_EQ(f.view_read->base_type().primitive_type(), types::PrimitiveType::Int32);
     EXPECT_NO_THROW(f.builder.subject().validate());
@@ -1716,7 +1860,7 @@ TEST(LocalStorageTest, Apply_Scalar_Accumulator) {
 
     auto buf = xform.local_container();
     ASSERT_TRUE(builder.subject().exists(buf));
-    EXPECT_TRUE(builder.subject().type(buf) == types::Array(elem, symbolic::integer(1)));
+    EXPECT_TRUE(builder.subject().value_type(buf) == types::Array(elem, symbolic::integer(1)));
 
     // Scalar tile → copy-in and writeback are plain Blocks (no Map loops).
     auto& root = builder.subject().root();
@@ -2108,7 +2252,7 @@ TEST(LocalStorageTest, CanApply_CooperativeReductionAccumulator_Rejects) {
     EXPECT_EQ(reduction_after.private_bytes, reduction_before.private_bytes);
     EXPECT_EQ(reduction_after.shared_bytes, reduction_before.shared_bytes);
     EXPECT_EQ(reduction_after.shared_owner, reduction_before.shared_owner);
-    passes::ReductionSharedMemoryDelinearization packing;
+    gpu::ReductionSharedMemoryDelinearization packing;
     ASSERT_TRUE(packing.run_pass(builder, am));
     const auto materialized = serializer.serialize(builder.subject());
     EXPECT_FALSE(xform.can_be_applied(builder, am));
@@ -2641,7 +2785,7 @@ TEST(LocalStorageTest, Apply_RegisterTile_CoarsenedAccumulator) {
 
     auto buf = xform.local_container();
     ASSERT_TRUE(builder.subject().exists(buf));
-    EXPECT_FALSE(builder.subject().type(buf).storage_type().is_nv_shared());
+    EXPECT_FALSE(builder.subject().storage_type(buf).is_nv_shared());
     // The accumulation body (inside the reduction loop) now reads/writes the
     // register tile, not C; C only appears in the copy-in / writeback around it.
     auto* inner_for = dyn_cast<structured_control_flow::For*>(&loop_k.root().at(0));
@@ -2775,7 +2919,7 @@ TEST(LocalStorageTest, Apply_EnclosingCooperativeStaging) {
 
     auto buf = xform.local_container();
     ASSERT_TRUE(builder.subject().exists(buf));
-    EXPECT_TRUE(builder.subject().type(buf).storage_type().is_nv_shared());
+    EXPECT_TRUE(builder.subject().storage_type(buf).is_nv_shared());
 
     // Grid body is now [copy_block (TileCopyNode), barrier, map_j1, map_j2].
     ASSERT_EQ(map_row.root().size(), 4u);
@@ -2892,7 +3036,7 @@ TEST(LocalStorageTest, Gate_GpuPerThread_Accepts) {
 
     // The register tile is 16-byte aligned so its copy-in can move as whole vectors.
     xform.apply(builder, am);
-    EXPECT_EQ(builder.subject().type(xform.local_container()).alignment(), 16u);
+    EXPECT_EQ(builder.subject().value_type(xform.local_container()).alignment(), 16u);
 }
 
 /**
@@ -2945,7 +3089,7 @@ TEST(LocalStorageTest, Apply_Cooperative_Shared) {
 
     auto buf = xform.local_container();
     ASSERT_TRUE(builder.subject().exists(buf));
-    EXPECT_TRUE(builder.subject().type(buf).storage_type().is_nv_shared());
+    EXPECT_TRUE(builder.subject().storage_type(buf).is_nv_shared());
 
     // The kernel-map body is [copy_block (TileCopyNode), barrier, k-loop]: the whole
     // cooperative copy is one node whose dispatcher emits the staging loop.
@@ -3098,9 +3242,10 @@ TEST(LocalStorageTest, Apply_Cooperative_Mixed) {
     // Buffer = [slot(BM=8)] x [padded per-slot block]. The coop axis (j) contributes
     // 4 threads per warp, so the inner stride is padded to 16 -> 36 (== 4 mod 32) to
     // make the cooperative `[slot][coop]` stores bank-conflict-free.
-    EXPECT_TRUE(builder.subject().type(buf).storage_type().is_nv_shared());
+    EXPECT_TRUE(builder.subject().storage_type(buf).is_nv_shared());
     EXPECT_TRUE(
-        builder.subject().type(buf) == types::Array(types::Array(elem, symbolic::integer(36)), symbolic::integer(8))
+        builder.subject().value_type(buf) ==
+        types::Array(types::Array(elem, symbolic::integer(36)), symbolic::integer(8))
     );
 
     // The cooperative map body is [leading barrier, copy_block (TileCopyNode), trailing
@@ -3258,7 +3403,8 @@ TEST(LocalStorageTest, Apply_Cooperative_Mixed_Swizzle) {
     ASSERT_TRUE(builder.subject().exists(buf));
     // Swizzle buffer = [slot(8)] x [natural block(16)] (no padding).
     EXPECT_TRUE(
-        builder.subject().type(buf) == types::Array(types::Array(elem, symbolic::integer(16)), symbolic::integer(8))
+        builder.subject().value_type(buf) ==
+        types::Array(types::Array(elem, symbolic::integer(16)), symbolic::integer(8))
     );
 
     // Same node-based staging: [leading barrier, copy_block (TileCopyNode), trailing
@@ -3353,7 +3499,7 @@ TEST(LocalStorageTest, Apply_LaneContiguous_FlatStaging) {
     ASSERT_TRUE(builder.subject().exists(buf));
     // Flat (Linearized) staging buffer: a single [slot*tile] axis, not a nested
     // [slot][tile] type (its array element is the scalar, not another array).
-    auto* arr = dynamic_cast<const types::Array*>(&builder.subject().type(buf));
+    auto* arr = dynamic_cast<const types::Array*>(&builder.subject().value_type(buf));
     ASSERT_NE(arr, nullptr);
     EXPECT_EQ(dynamic_cast<const types::Array*>(&arr->element_type()), nullptr);
 
@@ -3531,7 +3677,8 @@ TEST(LocalStorageTest, Apply_Cooperative_2DTile_Transposed) {
     ASSERT_TRUE(builder.subject().exists(buf));
     // Column-major: the logical [4][32] tile is stored transposed as [32][4].
     EXPECT_TRUE(
-        builder.subject().type(buf) == types::Array(types::Array(elem, symbolic::integer(4)), symbolic::integer(32))
+        builder.subject().value_type(buf) ==
+        types::Array(types::Array(elem, symbolic::integer(4)), symbolic::integer(32))
     );
 
     // The staged copy is a TileCopyNode; the body reads the shared buffer, not A.
@@ -3628,9 +3775,10 @@ TEST(LocalStorageTest, Apply_Cooperative_Mixed_CoopOuter) {
     // Buffer = [slot(i width = 8)] x [padded per-slot block]. The coop axis (j)
     // contributes 4 threads per warp, so the inner stride is padded to 16 -> 36
     // (== 4 mod 32) to make the cooperative `[slot][coop]` stores conflict-free.
-    EXPECT_TRUE(builder.subject().type(buf).storage_type().is_nv_shared());
+    EXPECT_TRUE(builder.subject().storage_type(buf).is_nv_shared());
     EXPECT_TRUE(
-        builder.subject().type(buf) == types::Array(types::Array(elem, symbolic::integer(36)), symbolic::integer(8))
+        builder.subject().value_type(buf) ==
+        types::Array(types::Array(elem, symbolic::integer(36)), symbolic::integer(8))
     );
 
     // The copy sits in the immediately-enclosing (per-thread) map's body as a single
@@ -4062,7 +4210,7 @@ TEST(LocalStorageTest, Apply_GEMMColMajorOperand_Packed) {
     EXPECT_TRUE(symbolic::eq(g2->lda(), symbolic::integer(m)));
 
     // Buffer stored column-major (Transposed): outer array dimension is k, not m.
-    const auto& buf_type = builder.subject().type(buf);
+    const auto& buf_type = builder.subject().value_type(buf);
     const auto* outer = dynamic_cast<const types::Array*>(&buf_type);
     ASSERT_NE(outer, nullptr);
     EXPECT_TRUE(symbolic::eq(outer->num_elements(), symbolic::integer(k)));
@@ -4157,10 +4305,91 @@ TEST(LocalStorageTest, Apply_GEMMTransposedOperand_Packed) {
     ASSERT_NE(g2, nullptr);
     EXPECT_TRUE(symbolic::eq(g2->lda(), symbolic::integer(m)));
 
-    const auto& buf_type = builder.subject().type(buf);
+    const auto& buf_type = builder.subject().value_type(buf);
     const auto* outer = dynamic_cast<const types::Array*>(&buf_type);
     ASSERT_NE(outer, nullptr);
     EXPECT_TRUE(symbolic::eq(outer->num_elements(), symbolic::integer(k)));
 
     ASSERT_NO_THROW(builder.subject().validate());
+}
+
+namespace {
+
+/// for i < 4: for j < 16: for k < 8: out[128 * i + 8 * j + k] = L[j][k], L a 16 x 8 array of the program.
+struct LocalArray {
+    builder::StructuredSDFGBuilder builder{"ls_local_array", FunctionType_CPU};
+    types::Scalar element{types::PrimitiveType::Int8};
+    types::Array local{types::Array(element, symbolic::integer(8)), symbolic::integer(16)};
+    structured_control_flow::StructuredLoop* loop = nullptr;
+    data_flow::AccessNode* read = nullptr;
+
+    LocalArray() {
+        types::Scalar counter(types::PrimitiveType::Int64);
+        types::Pointer pointer(element);
+        for (auto* name : {"i", "j", "k"}) {
+            builder.add_container(name, counter);
+        }
+        builder.add_container("L", local);
+        builder.add_container("out", pointer, true);
+        auto i = symbolic::symbol("i");
+        auto j = symbolic::symbol("j");
+        auto k = symbolic::symbol("k");
+        auto add_loop = [&](structured_control_flow::Sequence& parent,
+                            symbolic::Symbol counter,
+                            int count) -> structured_control_flow::For& {
+            return builder.add_for(
+                parent,
+                counter,
+                symbolic::Lt(counter, symbolic::integer(count)),
+                symbolic::zero(),
+                symbolic::add(counter, symbolic::one())
+            );
+        };
+        auto& outer = add_loop(builder.subject().root(), i, 4);
+        auto& rows = add_loop(outer.root(), j, 16);
+        auto& columns = add_loop(rows.root(), k, 8);
+        loop = &outer;
+        auto& block = builder.add_block(columns.root());
+        read = &builder.add_access(block, "L");
+        auto& assign = builder.add_tasklet(block, data_flow::TaskletCode::assign, "_out", {"_in"});
+        builder.add_computational_memlet(block, *read, assign, "_in", {j, k}, local);
+        auto index = symbolic::
+            add(symbolic::add(symbolic::mul(symbolic::integer(128), i), symbolic::mul(symbolic::integer(8), j)), k);
+        builder.add_computational_memlet(block, assign, "_out", builder.add_access(block, "out"), {index}, pointer);
+    }
+};
+
+} // namespace
+
+TEST(LocalStorageTest, StagesAnArrayOfTheProgram) {
+    LocalArray program;
+    analysis::AnalysisManager am(program.builder.subject());
+    transformations::LocalStorage stage(*program.loop, *program.read);
+    ASSERT_TRUE(stage.can_be_applied(program.builder, am));
+    stage.apply(program.builder, am);
+
+    auto& sdfg = program.builder.subject();
+    EXPECT_EQ(sdfg.type(stage.local_container()).print(), program.local.print());
+    // The copy into the buffer runs before the loop.
+    auto& copy = dynamic_cast<structured_control_flow::Block&>(sdfg.root().at(0));
+    std::set<std::string> copied;
+    for (auto* access : copy.dataflow().data_nodes()) {
+        copied.insert(access->data());
+    }
+    EXPECT_EQ(copied, (std::set<std::string>{"L", stage.local_container()}));
+    EXPECT_NO_THROW(sdfg.validate());
+}
+
+TEST(LocalStorageTest, StagesInTheStorageTheTargetChooses) {
+    LocalArray program;
+    analysis::AnalysisManager am(program.builder.subject());
+    types::StorageType chosen("Scratch");
+    transformations::LocalStorage stage(*program.loop, *program.read, false, false, false, chosen);
+    ASSERT_TRUE(stage.can_be_applied(program.builder, am));
+    stage.apply(program.builder, am);
+    EXPECT_EQ(program.builder.subject().type(stage.local_container()).storage_type(), chosen);
+
+    nlohmann::json description;
+    stage.to_json(description);
+    EXPECT_EQ(description["parameters"]["storage"]["value"], "Scratch");
 }

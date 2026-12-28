@@ -40,7 +40,9 @@ TEST(PrintfDataOffloadingNode, AllocationDispatcherTest) {
     // Create dispatcher and generate code
     codegen::CLanguageExtension language_extension(builder.subject());
 
-    PrintfDataOffloadingNodeDispatcher dispatcher(language_extension, builder.subject(), block.dataflow(), alloc_node);
+    sdfg::analysis::AnalysisManager analysis_manager(builder.subject());
+    PrintfDataOffloadingNodeDispatcher
+        dispatcher(language_extension, builder.subject(), analysis_manager, block.dataflow(), alloc_node);
 
     codegen::PrettyPrinter stream;
     codegen::PrettyPrinter globals_stream;
@@ -87,7 +89,9 @@ TEST(PrintfDataOffloadingNode, H2DTransferDispatcherTest) {
     // Create dispatcher and generate code
     codegen::CLanguageExtension language_extension(builder.subject());
 
-    PrintfDataOffloadingNodeDispatcher dispatcher(language_extension, builder.subject(), block.dataflow(), h2d_node);
+    sdfg::analysis::AnalysisManager analysis_manager(builder.subject());
+    PrintfDataOffloadingNodeDispatcher
+        dispatcher(language_extension, builder.subject(), analysis_manager, block.dataflow(), h2d_node);
 
     codegen::PrettyPrinter stream;
     codegen::PrettyPrinter globals_stream;
@@ -135,7 +139,9 @@ TEST(PrintfDataOffloadingNode, D2HTransferDispatcherTest) {
     // Create dispatcher and generate code
     codegen::CLanguageExtension language_extension(builder.subject());
 
-    PrintfDataOffloadingNodeDispatcher dispatcher(language_extension, builder.subject(), block.dataflow(), d2h_node);
+    sdfg::analysis::AnalysisManager analysis_manager(builder.subject());
+    PrintfDataOffloadingNodeDispatcher
+        dispatcher(language_extension, builder.subject(), analysis_manager, block.dataflow(), d2h_node);
 
     codegen::PrettyPrinter stream;
     codegen::PrettyPrinter globals_stream;
@@ -180,7 +186,9 @@ TEST(PrintfDataOffloadingNode, FreeDispatcherTest) {
     // Create dispatcher and generate code
     codegen::CLanguageExtension language_extension(builder.subject());
 
-    PrintfDataOffloadingNodeDispatcher dispatcher(language_extension, builder.subject(), block.dataflow(), free_node);
+    sdfg::analysis::AnalysisManager analysis_manager(builder.subject());
+    PrintfDataOffloadingNodeDispatcher
+        dispatcher(language_extension, builder.subject(), analysis_manager, block.dataflow(), free_node);
 
     codegen::PrettyPrinter stream;
     codegen::PrettyPrinter globals_stream;
@@ -282,7 +290,9 @@ TEST(PrintfDataOffloadingNode, InstrumentationInfoTest) {
 
     codegen::CLanguageExtension language_extension(builder.subject());
 
-    PrintfDataOffloadingNodeDispatcher dispatcher(language_extension, builder.subject(), block.dataflow(), h2d_node);
+    sdfg::analysis::AnalysisManager analysis_manager(builder.subject());
+    PrintfDataOffloadingNodeDispatcher
+        dispatcher(language_extension, builder.subject(), analysis_manager, block.dataflow(), h2d_node);
 
     auto info = dispatcher.instrumentation_info();
 

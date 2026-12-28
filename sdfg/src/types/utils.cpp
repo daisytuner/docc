@@ -174,11 +174,38 @@ bool width_compatible(const IType& a, const IType& b) {
 }
 
 std::unique_ptr<IType> with_pointee(const IType& declaration, const IType* hint) {
-    if (hint == nullptr || declaration.type_id() != TypeID::Pointer) {
+    if (hint == nullptr) {
+        return declaration.clone();
+    }
+    if (auto* array = dynamic_cast<const Array*>(&declaration)) {
+        return std::make_unique<Array>(
+            array->storage_type(),
+            array->alignment(),
+            array->initializer(),
+            *with_pointee(array->element_type(), hint),
+            array->num_elements()
+        );
+    }
+    if (declaration.type_id() != TypeID::Pointer) {
         return declaration.clone();
     }
     return std::make_unique<
         Pointer>(declaration.storage_type(), declaration.alignment(), declaration.initializer(), *hint);
+}
+
+std::unique_ptr<IType> without_pointee(const IType& declaration, std::unique_ptr<IType>& pointee) {
+    pointee = nullptr;
+    if (auto* array = dynamic_cast<const Array*>(&declaration)) {
+        auto element = without_pointee(array->element_type(), pointee);
+        return std::make_unique<
+            Array>(array->storage_type(), array->alignment(), array->initializer(), *element, array->num_elements());
+    }
+    auto* pointer = dynamic_cast<const Pointer*>(&declaration);
+    if (pointer == nullptr || !pointer->has_pointee_type()) {
+        return declaration.clone();
+    }
+    pointee = pointer->pointee_type().clone();
+    return std::make_unique<Pointer>(pointer->storage_type(), pointer->alignment(), pointer->initializer());
 }
 
 bool same_layout(const IType& a, const IType& b) {

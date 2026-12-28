@@ -24,26 +24,14 @@ namespace {
 
 enum class Truth { False, True, Unknown };
 
-std::optional<int64_t> constant(const symbolic::Expression& expr) {
-    auto expanded = symbolic::expand(expr);
-    if (!SymEngine::is_a<SymEngine::Integer>(*expanded)) {
-        return std::nullopt;
-    }
-    try {
-        return SymEngine::down_cast<const SymEngine::Integer&>(*expanded).as_int();
-    } catch (const SymEngine::SymEngineException&) {
-        return std::nullopt;
-    }
-}
-
 /// The iterations [first, end) of @p loop, if it steps by 1 between constants.
 std::optional<std::pair<int64_t, int64_t>> range_of(structured_control_flow::StructuredLoop& loop) {
     if (!loop.is_contiguous()) {
         return std::nullopt;
     }
-    auto first = constant(loop.init());
+    auto first = symbolic::constant(loop.init());
     auto bound = loop.canonical_bound();
-    auto end = bound.is_null() ? std::nullopt : constant(bound);
+    auto end = bound.is_null() ? std::nullopt : symbolic::constant(bound);
     if (!first || !end || *first >= *end) {
         return std::nullopt;
     }

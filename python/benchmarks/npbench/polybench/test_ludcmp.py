@@ -48,17 +48,17 @@ def test_ludcmp(target):
     elif target == "sequential":
         verifier = SDFGVerification(
             verification={
-                "MAP": 2,
+                "MAP": 3,
                 "REDUCE": 4,
-                "SEQUENTIAL": 10,
+                "SEQUENTIAL": 11,
                 "FOR": 4,
             }
         )
     elif target == "openmp":
         verifier = SDFGVerification(
             verification={
-                "CPU_PARALLEL": 1,
-                "MAP": 2,
+                "CPU_PARALLEL": 2,
+                "MAP": 3,
                 "SEQUENTIAL": 9,
                 "REDUCE": 4,
                 "FOR": 4,

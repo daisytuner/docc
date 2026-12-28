@@ -72,6 +72,7 @@
 
 #pragma once
 
+#include "docc/symbolic/indexing/multi_index.h"
 #include "sdfg/data_flow/access_node.h"
 #include "sdfg/data_flow/data_flow_node.h"
 #include "sdfg/element.h"
@@ -79,6 +80,10 @@
 #include "sdfg/symbolic/symbolic.h"
 
 namespace sdfg {
+
+namespace types {
+class IType;
+} // namespace types
 
 namespace builder {
 class SDFGBuilder;
@@ -100,7 +105,7 @@ class DataFlowGraph;
  * - {i}: Single element at index i
  * - {i, j}: 2D array element at [i][j]
  */
-typedef symbolic::MultiExpression Subset;
+using Subset = ::docc::symbolic::indexing::MultiIndex;
 
 /**
  * @enum MemletType

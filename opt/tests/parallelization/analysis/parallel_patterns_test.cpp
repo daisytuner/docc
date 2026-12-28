@@ -294,10 +294,10 @@ void add_copy(
 ) {
     auto& block = builder.add_block(parent);
     auto& assign = builder.add_tasklet(block, data_flow::TaskletCode::assign, "_out", {"_in"});
-    auto& source_type = builder.subject().type(source);
-    auto& target_type = builder.subject().type(target);
-    builder.add_computational_memlet(block, builder.add_access(block, source), assign, "_in", read, source_type);
-    builder.add_computational_memlet(block, assign, "_out", builder.add_access(block, target), write, target_type);
+    auto source_type = builder.declared_type(source);
+    auto target_type = builder.declared_type(target);
+    builder.add_computational_memlet(block, builder.add_access(block, source), assign, "_in", read, *source_type);
+    builder.add_computational_memlet(block, assign, "_out", builder.add_access(block, target), write, *target_type);
 }
 
 } // namespace

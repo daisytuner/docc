@@ -273,7 +273,7 @@ void TenstorrentOffloadingExpansion::create_offloaded_memory_handling(std::vecto
         }
         auto argument_device = copy_prefix() + arg.name;
 
-        auto buf_type = types::Structure("std::shared_ptr<tt::tt_metal::Buffer>");
+        auto buf_type = types::Structure("std::shared_ptr<tt::tt_metal::distributed::MeshBuffer>");
         buf_type.storage_type(global_device_storage_type(arg.allocated_size, arg.page_size));
         builder_.add_container(argument_device, buf_type);
     }

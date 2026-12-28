@@ -8,6 +8,7 @@
 #include "sdfg/code_motion/movable.h"
 #include "sdfg/data_flow/access_node.h"
 #include "sdfg/memory/accesses.h"
+#include "sdfg/memory/liveness.h"
 #include "sdfg/serializer/json_serializer.h"
 #include "sdfg/structured_control_flow/sequence.h"
 #include "sdfg/tiles/library_nodes/tile_copy_node.h"
@@ -116,23 +117,31 @@ bool TileForwarding::can_be_applied(builder::StructuredSDFGBuilder& builder, ana
         }
     }
 
-    // The later buffer lives in the sequence from the later copy on, and neither buffer changes there.
+    // The later buffer lives in the sequence from the later copy on.
     auto& users = analysis_manager.get<analysis::Users>();
     analysis::UsersView in_sequence(users, *sequence);
-    if (users.uses(later->local).size() != in_sequence.uses(later->local).size()) {
-        return false;
-    }
-    for (size_t k = 0; k < sequence->size(); ++k) {
-        analysis::UsersView step(users, sequence->at(k));
-        if (k < last && !step.uses(later->local).empty()) {
+    for (auto* user : users.uses(later->local)) {
+        if (!in_sequence.contains(*user)) {
             return false;
         }
-        if (k > last) {
-            for (auto& buffer : {earlier->local, later->local}) {
-                if (!step.writes(buffer).empty() || !step.moves(buffer).empty() || !step.views(buffer).empty()) {
-                    return false;
-                }
+        for (size_t k = 0; k < last; ++k) {
+            if (analysis::UsersView(users, sequence->at(k)).contains(*user)) {
+                return false;
             }
+        }
+    }
+
+    // From there, the earlier buffer must not change, and the later one only while the earlier one holds nothing read
+    // again, in this sequence, after it or in a later iteration of a loop around it.
+    bool earlier_live = analysis_manager.get<memory::Liveness>().live_after(later_, earlier->local);
+    for (size_t k = last + 1; k < sequence->size(); ++k) {
+        auto& step = analysis_manager.get<memory::AccessAnalysis>().accesses(sequence->at(k));
+        auto writes = [&](const std::string& buffer) {
+            auto found = step.find(buffer);
+            return found != step.end() && found->second.writes;
+        };
+        if (writes(earlier->local) || (earlier_live && writes(later->local))) {
+            return false;
         }
     }
     return true;

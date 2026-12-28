@@ -1,8 +1,7 @@
 #include "sdfg/structured_control_flow/structured_loop.h"
 
+#include "docc/symbolic/loops/domain.h"
 #include "sdfg/function.h"
-#include "sdfg/symbolic/conjunctive_normal_form.h"
-#include "sdfg/symbolic/polynomials.h"
 #include "symengine/subs.h"
 
 namespace sdfg {
@@ -132,42 +131,8 @@ symbolic::Integer StructuredLoop::stride() const {
 }
 
 symbolic::Integer StructuredLoop::compute_stride() const {
-    auto expr = this->update();
-    auto indvar = this->indvar();
-
-    symbolic::SymbolVec gens = {indvar};
-    auto polynomial = symbolic::polynomial(expr, gens);
-    if (polynomial.is_null()) {
-        return SymEngine::null;
-    }
-    auto coeffs = symbolic::affine_coefficients(polynomial);
-    if (coeffs.empty()) {
-        return SymEngine::null;
-    }
-    if (coeffs.size() > 2 || coeffs.find(indvar) == coeffs.end() ||
-        coeffs.find(symbolic::symbol("__daisy_constant__")) == coeffs.end()) {
-        return SymEngine::null;
-    }
-
-    // Exponential strides (e.g., i = i * 2) are not supported, so the coefficient must be a positive integer
-    auto mul_coeff = coeffs.at(indvar);
-    if (!SymEngine::is_a<SymEngine::Integer>(*mul_coeff)) {
-        return SymEngine::null;
-    }
-    auto int_mul_coeff = SymEngine::rcp_static_cast<const SymEngine::Integer>(mul_coeff)->as_int();
-    if (int_mul_coeff != 1) {
-        return SymEngine::null;
-    }
-
-    auto add_coeff = coeffs.at(symbolic::symbol("__daisy_constant__"));
-    if (!SymEngine::is_a<SymEngine::Integer>(*add_coeff)) {
-        return SymEngine::null;
-    }
-    auto int_add_coeff = SymEngine::rcp_static_cast<const SymEngine::Integer>(add_coeff)->as_int();
-    if (int_add_coeff == 0) {
-        return SymEngine::null;
-    }
-    return SymEngine::integer(int_add_coeff);
+    auto stride = ::docc::symbolic::loops::constant_stride({indvar_, init_, condition_, update_});
+    return stride ? symbolic::integer(*stride) : symbolic::Integer(SymEngine::null);
 };
 
 bool StructuredLoop::is_contiguous() const {
@@ -196,215 +161,15 @@ symbolic::Expression StructuredLoop::canonical_bound() const {
 }
 
 symbolic::Expression StructuredLoop::compute_canonical_bound() const {
-    auto stride = this->stride();
-    if (stride.is_null()) {
-        return SymEngine::null;
-    }
-    auto stride_int = stride->as_int();
-    if (stride_int < 0) {
-        return this->canonical_bound_lower();
-    } else {
-        return this->canonical_bound_upper();
-    }
+    return ::docc::symbolic::loops::canonical_bound({indvar_, init_, condition_, update_});
 }
 
 symbolic::Expression StructuredLoop::canonical_bound_upper() const {
-    symbolic::CNF cnf;
-    try {
-        cnf = symbolic::conjunctive_normal_form(condition_);
-    } catch (...) {
-        return SymEngine::null;
-    }
-
-    symbolic::Expression min_bound = SymEngine::null;
-
-    // Helper to extract upper bound from lhs < rhs_value (or lhs <= rhs_value)
-    // For lhs = coeff * indvar + offset, returns (rhs_value - offset) / coeff
-    auto extract_upper_bound = [&](const symbolic::Expression& lhs,
-                                   const symbolic::Expression& rhs_value) -> symbolic::Expression {
-        auto decomp = symbolic::affine_decomposition(lhs, indvar_);
-        if (!decomp.success) {
-            return SymEngine::null;
-        }
-        auto coeff_int = SymEngine::rcp_static_cast<const SymEngine::Integer>(decomp.coeff)->as_int();
-        if (coeff_int <= 0) {
-            return SymEngine::null;
-        }
-        symbolic::Expression result = symbolic::expand(symbolic::sub(rhs_value, decomp.offset));
-        if (coeff_int != 1) {
-            result = symbolic::expand(symbolic::div(result, decomp.coeff));
-        }
-        return result;
-    };
-
-    for (const auto& clause : cnf) {
-        // For upper bound extraction, we require unit clauses (single literal per clause)
-        // Multi-clause disjunctions like (i < N || i < M) are not supported
-        if (clause.size() != 1) {
-            return SymEngine::null;
-        }
-
-        auto literal = clause[0];
-        symbolic::Expression bound = SymEngine::null;
-        if (!symbolic::uses(literal, indvar_)) {
-            // Dead check
-            continue;
-        }
-
-        if (SymEngine::is_a<SymEngine::StrictLessThan>(*literal)) {
-            // Handle: lhs < rhs
-            auto lt = SymEngine::rcp_static_cast<const SymEngine::StrictLessThan>(literal);
-            auto lhs = lt->get_arg1();
-            auto rhs = lt->get_arg2();
-
-            // Check if indvar is on LHS
-            if (!symbolic::uses(lhs, indvar_->get_name())) {
-                // indvar not on LHS - this is a lower bound constraint, skip it
-                continue;
-            }
-            if (symbolic::uses(rhs, indvar_->get_name())) {
-                // indvar on both sides, can't extract
-                return SymEngine::null;
-            }
-
-            // Extract: coeff * indvar + offset < rhs  =>  indvar < (rhs - offset) / coeff
-            bound = extract_upper_bound(lhs, rhs);
-            if (bound.is_null()) {
-                return SymEngine::null;
-            }
-
-        } else if (SymEngine::is_a<SymEngine::LessThan>(*literal)) {
-            // Handle: lhs <= rhs  =>  lhs < rhs + 1
-            auto le = SymEngine::rcp_static_cast<const SymEngine::LessThan>(literal);
-            auto lhs = le->get_arg1();
-            auto rhs = le->get_arg2();
-
-            if (!symbolic::uses(lhs, indvar_->get_name())) {
-                // indvar not on LHS - this is a lower bound constraint, skip it
-                continue;
-            }
-            if (symbolic::uses(rhs, indvar_->get_name())) {
-                return SymEngine::null;
-            }
-
-            // Extract: coeff * indvar + offset <= rhs  =>  indvar < (rhs + 1 - offset) / coeff
-            bound = extract_upper_bound(lhs, symbolic::add(rhs, symbolic::one()));
-            if (bound.is_null()) {
-                return SymEngine::null;
-            }
-
-        } else {
-            // Other comparison types don't give upper bounds
-            return SymEngine::null;
-        }
-
-        if (bound != SymEngine::null) {
-            if (min_bound.is_null()) {
-                min_bound = bound;
-            } else {
-                min_bound = symbolic::min(min_bound, bound);
-            }
-        }
-    }
-    return min_bound;
+    return ::docc::symbolic::loops::upper_bound({indvar_, init_, condition_, update_});
 }
 
 symbolic::Expression StructuredLoop::canonical_bound_lower() const {
-    symbolic::CNF cnf;
-    try {
-        cnf = symbolic::conjunctive_normal_form(condition_);
-    } catch (...) {
-        return SymEngine::null;
-    }
-
-    symbolic::Expression max_bound = SymEngine::null;
-
-    // Helper to extract lower bound from lhs_value < rhs (or lhs_value <= rhs)
-    // For rhs = coeff * indvar + offset, returns (lhs_value - offset) / coeff
-    auto extract_lower_bound = [&](const symbolic::Expression& rhs,
-                                   const symbolic::Expression& lhs_value) -> symbolic::Expression {
-        auto decomp = symbolic::affine_decomposition(rhs, indvar_);
-        if (!decomp.success) {
-            return SymEngine::null;
-        }
-        auto coeff_int = SymEngine::rcp_static_cast<const SymEngine::Integer>(decomp.coeff)->as_int();
-        if (coeff_int <= 0) {
-            return SymEngine::null;
-        }
-        symbolic::Expression result = symbolic::expand(symbolic::sub(lhs_value, decomp.offset));
-        if (coeff_int != 1) {
-            result = symbolic::expand(symbolic::div(result, decomp.coeff));
-        }
-        return result;
-    };
-
-    for (const auto& clause : cnf) {
-        // For lower bound extraction, we require unit clauses
-        if (clause.size() != 1) {
-            return SymEngine::null;
-        }
-
-        auto literal = clause[0];
-        symbolic::Expression bound = SymEngine::null;
-        if (!symbolic::uses(literal, indvar_)) {
-            // Dead check
-            continue;
-        }
-
-        if (SymEngine::is_a<SymEngine::StrictLessThan>(*literal)) {
-            // Handle: lhs < rhs where rhs contains indvar => indvar > lhs (lower bound)
-            auto lt = SymEngine::rcp_static_cast<const SymEngine::StrictLessThan>(literal);
-            auto lhs = lt->get_arg1();
-            auto rhs = lt->get_arg2();
-
-            // For lower bound, indvar should be on RHS: bound < indvar
-            if (!symbolic::uses(rhs, indvar_->get_name())) {
-                // indvar not on RHS - this is an upper bound constraint, skip it
-                continue;
-            }
-            if (symbolic::uses(lhs, indvar_->get_name())) {
-                return SymEngine::null;
-            }
-
-            // Extract: lhs < coeff * indvar + offset  =>  indvar > (lhs - offset) / coeff
-            bound = extract_lower_bound(rhs, lhs);
-            if (bound.is_null()) {
-                return SymEngine::null;
-            }
-
-        } else if (SymEngine::is_a<SymEngine::LessThan>(*literal)) {
-            // Handle: lhs <= rhs where rhs contains indvar => indvar >= lhs => indvar > lhs - 1
-            auto le = SymEngine::rcp_static_cast<const SymEngine::LessThan>(literal);
-            auto lhs = le->get_arg1();
-            auto rhs = le->get_arg2();
-
-            if (!symbolic::uses(rhs, indvar_->get_name())) {
-                // indvar not on RHS - this is an upper bound constraint, skip it
-                continue;
-            }
-            if (symbolic::uses(lhs, indvar_->get_name())) {
-                return SymEngine::null;
-            }
-
-            // Extract: lhs <= coeff * indvar + offset  =>  indvar > (lhs - 1 - offset) / coeff
-            bound = extract_lower_bound(rhs, symbolic::sub(lhs, symbolic::one()));
-            if (bound.is_null()) {
-                return SymEngine::null;
-            }
-
-        } else {
-            return SymEngine::null;
-        }
-
-        if (bound != SymEngine::null) {
-            if (max_bound.is_null()) {
-                max_bound = bound;
-            } else {
-                max_bound = symbolic::max(max_bound, bound);
-            }
-        }
-    }
-    return max_bound;
+    return ::docc::symbolic::loops::lower_bound({indvar_, init_, condition_, update_});
 }
 
 symbolic::Expression StructuredLoop::num_iterations() const {
@@ -415,30 +180,7 @@ symbolic::Expression StructuredLoop::num_iterations() const {
 }
 
 symbolic::Expression StructuredLoop::compute_num_iterations() const {
-    auto stride = this->stride();
-    if (stride.is_null()) {
-        return SymEngine::null;
-    }
-    auto stride_int = stride->as_int();
-
-    auto bound = this->canonical_bound();
-    if (bound.is_null()) {
-        return SymEngine::null;
-    }
-
-    symbolic::Expression numerator;
-    symbolic::Expression divisor;
-    if (stride_int > 0) {
-        numerator = symbolic::expand(symbolic::sub(bound, this->init()));
-        divisor = stride;
-    } else {
-        numerator = symbolic::expand(symbolic::sub(this->init(), bound));
-        divisor = symbolic::integer(-stride_int);
-    }
-
-    auto num_iters = symbolic::ceil_count(numerator, divisor);
-    num_iters = symbolic::simplify(num_iters);
-    return num_iters;
+    return ::docc::symbolic::loops::num_iterations({indvar_, init_, condition_, update_});
 }
 
 symbolic::Expression StructuredLoop::num_iterations_approx() const {

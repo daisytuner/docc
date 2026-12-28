@@ -81,9 +81,10 @@ void ElementWiseDataflowTensorNode::validate_target_tensor(const data_flow::Data
             "On libNode #" + std::to_string(element_id()) + ": input " + inputs_.at(0) + " is not connected"
         );
     }
-    auto& tensor_output = static_cast<const types::Tensor&>(target_ptr_edge->base_type());
-
-    validate_shape_matches(shape_, tensor_output.layout(), "output tensor");
+    // After TensorToPointerConversion, memlets are pointers and carry no shape
+    if (auto* tensor_output = dynamic_cast<const types::Tensor*>(&target_ptr_edge->base_type())) {
+        validate_shape_matches(shape_, tensor_output->layout(), "output tensor");
+    }
 }
 
 void ElementWiseDataflowTensorNode::validate_all_input_tensors(const data_flow::DataFlowGraph& graph) const {
@@ -94,17 +95,14 @@ void ElementWiseDataflowTensorNode::validate_all_input_tensors(const data_flow::
                 "On libNode #" + std::to_string(element_id()) + ": input " + inputs_.at(i) + " is not connected"
             );
         }
-        if (iedge->base_type().type_id() == types::TypeID::Scalar) {
-            continue;
-        }
-        auto& tensor_input = static_cast<const types::Tensor&>(iedge->base_type());
-        // Case 1: Scalar input is allowed as secondary input
-        if (tensor_input.is_scalar()) {
+        auto* tensor_input = dynamic_cast<const types::Tensor*>(&iedge->base_type());
+        // Scalar inputs are allowed as secondary inputs; pointers carry no shape
+        if (tensor_input == nullptr || tensor_input->is_scalar()) {
             continue;
         }
 
         // currently no arbitrary broadcast support! but could be added
-        validate_shape_matches(shape_, tensor_input.layout(), "input " + inputs_.at(i));
+        validate_shape_matches(shape_, tensor_input->layout(), "input " + inputs_.at(i));
     }
 }
 

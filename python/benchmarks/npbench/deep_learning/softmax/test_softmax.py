@@ -48,37 +48,37 @@ def test_softmax(target):
         verifier = SDFGVerification(
             verification={
                 "REDUCE": 2,
-                "SEQUENTIAL": 18,
-                "MAP": 16,
+                "SEQUENTIAL": 24,
+                "MAP": 22,
             }
         )
     elif target == "openmp":
         verifier = SDFGVerification(
             verification={
-                "SEQUENTIAL": 4,
+                "SEQUENTIAL": 2,
                 "REDUCE": 2,
-                "CPU_PARALLEL": 4,
+                "CPU_PARALLEL": 6,
                 "MAP": 6,
             }
         )
     elif target == "cuda":
         verifier = SDFGVerification(
             verification={
-                "SEQUENTIAL": 6,
-                "MAP": 12,
+                "SEQUENTIAL": 4,
+                "MAP": 16,
                 "REDUCE": 2,
-                "CUDA_Offload": 6,
-                "CUDAOffloading": 7,
+                "CUDA_Offload": 14,
+                "CUDAOffloading": 4,
             }
         )
     elif target == "rocm":
         verifier = SDFGVerification(
             verification={
-                "SEQUENTIAL": 6,
-                "MAP": 12,
+                "SEQUENTIAL": 4,
+                "MAP": 16,
                 "REDUCE": 2,
-                "ROCM_Offload": 6,
-                "ROCMOffloading": 7,
+                "ROCM_Offload": 14,
+                "ROCMOffloading": 4,
             }
         )
     run_pytest(initialize, kernel, PARAMETERS, target, verifier=verifier)

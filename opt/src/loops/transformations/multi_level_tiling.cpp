@@ -4,6 +4,7 @@
 #include <string>
 #include <vector>
 
+#include "docc/symbolic/loops/projections.h"
 #include "sdfg/builder/structured_sdfg_builder.h"
 #include "sdfg/exceptions.h"
 #include "sdfg/loops/transformations/loop_tiling.h"
@@ -44,6 +45,7 @@ bool MultiLevelTiling::can_be_applied(builder::StructuredSDFGBuilder& builder, a
         return false;
     }
 
+    const ::docc::symbolic::loops::Domain domain{loop_.indvar(), loop_.init(), loop_.condition(), loop_.update()};
     size_t num_additional_tile_sizes = this->additional_tile_sizes_.size();
     for (size_t i = 0; i < num_additional_tile_sizes; i++) {
         if (this->additional_tile_sizes_[i] <= 1) {
@@ -53,7 +55,8 @@ bool MultiLevelTiling::can_be_applied(builder::StructuredSDFGBuilder& builder, a
         if (this->additional_tile_sizes_[i] >= previous_tile_size) {
             return false;
         }
-        if (previous_tile_size % this->additional_tile_sizes_[i] != 0) {
+        if (previous_tile_size % this->additional_tile_sizes_[i] != 0 ||
+            !::docc::symbolic::loops::is_valid_strip_size(domain, this->additional_tile_sizes_[i])) {
             return false;
         }
     }

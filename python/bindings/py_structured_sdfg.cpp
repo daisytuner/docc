@@ -39,10 +39,7 @@
 #include <sdfg/passes/dot_expansion_pass.h>
 #include <sdfg/passes/memory/buffer_forwarding_pass.h>
 #include <sdfg/passes/memory/scalar_replacement.h>
-#include <sdfg/passes/offloading/cuda_library_node_rewriter_pass.h>
 #include <sdfg/passes/offloading/device_buffer_reuse_pass.h>
-#include <sdfg/passes/offloading/lanes_map_predication.h>
-#include <sdfg/passes/offloading/reduction_shared_memory_delinearization.h>
 #include <sdfg/passes/pipeline.h>
 #include <sdfg/passes/rpc/rpc_scheduling_pass.h>
 #include <sdfg/passes/structured_control_flow/common_assignment_elimination.h>
@@ -57,6 +54,9 @@
 #include <sdfg/scheduling/loops/loop_scheduling_pass.h>
 #include <sdfg/scheduling/target_scheduling.h>
 #include <sdfg/serializer/json_serializer.h>
+#include <sdfg/targets/cuda/passes/cuda_library_node_rewriter_pass.h>
+#include <sdfg/targets/gpu/passes/lanes_map_predication.h>
+#include <sdfg/targets/gpu/passes/reduction_shared_memory_delinearization.h>
 
 #include <sdfg/helpers/helpers.h>
 #include <sdfg/passes/statistics.h>
@@ -70,9 +70,7 @@
 #include "docc/util/docc_paths.h"
 #include "sdfg/passes/dataflow/tasklet_fusion.h"
 #include "sdfg/passes/memory/tensor_allocation_size_inference.h"
-#include "sdfg/passes/offloading/cuda_library_node_expansion_pass.h"
 #include "sdfg/passes/offloading/data_transfer_minimization_pass.h"
-#include "sdfg/passes/offloading/rocm_library_node_expansion_pass.h"
 #include "sdfg/passes/redundant_load_elimination_pass.h"
 #include "sdfg/passes/redundant_zero_init_elimination_pass.h"
 #include "sdfg/passes/rpc/daisytuner_rpc_context.h"
@@ -80,6 +78,8 @@
 #include "sdfg/passes/schedules/expansion_pass.h"
 #include "sdfg/passes/targets/target_mapping_pass.h"
 #include "sdfg/reordering/passes/loop_fusion/loop_fusion_pass.h"
+#include "sdfg/targets/cuda/passes/cuda_library_node_expansion_pass.h"
+#include "sdfg/targets/rocm/passes/rocm_library_node_expansion_pass.h"
 #include "sdfg/util/offloading_instrumentation_plan.h"
 
 #ifdef DOCC_HAS_TARGET_ET
@@ -460,8 +460,7 @@ void PyStructuredSDFG::simplify(const docc::target::TargetOptions& options) {
         task_fuse_pass.run(builder_opt, analysis_manager);
     }
 
-    // Fuse maps (no init-into-reduction hoisting in simplify; reserved for the final
-    // normalize() map-fusion run so loop distribution and fusion do not fight)
+    // Fuse maps (no init-into-reduction hoisting in simplify)
     auto map_fusion = sdfg::reordering::map_fusion(false, false);
     map_fusion.run(builder_opt, analysis_manager);
 
@@ -560,13 +559,9 @@ void PyStructuredSDFG::schedule(const docc::target::TargetOptions& options, bool
     };
 
     if (options.remote_tuning) {
-        config.remote_tuning = [this, &options, schedule_loops](bool remote_normalize) {
+        config.remote_tuning = [this, &options, schedule_loops]() {
             return std::make_unique<sdfg::passes::scheduler::RpcOptimizationPass>(
-                docc_context_,
-                sdfg::passes::rpc::DaisytunerRpcContext::from_docc_config(),
-                options,
-                remote_normalize,
-                schedule_loops
+                docc_context_, sdfg::passes::rpc::DaisytunerRpcContext::from_docc_config(), options, schedule_loops
             );
         };
     }
@@ -647,9 +642,9 @@ std::string PyStructuredSDFG::compile(
     sdfg::builder::StructuredSDFGBuilder builder_opt(*sdfg_);
 
     // Prepare already-scheduled graphs before instrumentation and code generation.
-    sdfg::passes::ReductionSharedMemoryDelinearization reduction_buffers;
+    sdfg::gpu::ReductionSharedMemoryDelinearization reduction_buffers;
     reduction_buffers.run(builder_opt, analysis_manager);
-    sdfg::passes::LanesMapPredication lanes_predication;
+    sdfg::gpu::LanesMapPredication lanes_predication;
     lanes_predication.run(builder_opt, analysis_manager);
 
     // Instrumentation plan
@@ -738,6 +733,14 @@ std::string PyStructuredSDFG::compile(
     }
 
 #if defined(__linux__) && defined(__x86_64__)
+    // On CPUs with AVX-NE-CONVERT (e.g. Arrow Lake, Lunar Lake, Sierra Forest), -march=native lets clang (at least
+    // up to 21) vectorize bf16 arithmetic into a v16bf16 broadcast it cannot select, aborting with "error in backend:
+    // Cannot select: X86ISD::VBROADCAST". Without the extension, bf16 conversions are lowered with integer ops.
+    // Checks the backend compiler rather than __clang__, which describes the compiler docc itself was built with.
+    if (fs::path(backend_compiler_exec).filename().string().find("clang") != std::string::npos) {
+        compile_builder.add_common_option("-mno-avxneconvert");
+    }
+
     // Approximate math lets the CPU targets' loops call glibc's vector math library, whose functions err by a few ulp
     // where libm's round correctly; vectorizing calls needs them not to set errno. GPU targets use device intrinsics.
     bool cpu_target = target == "none" || target == "sequential" || target == "openmp";
@@ -822,9 +825,9 @@ std::string PyStructuredSDFG::to_cpp() const {
     sdfg::builder::StructuredSDFGBuilder builder(sdfg);
     sdfg::analysis::AnalysisManager analysis_manager(sdfg, options_);
 
-    sdfg::passes::ReductionSharedMemoryDelinearization reduction_buffers;
+    sdfg::gpu::ReductionSharedMemoryDelinearization reduction_buffers;
     reduction_buffers.run(builder, analysis_manager);
-    sdfg::passes::LanesMapPredication lanes_predication;
+    sdfg::gpu::LanesMapPredication lanes_predication;
     lanes_predication.run(builder, analysis_manager);
 
     auto instrumentation_plan = sdfg::codegen::InstrumentationPlan::none(sdfg);

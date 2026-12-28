@@ -1,7 +1,52 @@
 #include "sdfg/builder/function_builder.h"
 
+#include "sdfg/types/utils.h"
+
 namespace sdfg {
 namespace builder {
+
+namespace {
+
+symbolic::Assumption type_assumption(const symbolic::Symbol& symbol, const types::IType& type) {
+    using symbolic::Assumption;
+    if (dynamic_cast<const types::Pointer*>(&type)) {
+        return Assumption::create<uint64_t>(symbol);
+    }
+    if (const auto* scalar = dynamic_cast<const types::Scalar*>(&type)) {
+        switch (scalar->primitive_type()) {
+            case types::PrimitiveType::Bool:
+                return Assumption::create<bool>(symbol);
+            case types::PrimitiveType::Int8:
+                return Assumption::create<int8_t>(symbol);
+            case types::PrimitiveType::Int16:
+                return Assumption::create<int16_t>(symbol);
+            case types::PrimitiveType::Int32:
+                return Assumption::create<int32_t>(symbol);
+            case types::PrimitiveType::Int64:
+                return Assumption::create<int64_t>(symbol);
+            case types::PrimitiveType::UInt8:
+                return Assumption::create<uint8_t>(symbol);
+            case types::PrimitiveType::UInt16:
+                return Assumption::create<uint16_t>(symbol);
+            case types::PrimitiveType::UInt32:
+                return Assumption::create<uint32_t>(symbol);
+            case types::PrimitiveType::UInt64:
+            case types::PrimitiveType::UInt128:
+                return Assumption::create<uint64_t>(symbol);
+            case types::PrimitiveType::Int128: {
+                Assumption assumption(symbol);
+                assumption.add_lower_bound(SymEngine::NegInf);
+                assumption.add_upper_bound(SymEngine::Inf);
+                return assumption;
+            }
+            default:
+                break;
+        }
+    }
+    throw std::runtime_error("Unsupported type");
+}
+
+} // namespace
 
 void check_name(const std::string& name) {
     if (name.find(".") != std::string::npos) {
@@ -71,8 +116,11 @@ void FunctionBuilder::set_element_counter(size_t element_counter) {
 
 void FunctionBuilder::replace_symbols(const symbolic::Expression old_expression, const symbolic::Expression new_expression) {
     this->function().return_type_->replace_symbols(old_expression, new_expression);
-    for (auto& container : this->function().containers_) {
-        container.second->replace_symbols(old_expression, new_expression);
+    for (auto* types :
+         {&this->function().containers_, &this->function().pointee_hints_, &this->function().external_object_types_}) {
+        for (auto& container : *types) {
+            container.second->replace_symbols(old_expression, new_expression);
+        }
     }
     for (auto& structure : this->function().structures_) {
         structure.second->replace_symbols(old_expression, new_expression);
@@ -81,8 +129,11 @@ void FunctionBuilder::replace_symbols(const symbolic::Expression old_expression,
 
 void FunctionBuilder::replace_symbols(const symbolic::ExpressionMapping& replacements) {
     this->function().return_type_->replace_symbols(replacements);
-    for (auto& container : this->function().containers_) {
-        container.second->replace_symbols(replacements);
+    for (auto* types :
+         {&this->function().containers_, &this->function().pointee_hints_, &this->function().external_object_types_}) {
+        for (auto& container : *types) {
+            container.second->replace_symbols(replacements);
+        }
     }
     for (auto& structure : this->function().structures_) {
         structure.second->replace_symbols(replacements);
@@ -107,10 +158,11 @@ const types::IType& FunctionBuilder::
     // Legal name
     check_name(name);
 
-    auto res = this->function().containers_.insert({name, type.clone()});
+    auto res = this->function().containers_.insert({name, nullptr});
     if (!res.second) {
         throw InvalidSDFGException("Container " + name + " already exists");
     }
+    res.first->second = this->strip_pointee(name, type, is_external);
 
     if (is_argument) {
         this->function().arguments_.push_back(name);
@@ -121,7 +173,7 @@ const types::IType& FunctionBuilder::
     }
     if (type.is_symbol()) {
         auto sym = symbolic::symbol(name);
-        this->function().assumptions_.insert({sym, symbolic::Assumption::create(sym, type)});
+        this->function().assumptions_.insert({sym, type_assumption(sym, type)});
     }
 
     return *(*res.first).second;
@@ -131,10 +183,11 @@ const types::IType& FunctionBuilder::
     add_external(const std::string& name, const types::IType& type, LinkageType linkage_type) const {
     check_name(name);
 
-    auto res = this->function().containers_.insert({name, type.clone()});
+    auto res = this->function().containers_.insert({name, nullptr});
     if (!res.second) {
         throw InvalidSDFGException("Container " + name + " already exists");
     }
+    res.first->second = this->strip_pointee(name, type, true);
 
     this->function().externals_.push_back(name);
     this->function().externals_linkage_types_[name] = linkage_type;
@@ -157,6 +210,8 @@ void FunctionBuilder::remove_container(const std::string& name) const {
     }
 
     function.containers_.erase(name);
+    function.pointee_hints_.erase(name);
+    function.external_object_types_.erase(name);
 };
 
 void FunctionBuilder::rename_container(const std::string& old_name, const std::string& new_name) const {
@@ -168,6 +223,13 @@ void FunctionBuilder::rename_container(const std::string& old_name, const std::s
     // Move type
     function.containers_[new_name] = std::move(function.containers_[old_name]);
     function.containers_.erase(old_name);
+    for (auto* types : {&function.pointee_hints_, &function.external_object_types_}) {
+        if (auto entry = types->find(old_name); entry != types->end()) {
+            auto type = std::move(entry->second);
+            types->erase(entry);
+            (*types)[new_name] = std::move(type);
+        }
+    }
 
     // Handling of argument
     if (function.is_argument(old_name)) {
@@ -211,18 +273,39 @@ void FunctionBuilder::change_type(const std::string& name, const types::IType& t
         throw InvalidSDFGException("Container " + name + " does not exist");
     }
 
-    function.containers_[name] = type.clone();
+    function.containers_[name] = this->strip_pointee(name, type, function.is_external(name));
 };
+
+std::unique_ptr<types::IType> FunctionBuilder::declared_type(const std::string& name) const {
+    auto& function = this->function();
+    return types::with_pointee(function.raw_type(name), function.pointee_hint(name));
+}
+
+std::unique_ptr<types::IType> FunctionBuilder::
+    strip_pointee(const std::string& name, const types::IType& type, bool is_external) const {
+    auto& function = this->function();
+    std::unique_ptr<types::IType> pointee;
+    auto declaration = types::without_pointee(type, pointee);
+    function.pointee_hints_.erase(name);
+    function.external_object_types_.erase(name);
+    if (pointee != nullptr) {
+        if (is_external && declaration->type_id() == types::TypeID::Pointer) {
+            function.external_object_types_[name] = pointee->clone();
+        }
+        function.pointee_hints_[name] = std::move(pointee);
+    }
+    return declaration;
+}
 
 void FunctionBuilder::copy_container(
     const Function& from, const std::string& name, ContainerRole role, const std::string& new_name
 ) const {
     auto& copy = new_name.empty() ? name : new_name;
-    auto& declaration = from.raw_type(name);
+    auto declaration = types::with_pointee(from.raw_type(name), from.pointee_hint(name));
     if (role == ContainerRole::External) {
-        this->add_external(copy, declaration, from.is_external(name) ? from.linkage_type(name) : LinkageType_External);
+        this->add_external(copy, *declaration, from.is_external(name) ? from.linkage_type(name) : LinkageType_External);
     } else {
-        this->add_container(copy, declaration, role == ContainerRole::Argument);
+        this->add_container(copy, *declaration, role == ContainerRole::Argument);
     }
 };
 

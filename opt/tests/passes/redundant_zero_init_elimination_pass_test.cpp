@@ -33,7 +33,7 @@ constexpr int M = 2;
 constexpr int N = 17920;
 constexpr int K = 1536;
 const gpu::MmaBlockSize kBlock{16, 16, 16};
-const auto& kMma = gpu::rocm::ImplementationType_ROCM_MMA_FRAGMENT;
+const auto& kMma = rocm::ImplementationType_ROCM_MMA_FRAGMENT;
 
 const std::string kY = "__daisy_hip_100_mm";
 
@@ -46,7 +46,7 @@ types::Pointer float_ptr() {
 
 types::Pointer fragment_type(types::PrimitiveType element, gpu::MmaFragmentType frag, gpu::MmaFragmentLayout layout) {
     types::Pointer type{types::Scalar(element)};
-    type.storage_type().value(gpu::rocm::RocmMmaSupport::MMA_FRAGMENT_STORAGE_TYPE);
+    type.storage_type().value(rocm::RocmMmaSupport::MMA_FRAGMENT_STORAGE_TYPE);
     type.storage_type().args(
         {sym::integer(kBlock.m),
          sym::integer(kBlock.n),
@@ -151,7 +151,7 @@ void add_tile_copy(
  */
 structured_control_flow::Map& build_qwen_gate_up_matmul(builder::StructuredSDFGBuilder& builder, bool annotate) {
     auto& root = builder.subject().root();
-    auto& arch = gpu::rocm::ROCM_ARCH_GFX90A;
+    auto& arch = rocm::ROCM_ARCH_GFX90A;
 
     types::Pointer device_half{types::Scalar(types::PrimitiveType::Half)};
     device_half.storage_type(types::StorageType::AMD_Generic());

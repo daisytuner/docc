@@ -3,13 +3,16 @@
 #include <memory>
 
 #include "sdfg/data_flow/library_nodes/barrier_local_node.h"
-#include "sdfg/passes/scheduler/cuda_offload_scheduler.h"
 #include "sdfg/targets/cuda/cuda.h"
 #include "sdfg/targets/cuda/cuda_mma_fragment_dispatcher.h"
 #include "sdfg/targets/cuda/cuda_offload_dispatcher_strategy.h"
+#include "sdfg/targets/cuda/cuda_offload_scheduler.h"
 #include "sdfg/targets/cuda/cuda_reduce_dispatcher.h"
 #include "sdfg/targets/cuda/tiles/pipeline_node.h"
 #include "sdfg/targets/cuda/tiles/tile_copy_node.h"
+#include "sdfg/targets/cuda/transformations/cuda_offload_transform.h"
+#include "sdfg/targets/cuda/transformations/cuda_parallelize_nested_map.h"
+#include "sdfg/targets/cuda/transformations/cuda_transform.h"
 #include "sdfg/targets/gpu/barrier_local_node_dispatcher.h"
 #include "sdfg/targets/gpu/gpu_mma_fill_node.h"
 #include "sdfg/targets/gpu/gpu_mma_fragment_eltwise_add_node.h"
@@ -22,9 +25,6 @@
 #include "sdfg/targets/gpu/gpu_tile_target.h"
 #include "sdfg/targets/gpu/gpu_wave_barrier_node.h"
 #include "sdfg/tiles/tile_target_registry.h"
-#include "sdfg/transformations/offloading/cuda_offload_transform.h"
-#include "sdfg/transformations/offloading/cuda_parallelize_nested_map.h"
-#include "sdfg/transformations/offloading/cuda_transform.h"
 
 
 namespace sdfg::cuda {
@@ -33,7 +33,7 @@ void register_cuda_plugin(plugins::Context& context) {
     auto& registry = context.transformation_registry();
     registry.add<CUDATransform>("CUDATransform");
     registry.add<CUDAOffloadTransform>("CUDAOffloadTransform");
-    registry.add<transformations::CUDAParallelizeNestedMap>("CUDAParallelizeNestedMap");
+    registry.add<cuda::CUDAParallelizeNestedMap>("CUDAParallelizeNestedMap");
     auto& libNodeDispatcherRegistry = context.get_library_node_dispatcher_registry();
     auto& mapDispatcherRegistry = context.get_map_dispatcher_registry();
     auto& reduceDispatcherRegistry = context.get_reduce_dispatcher_registry();
@@ -122,10 +122,12 @@ void register_cuda_plugin(plugins::Context& context) {
         data_flow::ImplementationType_NONE,
         [](codegen::LanguageExtension& language_extension,
            const Function& function,
+           analysis::AnalysisManager& analysis_manager,
            const data_flow::DataFlowGraph& data_flow_graph,
            const data_flow::LibraryNode& node) {
-            return std::make_unique<
-                cuda::CUDADataOffloadingNodeDispatcher>(language_extension, function, data_flow_graph, node);
+            return std::make_unique<cuda::CUDADataOffloadingNodeDispatcher>(
+                language_extension, function, analysis_manager, data_flow_graph, node
+            );
         }
     );
 
@@ -140,10 +142,15 @@ void register_cuda_plugin(plugins::Context& context) {
         cuda::ImplementationType_CUDAWithTransfers,
         [](codegen::LanguageExtension& language_extension,
            const Function& function,
+           analysis::AnalysisManager& analysis_manager,
            const data_flow::DataFlowGraph& data_flow_graph,
            const data_flow::LibraryNode& node) {
             return std::make_unique<blas::DotNodeDispatcher_CUBLASWithTransfers>(
-                language_extension, function, data_flow_graph, dynamic_cast<const math::blas::DotNode&>(node)
+                language_extension,
+                function,
+                analysis_manager,
+                data_flow_graph,
+                dynamic_cast<const math::blas::DotNode&>(node)
             );
         }
     );
@@ -153,10 +160,15 @@ void register_cuda_plugin(plugins::Context& context) {
         cuda::ImplementationType_CUDAWithoutTransfers,
         [](codegen::LanguageExtension& language_extension,
            const Function& function,
+           analysis::AnalysisManager& analysis_manager,
            const data_flow::DataFlowGraph& data_flow_graph,
            const data_flow::LibraryNode& node) {
             return std::make_unique<blas::DotNodeDispatcher_CUBLASWithoutTransfers>(
-                language_extension, function, data_flow_graph, dynamic_cast<const math::blas::DotNode&>(node)
+                language_extension,
+                function,
+                analysis_manager,
+                data_flow_graph,
+                dynamic_cast<const math::blas::DotNode&>(node)
             );
         }
     );
@@ -167,10 +179,15 @@ void register_cuda_plugin(plugins::Context& context) {
         cuda::ImplementationType_CUDAWithTransfers,
         [](codegen::LanguageExtension& language_extension,
            const Function& function,
+           analysis::AnalysisManager& analysis_manager,
            const data_flow::DataFlowGraph& data_flow_graph,
            const data_flow::LibraryNode& node) {
             return std::make_unique<blas::GEMMNodeDispatcher_CUBLASWithTransfers>(
-                language_extension, function, data_flow_graph, dynamic_cast<const math::blas::GEMMNode&>(node)
+                language_extension,
+                function,
+                analysis_manager,
+                data_flow_graph,
+                dynamic_cast<const math::blas::GEMMNode&>(node)
             );
         }
     );
@@ -180,10 +197,15 @@ void register_cuda_plugin(plugins::Context& context) {
         cuda::ImplementationType_CUDAWithoutTransfers,
         [](codegen::LanguageExtension& language_extension,
            const Function& function,
+           analysis::AnalysisManager& analysis_manager,
            const data_flow::DataFlowGraph& data_flow_graph,
            const data_flow::LibraryNode& node) {
             return std::make_unique<blas::GEMMNodeDispatcher_CUBLASWithoutTransfers>(
-                language_extension, function, data_flow_graph, dynamic_cast<const math::blas::GEMMNode&>(node)
+                language_extension,
+                function,
+                analysis_manager,
+                data_flow_graph,
+                dynamic_cast<const math::blas::GEMMNode&>(node)
             );
         }
     );
@@ -194,10 +216,15 @@ void register_cuda_plugin(plugins::Context& context) {
         cuda::ImplementationType_CUDAWithTransfers,
         [](codegen::LanguageExtension& language_extension,
            const Function& function,
+           analysis::AnalysisManager& analysis_manager,
            const data_flow::DataFlowGraph& data_flow_graph,
            const data_flow::LibraryNode& node) {
             return std::make_unique<blas::BatchedGEMMNodeDispatcher_CUBLASWithTransfers>(
-                language_extension, function, data_flow_graph, dynamic_cast<const math::blas::BatchedGEMMNode&>(node)
+                language_extension,
+                function,
+                analysis_manager,
+                data_flow_graph,
+                dynamic_cast<const math::blas::BatchedGEMMNode&>(node)
             );
         }
     );
@@ -207,10 +234,15 @@ void register_cuda_plugin(plugins::Context& context) {
         cuda::ImplementationType_CUDAWithoutTransfers,
         [](codegen::LanguageExtension& language_extension,
            const Function& function,
+           analysis::AnalysisManager& analysis_manager,
            const data_flow::DataFlowGraph& data_flow_graph,
            const data_flow::LibraryNode& node) {
             return std::make_unique<blas::BatchedGEMMNodeDispatcher_CUBLASWithoutTransfers>(
-                language_extension, function, data_flow_graph, dynamic_cast<const math::blas::BatchedGEMMNode&>(node)
+                language_extension,
+                function,
+                analysis_manager,
+                data_flow_graph,
+                dynamic_cast<const math::blas::BatchedGEMMNode&>(node)
             );
         }
     );
@@ -222,10 +254,15 @@ void register_cuda_plugin(plugins::Context& context) {
         cuda::ImplementationType_CUDAWithTransfers,
         [](codegen::LanguageExtension& language_extension,
            const Function& function,
+           analysis::AnalysisManager& analysis_manager,
            const data_flow::DataFlowGraph& data_flow_graph,
            const data_flow::LibraryNode& node) {
             return std::make_unique<tensor::SoftmaxNodeDispatcher_CUDAWithTransfers>(
-                language_extension, function, data_flow_graph, dynamic_cast<const sdfg::math::tensor::SoftmaxNode&>(node)
+                language_extension,
+                function,
+                analysis_manager,
+                data_flow_graph,
+                dynamic_cast<const sdfg::math::tensor::SoftmaxNode&>(node)
             );
         }
     );
@@ -235,10 +272,15 @@ void register_cuda_plugin(plugins::Context& context) {
         cuda::ImplementationType_CUDAWithoutTransfers,
         [](codegen::LanguageExtension& language_extension,
            const Function& function,
+           analysis::AnalysisManager& analysis_manager,
            const data_flow::DataFlowGraph& data_flow_graph,
            const data_flow::LibraryNode& node) {
             return std::make_unique<tensor::SoftmaxNodeDispatcher_CUDAWithoutTransfers>(
-                language_extension, function, data_flow_graph, dynamic_cast<const sdfg::math::tensor::SoftmaxNode&>(node)
+                language_extension,
+                function,
+                analysis_manager,
+                data_flow_graph,
+                dynamic_cast<const sdfg::math::tensor::SoftmaxNode&>(node)
             );
         }
     );
@@ -250,10 +292,15 @@ void register_cuda_plugin(plugins::Context& context) {
         cuda::ImplementationType_CUDAWithTransfers,
         [](codegen::LanguageExtension& language_extension,
            const Function& function,
+           analysis::AnalysisManager& analysis_manager,
            const data_flow::DataFlowGraph& data_flow_graph,
            const data_flow::LibraryNode& node) {
             return std::make_unique<cuda::stdlib::MemsetNodeDispatcher_CUDAWithTransfers>(
-                language_extension, function, data_flow_graph, dynamic_cast<const sdfg::stdlib::MemsetNode&>(node)
+                language_extension,
+                function,
+                analysis_manager,
+                data_flow_graph,
+                dynamic_cast<const sdfg::stdlib::MemsetNode&>(node)
             );
         }
     );
@@ -263,10 +310,15 @@ void register_cuda_plugin(plugins::Context& context) {
         cuda::ImplementationType_CUDAWithoutTransfers,
         [](codegen::LanguageExtension& language_extension,
            const Function& function,
+           analysis::AnalysisManager& analysis_manager,
            const data_flow::DataFlowGraph& data_flow_graph,
            const data_flow::LibraryNode& node) {
             return std::make_unique<cuda::stdlib::MemsetNodeDispatcher_CUDAWithoutTransfers>(
-                language_extension, function, data_flow_graph, dynamic_cast<const sdfg::stdlib::MemsetNode&>(node)
+                language_extension,
+                function,
+                analysis_manager,
+                data_flow_graph,
+                dynamic_cast<const sdfg::stdlib::MemsetNode&>(node)
             );
         }
     );
@@ -278,10 +330,15 @@ void register_cuda_plugin(plugins::Context& context) {
         cuda::ImplementationType_CUDAWithTransfers,
         [](codegen::LanguageExtension& language_extension,
            const Function& function,
+           analysis::AnalysisManager& analysis_manager,
            const data_flow::DataFlowGraph& data_flow_graph,
            const data_flow::LibraryNode& node) {
             return std::make_unique<cuda::stdlib::MemcpyNodeDispatcher_CUDAWithTransfers>(
-                language_extension, function, data_flow_graph, dynamic_cast<const sdfg::stdlib::MemcpyNode&>(node)
+                language_extension,
+                function,
+                analysis_manager,
+                data_flow_graph,
+                dynamic_cast<const sdfg::stdlib::MemcpyNode&>(node)
             );
         }
     );
@@ -291,10 +348,15 @@ void register_cuda_plugin(plugins::Context& context) {
         cuda::ImplementationType_CUDAWithoutTransfers,
         [](codegen::LanguageExtension& language_extension,
            const Function& function,
+           analysis::AnalysisManager& analysis_manager,
            const data_flow::DataFlowGraph& data_flow_graph,
            const data_flow::LibraryNode& node) {
             return std::make_unique<cuda::stdlib::MemcpyNodeDispatcher_CUDAWithoutTransfers>(
-                language_extension, function, data_flow_graph, dynamic_cast<const sdfg::stdlib::MemcpyNode&>(node)
+                language_extension,
+                function,
+                analysis_manager,
+                data_flow_graph,
+                dynamic_cast<const sdfg::stdlib::MemcpyNode&>(node)
             );
         }
     );
@@ -302,81 +364,91 @@ void register_cuda_plugin(plugins::Context& context) {
     // MMA
     libNodeDispatcherRegistry.register_library_node_dispatcher(
         gpu::LibraryNodeType_GpuMmaMatmul,
-        gpu::cuda::ImplementationType_CUDA_MMA_FRAGMENT,
+        cuda::ImplementationType_CUDA_MMA_FRAGMENT,
         [](codegen::LanguageExtension& language_extension,
            const Function& function,
+           analysis::AnalysisManager& analysis_manager,
            const data_flow::DataFlowGraph& data_flow_graph,
            const data_flow::LibraryNode& node) {
             return std::make_unique<gpu::GpuMmaMatmulDispatcher>(
                 language_extension,
                 function,
+                analysis_manager,
                 data_flow_graph,
                 node,
-                std::make_unique<gpu::cuda::CudaMmaFragmentStrategy>()
+                std::make_unique<cuda::CudaMmaFragmentStrategy>()
             );
         }
     );
     libNodeDispatcherRegistry.register_library_node_dispatcher(
         gpu::LibraryNodeType_GpuMmaFill,
-        gpu::cuda::ImplementationType_CUDA_MMA_FRAGMENT,
+        cuda::ImplementationType_CUDA_MMA_FRAGMENT,
         [](codegen::LanguageExtension& language_extension,
            const Function& function,
+           analysis::AnalysisManager& analysis_manager,
            const data_flow::DataFlowGraph& data_flow_graph,
            const data_flow::LibraryNode& node) {
             return std::make_unique<gpu::GpuMmaFillDispatcher>(
                 language_extension,
                 function,
+                analysis_manager,
                 data_flow_graph,
                 node,
-                std::make_unique<gpu::cuda::CudaMmaFragmentStrategy>()
+                std::make_unique<cuda::CudaMmaFragmentStrategy>()
             );
         }
     );
     libNodeDispatcherRegistry.register_library_node_dispatcher(
         gpu::LibraryNodeType_GpuMmaFragmentLoad,
-        gpu::cuda::ImplementationType_CUDA_MMA_FRAGMENT,
+        cuda::ImplementationType_CUDA_MMA_FRAGMENT,
         [](codegen::LanguageExtension& language_extension,
            const Function& function,
+           analysis::AnalysisManager& analysis_manager,
            const data_flow::DataFlowGraph& data_flow_graph,
            const data_flow::LibraryNode& node) {
             return std::make_unique<gpu::GpuMmaFragmentLoadDispatcher>(
                 language_extension,
                 function,
+                analysis_manager,
                 data_flow_graph,
                 node,
-                std::make_unique<gpu::cuda::CudaMmaFragmentStrategy>()
+                std::make_unique<cuda::CudaMmaFragmentStrategy>()
             );
         }
     );
     libNodeDispatcherRegistry.register_library_node_dispatcher(
         gpu::LibraryNodeType_GpuMmaFragmentStore,
-        gpu::cuda::ImplementationType_CUDA_MMA_FRAGMENT,
+        cuda::ImplementationType_CUDA_MMA_FRAGMENT,
         [](codegen::LanguageExtension& language_extension,
            const Function& function,
+           analysis::AnalysisManager& analysis_manager,
            const data_flow::DataFlowGraph& data_flow_graph,
            const data_flow::LibraryNode& node) {
             return std::make_unique<gpu::GpuMmaFragmentStoreDispatcher>(
                 language_extension,
                 function,
+                analysis_manager,
                 data_flow_graph,
                 node,
-                std::make_unique<gpu::cuda::CudaMmaFragmentStrategy>()
+                std::make_unique<cuda::CudaMmaFragmentStrategy>()
             );
         }
     );
     libNodeDispatcherRegistry.register_library_node_dispatcher(
         gpu::LibraryNodeType_GpuMmaFragmentEltwiseAdd,
-        gpu::cuda::ImplementationType_CUDA_MMA_FRAGMENT,
+        cuda::ImplementationType_CUDA_MMA_FRAGMENT,
         [](codegen::LanguageExtension& language_extension,
            const Function& function,
+           analysis::AnalysisManager& analysis_manager,
            const data_flow::DataFlowGraph& data_flow_graph,
            const data_flow::LibraryNode& node) {
             return std::make_unique<gpu::GpuMmaEltwiseAddDispatcher>(
                 language_extension,
                 function,
+                analysis_manager,
                 data_flow_graph,
                 node,
-                std::make_unique<gpu::cuda::CudaMmaFragmentStrategy>()
+                std::make_unique<cuda::CudaMmaFragmentStrategy>()
             );
         }
     );
@@ -389,9 +461,11 @@ void register_cuda_plugin(plugins::Context& context) {
         data_flow::ImplementationType_NONE,
         [](codegen::LanguageExtension& language_extension,
            const Function& function,
+           analysis::AnalysisManager& analysis_manager,
            const data_flow::DataFlowGraph& data_flow_graph,
            const data_flow::LibraryNode& node) {
-            return std::make_unique<gpu::GpuTileArrivalDispatcher>(language_extension, function, data_flow_graph, node);
+            return std::make_unique<
+                gpu::GpuTileArrivalDispatcher>(language_extension, function, analysis_manager, data_flow_graph, node);
         }
     );
 
@@ -403,9 +477,11 @@ void register_cuda_plugin(plugins::Context& context) {
         data_flow::ImplementationType_NONE,
         [](codegen::LanguageExtension& language_extension,
            const Function& function,
+           analysis::AnalysisManager& analysis_manager,
            const data_flow::DataFlowGraph& data_flow_graph,
            const data_flow::LibraryNode& node) {
-            return std::make_unique<gpu::GpuWaveBarrierDispatcher>(language_extension, function, data_flow_graph, node);
+            return std::make_unique<
+                gpu::GpuWaveBarrierDispatcher>(language_extension, function, analysis_manager, data_flow_graph, node);
         }
     );
 
@@ -416,10 +492,15 @@ void register_cuda_plugin(plugins::Context& context) {
         data_flow::ImplementationType_NONE,
         [](codegen::LanguageExtension& language_extension,
            const Function& function,
+           analysis::AnalysisManager& analysis_manager,
            const data_flow::DataFlowGraph& data_flow_graph,
            const data_flow::LibraryNode& node) {
             return std::make_unique<gpu::BarrierLocalNodeDispatcher>(
-                language_extension, function, data_flow_graph, dynamic_cast<const data_flow::BarrierLocalNode&>(node)
+                language_extension,
+                function,
+                analysis_manager,
+                data_flow_graph,
+                dynamic_cast<const data_flow::BarrierLocalNode&>(node)
             );
         }
     );
@@ -430,11 +511,13 @@ void register_cuda_plugin(plugins::Context& context) {
         ImplementationType_CUDA,
         [](codegen::LanguageExtension& language_extension,
            const Function& function,
+           analysis::AnalysisManager& analysis_manager,
            const data_flow::DataFlowGraph& data_flow_graph,
            const data_flow::LibraryNode& node) {
             return std::make_unique<cuda::tiles::PipelineCommitNodeDispatcher>(
                 language_extension,
                 function,
+                analysis_manager,
                 data_flow_graph,
                 dynamic_cast<const ::sdfg::tiles::PipelineCommitNode&>(node)
             );
@@ -445,10 +528,12 @@ void register_cuda_plugin(plugins::Context& context) {
         ImplementationType_CUDA,
         [](codegen::LanguageExtension& language_extension,
            const Function& function,
+           analysis::AnalysisManager& analysis_manager,
            const data_flow::DataFlowGraph& data_flow_graph,
            const data_flow::LibraryNode& node) {
-            return std::make_unique<
-                ::sdfg::tiles::PipelineScheduleNodeDispatcher>(language_extension, function, data_flow_graph, node);
+            return std::make_unique< ::sdfg::tiles::PipelineScheduleNodeDispatcher>(
+                language_extension, function, analysis_manager, data_flow_graph, node
+            );
         }
     );
     libNodeDispatcherRegistry.register_library_node_dispatcher(
@@ -456,10 +541,15 @@ void register_cuda_plugin(plugins::Context& context) {
         ImplementationType_CUDA,
         [](codegen::LanguageExtension& language_extension,
            const Function& function,
+           analysis::AnalysisManager& analysis_manager,
            const data_flow::DataFlowGraph& data_flow_graph,
            const data_flow::LibraryNode& node) {
             return std::make_unique<cuda::tiles::PipelineWaitNodeDispatcher>(
-                language_extension, function, data_flow_graph, dynamic_cast<const ::sdfg::tiles::PipelineWaitNode&>(node)
+                language_extension,
+                function,
+                analysis_manager,
+                data_flow_graph,
+                dynamic_cast<const ::sdfg::tiles::PipelineWaitNode&>(node)
             );
         }
     );
@@ -469,10 +559,15 @@ void register_cuda_plugin(plugins::Context& context) {
         ImplementationType_CUDA,
         [](codegen::LanguageExtension& language_extension,
            const Function& function,
+           analysis::AnalysisManager& analysis_manager,
            const data_flow::DataFlowGraph& data_flow_graph,
            const data_flow::LibraryNode& node) {
             return std::make_unique<cuda::tiles::TileCopyNodeDispatcher>(
-                language_extension, function, data_flow_graph, dynamic_cast<const ::sdfg::tiles::TileCopyNode&>(node)
+                language_extension,
+                function,
+                analysis_manager,
+                data_flow_graph,
+                dynamic_cast<const ::sdfg::tiles::TileCopyNode&>(node)
             );
         }
     );

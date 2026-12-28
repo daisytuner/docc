@@ -303,10 +303,10 @@ TEST(SoftwarePipeliningTest, SingleOperandStagesOnlyFirstBuffer) {
 
     // Only the first (name-ordered) buffer gains the [stages] axis; the second
     // stays single-buffered.
-    auto* buf = dynamic_cast<const types::Array*>(&sdfg.type("buf"));
+    auto* buf = dynamic_cast<const types::Array*>(&sdfg.value_type("buf"));
     ASSERT_NE(buf, nullptr);
     EXPECT_TRUE(symbolic::eq(buf->num_elements(), symbolic::integer(2)));
-    auto* buf2 = dynamic_cast<const types::Array*>(&sdfg.type("buf2"));
+    auto* buf2 = dynamic_cast<const types::Array*>(&sdfg.value_type("buf2"));
     ASSERT_NE(buf2, nullptr);
     EXPECT_TRUE(symbolic::eq(buf2->num_elements(), symbolic::integer(TILE))); // unchanged (no stage axis)
 
@@ -514,7 +514,7 @@ TEST(SoftwarePipeliningTest, StagesFourBuffersAndWaits) {
     ASSERT_TRUE(sp.can_be_applied(builder, am));
     sp.apply(builder, am);
 
-    auto* outer = dynamic_cast<const types::Array*>(&sdfg.type("buf"));
+    auto* outer = dynamic_cast<const types::Array*>(&sdfg.value_type("buf"));
     ASSERT_NE(outer, nullptr);
     EXPECT_TRUE(symbolic::eq(outer->num_elements(), symbolic::integer(4)));
 
@@ -735,7 +735,7 @@ TEST(SoftwarePipeliningTest, ReplaysFromRecordedHistory) {
     transformations::Replayer replayer(test_context());
     replayer.replay(replay_builder, replay_am, history, false);
 
-    auto* staged = dynamic_cast<const types::Array*>(&replay_builder.subject().type("buf"));
+    auto* staged = dynamic_cast<const types::Array*>(&replay_builder.subject().value_type("buf"));
     ASSERT_NE(staged, nullptr);
     EXPECT_TRUE(symbolic::eq(staged->num_elements(), symbolic::integer(4)));
     EXPECT_EQ(count_cp_async(replay_body), 4u);
@@ -763,7 +763,7 @@ TEST(SoftwarePipeliningTest, GuardedCopyInStagesShared) {
     sp.apply(builder, am);
 
     // buf gained the leading [2] stage axis; inner is the original [TILE].
-    auto* outer = dynamic_cast<const types::Array*>(&sdfg.type("buf"));
+    auto* outer = dynamic_cast<const types::Array*>(&sdfg.value_type("buf"));
     ASSERT_NE(outer, nullptr);
     EXPECT_TRUE(symbolic::eq(outer->num_elements(), symbolic::integer(2)));
     EXPECT_TRUE(outer->storage_type().is_nv_shared());
@@ -781,7 +781,7 @@ TEST(SoftwarePipeliningTest, StagesBufferAndReindexes) {
     sp.apply(builder, am);
 
     // buf gained a leading [2] axis; inner is the original [TILE].
-    auto* outer = dynamic_cast<const types::Array*>(&sdfg.type("buf"));
+    auto* outer = dynamic_cast<const types::Array*>(&sdfg.value_type("buf"));
     ASSERT_NE(outer, nullptr);
     EXPECT_TRUE(symbolic::eq(outer->num_elements(), symbolic::integer(2)));
     EXPECT_TRUE(outer->storage_type().is_nv_shared());
@@ -1020,11 +1020,11 @@ TEST(SoftwarePipeliningTest, PrivateScratchpadTargetStagesCopiedInBuffers) {
     ASSERT_TRUE(sp.can_be_applied(builder, am));
     sp.apply(builder, am);
 
-    auto* outer = dynamic_cast<const types::Array*>(&sdfg.type("buf"));
+    auto* outer = dynamic_cast<const types::Array*>(&sdfg.value_type("buf"));
     ASSERT_NE(outer, nullptr);
     EXPECT_TRUE(symbolic::eq(outer->num_elements(), symbolic::integer(2)));
     EXPECT_EQ(outer->storage_type(), PRIVATE_LOCAL);
-    auto* out = dynamic_cast<const types::Array*>(&sdfg.type("out"));
+    auto* out = dynamic_cast<const types::Array*>(&sdfg.value_type("out"));
     ASSERT_NE(out, nullptr);
     EXPECT_TRUE(symbolic::eq(out->num_elements(), symbolic::integer(TILE)));
 

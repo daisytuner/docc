@@ -1,5 +1,7 @@
 #include "sdfg/codegen/dispatchers/block_dispatcher.h"
 
+#include "sdfg/analysis/type_analysis.h"
+
 #include "sdfg/analysis/loop_analysis.h"
 #include "sdfg/codegen/dispatchers/node_dispatcher_registry.h"
 #include "sdfg/codegen/instrumentation/instrumentation_info.h"
@@ -42,7 +44,8 @@ void BlockDispatcher::dispatch_node(
         return;
     }
 
-    DataFlowDispatcher dispatcher(this->language_extension_, sdfg_, node_.dataflow(), instrumentation_plan_);
+    DataFlowDispatcher
+        dispatcher(this->language_extension_, sdfg_, analysis_manager_, node_.dataflow(), instrumentation_plan_);
     dispatcher.dispatch(main_stream, globals_stream, library_snippet_factory);
 }
 
@@ -81,11 +84,12 @@ void AssignmentDispatcher::dispatch_node(
 DataFlowDispatcher::DataFlowDispatcher(
     LanguageExtension& language_extension,
     const Function& sdfg,
+    analysis::AnalysisManager& analysis_manager,
     const data_flow::DataFlowGraph& data_flow_graph,
     const InstrumentationPlan& instrumentation_plan
 )
-    : language_extension_(language_extension), function_(sdfg), data_flow_graph_(data_flow_graph),
-      instrumentation_plan_(instrumentation_plan) {
+    : language_extension_(language_extension), function_(sdfg), analysis_manager_(analysis_manager),
+      data_flow_graph_(data_flow_graph), instrumentation_plan_(instrumentation_plan) {
 
       };
 
@@ -325,7 +329,9 @@ void DataFlowDispatcher::dispatch_library_node(
     auto dispatcher_id = libnode.code().value() + "::" + this->language_extension_.library_node_implementation(libnode);
     auto dispatcher_fn = LibraryNodeDispatcherRegistry::instance().get_library_node_dispatcher(dispatcher_id);
     if (dispatcher_fn) {
-        auto dispatcher = dispatcher_fn(this->language_extension_, this->function_, this->data_flow_graph_, libnode);
+        auto dispatcher = dispatcher_fn(
+            this->language_extension_, this->function_, this->analysis_manager_, this->data_flow_graph_, libnode
+        );
         auto applied = dispatcher->begin_node(stream);
 
         bool should_instrument = this->instrumentation_plan_.should_instrument(libnode);
@@ -349,8 +355,13 @@ void DataFlowDispatcher::dispatch_library_node(
     }
 };
 
+/// @brief The expression a library node reads input @p iedge with: the access, cast to the memlet's pointer type if
+/// that differs from the declaration of the accessed container (analysis::TypeAnalysis::declaration).
 std::string resolve_input_edge_to_expression(
-    const data_flow::Memlet& iedge, const Function& function, LanguageExtension& language_extension
+    const data_flow::Memlet& iedge,
+    const Function& function,
+    const analysis::TypeAnalysis& type_analysis,
+    LanguageExtension& language_extension
 ) {
     auto& src = iedge.src();
     std::string src_name;
@@ -366,7 +377,7 @@ std::string resolve_input_edge_to_expression(
     if (auto* const_node = dynamic_cast<const data_flow::ConstantNode*>(&src)) {
         expr = constant_literal(language_extension, src_name, const_node->type().primitive_type());
     } else if (iedge.base_type().type_id() == types::TypeID::Pointer &&
-               (!function.exists(src_name) || iedge.base_type() != function.type(src_name))) {
+               (!function.exists(src_name) || iedge.base_type() != type_analysis.declaration(src_name))) {
         expr = "(" + language_extension.type_cast(src_name, iedge.base_type()) + ")";
     } else {
         expr = src_name;
@@ -378,10 +389,12 @@ std::string resolve_input_edge_to_expression(
 LibraryNodeDispatcher::LibraryNodeDispatcher(
     LanguageExtension& language_extension,
     const Function& function,
+    analysis::AnalysisManager& analysis_manager,
     const data_flow::DataFlowGraph& data_flow_graph,
     const data_flow::LibraryNode& node
 )
-    : language_extension_(language_extension), function_(function), data_flow_graph_(data_flow_graph), node_(node) {};
+    : language_extension_(language_extension), function_(function), analysis_manager_(analysis_manager),
+      data_flow_graph_(data_flow_graph), node_(node) {};
 
 void LibraryNodeDispatcher::
     dispatch(PrettyPrinter& stream, PrettyPrinter& globals_stream, CodeSnippetFactory& library_snippet_factory) {
@@ -401,7 +414,9 @@ void LibraryNodeDispatcher::
                 node_.input(i) + " is unconnected!"
             );
         }
-        auto expr = resolve_input_edge_to_expression(*iedge, this->function_, language_extension_);
+        auto expr = resolve_input_edge_to_expression(
+            *iedge, this->function_, analysis_manager_.get<analysis::TypeAnalysis>(), language_extension_
+        );
         inputs.emplace_back(expr, *iedge, false);
     }
 

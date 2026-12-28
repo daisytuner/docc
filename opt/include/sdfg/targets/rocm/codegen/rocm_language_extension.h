@@ -10,12 +10,10 @@
 namespace sdfg::rocm {
 
 class ROCMLanguageExtension : public sdfg::codegen::CStyleLanguageExtension {
-    const gpu::rocm::RocmArch* arch_;
+    const rocm::RocmArch* arch_;
 
 public:
-    ROCMLanguageExtension(
-        sdfg::Function& function, const gpu::rocm::RocmArch* arch, const std::string& external_prefix = ""
-    )
+    ROCMLanguageExtension(sdfg::Function& function, const rocm::RocmArch* arch, const std::string& external_prefix = "")
         : CStyleLanguageExtension(function, external_prefix), arch_(arch) {
     }
 
@@ -27,7 +25,7 @@ public:
         return "ROCM";
     }
 
-    const gpu::rocm::RocmArch* gpu_arch() const {
+    const rocm::RocmArch* gpu_arch() const {
         return arch_;
     }
 

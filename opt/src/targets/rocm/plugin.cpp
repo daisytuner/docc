@@ -3,7 +3,6 @@
 #include <memory>
 
 #include "sdfg/data_flow/library_nodes/barrier_local_node.h"
-#include "sdfg/passes/scheduler/rocm_offload_scheduler.h"
 #include "sdfg/targets/gpu/barrier_local_node_dispatcher.h"
 #include "sdfg/targets/gpu/gpu_mma_fill_node.h"
 #include "sdfg/targets/gpu/gpu_mma_fragment_eltwise_add_node.h"
@@ -19,13 +18,14 @@
 #include "sdfg/targets/rocm/rocm_mma_bare_dispatcher.h"
 #include "sdfg/targets/rocm/rocm_mma_fragment_dispatcher.h"
 #include "sdfg/targets/rocm/rocm_offload_dispatcher_strategy.h"
+#include "sdfg/targets/rocm/rocm_offload_scheduler.h"
 #include "sdfg/targets/rocm/rocm_reduce_dispatcher.h"
 #include "sdfg/targets/rocm/tiles/pipeline_node.h"
 #include "sdfg/targets/rocm/tiles/tile_copy_node.h"
+#include "sdfg/targets/rocm/transformations/rocm_offload_transform.h"
+#include "sdfg/targets/rocm/transformations/rocm_parallelize_nested_map.h"
+#include "sdfg/targets/rocm/transformations/rocm_transform.h"
 #include "sdfg/tiles/tile_target_registry.h"
-#include "sdfg/transformations/offloading/rocm_offload_transform.h"
-#include "sdfg/transformations/offloading/rocm_parallelize_nested_map.h"
-#include "sdfg/transformations/offloading/rocm_transform.h"
 
 namespace sdfg::rocm {
 
@@ -33,7 +33,7 @@ void register_rocm_plugin(plugins::Context& context) {
     auto& registry = context.transformation_registry();
     registry.add<ROCMTransform>("ROCMTransform");
     registry.add<ROCMOffloadTransform>("ROCMOffloadTransform");
-    registry.add<transformations::ROCMParallelizeNestedMap>("ROCMParallelizeNestedMap");
+    registry.add<rocm::ROCMParallelizeNestedMap>("ROCMParallelizeNestedMap");
     auto& libNodeDispatcherRegistry = context.get_library_node_dispatcher_registry();
     auto& mapDispatcherRegistry = context.get_map_dispatcher_registry();
     auto& reduceDispatcherRegistry = context.get_reduce_dispatcher_registry();
@@ -124,10 +124,12 @@ void register_rocm_plugin(plugins::Context& context) {
         data_flow::ImplementationType_NONE,
         [](codegen::LanguageExtension& language_extension,
            const Function& function,
+           analysis::AnalysisManager& analysis_manager,
            const data_flow::DataFlowGraph& data_flow_graph,
            const data_flow::LibraryNode& node) {
-            return std::make_unique<
-                rocm::ROCMDataOffloadingNodeDispatcher>(language_extension, function, data_flow_graph, node);
+            return std::make_unique<rocm::ROCMDataOffloadingNodeDispatcher>(
+                language_extension, function, analysis_manager, data_flow_graph, node
+            );
         }
     );
 
@@ -159,10 +161,15 @@ void register_rocm_plugin(plugins::Context& context) {
         rocm::ImplementationType_ROCMWithTransfers,
         [](codegen::LanguageExtension& language_extension,
            const Function& function,
+           analysis::AnalysisManager& analysis_manager,
            const data_flow::DataFlowGraph& data_flow_graph,
            const data_flow::LibraryNode& node) {
             return std::make_unique<blas::DotNodeDispatcher_ROCMBLASWithTransfers>(
-                language_extension, function, data_flow_graph, dynamic_cast<const math::blas::DotNode&>(node)
+                language_extension,
+                function,
+                analysis_manager,
+                data_flow_graph,
+                dynamic_cast<const math::blas::DotNode&>(node)
             );
         }
     );
@@ -172,10 +179,15 @@ void register_rocm_plugin(plugins::Context& context) {
         rocm::ImplementationType_ROCMWithoutTransfers,
         [](codegen::LanguageExtension& language_extension,
            const Function& function,
+           analysis::AnalysisManager& analysis_manager,
            const data_flow::DataFlowGraph& data_flow_graph,
            const data_flow::LibraryNode& node) {
             return std::make_unique<blas::DotNodeDispatcher_ROCMBLASWithoutTransfers>(
-                language_extension, function, data_flow_graph, dynamic_cast<const math::blas::DotNode&>(node)
+                language_extension,
+                function,
+                analysis_manager,
+                data_flow_graph,
+                dynamic_cast<const math::blas::DotNode&>(node)
             );
         }
     );
@@ -186,10 +198,15 @@ void register_rocm_plugin(plugins::Context& context) {
         rocm::ImplementationType_ROCMWithTransfers,
         [](codegen::LanguageExtension& language_extension,
            const Function& function,
+           analysis::AnalysisManager& analysis_manager,
            const data_flow::DataFlowGraph& data_flow_graph,
            const data_flow::LibraryNode& node) {
             return std::make_unique<blas::GEMMNodeDispatcher_ROCMBLASWithTransfers>(
-                language_extension, function, data_flow_graph, dynamic_cast<const math::blas::GEMMNode&>(node)
+                language_extension,
+                function,
+                analysis_manager,
+                data_flow_graph,
+                dynamic_cast<const math::blas::GEMMNode&>(node)
             );
         }
     );
@@ -200,11 +217,12 @@ void register_rocm_plugin(plugins::Context& context) {
         rocm::ImplementationType_ROCMWithoutTransfers,
         [](codegen::LanguageExtension& language_extension,
            const Function& function,
+           analysis::AnalysisManager& analysis_manager,
            const data_flow::DataFlowGraph& data_flow_graph,
            const data_flow::LibraryNode& node) -> std::unique_ptr<codegen::LibraryNodeDispatcher> {
             auto& library_node = dynamic_cast<const math::blas::GEMMNode&>(node);
             return std::make_unique<blas::GEMMNodeDispatcher_ROCMBLASWithoutTransfers>(
-                language_extension, function, data_flow_graph, library_node
+                language_extension, function, analysis_manager, data_flow_graph, library_node
             );
         }
     );
@@ -215,10 +233,15 @@ void register_rocm_plugin(plugins::Context& context) {
         rocm::ImplementationType_ROCMWithTransfers,
         [](codegen::LanguageExtension& language_extension,
            const Function& function,
+           analysis::AnalysisManager& analysis_manager,
            const data_flow::DataFlowGraph& data_flow_graph,
            const data_flow::LibraryNode& node) {
             return std::make_unique<blas::BatchedGEMMNodeDispatcher_ROCMBLASWithTransfers>(
-                language_extension, function, data_flow_graph, dynamic_cast<const math::blas::BatchedGEMMNode&>(node)
+                language_extension,
+                function,
+                analysis_manager,
+                data_flow_graph,
+                dynamic_cast<const math::blas::BatchedGEMMNode&>(node)
             );
         }
     );
@@ -228,10 +251,15 @@ void register_rocm_plugin(plugins::Context& context) {
         rocm::ImplementationType_ROCMWithoutTransfers,
         [](codegen::LanguageExtension& language_extension,
            const Function& function,
+           analysis::AnalysisManager& analysis_manager,
            const data_flow::DataFlowGraph& data_flow_graph,
            const data_flow::LibraryNode& node) {
             return std::make_unique<blas::BatchedGEMMNodeDispatcher_ROCMBLASWithoutTransfers>(
-                language_extension, function, data_flow_graph, dynamic_cast<const math::blas::BatchedGEMMNode&>(node)
+                language_extension,
+                function,
+                analysis_manager,
+                data_flow_graph,
+                dynamic_cast<const math::blas::BatchedGEMMNode&>(node)
             );
         }
     );
@@ -243,10 +271,15 @@ void register_rocm_plugin(plugins::Context& context) {
         rocm::ImplementationType_ROCMWithTransfers,
         [](codegen::LanguageExtension& language_extension,
            const Function& function,
+           analysis::AnalysisManager& analysis_manager,
            const data_flow::DataFlowGraph& data_flow_graph,
            const data_flow::LibraryNode& node) {
             return std::make_unique<rocm::stdlib::MemsetNodeDispatcher_ROCMWithTransfers>(
-                language_extension, function, data_flow_graph, dynamic_cast<const sdfg::stdlib::MemsetNode&>(node)
+                language_extension,
+                function,
+                analysis_manager,
+                data_flow_graph,
+                dynamic_cast<const sdfg::stdlib::MemsetNode&>(node)
             );
         }
     );
@@ -256,10 +289,15 @@ void register_rocm_plugin(plugins::Context& context) {
         rocm::ImplementationType_ROCMWithoutTransfers,
         [](codegen::LanguageExtension& language_extension,
            const Function& function,
+           analysis::AnalysisManager& analysis_manager,
            const data_flow::DataFlowGraph& data_flow_graph,
            const data_flow::LibraryNode& node) {
             return std::make_unique<rocm::stdlib::MemsetNodeDispatcher_ROCMWithoutTransfers>(
-                language_extension, function, data_flow_graph, dynamic_cast<const sdfg::stdlib::MemsetNode&>(node)
+                language_extension,
+                function,
+                analysis_manager,
+                data_flow_graph,
+                dynamic_cast<const sdfg::stdlib::MemsetNode&>(node)
             );
         }
     );
@@ -271,10 +309,15 @@ void register_rocm_plugin(plugins::Context& context) {
         rocm::ImplementationType_ROCMWithTransfers,
         [](codegen::LanguageExtension& language_extension,
            const Function& function,
+           analysis::AnalysisManager& analysis_manager,
            const data_flow::DataFlowGraph& data_flow_graph,
            const data_flow::LibraryNode& node) {
             return std::make_unique<rocm::stdlib::MemcpyNodeDispatcher_ROCMWithTransfers>(
-                language_extension, function, data_flow_graph, dynamic_cast<const sdfg::stdlib::MemcpyNode&>(node)
+                language_extension,
+                function,
+                analysis_manager,
+                data_flow_graph,
+                dynamic_cast<const sdfg::stdlib::MemcpyNode&>(node)
             );
         }
     );
@@ -284,10 +327,15 @@ void register_rocm_plugin(plugins::Context& context) {
         rocm::ImplementationType_ROCMWithoutTransfers,
         [](codegen::LanguageExtension& language_extension,
            const Function& function,
+           analysis::AnalysisManager& analysis_manager,
            const data_flow::DataFlowGraph& data_flow_graph,
            const data_flow::LibraryNode& node) {
             return std::make_unique<rocm::stdlib::MemcpyNodeDispatcher_ROCMWithoutTransfers>(
-                language_extension, function, data_flow_graph, dynamic_cast<const sdfg::stdlib::MemcpyNode&>(node)
+                language_extension,
+                function,
+                analysis_manager,
+                data_flow_graph,
+                dynamic_cast<const sdfg::stdlib::MemcpyNode&>(node)
             );
         }
     );
@@ -300,9 +348,11 @@ void register_rocm_plugin(plugins::Context& context) {
         data_flow::ImplementationType_NONE,
         [](codegen::LanguageExtension& language_extension,
            const Function& function,
+           analysis::AnalysisManager& analysis_manager,
            const data_flow::DataFlowGraph& data_flow_graph,
            const data_flow::LibraryNode& node) {
-            return std::make_unique<gpu::GpuTileArrivalDispatcher>(language_extension, function, data_flow_graph, node);
+            return std::make_unique<
+                gpu::GpuTileArrivalDispatcher>(language_extension, function, analysis_manager, data_flow_graph, node);
         }
     );
 
@@ -314,9 +364,11 @@ void register_rocm_plugin(plugins::Context& context) {
         data_flow::ImplementationType_NONE,
         [](codegen::LanguageExtension& language_extension,
            const Function& function,
+           analysis::AnalysisManager& analysis_manager,
            const data_flow::DataFlowGraph& data_flow_graph,
            const data_flow::LibraryNode& node) {
-            return std::make_unique<gpu::GpuWaveBarrierDispatcher>(language_extension, function, data_flow_graph, node);
+            return std::make_unique<
+                gpu::GpuWaveBarrierDispatcher>(language_extension, function, analysis_manager, data_flow_graph, node);
         }
     );
 
@@ -327,10 +379,15 @@ void register_rocm_plugin(plugins::Context& context) {
         data_flow::ImplementationType_NONE,
         [](codegen::LanguageExtension& language_extension,
            const Function& function,
+           analysis::AnalysisManager& analysis_manager,
            const data_flow::DataFlowGraph& data_flow_graph,
            const data_flow::LibraryNode& node) {
             return std::make_unique<gpu::BarrierLocalNodeDispatcher>(
-                language_extension, function, data_flow_graph, dynamic_cast<const data_flow::BarrierLocalNode&>(node)
+                language_extension,
+                function,
+                analysis_manager,
+                data_flow_graph,
+                dynamic_cast<const data_flow::BarrierLocalNode&>(node)
             );
         }
     );
@@ -338,141 +395,181 @@ void register_rocm_plugin(plugins::Context& context) {
     // MMA
     libNodeDispatcherRegistry.register_library_node_dispatcher(
         gpu::LibraryNodeType_GpuMmaMatmul,
-        gpu::rocm::ImplementationType_ROCM_MMA_FRAGMENT,
+        rocm::ImplementationType_ROCM_MMA_FRAGMENT,
         [](codegen::LanguageExtension& language_extension,
            const Function& function,
+           analysis::AnalysisManager& analysis_manager,
            const data_flow::DataFlowGraph& data_flow_graph,
            const data_flow::LibraryNode& node) {
             return std::make_unique<gpu::GpuMmaMatmulDispatcher>(
                 language_extension,
                 function,
+                analysis_manager,
                 data_flow_graph,
                 node,
-                std::make_unique<gpu::rocm::RocmMmaFragmentStrategy>()
+                std::make_unique<rocm::RocmMmaFragmentStrategy>()
             );
         }
     );
     libNodeDispatcherRegistry.register_library_node_dispatcher(
         gpu::LibraryNodeType_GpuMmaMatmul,
-        gpu::rocm::ImplementationType_ROCM_MMA_BARE,
+        rocm::ImplementationType_ROCM_MMA_BARE,
         [](codegen::LanguageExtension& language_extension,
            const Function& function,
+           analysis::AnalysisManager& analysis_manager,
            const data_flow::DataFlowGraph& data_flow_graph,
            const data_flow::LibraryNode& node) {
             return std::make_unique<gpu::GpuMmaMatmulDispatcher>(
-                language_extension, function, data_flow_graph, node, std::make_unique<gpu::rocm::RocmMmaBareStrategy>()
+                language_extension,
+                function,
+                analysis_manager,
+                data_flow_graph,
+                node,
+                std::make_unique<rocm::RocmMmaBareStrategy>()
             );
         }
     );
     libNodeDispatcherRegistry.register_library_node_dispatcher(
         gpu::LibraryNodeType_GpuMmaFill,
-        gpu::rocm::ImplementationType_ROCM_MMA_FRAGMENT,
+        rocm::ImplementationType_ROCM_MMA_FRAGMENT,
         [](codegen::LanguageExtension& language_extension,
            const Function& function,
+           analysis::AnalysisManager& analysis_manager,
            const data_flow::DataFlowGraph& data_flow_graph,
            const data_flow::LibraryNode& node) {
             return std::make_unique<gpu::GpuMmaFillDispatcher>(
                 language_extension,
                 function,
+                analysis_manager,
                 data_flow_graph,
                 node,
-                std::make_unique<gpu::rocm::RocmMmaFragmentStrategy>()
+                std::make_unique<rocm::RocmMmaFragmentStrategy>()
             );
         }
     );
     libNodeDispatcherRegistry.register_library_node_dispatcher(
         gpu::LibraryNodeType_GpuMmaFill,
-        gpu::rocm::ImplementationType_ROCM_MMA_BARE,
+        rocm::ImplementationType_ROCM_MMA_BARE,
         [](codegen::LanguageExtension& language_extension,
            const Function& function,
+           analysis::AnalysisManager& analysis_manager,
            const data_flow::DataFlowGraph& data_flow_graph,
            const data_flow::LibraryNode& node) {
             return std::make_unique<gpu::GpuMmaFillDispatcher>(
-                language_extension, function, data_flow_graph, node, std::make_unique<gpu::rocm::RocmMmaBareStrategy>()
+                language_extension,
+                function,
+                analysis_manager,
+                data_flow_graph,
+                node,
+                std::make_unique<rocm::RocmMmaBareStrategy>()
             );
         }
     );
     libNodeDispatcherRegistry.register_library_node_dispatcher(
         gpu::LibraryNodeType_GpuMmaFragmentLoad,
-        gpu::rocm::ImplementationType_ROCM_MMA_FRAGMENT,
+        rocm::ImplementationType_ROCM_MMA_FRAGMENT,
         [](codegen::LanguageExtension& language_extension,
            const Function& function,
+           analysis::AnalysisManager& analysis_manager,
            const data_flow::DataFlowGraph& data_flow_graph,
            const data_flow::LibraryNode& node) {
             return std::make_unique<gpu::GpuMmaFragmentLoadDispatcher>(
                 language_extension,
                 function,
+                analysis_manager,
                 data_flow_graph,
                 node,
-                std::make_unique<gpu::rocm::RocmMmaFragmentStrategy>()
+                std::make_unique<rocm::RocmMmaFragmentStrategy>()
             );
         }
     );
     libNodeDispatcherRegistry.register_library_node_dispatcher(
         gpu::LibraryNodeType_GpuMmaFragmentLoad,
-        gpu::rocm::ImplementationType_ROCM_MMA_BARE,
+        rocm::ImplementationType_ROCM_MMA_BARE,
         [](codegen::LanguageExtension& language_extension,
            const Function& function,
+           analysis::AnalysisManager& analysis_manager,
            const data_flow::DataFlowGraph& data_flow_graph,
            const data_flow::LibraryNode& node) {
             return std::make_unique<gpu::GpuMmaFragmentLoadDispatcher>(
-                language_extension, function, data_flow_graph, node, std::make_unique<gpu::rocm::RocmMmaBareStrategy>()
+                language_extension,
+                function,
+                analysis_manager,
+                data_flow_graph,
+                node,
+                std::make_unique<rocm::RocmMmaBareStrategy>()
             );
         }
     );
     libNodeDispatcherRegistry.register_library_node_dispatcher(
         gpu::LibraryNodeType_GpuMmaFragmentStore,
-        gpu::rocm::ImplementationType_ROCM_MMA_FRAGMENT,
+        rocm::ImplementationType_ROCM_MMA_FRAGMENT,
         [](codegen::LanguageExtension& language_extension,
            const Function& function,
+           analysis::AnalysisManager& analysis_manager,
            const data_flow::DataFlowGraph& data_flow_graph,
            const data_flow::LibraryNode& node) {
             return std::make_unique<gpu::GpuMmaFragmentStoreDispatcher>(
                 language_extension,
                 function,
+                analysis_manager,
                 data_flow_graph,
                 node,
-                std::make_unique<gpu::rocm::RocmMmaFragmentStrategy>()
+                std::make_unique<rocm::RocmMmaFragmentStrategy>()
             );
         }
     );
     libNodeDispatcherRegistry.register_library_node_dispatcher(
         gpu::LibraryNodeType_GpuMmaFragmentStore,
-        gpu::rocm::ImplementationType_ROCM_MMA_BARE,
+        rocm::ImplementationType_ROCM_MMA_BARE,
         [](codegen::LanguageExtension& language_extension,
            const Function& function,
+           analysis::AnalysisManager& analysis_manager,
            const data_flow::DataFlowGraph& data_flow_graph,
            const data_flow::LibraryNode& node) {
             return std::make_unique<gpu::GpuMmaFragmentStoreDispatcher>(
-                language_extension, function, data_flow_graph, node, std::make_unique<gpu::rocm::RocmMmaBareStrategy>()
+                language_extension,
+                function,
+                analysis_manager,
+                data_flow_graph,
+                node,
+                std::make_unique<rocm::RocmMmaBareStrategy>()
             );
         }
     );
     libNodeDispatcherRegistry.register_library_node_dispatcher(
         gpu::LibraryNodeType_GpuMmaFragmentEltwiseAdd,
-        gpu::rocm::ImplementationType_ROCM_MMA_FRAGMENT,
+        rocm::ImplementationType_ROCM_MMA_FRAGMENT,
         [](codegen::LanguageExtension& language_extension,
            const Function& function,
+           analysis::AnalysisManager& analysis_manager,
            const data_flow::DataFlowGraph& data_flow_graph,
            const data_flow::LibraryNode& node) {
             return std::make_unique<gpu::GpuMmaEltwiseAddDispatcher>(
                 language_extension,
                 function,
+                analysis_manager,
                 data_flow_graph,
                 node,
-                std::make_unique<gpu::rocm::RocmMmaFragmentStrategy>()
+                std::make_unique<rocm::RocmMmaFragmentStrategy>()
             );
         }
     );
     libNodeDispatcherRegistry.register_library_node_dispatcher(
         gpu::LibraryNodeType_GpuMmaFragmentEltwiseAdd,
-        gpu::rocm::ImplementationType_ROCM_MMA_BARE,
+        rocm::ImplementationType_ROCM_MMA_BARE,
         [](codegen::LanguageExtension& language_extension,
            const Function& function,
+           analysis::AnalysisManager& analysis_manager,
            const data_flow::DataFlowGraph& data_flow_graph,
            const data_flow::LibraryNode& node) {
             return std::make_unique<gpu::GpuMmaEltwiseAddDispatcher>(
-                language_extension, function, data_flow_graph, node, std::make_unique<gpu::rocm::RocmMmaBareStrategy>()
+                language_extension,
+                function,
+                analysis_manager,
+                data_flow_graph,
+                node,
+                std::make_unique<rocm::RocmMmaBareStrategy>()
             );
         }
     );
@@ -483,10 +580,15 @@ void register_rocm_plugin(plugins::Context& context) {
         ImplementationType_ROCM,
         [](codegen::LanguageExtension& language_extension,
            const Function& function,
+           analysis::AnalysisManager& analysis_manager,
            const data_flow::DataFlowGraph& data_flow_graph,
            const data_flow::LibraryNode& node) {
             return std::make_unique<rocm::tiles::TileCopyNodeDispatcher>(
-                language_extension, function, data_flow_graph, dynamic_cast<const ::sdfg::tiles::TileCopyNode&>(node)
+                language_extension,
+                function,
+                analysis_manager,
+                data_flow_graph,
+                dynamic_cast<const ::sdfg::tiles::TileCopyNode&>(node)
             );
         }
     );
@@ -495,11 +597,13 @@ void register_rocm_plugin(plugins::Context& context) {
         ImplementationType_ROCM,
         [](codegen::LanguageExtension& language_extension,
            const Function& function,
+           analysis::AnalysisManager& analysis_manager,
            const data_flow::DataFlowGraph& data_flow_graph,
            const data_flow::LibraryNode& node) {
             return std::make_unique<rocm::tiles::PipelineCommitNodeDispatcher>(
                 language_extension,
                 function,
+                analysis_manager,
                 data_flow_graph,
                 dynamic_cast<const ::sdfg::tiles::PipelineCommitNode&>(node)
             );
@@ -510,11 +614,13 @@ void register_rocm_plugin(plugins::Context& context) {
         ImplementationType_ROCM,
         [](codegen::LanguageExtension& language_extension,
            const Function& function,
+           analysis::AnalysisManager& analysis_manager,
            const data_flow::DataFlowGraph& data_flow_graph,
            const data_flow::LibraryNode& node) {
             return std::make_unique<rocm::tiles::PipelineScheduleNodeDispatcher>(
                 language_extension,
                 function,
+                analysis_manager,
                 data_flow_graph,
                 dynamic_cast<const ::sdfg::tiles::PipelineScheduleNode&>(node)
             );
@@ -525,10 +631,15 @@ void register_rocm_plugin(plugins::Context& context) {
         ImplementationType_ROCM,
         [](codegen::LanguageExtension& language_extension,
            const Function& function,
+           analysis::AnalysisManager& analysis_manager,
            const data_flow::DataFlowGraph& data_flow_graph,
            const data_flow::LibraryNode& node) {
             return std::make_unique<rocm::tiles::PipelineWaitNodeDispatcher>(
-                language_extension, function, data_flow_graph, dynamic_cast<const ::sdfg::tiles::PipelineWaitNode&>(node)
+                language_extension,
+                function,
+                analysis_manager,
+                data_flow_graph,
+                dynamic_cast<const ::sdfg::tiles::PipelineWaitNode&>(node)
             );
         }
     );

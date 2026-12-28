@@ -50,9 +50,9 @@ def test_covariance(target):
             verification={
                 "GEMM": 1,
                 "REDUCE": 1,
-                "MAP": 6,
+                "MAP": 9,
                 "FOR": 1,
-                "SEQUENTIAL": 8,
+                "SEQUENTIAL": 11,
             }
         )
     elif target == "openmp":
@@ -61,19 +61,19 @@ def test_covariance(target):
                 "GEMM": 1,
                 "SEQUENTIAL": 4,
                 "REDUCE": 1,
-                "CPU_PARALLEL": 3,
-                "MAP": 5,
+                "CPU_PARALLEL": 5,
+                "MAP": 7,
             }
         )
     elif target == "cuda":
         verifier = SDFGVerification(
             verification={
-                "CUDA_Offload": 9,
-                "CUDAOffloading": 12,
+                "CUDA_Offload": 6,
+                "CUDAOffloading": 16,
                 "SEQUENTIAL": 4,
-                "MAP": 13,
+                "MAP": 8,
                 "REDUCE": 1,
-                "FOR": 16,
+                "FOR": 1,
             }
         )
     elif target == "rocm":

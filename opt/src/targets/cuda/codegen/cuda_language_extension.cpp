@@ -74,7 +74,7 @@ std::string CUDALanguageExtension::
         val << " ";
         val << name;
     } else if (auto array_type = dynamic_cast<const types::Array*>(&type)) {
-        if (gpu::cuda::CudaMmaSupport::is_mma_type(array_type->storage_type())) {
+        if (cuda::CudaMmaSupport::is_mma_type(array_type->storage_type())) {
             arch_->mma_support()->emit_block_frag_type(
                 val, *this, array_type->storage_type(), array_type->element_type().primitive_type()
             );
@@ -89,7 +89,7 @@ std::string CUDALanguageExtension::
             val << declaration(name + "[" + this->expression(array_type->num_elements()) + "]", element_type);
         }
     } else if (auto pointer_type = dynamic_cast<const types::Pointer*>(&type)) {
-        if (gpu::cuda::CudaMmaSupport::is_mma_type(pointer_type->storage_type())) {
+        if (cuda::CudaMmaSupport::is_mma_type(pointer_type->storage_type())) {
             arch_->mma_support()->emit_block_frag_type(
                 val, *this, pointer_type->storage_type(), pointer_type->pointee_type().primitive_type()
             );

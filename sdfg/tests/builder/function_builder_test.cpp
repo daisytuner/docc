@@ -22,10 +22,60 @@ TEST(FunctionBuilderTest, AddTransient) {
 
     EXPECT_EQ(sdfg->containers().size(), 1);
     EXPECT_EQ(sdfg->exists("i"), true);
-    EXPECT_EQ(sdfg->type("i"), types::Scalar(types::PrimitiveType::UInt64));
+    EXPECT_EQ(sdfg->value_type("i"), types::Scalar(types::PrimitiveType::UInt64));
     EXPECT_FALSE(sdfg->is_argument("i"));
     EXPECT_FALSE(sdfg->is_external("i"));
     EXPECT_TRUE(sdfg->is_transient("i"));
+}
+
+TEST(FunctionBuilderTest, SymbolTypeAssumptions) {
+    builder::SDFGBuilder builder("type_assumptions", FunctionType_CPU);
+    builder.add_container("boolean", types::Scalar(types::PrimitiveType::Bool));
+    builder.add_container("signed_small", types::Scalar(types::PrimitiveType::Int8));
+    builder.add_container("signed_16", types::Scalar(types::PrimitiveType::Int16));
+    builder.add_container("signed_32", types::Scalar(types::PrimitiveType::Int32));
+    builder.add_container("signed_64", types::Scalar(types::PrimitiveType::Int64));
+    builder.add_container("unsigned_8", types::Scalar(types::PrimitiveType::UInt8));
+    builder.add_container("unsigned_small", types::Scalar(types::PrimitiveType::UInt16));
+    builder.add_container("unsigned_32", types::Scalar(types::PrimitiveType::UInt32));
+    builder.add_container("unsigned_64", types::Scalar(types::PrimitiveType::UInt64));
+    builder.add_container("signed_wide", types::Scalar(types::PrimitiveType::Int128));
+    builder.add_container("unsigned_wide", types::Scalar(types::PrimitiveType::UInt128));
+    builder.add_container("pointer", types::Pointer());
+
+    auto sdfg = builder.move();
+    const auto& assumptions = sdfg->assumptions();
+    auto check = [&](const char* name, const symbolic::Expression& lower, const symbolic::Expression& upper) {
+        const auto& a = assumptions.at(symbolic::symbol(name));
+        ASSERT_EQ(a.lower_bounds().size(), 1);
+        ASSERT_EQ(a.upper_bounds().size(), 1);
+        EXPECT_TRUE(symbolic::eq(*a.lower_bounds().begin(), lower));
+        EXPECT_TRUE(symbolic::eq(*a.upper_bounds().begin(), upper));
+    };
+    check("boolean", symbolic::zero(), symbolic::one());
+    check("signed_small", symbolic::integer(-128), symbolic::integer(127));
+    check("signed_16", symbolic::integer(INT16_MIN), symbolic::integer(INT16_MAX));
+    check("signed_32", symbolic::integer(INT32_MIN), symbolic::integer(INT32_MAX));
+    check("signed_64", symbolic::integer(INT64_MIN), symbolic::integer(INT64_MAX));
+    check("unsigned_8", symbolic::zero(), symbolic::integer(UINT8_MAX));
+    check("unsigned_small", symbolic::zero(), symbolic::integer(65535));
+    check("unsigned_32", symbolic::zero(), symbolic::integer(UINT32_MAX));
+    check("unsigned_64", symbolic::zero(), SymEngine::Inf);
+    check("signed_wide", SymEngine::NegInf, SymEngine::Inf);
+    check("unsigned_wide", symbolic::zero(), SymEngine::Inf);
+    check("pointer", symbolic::zero(), SymEngine::Inf);
+}
+
+TEST(FunctionBuilderTest, NVPTXSymbolAssumptions) {
+    builder::SDFGBuilder builder("gpu_assumptions", FunctionType_NV_GLOBAL);
+    auto sdfg = builder.move();
+    ASSERT_EQ(sdfg->assumptions().size(), 12);
+    for (const auto& [symbol, assumption] : sdfg->assumptions()) {
+        ASSERT_EQ(assumption.lower_bounds().size(), 1);
+        ASSERT_EQ(assumption.upper_bounds().size(), 1);
+        EXPECT_TRUE(symbolic::eq(*assumption.lower_bounds().begin(), symbolic::zero()));
+        EXPECT_TRUE(symbolic::eq(*assumption.upper_bounds().begin(), symbolic::integer(UINT32_MAX)));
+    }
 }
 
 TEST(FunctionBuilderTest, AddArgument) {
@@ -37,7 +87,7 @@ TEST(FunctionBuilderTest, AddArgument) {
 
     EXPECT_EQ(sdfg->containers().size(), 1);
     EXPECT_EQ(sdfg->exists("i"), true);
-    EXPECT_EQ(sdfg->type("i"), types::Scalar(types::PrimitiveType::UInt64));
+    EXPECT_EQ(sdfg->value_type("i"), types::Scalar(types::PrimitiveType::UInt64));
     EXPECT_TRUE(sdfg->is_argument("i"));
     EXPECT_FALSE(sdfg->is_external("i"));
     EXPECT_FALSE(sdfg->is_transient("i"));
@@ -52,7 +102,7 @@ TEST(FunctionBuilderTest, AddExternal) {
 
     EXPECT_EQ(sdfg->containers().size(), 1);
     EXPECT_EQ(sdfg->exists("i"), true);
-    EXPECT_EQ(sdfg->type("i"), types::Scalar(types::PrimitiveType::UInt64));
+    EXPECT_EQ(sdfg->value_type("i"), types::Scalar(types::PrimitiveType::UInt64));
     EXPECT_FALSE(sdfg->is_argument("i"));
     EXPECT_TRUE(sdfg->is_external("i"));
     EXPECT_FALSE(sdfg->is_transient("i"));
@@ -67,7 +117,7 @@ TEST(FunctionBuilderTest, AddExternal_LinkageType_External) {
 
     EXPECT_EQ(sdfg->containers().size(), 1);
     EXPECT_EQ(sdfg->exists("i"), true);
-    EXPECT_EQ(sdfg->type("i"), types::Scalar(types::PrimitiveType::UInt64));
+    EXPECT_EQ(sdfg->value_type("i"), types::Scalar(types::PrimitiveType::UInt64));
     EXPECT_FALSE(sdfg->is_argument("i"));
     EXPECT_TRUE(sdfg->is_external("i"));
     EXPECT_FALSE(sdfg->is_transient("i"));
@@ -83,7 +133,7 @@ TEST(FunctionBuilderTest, AddExternal_LinkageType_Internal) {
 
     EXPECT_EQ(sdfg->containers().size(), 1);
     EXPECT_EQ(sdfg->exists("i"), true);
-    EXPECT_EQ(sdfg->type("i"), types::Scalar(types::PrimitiveType::UInt64));
+    EXPECT_EQ(sdfg->value_type("i"), types::Scalar(types::PrimitiveType::UInt64));
     EXPECT_FALSE(sdfg->is_argument("i"));
     EXPECT_TRUE(sdfg->is_external("i"));
     EXPECT_FALSE(sdfg->is_transient("i"));
@@ -142,13 +192,13 @@ TEST(FunctionBuilderTest, CopyContainer) {
     builder.copy_container(source.subject(), "g", ContainerRole::External);
     builder.copy_container(source.subject(), "p", ContainerRole::External, "p_external");
 
+    EXPECT_EQ(*builder.declared_type("p"), pointer);
+    EXPECT_EQ(*builder.declared_type("p_copy"), pointer);
+    EXPECT_EQ(builder.declared_type("p_copy")->alignment(), 16);
     auto sdfg = builder.move();
 
-    EXPECT_EQ(sdfg->type("p"), pointer);
     EXPECT_TRUE(sdfg->is_argument("p"));
-    EXPECT_EQ(sdfg->type("p_copy"), pointer);
     EXPECT_EQ(sdfg->storage_type("p_copy"), types::StorageType::NV_Generic());
-    EXPECT_EQ(sdfg->type("p_copy").alignment(), 16);
     EXPECT_TRUE(sdfg->is_transient("p_copy"));
     EXPECT_EQ(sdfg->linkage_type("g"), LinkageType_Internal);
     EXPECT_EQ(sdfg->linkage_type("p_external"), LinkageType_External);
@@ -161,11 +211,11 @@ TEST(FunctionBuilderTest, ChangeStorageType) {
     builder.change_storage_type("p", types::StorageType::NV_Generic());
     EXPECT_THROW(builder.change_storage_type("missing", types::StorageType::NV_Generic()), InvalidSDFGException);
 
+    EXPECT_EQ(builder.declared_type("p")->alignment(), 16);
+    EXPECT_EQ(*builder.declared_type("p"), types::Pointer(element));
     auto sdfg = builder.move();
 
     EXPECT_EQ(sdfg->storage_type("p"), types::StorageType::NV_Generic());
-    EXPECT_EQ(sdfg->type("p").alignment(), 16);
-    EXPECT_EQ(sdfg->type("p"), types::Pointer(element));
 }
 
 TEST(FunctionBuilderTest, RemoveTransient) {
@@ -229,4 +279,35 @@ TEST(FunctionBuilderTest, Assumptions) {
 
     auto assumption = sdfg->assumption(symbol);
     EXPECT_EQ(assumption.symbol()->get_name(), symbol->get_name());
+}
+
+TEST(FunctionBuilderTest, DeclarationsAreStoredWithoutPointee) {
+    // Pointees, also of pointers in arrays, are stored as hints: the declaration itself is opaque.
+    builder::SDFGBuilder builder("sdfg_1", FunctionType_CPU);
+    types::Scalar element(types::PrimitiveType::Float);
+    types::Pointer pointer(element);
+    types::Array pointers(pointer, symbolic::integer(4));
+    builder.add_container("p", pointer);
+    builder.add_container("a", pointers);
+
+    EXPECT_EQ(*builder.declared_type("p"), pointer);
+    EXPECT_EQ(*builder.declared_type("a"), pointers);
+    auto sdfg = builder.move();
+
+    EXPECT_EQ(sdfg->kind("p"), types::TypeID::Pointer);
+    EXPECT_EQ(sdfg->value_type("a"), types::Array(types::Pointer(), symbolic::integer(4)));
+}
+
+TEST(FunctionBuilderTest, ChangeTypeAndRenameKeepTheHintInStep) {
+    builder::SDFGBuilder builder("sdfg_1", FunctionType_CPU);
+    types::Pointer floats{types::Scalar(types::PrimitiveType::Float)};
+    types::Pointer doubles{types::Scalar(types::PrimitiveType::Double)};
+    builder.add_container("p", floats);
+
+    builder.change_type("p", doubles);
+    EXPECT_EQ(*builder.declared_type("p"), doubles);
+    builder.rename_container("p", "q");
+    EXPECT_EQ(*builder.declared_type("q"), doubles);
+    builder.change_type("q", types::Pointer());
+    EXPECT_EQ(*builder.declared_type("q"), types::Pointer());
 }

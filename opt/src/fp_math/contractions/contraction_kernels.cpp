@@ -60,6 +60,9 @@ std::string unsupported_matmul(const MatMulNode& node, bool batched) {
     if (node.get_parent().in_degree(node) != 3 || node.get_parent().out_degree(node) != 0) {
         return "the matmul is not connected to Y, A and B";
     }
+    if (!symbolic::is_false(node.accumulate())) {
+        return "the matmul accumulates into Y";
+    }
     auto& y = node.layout_y();
     if (node.layout_a().dims() < 2 || node.layout_b().dims() < 2 || y.dims() < 2) {
         return "the operands are not matrices";

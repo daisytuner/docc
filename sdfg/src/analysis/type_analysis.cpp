@@ -631,7 +631,7 @@ const TypeInfo& TypeAnalysis::info(
             }
         }
     }
-    if (depth == 1) {
+    if (depth == 1 && sdfg_.kind(container) == types::TypeID::Pointer) {
         result.declared_hint = sdfg_.pointee_hint(container);
     }
     return cache_.insert({key, result}).first->second;
@@ -648,7 +648,7 @@ const types::IType* TypeAnalysis::
 
 const types::IType* TypeAnalysis::
     element_type_or_hint(const std::string& container, const structured_control_flow::ControlFlowNode* scope) const {
-    if (auto hint = sdfg_.pointee_hint(container)) {
+    if (auto hint = sdfg_.kind(container) == types::TypeID::Pointer ? sdfg_.pointee_hint(container) : nullptr) {
         return &types::peel_to_innermost_element(*hint, 0);
     }
     return element_type(container, scope);

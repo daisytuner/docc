@@ -43,8 +43,6 @@
 #include "sdfg/passes/memory/buffer_forwarding_pass.h"
 #include "sdfg/passes/memory/scalar_replacement.h"
 #include "sdfg/passes/memory/tensor_allocation_size_inference.h"
-#include "sdfg/passes/offloading/lanes_map_predication.h"
-#include "sdfg/passes/offloading/reduction_shared_memory_delinearization.h"
 #include "sdfg/passes/pipeline.h"
 #include "sdfg/passes/redundant_load_elimination_pass.h"
 #include "sdfg/passes/statistics.h"
@@ -61,6 +59,8 @@
 #include "sdfg/reordering/reordering.h"
 #include "sdfg/serializer/json_serializer.h"
 #include "sdfg/structured_sdfg.h"
+#include "sdfg/targets/gpu/passes/lanes_map_predication.h"
+#include "sdfg/targets/gpu/passes/reduction_shared_memory_delinearization.h"
 #include "sdfg/util/offloading_instrumentation_plan.h"
 #include "sdfg/visualizer/dot_visualizer.h"
 
@@ -330,9 +330,9 @@ std::string MLIRProgram::compile(
     sdfg::analysis::AnalysisManager analysis_manager(sdfg, this->options_);
 
     // Prepare already-scheduled graphs before instrumentation and code generation.
-    sdfg::passes::ReductionSharedMemoryDelinearization reduction_buffers;
+    sdfg::gpu::ReductionSharedMemoryDelinearization reduction_buffers;
     reduction_buffers.run(builder, analysis_manager);
-    sdfg::passes::LanesMapPredication lanes_predication;
+    sdfg::gpu::LanesMapPredication lanes_predication;
     lanes_predication.run(builder, analysis_manager);
 
     // Instrumentation plan
@@ -413,6 +413,14 @@ std::string MLIRProgram::compile(
     }
 
 #if defined(__linux__) && defined(__x86_64__)
+    // On CPUs with AVX-NE-CONVERT (e.g. Arrow Lake, Lunar Lake, Sierra Forest), -march=native lets clang (at least
+    // up to 21) vectorize bf16 arithmetic into a v16bf16 broadcast it cannot select, aborting with "error in backend:
+    // Cannot select: X86ISD::VBROADCAST". Without the extension, bf16 conversions are lowered with integer ops.
+    // Checks the backend compiler rather than __clang__, which describes the compiler docc itself was built with.
+    if (std::filesystem::path(backend_compiler_exec).filename().string().find("clang") != std::string::npos) {
+        compile_builder.add_common_option("-mno-avxneconvert");
+    }
+
     // Approximate math lets the CPU targets' loops call glibc's vector math library, whose functions err by a few ulp
     // where libm's round correctly; vectorizing calls needs them not to set errno. GPU targets use device intrinsics.
     bool cpu_target = target == "none" || target == "sequential" || target == "openmp";

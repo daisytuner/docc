@@ -557,7 +557,7 @@ TEST(AssumptionsAnalysisTest, For_2D) {
 // Implementation: extract_assumptions_from_condition normalizes the
 // condition to CNF (handling And/Or/Not/De Morgan uniformly), then for
 // each single-literal conjunct emits per-symbol bounds via
-// solve_affine_bound. Multi-literal (disjunctive) conjuncts are skipped
+// condition bound extraction. Multi-literal (disjunctive) conjuncts are skipped
 // because they do not soundly constrain a single symbol.
 TEST(AssumptionsAnalysisTest, IfElse_BranchConditionPropagated) {
     builder::StructuredSDFGBuilder builder("sdfg_test", FunctionType_CPU);

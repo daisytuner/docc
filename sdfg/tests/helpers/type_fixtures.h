@@ -69,7 +69,7 @@ public:
         auto& dst = builder_.add_access(block, temp);
         auto& tasklet = builder_.add_tasklet(block, data_flow::TaskletCode::assign, "_out", {"_in"});
         auto& memlet = builder_.add_computational_memlet(block, src, tasklet, "_in", subset, base_type);
-        builder_.add_computational_memlet(block, tasklet, "_out", dst, {}, sdfg().type(temp));
+        builder_.add_computational_memlet(block, tasklet, "_out", dst, {}, sdfg().value_type(temp));
         return memlet;
     }
 
@@ -80,7 +80,7 @@ public:
         auto& src = builder_.add_access(block, temp);
         auto& dst = builder_.add_access(block, c);
         auto& tasklet = builder_.add_tasklet(block, data_flow::TaskletCode::assign, "_out", {"_in"});
-        builder_.add_computational_memlet(block, src, tasklet, "_in", {}, sdfg().type(temp));
+        builder_.add_computational_memlet(block, src, tasklet, "_in", {}, sdfg().value_type(temp));
         return builder_.add_computational_memlet(block, tasklet, "_out", dst, subset, base_type);
     }
 

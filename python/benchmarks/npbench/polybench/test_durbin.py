@@ -67,10 +67,10 @@ def test_durbin(target):
     elif target == "cuda":
         verifier = SDFGVerification(
             verification={
-                "CUDA_Offload": 1,
+                "CUDA_Offload": 2,
                 "REDUCE": 1,
                 "CUDAOffloading": 4,
-                "MAP": 4,
+                "MAP": 5,
                 "SEQUENTIAL": 5,
                 "FOR": 1,
             }
@@ -78,10 +78,10 @@ def test_durbin(target):
     elif target == "rocm":
         verifier = SDFGVerification(
             verification={
-                "ROCM_Offload": 1,
+                "ROCM_Offload": 2,
                 "REDUCE": 1,
                 "ROCMOffloading": 4,
-                "MAP": 4,
+                "MAP": 5,
                 "SEQUENTIAL": 5,
                 "FOR": 1,
             }

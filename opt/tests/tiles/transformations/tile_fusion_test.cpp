@@ -749,12 +749,12 @@ TEST(TileFusionTest, Jacobi1D_DoubleBufferContainers) {
     auto& sdfg = builder_opt.subject();
 
     // Verify buffer containers were created
-    EXPECT_NO_THROW(sdfg.type("__tf_buf_cur_A"));
-    EXPECT_NO_THROW(sdfg.type("__tf_buf_pf_A"));
+    EXPECT_TRUE(sdfg.exists("__tf_buf_cur_A"));
+    EXPECT_TRUE(sdfg.exists("__tf_buf_pf_A"));
 
     // Verify buffer type is Array of Double with correct size
     // Buffer size = tile_size + 2*radius + max_offset - min_offset = 32 + 2*1 + 2 - 0 = 36
-    auto& buf_cur_type = sdfg.type("__tf_buf_cur_A");
+    auto& buf_cur_type = sdfg.value_type("__tf_buf_cur_A");
     auto* buf_arr = dynamic_cast<const types::Array*>(&buf_cur_type);
     ASSERT_NE(buf_arr, nullptr);
     auto& elem_type = buf_arr->element_type();
@@ -851,7 +851,7 @@ TEST(TileFusionTest, Jacobi1D_OpaquePointerDoubleBuffers) {
     tile_fusion.apply(builder_opt, analysis_manager);
 
     auto& sdfg = builder_opt.subject();
-    auto* buffer = dynamic_cast<const types::Array*>(&sdfg.type("__tf_buf_cur_A"));
+    auto* buffer = dynamic_cast<const types::Array*>(&sdfg.value_type("__tf_buf_cur_A"));
     ASSERT_NE(buffer, nullptr);
     EXPECT_EQ(buffer->element_type().primitive_type(), types::PrimitiveType::Double);
 
@@ -1078,8 +1078,8 @@ TEST(TileFusionTest, NoCyclicDependency_NoBuffers) {
     ASSERT_EQ(fused_tile->root().size(), 2) << "Without cyclic deps, no buffer loops should be added";
 
     // Verify no buffer containers were created
-    EXPECT_THROW(builder.subject().type("__tf_buf_cur_A"), std::exception);
-    EXPECT_THROW(builder.subject().type("__tf_buf_pf_A"), std::exception);
+    EXPECT_FALSE(builder.subject().exists("__tf_buf_cur_A"));
+    EXPECT_FALSE(builder.subject().exists("__tf_buf_pf_A"));
 }
 
 /**

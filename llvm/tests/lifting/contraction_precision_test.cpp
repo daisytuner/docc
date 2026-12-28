@@ -23,6 +23,7 @@
 #include "docc/passes/lifting_pipeline.h"
 #include "lifting/test_utils.h"
 #include "precision_testing.h"
+#include "sdfg/analysis/type_analysis.h"
 #include "sdfg/data_flow/library_nodes/math/cmath/cmath_node.h"
 #include "sdfg/fp_math/passes/contraction_precision.h"
 #include "sdfg/visitor/for_each.h"
@@ -154,8 +155,10 @@ size_t exponent_operations(sdfg::StructuredSDFG& sdfg) {
 }
 
 bool holds_double(sdfg::StructuredSDFG& sdfg) {
+    ::sdfg::analysis::AnalysisManager analysis_manager(sdfg);
+    auto& type_analysis = analysis_manager.get<::sdfg::analysis::TypeAnalysis>();
     for (auto& name : sdfg.containers()) {
-        if (sdfg.type(name).primitive_type() == PrimitiveType::Double) {
+        if (type_analysis.declaration(name).primitive_type() == PrimitiveType::Double) {
             return true;
         }
     }

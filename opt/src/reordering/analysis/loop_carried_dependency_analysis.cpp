@@ -349,6 +349,49 @@ bool address_invariant_in_indvar(const data_flow::Subset& subset, const symbolic
 
 } // namespace
 
+bool LoopCarriedDependencyAnalysis::may_overlap_across_iterations(
+    structured_control_flow::StructuredLoop& loop, analysis::User& first, analysis::User& second
+) {
+    if (first.container() != second.container()) {
+        return false;
+    }
+    if (first.element() == nullptr || second.element() == nullptr) {
+        return true;
+    }
+    if (this->sdfg_.kind(first.container()) == types::TypeID::Scalar) {
+        return true;
+    }
+    const auto& first_indices = first.subsets();
+    const auto& second_indices = second.subsets();
+    if (first_indices.empty() || second_indices.empty() ||
+        std::any_of(
+            first_indices.begin(),
+            first_indices.end(),
+            [](const auto& subset) {
+                return subset.empty();
+            }
+        ) ||
+        std::any_of(second_indices.begin(), second_indices.end(), [](const auto& subset) {
+            return subset.empty();
+        })) {
+        return true;
+    }
+    for (const auto& a : first_indices) {
+        for (const auto& b : second_indices) {
+            if (a.size() != b.size()) {
+                return true;
+            }
+        }
+    }
+    ScopeBoundsCache bounds_cache;
+    auto& assumptions = detailed_assumptions();
+    auto& first_bounds =
+        scope_bounds(bounds_cache, *analysis::Users::scope(&first), *analysis_manager_, assumptions, loop);
+    auto& second_bounds =
+        scope_bounds(bounds_cache, *analysis::Users::scope(&second), *analysis_manager_, assumptions, loop);
+    return !memory::distances(first_indices, first_bounds, second_indices, second_bounds, loop.indvar()).empty;
+}
+
 void LoopCarriedDependencyAnalysis::compute(structured_control_flow::StructuredLoop& loop, LoopResult& result) {
     // Non-monotonic / unanalyzable loops stay unavailable; consumers must treat
     // that as "no info" and fall back to safe defaults.

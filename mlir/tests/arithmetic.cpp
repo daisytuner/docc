@@ -8,6 +8,7 @@
             "func.func @test_" #op "(%a : f32, %b : f32) -> f32 {\n    %c = arith." #op \
             " %a, %b : f32\n    func.return %c : f32\n}\n",                             \
             "test_" #op,                                                                \
+            {},                                                                         \
             []() -> ScalarF32 {                                                         \
                 return ScalarF32::empty();                                              \
             },                                                                          \
@@ -27,6 +28,7 @@ binary_float_test(subf);
             "func.func @test_" #op "(%a : i32, %b : i32) -> i32 {\n    %c = arith." #op \
             " %a, %b : i32\n    func.return %c : i32\n}\n",                             \
             "test_" #op,                                                                \
+            {},                                                                         \
             []() -> ScalarSI32 {                                                        \
                 return ScalarSI32::empty();                                             \
             },                                                                          \
@@ -61,6 +63,7 @@ func.func @test_bitcast(%a : i32) -> f32 {
 }
 )",
         "test_bitcast",
+        {},
         ScalarF32::value(3.0f),
         []() -> ScalarF32 {
             return ScalarF32::empty();
@@ -75,6 +78,7 @@ func.func @test_bitcast(%a : i32) -> f32 {
             "func.func @test_cmpf_" #predicate "(%a : f32, %b : f32) -> i1 {\n    %c = arith.cmpf " #predicate \
             ", %a, %b : f32\n    func.return %c : i1\n}\n",                                                    \
             "test_cmpf_" #predicate,                                                                           \
+            {},                                                                                                \
             []() -> ScalarI1 {                                                                                 \
                 return ScalarI1::empty();                                                                      \
             },                                                                                                 \
@@ -105,6 +109,7 @@ compare_float_test(uno);
             "func.func @test_cmpi_" #predicate "(%a : i32, %b : i32) -> i1 {\n    %c = arith.cmpi " #predicate \
             ", %a, %b : i32\n    func.return %c : i1\n}\n",                                                    \
             "test_cmpi_" #predicate,                                                                           \
+            {},                                                                                                \
             []() -> ScalarI1 {                                                                                 \
                 return ScalarI1::empty();                                                                      \
             },                                                                                                 \
@@ -133,6 +138,7 @@ func.func @test_constant() -> i32 {
 }
 )",
         "test_constant",
+        {},
         []() -> ScalarSI32 {
             return ScalarSI32::empty();
         }
@@ -145,6 +151,7 @@ func.func @test_constant() -> i32 {
             "func.func @test_" #op "(%a : " in_type ") -> " out_type " {\n    %b = arith." #op " %a : " in_type \
             " to " out_type "\n    func.return %b : " out_type "\n}\n",                                         \
             "test_" #op,                                                                                        \
+            {},                                                                                                 \
             []() -> out_buffer {                                                                                \
                 return out_buffer::empty();                                                                     \
             },                                                                                                  \
@@ -171,6 +178,7 @@ func.func @test_int_fma(%a : i32, %b : i32, %c : i32) -> i32 {
 }
 )",
         "test_int_fma",
+        {},
         []() -> ScalarSI32 {
             return ScalarSI32::empty();
         },
@@ -189,6 +197,7 @@ func.func @test_negf(%a : f32) -> f32 {
 }
 )",
         "test_negf",
+        {},
         []() -> ScalarF32 {
             return ScalarF32::empty();
         },

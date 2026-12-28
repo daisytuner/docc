@@ -24,7 +24,8 @@ TEST(CudaLibraryNodeDispatcherTest, DispatchBarrierLocalNode) {
 
     cuda::CUDALanguageExtension language_extension(*final_sdfg);
     auto instrumentation = codegen::InstrumentationPlan::none(*final_sdfg);
-    codegen::DataFlowDispatcher dispatcher(language_extension, *final_sdfg, block.dataflow(), *instrumentation);
+    codegen::DataFlowDispatcher
+        dispatcher(language_extension, *final_sdfg, analysis_manager, block.dataflow(), *instrumentation);
 
     codegen::PrettyPrinter main_stream;
     codegen::PrettyPrinter globals_printer;
@@ -63,7 +64,8 @@ TEST(CudaLibraryNodeDispatcherTest, DispatchAtomicAccumulateNode) {
 
     cuda::CUDALanguageExtension language_extension(*final_sdfg);
     auto instrumentation = codegen::InstrumentationPlan::none(*final_sdfg);
-    codegen::DataFlowDispatcher dispatcher(language_extension, *final_sdfg, block.dataflow(), *instrumentation);
+    codegen::DataFlowDispatcher
+        dispatcher(language_extension, *final_sdfg, analysis_manager, block.dataflow(), *instrumentation);
 
     codegen::PrettyPrinter main_stream;
     codegen::PrettyPrinter globals_printer;
@@ -113,7 +115,8 @@ TEST(CudaLibraryNodeDispatcherTest, DISABLED_DispatchAtomicAccumulateNode_Nested
 
     cuda::CUDALanguageExtension language_extension(*final_sdfg);
     auto instrumentation = codegen::InstrumentationPlan::none(*final_sdfg);
-    codegen::DataFlowDispatcher dispatcher(language_extension, *final_sdfg, block.dataflow(), *instrumentation);
+    codegen::DataFlowDispatcher
+        dispatcher(language_extension, *final_sdfg, analysis_manager, block.dataflow(), *instrumentation);
 
     codegen::PrettyPrinter main_stream;
     codegen::PrettyPrinter globals_printer;

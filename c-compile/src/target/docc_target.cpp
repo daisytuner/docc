@@ -10,16 +10,16 @@
 #include "sdfg/passes/expansion/conv_im2col_expander.h"
 #include "sdfg/passes/expansion/library_node_expansion_pass.h"
 #include "sdfg/passes/expansion/switch_expander.h"
-#include "sdfg/passes/offloading/cuda_library_node_expansion_pass.h"
-#include "sdfg/passes/offloading/cuda_library_node_rewriter_pass.h"
-#include "sdfg/passes/offloading/rocm_library_node_expansion_pass.h"
-#include "sdfg/passes/offloading/rocm_library_node_rewriter_pass.h"
-#include "sdfg/passes/scheduler/cuda_offload_scheduler.h"
-#include "sdfg/passes/scheduler/rocm_offload_scheduler.h"
 #include "sdfg/scheduling/sdfg/a_priori_loop_nest_normalization.h"
-#include "sdfg/scheduling/sdfg/passthrough_scheduler.h"
+#include "sdfg/scheduling/sdfg/gpu_normalization.h"
 #include "sdfg/targets/cuda/cuda_offload_dispatcher_strategy.h"
+#include "sdfg/targets/cuda/cuda_offload_scheduler.h"
+#include "sdfg/targets/cuda/passes/cuda_library_node_expansion_pass.h"
+#include "sdfg/targets/cuda/passes/cuda_library_node_rewriter_pass.h"
+#include "sdfg/targets/rocm/passes/rocm_library_node_expansion_pass.h"
+#include "sdfg/targets/rocm/passes/rocm_library_node_rewriter_pass.h"
 #include "sdfg/targets/rocm/rocm_offload_dispatcher_strategy.h"
+#include "sdfg/targets/rocm/rocm_offload_scheduler.h"
 
 namespace docc::target {
 
@@ -40,7 +40,7 @@ static DoccTarget cuda_target = {
             builder.add_compile_option("--cuda-gpu-arch=" + std::string(arch_env));
             b.add_compile_option("--cuda-gpu-arch=" + std::string(arch_env));
         } else {
-            auto caps = sdfg::gpu::cuda::query_cuda_compute_capabilities();
+            auto caps = sdfg::cuda::query_cuda_compute_capabilities();
             if (!caps.empty()) {
                 auto& first = caps.front();
                 std::cerr << "[DOCC] Compiling CUDA for sm_" << first.compute_cap << " of "
@@ -72,7 +72,7 @@ static DoccTarget cuda_target = {
     .apply_expand_time_mapping = [](sdfg::builder::StructuredSDFGBuilder& builder,
                                     sdfg::analysis::AnalysisManager& analysis_manager,
                                     const TargetOptions& options) -> bool {
-        sdfg::passes::CudaExpansionPass cuda_expansion_pass(*options.options);
+        sdfg::cuda::CudaExpansionPass cuda_expansion_pass(*options.options);
         bool changed = cuda_expansion_pass.run(builder, analysis_manager);
 
         sdfg::passes::LibraryNodeExpansionPass
@@ -90,13 +90,12 @@ static DoccTarget cuda_target = {
     .scheduling =
         {.create_sdfg_scheduler =
              [](const TargetOptions& options) -> std::unique_ptr<sdfg::passes::scheduler::SDFGScheduler> {
-             return std::make_unique<sdfg::scheduling::sdfg::PassthroughScheduler>();
+             return std::make_unique<sdfg::scheduling::sdfg::GPUNormalization>();
          },
          .create_loop_schedulers =
              [](const TargetOptions& options) -> std::vector<std::shared_ptr<sdfg::passes::scheduler::LoopScheduler>> {
-             return {std::make_shared<sdfg::passes::scheduler::CUDAOffloadScheduler>()};
-         },
-         .remote_normalization = true}
+             return {std::make_shared<sdfg::cuda::CUDAOffloadScheduler>()};
+         }}
 };
 
 static DoccTarget rocm_target = {
@@ -145,7 +144,7 @@ static DoccTarget rocm_target = {
     .apply_expand_time_mapping = [](sdfg::builder::StructuredSDFGBuilder& builder,
                                     sdfg::analysis::AnalysisManager& analysis_manager,
                                     const TargetOptions& options) -> bool {
-        sdfg::passes::RocmExpansionPass rocm_expansion_pass(*options.options);
+        sdfg::rocm::RocmExpansionPass rocm_expansion_pass(*options.options);
         bool changed = rocm_expansion_pass.run(builder, analysis_manager);
 
         sdfg::passes::LibraryNodeExpansionPass
@@ -163,13 +162,12 @@ static DoccTarget rocm_target = {
     .scheduling =
         {.create_sdfg_scheduler =
              [](const TargetOptions& options) -> std::unique_ptr<sdfg::passes::scheduler::SDFGScheduler> {
-             return std::make_unique<sdfg::scheduling::sdfg::PassthroughScheduler>();
+             return std::make_unique<sdfg::scheduling::sdfg::GPUNormalization>();
          },
          .create_loop_schedulers =
              [](const TargetOptions& options) -> std::vector<std::shared_ptr<sdfg::passes::scheduler::LoopScheduler>> {
-             return {std::make_shared<sdfg::passes::scheduler::ROCMOffloadScheduler>()};
-         },
-         .remote_normalization = true}
+             return {std::make_shared<sdfg::rocm::ROCMOffloadScheduler>()};
+         }}
 };
 
 static DoccTarget sequential_target = {

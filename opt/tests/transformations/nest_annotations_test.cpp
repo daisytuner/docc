@@ -14,7 +14,7 @@
 #include "sdfg/symbolic/symbolic.h"
 #include "sdfg/targets/gpu/gpu_schedule_type.h"
 #include "sdfg/targets/rocm/rocm.h"
-#include "sdfg/transformations/offloading/rocm_offload_transform.h"
+#include "sdfg/targets/rocm/transformations/rocm_offload_transform.h"
 
 using namespace sdfg;
 using structured_control_flow::ScheduleType_NoFusion;

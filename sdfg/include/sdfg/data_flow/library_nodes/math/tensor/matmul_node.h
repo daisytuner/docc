@@ -87,6 +87,8 @@ private:
     TensorLayout layout_a_;
     TensorLayout layout_b_;
     TensorLayout layout_y_;
+    /// See accumulate().
+    symbolic::Condition accumulate_ = symbolic::__false__();
 
     /** @deprecated use TensorLayout **/
     static bool has_basic_strides(symbolic::MultiExpression shape, symbolic::MultiExpression strides);
@@ -195,6 +197,15 @@ public:
     const TensorLayout& layout_a() const;
 
     const TensorLayout& layout_b() const;
+
+    /// Condition under which Y accumulates (`Y += A @ B`) instead of being overwritten; false by default.
+    const symbolic::Condition& accumulate() const {
+        return accumulate_;
+    }
+
+    void set_accumulate(const symbolic::Condition& accumulate) {
+        accumulate_ = accumulate;
+    }
 
     const TensorLayout& layout_y() const;
 

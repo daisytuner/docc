@@ -536,7 +536,7 @@ bool TileFusion::can_be_applied(builder::StructuredSDFGBuilder& builder, analysi
     }
     // Both maps' accesses at the iteration number k in [0, iterations - 1].
     auto k = symbolic::symbol("__tile_fusion_iteration");
-    auto iteration = symbolic::Assumption::create(k, types::Scalar(types::PrimitiveType::Int64));
+    auto iteration = symbolic::Assumption::create<int64_t>(k);
     auto last = symbolic::sub(iterations, symbolic::one());
     iteration.add_lower_bound(symbolic::zero());
     iteration.add_upper_bound(last);
@@ -1011,10 +1011,13 @@ void TileFusion::apply(builder::StructuredSDFGBuilder& builder, analysis::Analys
         types::Scalar scalar_type(cyc.element);
         // Copies read the container as K1 does: a pointer through a flat index, an array by its declaration.
         // The pointer keeps the declaration's storage and alignment so e.g. device pointers stay typed as such.
-        types::Pointer element_pointer =
-            is_pointer
-                ? types::Pointer(sdfg.storage_type(cyc.container), sdfg.type(cyc.container).alignment(), "", scalar_type)
-                : types::Pointer(scalar_type);
+        types::Pointer element_pointer = is_pointer ? types::Pointer(
+                                                          sdfg.storage_type(cyc.container),
+                                                          builder.declared_type(cyc.container)->alignment(),
+                                                          "",
+                                                          scalar_type
+                                                      )
+                                                    : types::Pointer(scalar_type);
         const types::IType& container_type = is_pointer ? static_cast<const types::IType&>(element_pointer)
                                                         : sdfg.value_type(cyc.container);
 

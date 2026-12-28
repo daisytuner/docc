@@ -5,7 +5,7 @@
 #include "sdfg/structured_control_flow/block.h"
 
 namespace sdfg {
-namespace offloading {
+namespace gpu {
 
 class GPUConvExpander : public passes::CodeLibNodeExpander<math::tensor::ConvNode> {
 public:
@@ -23,5 +23,5 @@ public:
         math::tensor::ConvNode& node
     );
 };
-} // namespace offloading
+} // namespace gpu
 } // namespace sdfg

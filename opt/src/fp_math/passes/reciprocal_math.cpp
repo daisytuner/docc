@@ -8,6 +8,7 @@
 #include <unordered_map>
 #include <vector>
 
+#include "sdfg/analysis/type_analysis.h"
 #include "sdfg/data_flow/access_node.h"
 #include "sdfg/data_flow/library_nodes/stdlib/free.h"
 #include "sdfg/data_flow/library_nodes/stdlib/malloc.h"
@@ -162,9 +163,9 @@ bool ReciprocalMathPass::run_pass(builder::StructuredSDFGBuilder& builder, analy
             continue;
         }
         auto written = writes.find(name);
-        auto& type = sdfg.type(name);
-        auto pointer = dynamic_cast<const types::Pointer*>(&type);
-        auto element = pointer ? (pointer->has_pointee_type() ? &pointer->pointee_type() : nullptr) : &type;
+        bool pointer = sdfg.kind(name) == types::TypeID::Pointer;
+        auto element = pointer ? analysis_manager.get<analysis::TypeAnalysis>().element_type_or_hint(name)
+                               : &sdfg.value_type(name);
         auto scalar = dynamic_cast<const types::Scalar*>(element);
         if (!scalar || !types::is_floating_point(scalar->primitive_type())) {
             continue;
@@ -187,13 +188,15 @@ bool ReciprocalMathPass::run_pass(builder::StructuredSDFGBuilder& builder, analy
                 continue;
             }
             auto r = builder.find_new_name(name + "_reciprocal");
-            builder.add_container(r, type);
+            builder.copy_container(sdfg, name, ContainerRole::Transient, r);
             if (pointer) {
                 auto& root = sdfg.root();
                 auto& allocate = builder.add_block_before(root, root.at(0), producer->debug_info());
                 auto& malloc =
                     builder.add_library_node<stdlib::MallocNode>(allocate, producer->debug_info(), allocation->size());
-                builder.add_computational_memlet(allocate, malloc, "_ret", builder.add_access(allocate, r), {}, type);
+                builder.add_computational_memlet(
+                    allocate, malloc, "_ret", builder.add_access(allocate, r), {}, *builder.declared_type(r)
+                );
             }
             // r[k] = 1 / s[k], right after s[k] is written.
             auto& parent = static_cast<structured_control_flow::Sequence&>(*producer->get_parent());

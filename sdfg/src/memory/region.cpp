@@ -24,7 +24,7 @@ void complete(symbolic::Assumptions& assumptions, const symbolic::MultiExpressio
             if (assumptions.contains(atom)) {
                 continue;
             }
-            auto assumption = symbolic::Assumption::create(atom, types::Scalar(types::PrimitiveType::Int64));
+            auto assumption = symbolic::Assumption::create<int64_t>(atom);
             assumption.constant(true);
             assumptions.insert_or_assign(atom, std::move(assumption));
         }
@@ -42,7 +42,7 @@ void complete(symbolic::Assumptions& assumptions, const symbolic::MultiExpressio
     for (auto& bound : bounds) {
         for (auto& atom : symbolic::atoms(bound)) {
             if (!assumptions.contains(atom)) {
-                auto assumption = symbolic::Assumption::create(atom, types::Scalar(types::PrimitiveType::Int64));
+                auto assumption = symbolic::Assumption::create<int64_t>(atom);
                 assumption.constant(true);
                 assumptions.insert_or_assign(atom, std::move(assumption));
             }
@@ -68,7 +68,7 @@ Elements elements(const Box& box, bool linear, const symbolic::Assumptions& scop
     Elements result{{}, scope};
     for (size_t d = 0; d < box.lower.size(); ++d) {
         auto counter = symbolic::symbol("__memory_element" + std::to_string(counters++));
-        auto assumption = symbolic::Assumption::create(counter, types::Scalar(types::PrimitiveType::Int64));
+        auto assumption = symbolic::Assumption::create<int64_t>(counter);
         assumption.add_lower_bound(box.lower.at(d));
         assumption.add_upper_bound(box.upper.at(d));
         assumption.tight_lower_bound(box.lower.at(d));
@@ -165,7 +165,7 @@ bool may_overlap(Elements first, Elements second) {
     // The dependence query compares instances at two values of an ordering symbol neither uses: with the other
     // symbols, its answer is whether the sets intersect.
     auto order = symbolic::symbol("__memory_order");
-    auto ordering = symbolic::Assumption::create(order, types::Scalar(types::PrimitiveType::Int64));
+    auto ordering = symbolic::Assumption::create<int64_t>(order);
     ordering.add_lower_bound(symbolic::zero());
     ordering.add_upper_bound(symbolic::one());
     ordering.tight_lower_bound(symbolic::zero());

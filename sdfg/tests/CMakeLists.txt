@@ -20,6 +20,7 @@ set(TEST_FILES
     memory/accesses_test.cpp
     memory/layout_test.cpp
     memory/lifetime_test.cpp
+    memory/liveness_test.cpp
     memory/pointer_test.cpp
     memory/region_test.cpp
     builder/function_builder_test.cpp
@@ -120,17 +121,6 @@ set(TEST_FILES
     structured_control_flow/return_test.cpp
     structured_control_flow/sequence_test.cpp
     structured_sdfg_test.cpp
-    symbolic/assumptions_test.cpp
-    symbolic/conjunctive_normal_form_test.cpp
-    symbolic/delinearization_test.cpp
-    symbolic/extreme_values_test.cpp
-    symbolic/integer_division_test.cpp
-    symbolic/isl_maps_test.cpp
-    symbolic/maps_test.cpp
-    symbolic/polyhedral_test.cpp
-    symbolic/polynomials_test.cpp
-    symbolic/sets_test.cpp
-    symbolic/symbolic_test.cpp
     test.cpp
     types/array_test.cpp
     types/function_test.cpp
@@ -147,10 +137,10 @@ set(TEST_FILES
     visualizer/dot_visualizer_test.cpp
 )
 
-# Now simply link against gtest or gtest_main as needed. Eg
+# Link against gtest (not gtest_main) because test.cpp already provides a main method
 add_executable(sdfglib_test ${TEST_FILES})
 target_include_directories(sdfglib_test PRIVATE ./)
-target_link_libraries(sdfglib_test gtest_main sdfg::sdfg)
+target_link_libraries(sdfglib_test gtest sdfg::sdfg)
 if(DOCC_TESTS_ENABLE_DUMP)
     target_compile_definitions(sdfglib_test PRIVATE
         DOCC_TESTS_ENABLE_DUMP

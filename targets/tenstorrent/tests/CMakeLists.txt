@@ -10,10 +10,10 @@ set(TEST_FILES
     test.cpp
 )
 
-# Now simply link against gtest or gtest_main as needed. Eg
+# Link against gtest (not gtest_main) because test.cpp already provides a main method
 add_executable(docc-target-tenstorrent_test ${TEST_FILES})
 target_include_directories(docc-target-tenstorrent_test PRIVATE ./)
-target_link_libraries(docc-target-tenstorrent_test gtest_main sdfg::opt)
+target_link_libraries(docc-target-tenstorrent_test gtest sdfg::opt)
 if(SDFG_ENABLE_COVERAGE)
   target_compile_options(docc-target-tenstorrent_test PRIVATE
     -fprofile-instr-generate

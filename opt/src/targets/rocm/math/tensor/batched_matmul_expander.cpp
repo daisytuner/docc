@@ -12,14 +12,14 @@
 #include "sdfg/types/scalar.h"
 
 namespace sdfg {
-namespace offloading {
+namespace rocm {
 
 bool RocmBatchedMatMulExpander::
     expand(builder::StructuredSDFGBuilder& builder, analysis::AnalysisManager& analysis_manager) {
     auto& dataflow = node_.get_parent();
     auto& block = static_cast<structured_control_flow::Block&>(*dataflow.get_parent());
 
-    if (dataflow.in_degree(node_) != 3 || dataflow.out_degree(node_) != 0) {
+    if (dataflow.in_degree(node_) != 3 || dataflow.out_degree(node_) != 0 || !symbolic::is_false(node_.accumulate())) {
         return false;
     }
 
@@ -184,5 +184,5 @@ bool RocmBatchedMatMulExpander::
     return true;
 }
 
-} // namespace offloading
+} // namespace rocm
 } // namespace sdfg

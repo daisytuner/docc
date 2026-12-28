@@ -89,8 +89,9 @@ The check in `can_be_applied` follows directly:
 Beyond dependences, interchange imposes structural requirements: the outer loop's body must be exactly the inner loop (a *perfect* nest), the body must not contain views or moves, and affected GPU reduction buffers (`tiles::ReductionBufferAnalysis`) must remain representable.
 
 When the inner bounds depend on the outer induction variable — a triangular nest such as `for i: for j in [i, N)` — the loop headers cannot simply be swapped.
-For `For`-`For` nests whose inner bounds are `min`/`max` of affine terms with non-negative coefficients, interchange performs a **Fourier-Motzkin** elimination: the new outer range spans the first and last outer iteration, and each affine bound is inverted onto the outer loop's stride lattice.
-`proposal()` computes these new headers without modifying the graph.
+For supported `For`-`For` nests whose inner bounds are `min`/`max` of affine terms, interchange performs a **Fourier-Motzkin** elimination: the new outer range spans the first and last outer iteration, and each affine bound is inverted onto the outer loop's stride lattice.
+`proposal()` computes these new headers without modifying the graph, using the
+reusable `docc::symbolic::loops::interchange_dependent_domains` projection.
 
 ## Loop Distribution
 

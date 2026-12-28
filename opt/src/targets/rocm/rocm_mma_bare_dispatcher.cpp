@@ -3,7 +3,9 @@
 #include "sdfg/types/pointer.h"
 #include "sdfg/types/scalar.h"
 
-namespace sdfg::gpu::rocm {
+namespace sdfg::rocm {
+
+using namespace sdfg::gpu;
 
 namespace {
 
@@ -160,4 +162,4 @@ void RocmMmaBareStrategy::emit_fragment_store(
     emit_fragment_transfer(out, false, frag_type, layout, element_type, frag, base);
 }
 
-} // namespace sdfg::gpu::rocm
+} // namespace sdfg::rocm

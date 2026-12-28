@@ -33,7 +33,8 @@ TEST(TypeAnalysisTest, ScalarType) {
     EXPECT_TRUE(*type_analysis.get_outer_type("i") == types::Scalar(types::PrimitiveType::Int32));
 }
 
-TEST(TypeAnalysisTest, TypedPointerType) {
+TEST(TypeAnalysisTest, TypedPointerDeclarationIsRestored) {
+    // A pointer declared with a pointee is stored opaque; declaration() restores the pointee it was declared with.
     builder::StructuredSDFGBuilder builder("sdfg_1", FunctionType_CPU);
 
     types::Scalar scalar_type(types::PrimitiveType::Int32);
@@ -46,8 +47,9 @@ TEST(TypeAnalysisTest, TypedPointerType) {
     analysis::AnalysisManager manager(sdfg);
     auto& type_analysis = manager.get<analysis::TypeAnalysis>();
 
-    EXPECT_TRUE(type_analysis.get_outer_type("i") != nullptr);
-    EXPECT_TRUE(*type_analysis.get_outer_type("i") == ptr);
+    EXPECT_EQ(sdfg.kind("i"), types::TypeID::Pointer);
+    EXPECT_EQ(type_analysis.get_outer_type("i"), nullptr);
+    EXPECT_EQ(type_analysis.declaration("i"), ptr);
 }
 
 TEST(TypeAnalysisTest, ArrayType) {

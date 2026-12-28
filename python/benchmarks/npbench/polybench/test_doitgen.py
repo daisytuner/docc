@@ -68,11 +68,11 @@ def test_doitgen(target):
         )
     elif target == "cuda":
         verifier = SDFGVerification(
-            verification={"REDUCE": 1, "SEQUENTIAL": 5, "MAP": 4}
+            verification={"REDUCE": 0, "SEQUENTIAL": 2, "MAP": 3}
         )
     elif target == "rocm":
         verifier = SDFGVerification(
-            verification={"REDUCE": 1, "SEQUENTIAL": 5, "MAP": 4}
+            verification={"REDUCE": 0, "SEQUENTIAL": 2, "MAP": 3}
         )
     run_pytest(initialize, kernel, PARAMETERS, target, verifier=verifier)
 
