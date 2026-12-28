@@ -16,134 +16,112 @@ namespace sdfg::einsum {
 
 namespace {
 
-int uses_indices(const EinsumIndexing& indices, const symbolic::Symbol& first, const symbolic::Symbol& second) {
-    if (indices.contributions.size() != 2) {
-        return 0;
-    }
-    if (symbolic::eq(indices.contributions.at(0).indvar, first)) {
-        if (symbolic::eq(indices.contributions.at(1).indvar, second)) {
-            return 1;
-        }
-    } else if (symbolic::eq(indices.contributions.at(0).indvar, second)) {
-        if (symbolic::eq(indices.contributions.at(1).indvar, first)) {
-            return 2;
-        }
-    }
+enum Role { Batch = 0, M = 1, N = 2, K = 3 };
 
-    return 0;
+/// The layout of an operand over @p dims, cluster dims or -1 for a dim of extent 1, with @p shape.
+math::tensor::TensorLayout
+operand_layout(const LinearAccess& access, const std::vector<int>& dims, const symbolic::MultiExpression& shape) {
+    // A dim of extent 1 takes the stride a row-major layout gives it, which keeps contiguous operands linear.
+    symbolic::MultiExpression strides(dims.size());
+    symbolic::Expression inner = symbolic::one();
+    for (size_t p = dims.size(); p-- > 0;) {
+        strides[p] = dims[p] >= 0 ? access.strides.at(dims[p]) : inner;
+        inner = symbolic::mul(strides[p], shape[p]);
+    }
+    return math::tensor::TensorLayout(shape, strides, access.offset);
 }
 
 } // namespace
 
-math::tensor::TensorLayout Einsum2MatMul::build_tensor_layout(
-    const EinsumIndexing& indexing,
-    bool swapped,
-    const symbolic::Expression& outer_dim,
-    const symbolic::Expression& inner_dim,
-    const symbolic::Expression& outer_offset,
-    const symbolic::Expression& inner_offset,
-    const symbolic::Expression& external_offset
-) const {
-    std::vector<symbolic::Expression> shape = {outer_dim, inner_dim};
-    symbolic::Expression offset = external_offset;
-
-    // Reorder the contributions so that ordered[d] corresponds to shape[d] (outer, inner).
-    std::vector<EinsumIndexContribution> ordered(indexing.contributions.begin(), indexing.contributions.end());
-    if (swapped) {
-        std::reverse(ordered.begin(), ordered.end());
-    }
-    auto strides = indexing.get_strides(ordered, shape);
-
-    offset = SymEngine::add({offset, symbolic::mul(outer_offset, strides[0]), symbolic::mul(inner_offset, strides[1])});
-    return std::move(math::tensor::TensorLayout(shape, strides, offset));
-}
-
 bool Einsum2MatMul::analyze(const EinsumCluster& cluster, MatMulAnalysis& analysis) const {
-    // Three loop dimensions (M, N, K). Their starts must not depend on the outer ones (triangular access).
-    if (cluster.dims.size() != 3) {
+    // Two operands multiplied, without scaling or subtraction, into an element of memory.
+    if (cluster.inputs.size() != 2 || cluster.subtraction || !cluster.output_node ||
+        cluster.output_edge->base_type().type_id() == types::TypeID::Scalar) {
         return false;
     }
-    for (int d = 0; d < 3; ++d) {
-        auto& dim = cluster.dims.at(d);
-        // Prevent triangular access: initial values must not depend on the outer loopvars (technically, should be
-        // constant inside the entire loop stack of EinsumCluster)
-        if (!symbolic::eq(dim.init, symbolic::zero())) {
-            for (int e = 0; e < d; ++e) {
-                const auto& other_dim = cluster.dims.at(e);
-                if (symbolic::uses(dim.init, other_dim.indvar)) {
-                    return false;
-                }
+    // A rectangular iteration space: no dim's start or end depends on another dim (triangular access).
+    for (auto& dim : cluster.dims) {
+        for (auto& other : cluster.dims) {
+            if (symbolic::uses(dim.init, other.indvar) || symbolic::uses(dim.bound, other.indvar)) {
+                return false;
             }
         }
     }
-
-    auto& out_indices = cluster.get_output_indexing();
-
-    // Output is a 2D matrix C[outer1, outer2].
-    if (out_indices.contributions.size() != 2) {
-        return false;
-    }
-    std::array<size_t, 3> permutation = {0, 1, 2};
-    do {
-        if (symbolic::eq(out_indices.contributions.at(0).indvar, cluster.dims.at(permutation[0]).indvar) &&
-            symbolic::eq(out_indices.contributions.at(1).indvar, cluster.dims.at(permutation[1]).indvar)) {
-            analysis.indvar_outer_1 = cluster.dims.at(permutation[0]).indvar;
-            analysis.indvar_outer_2 = cluster.dims.at(permutation[1]).indvar;
-            analysis.indvar_inner = cluster.dims.at(permutation[2]).indvar;
-            analysis.m = symbolic::sub(cluster.dims.at(permutation[0]).bound, cluster.dims.at(permutation[0]).init);
-            analysis.n = symbolic::sub(cluster.dims.at(permutation[1]).bound, cluster.dims.at(permutation[1]).init);
-            analysis.k = symbolic::sub(cluster.dims.at(permutation[2]).bound, cluster.dims.at(permutation[2]).init);
-            analysis.m_init = cluster.dims.at(permutation[0]).init;
-            analysis.n_init = cluster.dims.at(permutation[1]).init;
-            analysis.k_init = cluster.dims.at(permutation[2]).init;
-
-            break;
-        }
-    } while (std::next_permutation(permutation.begin(), permutation.end()));
-    if (analysis.indvar_outer_1.is_null() || analysis.indvar_outer_2.is_null() || analysis.indvar_inner.is_null()) {
+    std::array<std::optional<LinearAccess>, 2> inputs = {cluster.linear_access(0), cluster.linear_access(1)};
+    auto y = cluster.linear_access(-1);
+    if (!inputs[0] || !inputs[1] || !y) {
         return false;
     }
 
-    // Prevent triangular access: bounds must not depend on the loop indvars.
-    for (int d = 0; d < 3; ++d) {
-        const auto& dim = cluster.dims.at(d);
-
-        if (symbolic::uses(dim.bound, analysis.indvar_outer_1) || symbolic::uses(dim.bound, analysis.indvar_outer_2) ||
-            symbolic::uses(dim.bound, analysis.indvar_inner)) {
+    // Roles with A as the first input and B as the second.
+    std::array<int, 4> role_dims = {-1, -1, -1, -1};
+    for (size_t d = 0; d < cluster.dims.size(); ++d) {
+        bool a = inputs[0]->uses(d), b = inputs[1]->uses(d), c = y->uses(d);
+        Role role;
+        if (a && b && c) {
+            role = Batch;
+        } else if (a && c) {
+            role = M;
+        } else if (b && c) {
+            role = N;
+        } else if (a && b) {
+            role = K;
+        } else {
             return false;
         }
-    }
-
-    // Exactly two multiplicand inputs A and B (no alpha scaling, no subtraction).
-    if (cluster.inputs.size() != 2 || cluster.subtraction) {
-        return false;
-    }
-
-    // Identify A (uses outer1) and B (uses outer2)
-    auto& input_indices = cluster.get_input_indexings();
-    bool a_swapped = false, b_swapped = false;
-    for (size_t i = 0; i < input_indices.size(); ++i) {
-        const auto& indices = input_indices.at(i);
-        if (indices.contributions.size() != 2) {
+        if (role_dims[role] != -1) {
             return false;
         }
-        if (auto a_use = uses_indices(indices, analysis.indvar_outer_1, analysis.indvar_inner)) {
-            analysis.a_idx = static_cast<int>(i);
-            a_swapped = a_use == 2;
-        } else if (auto b_use = uses_indices(indices, analysis.indvar_inner, analysis.indvar_outer_2)) {
-            analysis.b_idx = static_cast<int>(i);
-            b_swapped = b_use == 2;
+        role_dims[role] = static_cast<int>(d);
+    }
+    // Products that sum nothing are elementwise.
+    if (role_dims[K] == -1) {
+        return false;
+    }
+    analysis.a_idx = 0;
+    analysis.b_idx = 1;
+    // Y = A B is Y^T = B^T A^T: keep Y row-major where possible.
+    if (role_dims[M] != -1 && role_dims[N] != -1 && !symbolic::eq(y->strides.at(role_dims[N]), symbolic::one()) &&
+        symbolic::eq(y->strides.at(role_dims[M]), symbolic::one())) {
+        std::swap(analysis.a_idx, analysis.b_idx);
+        std::swap(role_dims[M], role_dims[N]);
+    }
+
+    std::array<symbolic::Symbol, 4> indvars;
+    std::array<symbolic::Expression, 4> extents;
+    for (int role = Batch; role <= K; ++role) {
+        if (role_dims[role] == -1) {
+            indvars[role] = SymEngine::null;
+            extents[role] = symbolic::one();
+        } else {
+            auto& dim = cluster.dims.at(role_dims[role]);
+            indvars[role] = dim.indvar;
+            extents[role] = symbolic::sub(dim.bound, dim.init);
         }
     }
-    if (analysis.a_idx == -1 || analysis.b_idx == -1 || analysis.a_idx == analysis.b_idx) {
-        return false;
-    }
+    analysis.indvar_batch = indvars[Batch];
+    analysis.indvar_outer_1 = indvars[M];
+    analysis.indvar_outer_2 = indvars[N];
+    analysis.indvar_inner = indvars[K];
+    analysis.batch = extents[Batch];
+    analysis.m = extents[M];
+    analysis.n = extents[N];
+    analysis.k = extents[K];
 
-    if (!cluster.output_node) {
-        return false;
-    }
+    auto layout = [&](const LinearAccess& access, Role outer, Role inner) {
+        std::vector<int> dims = {role_dims[outer], role_dims[inner]};
+        symbolic::MultiExpression shape = {extents[outer], extents[inner]};
+        if (role_dims[Batch] != -1) {
+            dims.insert(dims.begin(), role_dims[Batch]);
+            shape.insert(shape.begin(), extents[Batch]);
+        }
+        return operand_layout(access, dims, shape);
+    };
+    analysis.layout_a = layout(*inputs[analysis.a_idx], M, K);
+    analysis.layout_b = layout(*inputs[analysis.b_idx], K, N);
+    analysis.layout_y = layout(*y, M, N);
 
-    // Determine and check the element type from the reduction core.
+    // Determine and check the element types from the reduction core.
     analysis.input_type = cluster.in_edges.at(analysis.a_idx)->base_type().primitive_type();
     if (analysis.input_type == types::PrimitiveType::Void ||
         cluster.in_edges.at(analysis.b_idx)->base_type().primitive_type() != analysis.input_type) {
@@ -160,36 +138,6 @@ bool Einsum2MatMul::analyze(const EinsumCluster& cluster, MatMulAnalysis& analys
         }
         analysis.accumulator_type = cluster.compute_type;
     }
-
-
-    analysis.layout_a = build_tensor_layout(
-        input_indices.at(analysis.a_idx),
-        a_swapped,
-        analysis.m,
-        analysis.k,
-        analysis.m_init,
-        analysis.k_init,
-        cluster.get_linearized_outer_offset(analysis.a_idx)
-    );
-    analysis.layout_b = build_tensor_layout(
-        input_indices.at(analysis.b_idx),
-        b_swapped,
-        analysis.k,
-        analysis.n,
-        analysis.k_init,
-        analysis.n_init,
-        cluster.get_linearized_outer_offset(analysis.b_idx)
-    );
-    analysis.layout_y = build_tensor_layout(
-        out_indices,
-        false,
-        analysis.m,
-        analysis.n,
-        analysis.m_init,
-        analysis.n_init,
-        cluster.get_linearized_outer_offset(-1)
-    );
-
     return true;
 }
 

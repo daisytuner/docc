@@ -97,11 +97,12 @@ bool GpuMmaEinsumReplacer::matches_possible_mma_pattern(EinsumMmaAnalysis& analy
 }
 
 bool GpuMmaEinsumReplacer::analyze(const einsum::EinsumCluster& cluster, EinsumMmaAnalysis& result) const {
-    if (Einsum2MatMul::analyze(cluster, result)) {
-        return matches_possible_mma_pattern(result);
-    } else {
+    // MMA tiles whole matrices: every role but the batch has a dim.
+    if (!Einsum2MatMul::analyze(cluster, result) || !result.indvar_batch.is_null() || result.indvar_outer_1.is_null() ||
+        result.indvar_outer_2.is_null()) {
         return false;
     }
+    return matches_possible_mma_pattern(result);
 }
 
 einsum::ReplaceOutcome GpuMmaEinsumReplacer::

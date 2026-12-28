@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <list>
 #include <memory>
+#include <optional>
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
@@ -52,19 +53,20 @@ struct EinsumIndexing {
     std::vector<EinsumIndexContribution> contributions;
     /// Number of innermost original index positions fully covered by the dimensions.
     size_t covered = 0;
+};
 
-    /**
-     * Compute all strides for `shape`, given this indexing's contributions reordered so that
-     * ordered_contributions[d] corresponds to shape dimension d (outer -> inner).
-     *
-     * Walks the subset positions from innermost outward (like TensorLayout::linear_strides):
-     * dimensions sharing a subset position are linearized, so their relative stride comes from the
-     * contribution factor; crossing into an outer subset position advances by that position's extent.
-     */
-    std::vector<symbolic::Expression> get_strides(
-        const std::vector<EinsumIndexContribution>& ordered_contributions,
-        const std::vector<symbolic::Expression>& shape
-    ) const;
+/**
+ * @brief An operand's access as a linear function of the cluster's dimensions.
+ *
+ * The element accessed is `offset + sum_d strides[d] * (dims[d].indvar - dims[d].init)`, in elements of the operand's
+ * base type: `offset` is the element of the first iteration, and `strides[d]` is zero for dimensions the operand does
+ * not use.
+ */
+struct LinearAccess {
+    symbolic::Expression offset;
+    std::vector<symbolic::Expression> strides;
+
+    bool uses(size_t dim) const;
 };
 
 /**
@@ -189,7 +191,9 @@ public:
 
     const EinsumIndexing& get_output_indexing() const;
 
-    symbolic::Expression get_linearized_outer_offset(int input_idx) const;
+    /// The linear access of input @p input_idx, or of the output for -1; nullopt if its element is no linear function
+    /// of the dims or its base type has no element layout.
+    std::optional<LinearAccess> linear_access(int input_idx) const;
 
     const data_flow::Subset& out_indices() const;
 };

@@ -21,6 +21,7 @@
 #include "sdfg/symbolic/polynomials.h"
 #include "sdfg/symbolic/symbolic.h"
 #include "sdfg/types/array.h"
+#include "sdfg/types/pointer.h"
 #include "sdfg/types/type.h"
 #include "symengine/logic.h"
 #include "symengine/symengine_rcp.h"
@@ -175,43 +176,6 @@ symbolic::Expression EinsumIndexContribution::factor_expr() const {
     return symbolic::integer(this->factor);
 }
 
-std::vector<symbolic::Expression> EinsumIndexing::get_strides(
-    const std::vector<EinsumIndexContribution>& ordered_contributions, const std::vector<symbolic::Expression>& shape
-) const {
-    size_t n = shape.size();
-    std::vector<symbolic::Expression> strides(n, symbolic::zero());
-
-    // Distinct subset positions, innermost (largest index) first.
-    std::set<size_t, std::greater<size_t>> positions;
-    for (const auto& c : ordered_contributions) {
-        positions.insert(c.index);
-    }
-
-    symbolic::Expression running = symbolic::one();
-    for (size_t pos : positions) {
-        // Dimensions sharing this subset position are linearized: they all use the current memory
-        // stride (`running`) scaled by their own factor.
-        int64_t extent_factor = 0;
-        size_t extent_dim = 0;
-        bool found = false;
-        for (size_t d = 0; d < n; d++) {
-            if (ordered_contributions.at(d).index != pos) {
-                continue;
-            }
-            strides[d] = symbolic::mul(running, ordered_contributions.at(d).factor_expr());
-            if (!found || ordered_contributions.at(d).factor > extent_factor) {
-                extent_factor = ordered_contributions.at(d).factor;
-                extent_dim = d;
-                found = true;
-            }
-        }
-        // The outermost contributor (largest factor) spans the whole position; advance by its extent.
-        running = symbolic::
-            mul(running, symbolic::mul(ordered_contributions.at(extent_dim).factor_expr(), shape.at(extent_dim)));
-    }
-    return strides;
-}
-
 std::pair<data_flow::AccessNode*, const data_flow::Subset&> EinsumCluster::get_input_for(size_t input_idx) {
     auto* input_src = dyn_cast<data_flow::AccessNode*>(input_nodes.at(inputs.at(input_idx)));
     return {input_src, get_input_subset(input_idx)};
@@ -252,21 +216,84 @@ std::optional<math::tensor::TensorLayout> try_infer_tensor_layout(const types::I
     return std::nullopt;
 }
 
-symbolic::Expression EinsumCluster::get_linearized_outer_offset(int input_idx) const {
-    auto& indexing = input_idx >= 0 ? einsum_in_indices.at(input_idx) : einsum_out_indices;
-    auto& edge = input_idx >= 0 ? *in_edges.at(input_idx) : *output_edge;
-    auto rem_dims = edge.subset().size() - indexing.covered;
-    if (rem_dims == 0) {
-        return symbolic::zero();
-    }
+namespace {
 
-    data_flow::Subset rem_subset(edge.subset().begin(), edge.subset().begin() + rem_dims);
-
-    auto layout = try_infer_tensor_layout(edge.base_type());
-    if (!layout) {
-        throw std::invalid_argument("EinsumCluster::get_linearized_outer_offset: invalid layout");
+/// The element of @p type that @p subset addresses, counted from the start of the container; null if the type has no
+/// element layout.
+symbolic::Expression flat_index(const types::IType& type, const data_flow::Subset& subset) {
+    if (type.type_id() == types::TypeID::Scalar) {
+        return subset.empty() ? symbolic::zero() : SymEngine::null;
     }
-    return layout->resolve_element(rem_subset, false);
+    if (type.type_id() == types::TypeID::Pointer) {
+        auto& pointer = static_cast<const types::Pointer&>(type);
+        if (subset.empty() || !pointer.has_pointee_type()) {
+            return SymEngine::null;
+        }
+        data_flow::Subset rest(subset.begin() + 1, subset.end());
+        auto& pointee = pointer.pointee_type();
+        if (pointee.type_id() == types::TypeID::Scalar) {
+            return rest.empty() ? subset.at(0) : SymEngine::null;
+        }
+        auto layout = try_infer_tensor_layout(pointee);
+        if (!layout || rest.size() != layout->shape().size()) {
+            return SymEngine::null;
+        }
+        return symbolic::add(symbolic::mul(subset.at(0), layout->total_elements()), layout->resolve_element(rest));
+    }
+    auto layout = try_infer_tensor_layout(type);
+    if (!layout || subset.size() != layout->shape().size()) {
+        return SymEngine::null;
+    }
+    return layout->resolve_element(subset);
+}
+
+} // namespace
+
+bool LinearAccess::uses(size_t dim) const {
+    return !symbolic::eq(strides.at(dim), symbolic::zero());
+}
+
+std::optional<LinearAccess> EinsumCluster::linear_access(int input_idx) const {
+    auto& edge = input_idx >= 0 ? in_edges.at(input_idx) : output_edge;
+    symbolic::Expression element = symbolic::zero();
+    if (edge) {
+        element = flat_index(edge->base_type(), edge->subset());
+    }
+    if (element.is_null()) {
+        return std::nullopt;
+    }
+    element = symbolic::expand(element);
+
+    LinearAccess access;
+    symbolic::ExpressionMapping first;
+    for (auto& dim : dims) {
+        first[dim.indvar] = dim.init;
+    }
+    // The element must be affine in the dims, with strides independent of them.
+    symbolic::Expression rest = element;
+    for (auto& dim : dims) {
+        symbolic::Expression stride;
+        try {
+            stride = symbolic::expand(element->diff(dim.indvar));
+        } catch (const SymEngine::SymEngineException&) {
+            return std::nullopt;
+        }
+        for (auto& other : dims) {
+            if (symbolic::uses(stride, other.indvar)) {
+                return std::nullopt;
+            }
+        }
+        access.strides.push_back(stride);
+        rest = symbolic::sub(rest, symbolic::mul(stride, dim.indvar));
+    }
+    rest = symbolic::expand(rest);
+    for (auto& dim : dims) {
+        if (symbolic::uses(rest, dim.indvar)) {
+            return std::nullopt;
+        }
+    }
+    access.offset = symbolic::expand(symbolic::subs(element, first));
+    return access;
 }
 
 const data_flow::Subset& EinsumCluster::out_indices() const {

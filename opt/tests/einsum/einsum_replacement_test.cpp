@@ -291,3 +291,211 @@ TEST(Einsum2MatMulTest, ClusterPassKeepsWidenedLoops) {
     einsum::EinsumClusterDetectionPass pass;
     EXPECT_FALSE(pass.run(builder, analysis_manager));
 }
+
+namespace {
+
+/// `for (name < bound)...: y[y_idx] += a[a_idx] * b[b_idx]` over the loops in order, with a, b and y declared by the
+/// caller; analyzes its single cluster.
+bool analyze_contraction(
+    builder::StructuredSDFGBuilder& builder,
+    const std::vector<std::pair<std::string, symbolic::Expression>>& loops,
+    const data_flow::Subset& a_idx,
+    const data_flow::Subset& b_idx,
+    const data_flow::Subset& y_idx,
+    einsum::Einsum2MatMul::MatMulAnalysis& analysis
+) {
+    auto* scope = &builder.subject().root();
+    for (auto& [name, bound] : loops) {
+        builder.add_container(name, types::Scalar(types::PrimitiveType::Int64));
+        auto var = symbolic::symbol(name);
+        scope =
+            &builder
+                 .add_for(*scope, var, symbolic::Lt(var, bound), symbolic::zero(), symbolic::add(var, symbolic::one()))
+                 .root();
+    }
+    auto& block = builder.add_block(*scope);
+    auto& fma = builder.add_tasklet(block, data_flow::TaskletCode::fp_fma, "_out", {"_in1", "_in2", "_in3"});
+    builder.add_computational_memlet(block, builder.add_access(block, "a"), fma, "_in1", a_idx);
+    builder.add_computational_memlet(block, builder.add_access(block, "b"), fma, "_in2", b_idx);
+    builder.add_computational_memlet(block, builder.add_access(block, "y"), fma, "_in3", y_idx);
+    builder.add_computational_memlet(block, fma, "_out", builder.add_access(block, "y"), y_idx);
+
+    einsum::EinsumDetection detection;
+    if (detection.run(builder.subject().root()) != 1) {
+        return false;
+    }
+    return einsum::Einsum2MatMul().analyze(*detection.einsums().at(0), analysis);
+}
+
+void add_pointers(builder::StructuredSDFGBuilder& builder) {
+    types::Pointer pointer{types::Scalar(types::PrimitiveType::Double)};
+    for (auto name : {"a", "b", "y"}) {
+        builder.add_container(name, pointer, true);
+    }
+}
+
+void expect_layout(
+    const math::tensor::TensorLayout& layout,
+    const symbolic::MultiExpression& shape,
+    const symbolic::MultiExpression& strides,
+    const symbolic::Expression& offset = symbolic::zero()
+) {
+    ASSERT_EQ(layout.shape().size(), shape.size()) << layout.toStr();
+    for (size_t d = 0; d < shape.size(); ++d) {
+        EXPECT_TRUE(symbolic::eq(layout.shape()[d], shape[d])) << layout.toStr();
+        EXPECT_TRUE(symbolic::eq(layout.strides()[d], strides[d])) << layout.toStr();
+    }
+    EXPECT_TRUE(symbolic::eq(layout.offset(), offset)) << layout.toStr();
+}
+
+} // namespace
+
+TEST(Einsum2MatMulTest, PartialLoopsKeepTheArrayStrides) {
+    // Loops covering part of 64 x 64 arrays step through rows of 64 elements, whatever their own extents.
+    builder::StructuredSDFGBuilder builder("partial_matmul", FunctionType_CPU);
+    types::Scalar element(types::PrimitiveType::Double);
+    types::Array matrix(types::Array(element, symbolic::integer(64)), symbolic::integer(64));
+    for (auto name : {"a", "b", "y"}) {
+        builder.add_container(name, matrix, true);
+    }
+    auto i = symbolic::symbol("i"), j = symbolic::symbol("j"), k = symbolic::symbol("k");
+    einsum::Einsum2MatMul::MatMulAnalysis analysis;
+    ASSERT_TRUE(analyze_contraction(
+        builder,
+        {{"i", symbolic::integer(8)}, {"j", symbolic::integer(16)}, {"k", symbolic::integer(32)}},
+        {i, k},
+        {k, j},
+        {i, j},
+        analysis
+    ));
+    auto c64 = symbolic::integer(64), one = symbolic::one();
+    expect_layout(*analysis.layout_a, {symbolic::integer(8), symbolic::integer(32)}, {c64, one});
+    expect_layout(*analysis.layout_b, {symbolic::integer(32), symbolic::integer(16)}, {c64, one});
+    expect_layout(*analysis.layout_y, {symbolic::integer(8), symbolic::integer(16)}, {c64, one});
+}
+
+TEST(Einsum2MatMulTest, MatrixVectorProductHasNoN) {
+    builder::StructuredSDFGBuilder builder("gemv", FunctionType_CPU);
+    add_pointers(builder);
+    symbolic::Expression i = symbolic::symbol("i"), k = symbolic::symbol("k"), M = symbolic::integer(8),
+                         K = symbolic::integer(32);
+    einsum::Einsum2MatMul::MatMulAnalysis analysis;
+    ASSERT_TRUE(
+        analyze_contraction(builder, {{"i", M}, {"k", K}}, {symbolic::add(symbolic::mul(i, K), k)}, {k}, {i}, analysis)
+    );
+    EXPECT_TRUE(analysis.indvar_outer_2.is_null());
+    EXPECT_TRUE(symbolic::eq(analysis.n, symbolic::one()));
+    auto one = symbolic::one();
+    expect_layout(*analysis.layout_a, {M, K}, {K, one});
+    expect_layout(*analysis.layout_b, {K, one}, {one, one});
+    expect_layout(*analysis.layout_y, {M, one}, {one, one});
+}
+
+TEST(Einsum2MatMulTest, VectorMatrixProductHasNoM) {
+    builder::StructuredSDFGBuilder builder("gevm", FunctionType_CPU);
+    add_pointers(builder);
+    symbolic::Expression j = symbolic::symbol("j"), k = symbolic::symbol("k"), N = symbolic::integer(16),
+                         K = symbolic::integer(32);
+    einsum::Einsum2MatMul::MatMulAnalysis analysis;
+    ASSERT_TRUE(
+        analyze_contraction(builder, {{"j", N}, {"k", K}}, {k}, {symbolic::add(symbolic::mul(k, N), j)}, {j}, analysis)
+    );
+    EXPECT_TRUE(analysis.indvar_outer_1.is_null());
+    auto one = symbolic::one();
+    expect_layout(*analysis.layout_a, {one, K}, {K, one});
+    expect_layout(*analysis.layout_b, {K, N}, {N, one});
+    expect_layout(*analysis.layout_y, {one, N}, {N, one});
+}
+
+TEST(Einsum2MatMulTest, DotProductIntoAnElementHasNeitherMNorN) {
+    builder::StructuredSDFGBuilder builder("dot", FunctionType_CPU);
+    add_pointers(builder);
+    symbolic::Expression k = symbolic::symbol("k"), K = symbolic::integer(32), one = symbolic::one();
+    einsum::Einsum2MatMul::MatMulAnalysis analysis;
+    ASSERT_TRUE(analyze_contraction(builder, {{"k", K}}, {k}, {k}, {symbolic::integer(3)}, analysis));
+    expect_layout(*analysis.layout_a, {one, K}, {K, one});
+    expect_layout(*analysis.layout_b, {K, one}, {one, one});
+    expect_layout(*analysis.layout_y, {one, one}, {one, one}, symbolic::integer(3));
+
+    // It replaces the loop like any other MatMul.
+    einsum::EinsumDetection detection;
+    ASSERT_EQ(detection.run(builder.subject().root()), 1);
+    ASSERT_TRUE(einsum::replace_einsum_cluster(builder, *detection.einsums().at(0), einsum::Einsum2MatMul()).applied);
+    ASSERT_TRUE(find_matmul(builder.subject().root()));
+}
+
+TEST(Einsum2MatMulTest, BatchedMatMulLeadsWithTheBatch) {
+    builder::StructuredSDFGBuilder builder("batched", FunctionType_CPU);
+    add_pointers(builder);
+    auto l = symbolic::symbol("l"), i = symbolic::symbol("i"), j = symbolic::symbol("j"), k = symbolic::symbol("k");
+    auto B = symbolic::integer(4), M = symbolic::integer(8), N = symbolic::integer(16), K = symbolic::integer(32);
+    auto at =
+        [](const symbolic::Expression& outer, const symbolic::Expression& extent, const symbolic::Expression& inner) {
+            return symbolic::expand(symbolic::add(symbolic::mul(outer, extent), inner));
+        };
+    einsum::Einsum2MatMul::MatMulAnalysis analysis;
+    ASSERT_TRUE(analyze_contraction(
+        builder,
+        {{"l", B}, {"i", M}, {"j", N}, {"k", K}},
+        {at(at(l, M, i), K, k)},
+        {at(at(l, K, k), N, j)},
+        {at(at(l, M, i), N, j)},
+        analysis
+    ));
+    EXPECT_TRUE(symbolic::eq(analysis.indvar_batch, l));
+    auto one = symbolic::one();
+    expect_layout(*analysis.layout_a, {B, M, K}, {symbolic::integer(256), K, one});
+    expect_layout(*analysis.layout_b, {B, K, N}, {symbolic::integer(512), N, one});
+    expect_layout(*analysis.layout_y, {B, M, N}, {symbolic::integer(128), N, one});
+}
+
+TEST(Einsum2MatMulTest, ColumnMajorResultSwapsTheOperands) {
+    // y^T = b^T a^T keeps the result row-major.
+    builder::StructuredSDFGBuilder builder("column_major", FunctionType_CPU);
+    add_pointers(builder);
+    auto i = symbolic::symbol("i"), j = symbolic::symbol("j"), k = symbolic::symbol("k");
+    auto M = symbolic::integer(8), N = symbolic::integer(16), K = symbolic::integer(32), one = symbolic::one();
+    einsum::Einsum2MatMul::MatMulAnalysis analysis;
+    ASSERT_TRUE(analyze_contraction(
+        builder,
+        {{"i", M}, {"j", N}, {"k", K}},
+        {symbolic::add(symbolic::mul(i, K), k)},
+        {symbolic::add(symbolic::mul(k, N), j)},
+        {symbolic::add(symbolic::mul(j, M), i)},
+        analysis
+    ));
+    EXPECT_EQ(analysis.a_idx, 1);
+    EXPECT_TRUE(symbolic::eq(analysis.indvar_outer_1, j));
+    expect_layout(*analysis.layout_a, {N, K}, {one, N});
+    expect_layout(*analysis.layout_b, {K, M}, {one, K});
+    expect_layout(*analysis.layout_y, {N, M}, {M, one});
+}
+
+TEST(Einsum2MatMulTest, ProductsWithoutSumAreNoMatMuls) {
+    // An outer product sums nothing.
+    builder::StructuredSDFGBuilder builder("outer", FunctionType_CPU);
+    add_pointers(builder);
+    symbolic::Expression i = symbolic::symbol("i"), j = symbolic::symbol("j"), N = symbolic::integer(16);
+    einsum::Einsum2MatMul::MatMulAnalysis analysis;
+    EXPECT_FALSE(analyze_contraction(
+        builder, {{"i", symbolic::integer(8)}, {"j", N}}, {i}, {j}, {symbolic::add(symbolic::mul(i, N), j)}, analysis
+    ));
+}
+
+TEST(Einsum2MatMulTest, TwoDimsOfOneRoleAreNoMatMul) {
+    // i and j both index a and y only; flattening them is left to a later version.
+    builder::StructuredSDFGBuilder builder("two_m", FunctionType_CPU);
+    add_pointers(builder);
+    auto i = symbolic::symbol("i"), j = symbolic::symbol("j"), k = symbolic::symbol("k");
+    auto N = symbolic::integer(16), K = symbolic::integer(32);
+    auto ij = symbolic::add(symbolic::mul(i, N), j);
+    einsum::Einsum2MatMul::MatMulAnalysis analysis;
+    EXPECT_FALSE(analyze_contraction(
+        builder,
+        {{"i", symbolic::integer(8)}, {"j", N}, {"k", K}},
+        {symbolic::add(symbolic::mul(ij, K), k)},
+        {k},
+        {ij},
+        analysis
+    ));
+}
