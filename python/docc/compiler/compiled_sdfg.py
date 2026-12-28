@@ -1,4 +1,5 @@
 import ctypes
+import faulthandler
 import importlib.util
 import json
 import os
@@ -411,6 +412,24 @@ def _reshape_output(arr, dims, compiled_strides, shape_symbol_values):
     return arr.reshape(dims)
 
 
+def _enable_crash_reporting(lib):
+    """Report crashes of native code: faulthandler prints the Python stack, and the
+    runtime library's handler the native stack with the source lines of code compiled
+    with debug info (DOCC_DEBUG=build).
+    """
+    if not faulthandler.is_enabled():
+        try:
+            faulthandler.enable(all_threads=True)
+        except (ValueError, OSError, RuntimeError):
+            pass  # stderr is not a file, e.g. in some notebooks
+    # getattr avoids Python name-mangling of the dunder-prefixed symbol.
+    install = getattr(lib, "__daisy_install_crash_handler", None)
+    if install is not None:
+        install.argtypes = []
+        install.restype = None
+        install()
+
+
 def _float32_like(array):
     """A float32 copy of ``array`` with its strides in elements, which a program specialized on them reads."""
     item = array.dtype.itemsize
@@ -458,6 +477,9 @@ class CompiledSDFG:
         else:
             self.lib = ctypes.CDLL(lib_path)
             self.func = getattr(self.lib, sdfg.name)
+
+        if os.environ.get("DOCC_DEBUG"):
+            _enable_crash_reporting(self.lib)
 
         # Optional per-artifact stream setter, emitted only by GPU (CUDA/ROCm)
         # artifacts. When present, the device call path aims every kernel launch
