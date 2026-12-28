@@ -14,50 +14,44 @@
 
 using namespace sdfg;
 
-void TestCMathNodePositive(math::cmath::CMathFunction function, types::PrimitiveType primitive_type) {
-    builder::StructuredSDFGBuilder builder("sdfg", FunctionType_CPU);
-    auto& sdfg = builder.subject();
-
-    auto& block = builder.add_block(sdfg.root());
-
-    types::Scalar desc(primitive_type);
+// Connects every connector of a cmath node to its own scalar container, typed as the C signature expects:
+// integer exponents and integer results are Int32, everything else uses the node's primitive type.
+math::cmath::CMathNode& build_cmath_node(
+    builder::StructuredSDFGBuilder& builder, math::cmath::CMathFunction function, types::PrimitiveType primitive_type
+) {
+    auto& block = builder.add_block(builder.subject().root());
     auto& node =
         static_cast<math::cmath::CMathNode&>(builder.add_library_node<
                                              math::cmath::CMathNode>(block, DebugInfo(), function, primitive_type));
 
-    for (size_t i = 1; i < math::cmath::cmath_function_to_arity(function) + 1; i++) {
-        builder.add_container("I_" + std::to_string(i), desc);
-        auto& in_node = builder.add_access(block, "I_" + std::to_string(i));
-        builder.add_computational_memlet(block, in_node, node, "_in" + std::to_string(i), {}, desc);
+    for (size_t i = 0; i < node.inputs().size(); i++) {
+        types::Scalar
+            desc(math::cmath::cmath_function_input_is_integer(function, i) ? types::PrimitiveType::Int32 : primitive_type);
+        auto name = "I_" + std::to_string(i + 1);
+        builder.add_container(name, desc);
+        builder.add_computational_memlet(block, builder.add_access(block, name), node, node.inputs().at(i), {}, desc);
     }
-    builder.add_container("O_0", desc);
-    auto& out_node = builder.add_access(block, "O_0");
-    builder.add_computational_memlet(block, node, "_out", out_node, {}, desc);
+    for (size_t i = 0; i < node.outputs().size(); i++) {
+        types::Scalar desc(
+            math::cmath::cmath_function_output_is_integer(function, i) ? types::PrimitiveType::Int32 : primitive_type
+        );
+        auto name = "O_" + std::to_string(i);
+        builder.add_container(name, desc);
+        builder.add_computational_memlet(block, node, node.outputs().at(i), builder.add_access(block, name), {}, desc);
+    }
+    return node;
+}
 
-    EXPECT_NO_THROW(node.validate(sdfg));
+void TestCMathNodePositive(math::cmath::CMathFunction function, types::PrimitiveType primitive_type) {
+    builder::StructuredSDFGBuilder builder("sdfg", FunctionType_CPU);
+    auto& node = build_cmath_node(builder, function, primitive_type);
+    EXPECT_NO_THROW(node.validate(builder.subject()));
 }
 
 void TestCMathNodeNegative(math::cmath::CMathFunction function, types::PrimitiveType primitive_type) {
     builder::StructuredSDFGBuilder builder("sdfg", FunctionType_CPU);
-    auto& sdfg = builder.subject();
-
-    auto& block = builder.add_block(sdfg.root());
-
-    types::Scalar desc(primitive_type);
-    auto& node =
-        static_cast<math::cmath::CMathNode&>(builder.add_library_node<
-                                             math::cmath::CMathNode>(block, DebugInfo(), function, primitive_type));
-
-    for (size_t i = 1; i < math::cmath::cmath_function_to_arity(function) + 1; i++) {
-        builder.add_container("I_" + std::to_string(i), desc);
-        auto& in_node = builder.add_access(block, "I_" + std::to_string(i));
-        builder.add_computational_memlet(block, in_node, node, "_in" + std::to_string(i), {}, desc);
-    }
-    builder.add_container("O_0", desc);
-    auto& out_node = builder.add_access(block, "O_0");
-    builder.add_computational_memlet(block, node, "_out", out_node, {}, desc);
-
-    EXPECT_THROW(node.validate(sdfg), InvalidSDFGException);
+    auto& node = build_cmath_node(builder, function, primitive_type);
+    EXPECT_THROW(node.validate(builder.subject()), InvalidSDFGException);
 }
 
 #define REGISTER_POSITIVE_TEST(Function, PType)                                                   \
@@ -105,12 +99,12 @@ REGISTER_POSITIVE_TEST(ceil, Float)
 REGISTER_POSITIVE_TEST(floor, Float)
 REGISTER_POSITIVE_TEST(trunc, Float)
 REGISTER_POSITIVE_TEST(round, Float)
-// REGISTER_POSITIVE_TEST(lround, Float)
-// REGISTER_POSITIVE_TEST(llround, Float)
+REGISTER_POSITIVE_TEST(lround, Float)
+REGISTER_POSITIVE_TEST(llround, Float)
 REGISTER_POSITIVE_TEST(nearbyint, Float)
 REGISTER_POSITIVE_TEST(rint, Float)
-// REGISTER_POSITIVE_TEST(lrint, Float)
-// REGISTER_POSITIVE_TEST(llrint, Float)
+REGISTER_POSITIVE_TEST(lrint, Float)
+REGISTER_POSITIVE_TEST(llrint, Float)
 REGISTER_POSITIVE_TEST(fmod, Float)
 REGISTER_POSITIVE_TEST(remainder, Float)
 REGISTER_POSITIVE_TEST(frexp, Float)
@@ -128,7 +122,80 @@ REGISTER_POSITIVE_TEST(fmin, Float)
 REGISTER_POSITIVE_TEST(fdim, Float)
 
 REGISTER_POSITIVE_TEST(acos, Double)
+REGISTER_POSITIVE_TEST(frexp, Double)
+REGISTER_POSITIVE_TEST(modf, Double)
+REGISTER_POSITIVE_TEST(ldexp, Double)
 REGISTER_NEGATIVE_TEST(acos, Int32)
+
+// frexp and modf return a second result through a pointer, exposed as a second output connector.
+TEST(CMathNodeTest, SecondOutputConnectors) {
+    using math::cmath::CMathFunction;
+    builder::StructuredSDFGBuilder builder("sdfg", FunctionType_CPU);
+    auto& block = builder.add_block(builder.subject().root());
+    auto& frexp = builder.add_library_node<
+        math::cmath::CMathNode>(block, DebugInfo(), CMathFunction::frexp, types::PrimitiveType::Float);
+    EXPECT_EQ(frexp.inputs(), (std::vector<std::string>{"_in1"}));
+    EXPECT_EQ(frexp.outputs(), (std::vector<std::string>{"_out", "_exp"}));
+    auto& modf = builder.add_library_node<
+        math::cmath::CMathNode>(block, DebugInfo(), CMathFunction::modf, types::PrimitiveType::Float);
+    EXPECT_EQ(modf.inputs(), (std::vector<std::string>{"_in1"}));
+    EXPECT_EQ(modf.outputs(), (std::vector<std::string>{"_out", "_ipart"}));
+    for (auto function : {CMathFunction::ldexp, CMathFunction::scalbn, CMathFunction::scalbln}) {
+        auto& node =
+            builder.add_library_node<math::cmath::CMathNode>(block, DebugInfo(), function, types::PrimitiveType::Float);
+        EXPECT_EQ(node.inputs(), (std::vector<std::string>{"_in1", "_in2"}));
+        EXPECT_EQ(node.outputs(), (std::vector<std::string>{"_out"}));
+    }
+}
+
+// The exponent of ldexp, scalbn and scalbln is an int (long for scalbln): a floating-point one is rejected.
+TEST(CMathNodeTest, ExponentInputMustBeInteger) {
+    using math::cmath::CMathFunction;
+    for (auto function : {CMathFunction::ldexp, CMathFunction::scalbn, CMathFunction::scalbln}) {
+        builder::StructuredSDFGBuilder builder("sdfg", FunctionType_CPU);
+        types::Scalar desc(types::PrimitiveType::Float);
+        builder.add_container("x", desc);
+        builder.add_container("e", desc);
+        builder.add_container("y", desc);
+        auto& block = builder.add_block(builder.subject().root());
+        auto& node =
+            builder.add_library_node<math::cmath::CMathNode>(block, DebugInfo(), function, types::PrimitiveType::Float);
+        builder.add_computational_memlet(block, builder.add_access(block, "x"), node, "_in1", {}, desc);
+        builder.add_computational_memlet(block, builder.add_access(block, "e"), node, "_in2", {}, desc);
+        builder.add_computational_memlet(block, node, "_out", builder.add_access(block, "y"), {}, desc);
+        EXPECT_THROW(node.validate(builder.subject()), InvalidSDFGException);
+    }
+}
+
+// frexp's exponent is an int: writing it into a floating-point container is rejected.
+TEST(CMathNodeTest, FrexpExponentOutputMustBeInteger) {
+    builder::StructuredSDFGBuilder builder("sdfg", FunctionType_CPU);
+    types::Scalar desc(types::PrimitiveType::Float);
+    builder.add_container("x", desc);
+    builder.add_container("m", desc);
+    builder.add_container("e", desc);
+    auto& block = builder.add_block(builder.subject().root());
+    auto& node = builder.add_library_node<
+        math::cmath::CMathNode>(block, DebugInfo(), math::cmath::CMathFunction::frexp, types::PrimitiveType::Float);
+    builder.add_computational_memlet(block, builder.add_access(block, "x"), node, "_in1", {}, desc);
+    builder.add_computational_memlet(block, node, "_out", builder.add_access(block, "m"), {}, desc);
+    builder.add_computational_memlet(block, node, "_exp", builder.add_access(block, "e"), {}, desc);
+    EXPECT_THROW(node.validate(builder.subject()), InvalidSDFGException);
+}
+
+// Both results of frexp must be connected.
+TEST(CMathNodeTest, FrexpRequiresBothOutputs) {
+    builder::StructuredSDFGBuilder builder("sdfg", FunctionType_CPU);
+    types::Scalar desc(types::PrimitiveType::Float);
+    builder.add_container("x", desc);
+    builder.add_container("m", desc);
+    auto& block = builder.add_block(builder.subject().root());
+    auto& node = builder.add_library_node<
+        math::cmath::CMathNode>(block, DebugInfo(), math::cmath::CMathFunction::frexp, types::PrimitiveType::Float);
+    builder.add_computational_memlet(block, builder.add_access(block, "x"), node, "_in1", {}, desc);
+    builder.add_computational_memlet(block, node, "_out", builder.add_access(block, "m"), {}, desc);
+    EXPECT_THROW(node.validate(builder.subject()), InvalidSDFGException);
+}
 
 // Every cmath input is a read-only value read that never captures the pointer,
 // so transforms (e.g. LocalStorage) can localize a container a cmath reads.
@@ -329,4 +396,55 @@ TEST(CMathNodeTest, Approximate_PowPreservesNegativeBaseDomain) {
         EXPECT_NE(code.find("= powf("), std::string::npos);
         EXPECT_EQ(code.find("__powf("), std::string::npos);
     }
+}
+
+// The pointer argument of frexp/modf targets a local of the exact C parameter type, copied into the connector.
+TEST(CMathNodeTest, SecondOutputDispatch) {
+    using math::cmath::CMathFunction;
+    for (const auto& [function, type, call, local_type, copy] :
+         {std::tuple{
+              CMathFunction::frexp,
+              types::PrimitiveType::Float,
+              "_out = frexpf(_in1, &_frexp_exp);",
+              "int",
+              "_exp = _frexp_exp;"
+          },
+          std::tuple{
+              CMathFunction::frexp,
+              types::PrimitiveType::Double,
+              "_out = frexp(_in1, &_frexp_exp);",
+              "int",
+              "_exp = _frexp_exp;"
+          },
+          std::tuple{
+              CMathFunction::modf,
+              types::PrimitiveType::Float,
+              "_out = modff(_in1, &_modf_ipart);",
+              "float",
+              "_ipart = _modf_ipart;"
+          },
+          std::tuple{
+              CMathFunction::modf,
+              types::PrimitiveType::Double,
+              "_out = modf(_in1, &_modf_ipart);",
+              "double",
+              "_ipart = _modf_ipart;"
+          }}) {
+        builder::StructuredSDFGBuilder builder("sdfg", FunctionType_CPU);
+        auto& node = build_cmath_node(builder, function, type);
+        auto code = dispatch_cmath(builder, node, "C");
+        EXPECT_NE(code.find(call), std::string::npos) << code;
+        EXPECT_NE(
+            code.find(std::string(local_type) + " _" + math::cmath::cmath_function_to_stem(function)), std::string::npos
+        ) << code;
+        EXPECT_NE(code.find(copy), std::string::npos) << code;
+    }
+}
+
+TEST(CMathNodeTest, ExponentInputDispatch) {
+    builder::StructuredSDFGBuilder builder("sdfg", FunctionType_CPU);
+    auto& node = build_cmath_node(builder, math::cmath::CMathFunction::scalbn, types::PrimitiveType::Float);
+    EXPECT_NO_THROW(node.validate(builder.subject()));
+    auto code = dispatch_cmath(builder, node, "C");
+    EXPECT_NE(code.find("_out = scalbnf(_in1, _in2);"), std::string::npos) << code;
 }
