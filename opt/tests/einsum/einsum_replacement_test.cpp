@@ -1162,3 +1162,50 @@ TEST(Einsum2TensorTest, SymbolicRowLengthsDelinearize) {
     kernel(a.data(), b.data(), y.data(), n);
     expect_near(y, expected);
 }
+
+TEST(Einsum2TensorTest, ProductOfAnArrayWithItselfReadsItOnce) {
+    // y[i] += a[i * 9 + k] * a[k]: both operands are a, as syrk's A A^T.
+    expect_lifted_like_loops<math::tensor::MatMulNode, double>(
+        "self_product",
+        [](builder::StructuredSDFGBuilder& builder) {
+            build_nest<double>(builder, {{"i", 6}, {"k", 9}}, [&](structured_control_flow::Block& block) {
+                auto i = symbolic::symbol("i"), k = symbolic::symbol("k");
+                builder.add_container("p", types::Scalar(types::PrimitiveType::Double));
+                auto& mul = builder.add_tasklet(block, data_flow::TaskletCode::fp_mul, "_out", {"_in1", "_in2"});
+                auto& a = builder.add_access(block, "a");
+                builder.add_computational_memlet(block, a, mul, "_in1", {flat("i", 9, "k")});
+                builder.add_computational_memlet(block, a, mul, "_in2", {k});
+                auto& p = builder.add_access(block, "p");
+                builder.add_computational_memlet(block, mul, "_out", p, {});
+                auto& add = builder.add_tasklet(block, data_flow::TaskletCode::fp_add, "_out", {"_in1", "_in2"});
+                builder.add_computational_memlet(block, builder.add_access(block, "y"), add, "_in1", {i});
+                builder.add_computational_memlet(block, p, add, "_in2", {});
+                builder.add_computational_memlet(block, add, "_out", builder.add_access(block, "y"), {i});
+            });
+        },
+        64
+    );
+}
+
+TEST(Einsum2TensorTest, SumReadingItsResultStaysLoops) {
+    // y[i] += a[i * 9 + k] * y[k] reads elements of y the loops already wrote; a MatMul would read them before.
+    builder::StructuredSDFGBuilder builder("reads_result", FunctionType_CPU);
+    build_nest<double>(builder, {{"i", 9}, {"k", 9}}, [&](structured_control_flow::Block& block) {
+        auto i = symbolic::symbol("i"), k = symbolic::symbol("k");
+        builder.add_container("p", types::Scalar(types::PrimitiveType::Double));
+        auto& mul = builder.add_tasklet(block, data_flow::TaskletCode::fp_mul, "_out", {"_in1", "_in2"});
+        auto& y = builder.add_access(block, "y");
+        builder.add_computational_memlet(block, builder.add_access(block, "a"), mul, "_in1", {flat("i", 9, "k")});
+        builder.add_computational_memlet(block, y, mul, "_in2", {k});
+        auto& p = builder.add_access(block, "p");
+        builder.add_computational_memlet(block, mul, "_out", p, {});
+        auto& add = builder.add_tasklet(block, data_flow::TaskletCode::fp_add, "_out", {"_in1", "_in2"});
+        builder.add_computational_memlet(block, y, add, "_in1", {i});
+        builder.add_computational_memlet(block, p, add, "_in2", {});
+        builder.add_computational_memlet(block, add, "_out", builder.add_access(block, "y"), {i});
+    });
+    analysis::AnalysisManager analysis_manager(builder.subject());
+    einsum::EinsumClusterDetectionPass pass;
+    EXPECT_FALSE(pass.run(builder, analysis_manager));
+    EXPECT_FALSE(find_matmul(builder.subject().root()));
+}

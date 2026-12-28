@@ -1,5 +1,6 @@
 #pragma once
 
+#include <map>
 #include <optional>
 #include <string>
 #include <vector>
@@ -27,8 +28,30 @@ struct EinsumOperands {
 };
 
 /// The operands and factors of @p cluster; nullopt if it has no result, its iteration space is not rectangular (a dim
-/// starting or ending depending on another) or an access is not linear in the dims.
+/// starting or ending depending on another), an access is not linear in the dims, or an input reads the result's
+/// container: the loops may read elements they wrote, which a tensor node reads before it writes any.
 std::optional<EinsumOperands> split_operands(const EinsumCluster& cluster);
+
+/// Accesses to the inputs of a cluster in one block, one per container: a node reads a container through a single
+/// access node, even as two operands, as `x[i] * x[j]`.
+class EinsumInputAccesses {
+    const EinsumCluster& cluster_;
+    passes::LibNodeExpander::AccessNodeExpand& standalone_;
+    structured_control_flow::Block& block_;
+    std::map<std::string, data_flow::AccessNode*> accesses_;
+
+public:
+    EinsumInputAccesses(
+        const EinsumCluster& cluster,
+        passes::LibNodeExpander::AccessNodeExpand& standalone,
+        structured_control_flow::Block& block
+    )
+        : cluster_(cluster), standalone_(standalone), block_(block) {
+    }
+
+    /// The access to cluster input @p input_idx.
+    data_flow::AccessNode& operator()(int input_idx);
+};
 
 /// The layout of an access over @p dims, cluster dims or -1 for a dim of extent 1, with @p shape.
 math::tensor::TensorLayout

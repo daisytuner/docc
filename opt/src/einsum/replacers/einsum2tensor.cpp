@@ -205,10 +205,11 @@ ReplaceOutcome Einsum2Elementwise::replace(EinsumReplacementContext& context, co
         builder
             .add_library_node<math::tensor::TaskletTensorNode>(block, debug_info, code, "_out", inputs, analysis->shape);
     types::Scalar element(analysis->type);
+    EinsumInputAccesses inputs_of(cluster, *standalone, block);
     auto operand = [&](size_t i, const std::string& connector, const math::tensor::TensorLayout& layout) {
         builder.add_computational_memlet(
             block,
-            standalone->add_indirect_read_access(block, static_cast<size_t>(analysis->split.operands.at(i))),
+            inputs_of(analysis->split.operands.at(i)),
             node,
             connector,
             {},

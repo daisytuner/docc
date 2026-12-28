@@ -166,8 +166,9 @@ ReplaceOutcome Einsum2MatMul::replace(EinsumReplacementContext& context, const E
     auto layout_y = result.layout();
 
     auto& block = builder.add_block(sequence, debug_info);
-    auto& a_access = standalone->add_indirect_read_access(block, static_cast<size_t>(analysis.a_idx));
-    auto& b_access = standalone->add_indirect_read_access(block, static_cast<size_t>(analysis.b_idx));
+    EinsumInputAccesses inputs(cluster, *standalone, block);
+    auto& a_access = inputs(analysis.a_idx);
+    auto& b_access = inputs(analysis.b_idx);
     auto& y_access = result.access(block, *standalone);
     auto& matmul = static_cast<math::tensor::MatMulNode&>(
         analysis.accumulator_type == types::PrimitiveType::Void

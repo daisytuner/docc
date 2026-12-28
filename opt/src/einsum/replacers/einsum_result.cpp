@@ -25,6 +25,13 @@ std::optional<EinsumOperands> split_operands(const EinsumCluster& cluster) {
             }
         }
     }
+    for (auto& [connector, node] : cluster.input_nodes) {
+        auto* access = dynamic_cast<const data_flow::AccessNode*>(node);
+        if (access && !dynamic_cast<const data_flow::ConstantNode*>(access) &&
+            access->data() == cluster.output_node->data()) {
+            return std::nullopt;
+        }
+    }
     EinsumOperands result;
     for (size_t i = 0; i < cluster.inputs.size(); ++i) {
         auto access = cluster.linear_access(static_cast<int>(i));
@@ -48,6 +55,18 @@ std::optional<EinsumOperands> split_operands(const EinsumCluster& cluster) {
     }
     result.y = *y;
     return result;
+}
+
+data_flow::AccessNode& EinsumInputAccesses::operator()(int input_idx) {
+    auto* source = dynamic_cast<const data_flow::AccessNode*>(cluster_.input_nodes.at(cluster_.inputs.at(input_idx)));
+    if (!source || dynamic_cast<const data_flow::ConstantNode*>(source)) {
+        return standalone_.add_indirect_read_access(block_, static_cast<size_t>(input_idx));
+    }
+    auto& access = accesses_[source->data()];
+    if (!access) {
+        access = &standalone_.add_indirect_read_access(block_, static_cast<size_t>(input_idx));
+    }
+    return *access;
 }
 
 math::tensor::TensorLayout
