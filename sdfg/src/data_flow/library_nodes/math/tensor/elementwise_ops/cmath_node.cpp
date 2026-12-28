@@ -64,6 +64,14 @@ void CMathTensorNode::validate(const Function& function) const {
     validate_target_tensor(graph);
     validate_all_input_tensors(graph);
 
+    // The node writes a single target tensor; it cannot hold the second result of frexp or modf.
+    if (cmath::cmath_function_second_output(this->cmath_function())) {
+        throw InvalidSDFGException(
+            "CMathTensorNode (Code: " + std::string(cmath::cmath_function_to_stem(this->cmath_function())) +
+            "): Functions with a second result are not supported"
+        );
+    }
+
     auto actual_inputs = this->inputs().size() - 1;
     // Validate: inputs match arity
     if (cmath::cmath_function_to_arity(this->cmath_function()) != actual_inputs) {
@@ -86,7 +94,8 @@ ElementWiseDataflowTensorNode::ElementOutput CMathTensorNode::expand_operation_d
     std::vector<ElementInput>& needed_inputs,
     types::PrimitiveType expected_type
 ) {
-    if (cmath::cmath_function_to_arity(this->cmath_function()) > needed_inputs.size()) {
+    if (cmath::cmath_function_to_arity(this->cmath_function()) > needed_inputs.size() ||
+        cmath::cmath_function_second_output(this->cmath_function())) {
         return {}; // not mappable, probably invalid
     }
 

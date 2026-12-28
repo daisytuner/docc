@@ -98,7 +98,7 @@ enum class CMathFunction {
 /**
  * @brief Get arity of CMathFunction enum
  * @param func The CMathFunction enum value
- * @return The arity of the enum as a size_t
+ * @return The number of value inputs `_in1`..`_inN`; pointer arguments of C (frexp, modf) are outputs instead
  */
 constexpr size_t cmath_function_to_arity(CMathFunction func) {
     switch (func) {
@@ -189,15 +189,15 @@ constexpr size_t cmath_function_to_arity(CMathFunction func) {
         case CMathFunction::remainder:
             return 2;
         case CMathFunction::frexp:
-            return 2;
+            return 1;
         case CMathFunction::ldexp:
             return 2;
         case CMathFunction::modf:
             return 1;
         case CMathFunction::scalbn:
-            return 1;
+            return 2;
         case CMathFunction::scalbln:
-            return 1;
+            return 2;
         case CMathFunction::ilogb:
             return 1;
         case CMathFunction::logb:
@@ -217,6 +217,36 @@ constexpr size_t cmath_function_to_arity(CMathFunction func) {
         case CMathFunction::fma:
             return 3;
     }
+}
+
+/**
+ * @brief Connector of the second result, which C stores through a pointer argument
+ * @return "_exp" for frexp's exponent, "_ipart" for modf's integral part, nullptr for all other functions
+ */
+constexpr const char* cmath_function_second_output(CMathFunction func) {
+    switch (func) {
+        case CMathFunction::frexp:
+            return "_exp";
+        case CMathFunction::modf:
+            return "_ipart";
+        default:
+            return nullptr;
+    }
+}
+
+/// Whether input @p idx is an integer operand: the exponent of ldexp, scalbn and scalbln.
+constexpr bool cmath_function_input_is_integer(CMathFunction func, size_t idx) {
+    return idx == 1 &&
+           (func == CMathFunction::ldexp || func == CMathFunction::scalbn || func == CMathFunction::scalbln);
+}
+
+/// Whether output @p idx is an integer: the result of lrint, llrint, lround and llround, frexp's exponent.
+constexpr bool cmath_function_output_is_integer(CMathFunction func, size_t idx) {
+    if (idx == 0) {
+        return func == CMathFunction::lrint || func == CMathFunction::llrint || func == CMathFunction::lround ||
+               func == CMathFunction::llround;
+    }
+    return idx == 1 && func == CMathFunction::frexp;
 }
 
 /**
@@ -527,9 +557,6 @@ public:
     virtual symbolic::Expression flop() const override;
 
     std::string toStr() const override;
-
-    data_flow::EdgeRemoveOption
-    can_remove_out_edge(const data_flow::DataFlowGraph& graph, const data_flow::Memlet* memlet) const override;
 };
 
 class CMathNodeSerializer : public serializer::LibraryNodeSerializer {
