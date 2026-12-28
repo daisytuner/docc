@@ -30,6 +30,7 @@
 #include "sdfg/data_flow/library_nodes/math/tensor/reduce_ops/softmax_node.h"
 #include "sdfg/data_flow/library_nodes/math/tensor/reduce_ops/std_node.h"
 #include "sdfg/data_flow/library_nodes/math/tensor/reduce_ops/sum_node.h"
+#include "sdfg/passes/expansion/library_node_expansion_pass.h"
 #include "sdfg/passes/offloading/offloading_cleanup_pass.h"
 #include "sdfg/passes/targets/target_mapping_pass.h"
 #include "sdfg/plugins/target_mapping.h"
@@ -74,11 +75,17 @@ docc::target::DoccTarget tenstorrent_target = {
     },
     .apply_expand_time_mapping = [](sdfg::builder::StructuredSDFGBuilder& builder,
                                     sdfg::analysis::AnalysisManager& analysis_manager,
-                                    const docc::target::TargetOptions&) -> bool {
-        passes::TargetMappingPass mapping(
-            {std::make_shared<docc::target::tenstorrent::ttnn::TTNNMapper>(), std::make_shared<TTLibNodeMapper>()}
-        );
-        return mapping.run_pass(builder, analysis_manager);
+                                    const docc::target::TargetOptions& options) -> bool {
+        // TT-NN takes the tensor nodes it has ops for.
+        passes::TargetMappingPass ttnn({std::make_shared<docc::target::tenstorrent::ttnn::TTNNMapper>()});
+        bool changed = ttnn.run_pass(builder, analysis_manager);
+        // The MatMuls left, as accumulating ones, become GEMM and DOT nodes for the Metalium kernels.
+        sdfg::passes::LibraryNodeExpansionPass
+            expansion(std::make_shared<sdfg::math::tensor::MatMulBlasExpander>(), *options.options);
+        changed |= expansion.run(builder, analysis_manager);
+        passes::TargetMappingPass metalium({std::make_shared<TTLibNodeMapper>()});
+        changed |= metalium.run_pass(builder, analysis_manager);
+        return changed;
     },
     .apply_sched_time_mapping = [](sdfg::builder::StructuredSDFGBuilder& builder,
                                    sdfg::analysis::AnalysisManager& analysis_manager,

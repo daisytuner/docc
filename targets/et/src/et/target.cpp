@@ -3,6 +3,8 @@
 
 #include <sdfg/codegen/dispatchers/node_dispatcher_registry.h>
 #include <sdfg/data_flow/library_nodes/math/blas/gemm_node.h>
+#include <sdfg/data_flow/library_nodes/math/tensor/matmul_node.h>
+#include <sdfg/passes/expansion/library_node_expansion_pass.h>
 #include <sdfg/passes/targets/target_mapping_pass.h>
 #include <sdfg/plugins/plugins.h>
 #include <sdfg/plugins/target_mapping.h>
@@ -96,6 +98,14 @@ DoccTarget et_target = {
 
         builder.redirect_snippet(ETSOC_KERNEL_FILE_EXT, std::move(etBuilder));
         return true;
+    },
+    .apply_expand_time_mapping = [](sdfg::builder::StructuredSDFGBuilder& builder,
+                                    sdfg::analysis::AnalysisManager& analysis_manager,
+                                    const TargetOptions& options) -> bool {
+        // MatMuls become the GEMM nodes the device maps.
+        sdfg::passes::LibraryNodeExpansionPass
+            expansion(std::make_shared<sdfg::math::tensor::MatMulBlasExpander>(), *options.options);
+        return expansion.run(builder, analysis_manager);
     },
     .apply_sched_time_mapping = [](sdfg::builder::StructuredSDFGBuilder& builder,
                                    sdfg::analysis::AnalysisManager& analysis_manager,
