@@ -62,6 +62,7 @@ void ReachingDefinitions::run(analysis::AnalysisManager& analysis_manager) {
     undefined_users_.clear();
     loop_boundaries_.clear();
     scalar_containers_.clear();
+    mixed_width_containers_.clear();
 
     // Reset the detailed assumptions-analysis cache. It will be lazily
     // (re)constructed by `ensure_detailed_assumptions()` on first symbolic
@@ -848,6 +849,9 @@ bool ReachingDefinitions::
     if (!detailed_) {
         return false;
     }
+    if (this->mixed_widths(analysis_manager, previous.container())) {
+        return false;
+    }
 
     auto& assumptions_analysis = this->ensure_detailed_assumptions(analysis_manager);
     auto previous_subsets = subsets(previous, analysis_manager);
@@ -898,6 +902,10 @@ bool ReachingDefinitions::fully_covered(
                 return true;
             }
         }
+        return false;
+    }
+
+    if (this->mixed_widths(analysis_manager, current.container())) {
         return false;
     }
 
@@ -961,6 +969,9 @@ bool ReachingDefinitions::intersects(User& previous, User& current, analysis::An
     if (!detailed_) {
         return true;
     }
+    if (this->mixed_widths(analysis_manager, previous.container())) {
+        return true;
+    }
 
     auto previous_subsets = subsets(previous, analysis_manager);
     auto current_subsets = subsets(current, analysis_manager);
@@ -1004,6 +1015,9 @@ bool ReachingDefinitions::
     if (scalar) {
         return true;
     }
+    if (this->mixed_widths(analysis_manager, previous.container())) {
+        return false;
+    }
 
     // Collect memlets and assumptions
     auto& assumptions_analysis = this->ensure_detailed_assumptions(analysis_manager);
@@ -1038,6 +1052,9 @@ bool ReachingDefinitions::depends(analysis::AnalysisManager& analysis_manager, U
 
     // Conservative shortcut: assume `current` may depend on `previous`.
     if (!detailed_) {
+        return true;
+    }
+    if (this->mixed_widths(analysis_manager, previous.container())) {
         return true;
     }
 
@@ -1118,6 +1135,14 @@ bool ReachingDefinitions::is_scalar(const std::string& container) {
     if (it == this->scalar_containers_.end()) {
         bool scalar = this->sdfg_.kind(container) == types::TypeID::Scalar;
         it = this->scalar_containers_.emplace(container, scalar).first;
+    }
+    return it->second;
+}
+
+bool ReachingDefinitions::mixed_widths(analysis::AnalysisManager& analysis_manager, const std::string& container) {
+    auto it = this->mixed_width_containers_.find(container);
+    if (it == this->mixed_width_containers_.end()) {
+        it = this->mixed_width_containers_.emplace(container, memory::mixed_widths(analysis_manager, container)).first;
     }
     return it->second;
 }

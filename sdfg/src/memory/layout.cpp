@@ -10,6 +10,7 @@
 #include <symengine/integer.h>
 
 #include "sdfg/analysis/assumptions_analysis.h"
+#include "sdfg/analysis/type_analysis.h"
 #include "sdfg/data_flow/access_node.h"
 #include "sdfg/data_flow/library_node.h"
 #include "sdfg/data_flow/library_nodes/math/tensor/tensor_layout.h"
@@ -1323,6 +1324,10 @@ std::vector<data_flow::Subset> indices(analysis::User& user, const LayoutAnalysi
         }
     }
     return result;
+}
+
+bool mixed_widths(analysis::AnalysisManager& analysis_manager, const std::string& container) {
+    return analysis_manager.get<analysis::TypeAnalysis>().info(container).cls == analysis::TypeClass::Heterogeneous;
 }
 
 } // namespace memory

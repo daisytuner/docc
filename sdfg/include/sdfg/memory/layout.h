@@ -248,5 +248,13 @@ public:
  */
 std::vector<data_flow::Subset> indices(analysis::User& user, const LayoutAnalysis& layouts);
 
+/**
+ * Whether memlets access the memory @p container refers to as elements of different widths (TypeAnalysis's
+ * Heterogeneous class, over the whole function and its aliases). Their indices count different units, so neither the
+ * subsets nor the accesses LayoutAnalysis records compare: analyses that compare them must treat such a container as
+ * accessed anywhere.
+ */
+bool mixed_widths(analysis::AnalysisManager& analysis_manager, const std::string& container);
+
 } // namespace memory
 } // namespace sdfg

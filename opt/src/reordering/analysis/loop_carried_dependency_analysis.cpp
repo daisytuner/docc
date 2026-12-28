@@ -173,6 +173,11 @@ symbolic::maps::DependenceDeltas pair_deltas(
         return empty_result;
     }
 
+    // Indices of memory accessed at different widths count different units: the distance is unknown.
+    if (memory::mixed_widths(analysis_manager, previous.container())) {
+        return symbolic::maps::DependenceDeltas{false, "", {}};
+    }
+
     // Use MLA-delinearized subsets when available so ISL can reason precisely
     // about multi-dimensional pointer accesses.
     auto& mla = analysis_manager.get<memory::LayoutAnalysis>();
