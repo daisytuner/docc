@@ -632,8 +632,8 @@ bool ScopBuilder::is_variant(const symbolic::Expression& expr) const {
     });
 }
 
-std::string
-ScopBuilder::footprint(const data_flow::MemoryAccessPattern* pattern, bool& exact, const symbolic::Expression& element_size) {
+std::string ScopBuilder::
+    footprint(const data_flow::MemoryAccessPattern* pattern, bool& exact, const symbolic::Expression& element_size) {
     exact = pattern != nullptr;
     std::vector<std::string> constraints;
     // For a flat span: the elements it covers completely, which only differ from those it touches if it ends within

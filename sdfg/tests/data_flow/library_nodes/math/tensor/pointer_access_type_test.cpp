@@ -61,8 +61,7 @@ void expect_layout_pattern(
 }
 
 // Only writes, never reads, the operand. The returned meta owns the patterns, so it must outlive them.
-data_flow::PointerAccessType
-expect_write_meta(const data_flow::LibraryNode& node, int idx, bool no_capture = true) {
+data_flow::PointerAccessType expect_write_meta(const data_flow::LibraryNode& node, int idx, bool no_capture = true) {
     auto meta = node.pointer_access_type(idx);
     EXPECT_NE(meta, nullptr);
     if (!meta) {
@@ -82,8 +81,7 @@ expect_write_meta(const data_flow::LibraryNode& node, int idx, bool no_capture =
 }
 
 // Only reads the operand. The returned meta owns the patterns, so it must outlive them.
-data_flow::PointerAccessType
-expect_read_meta(const data_flow::LibraryNode& node, int idx, bool no_capture = true) {
+data_flow::PointerAccessType expect_read_meta(const data_flow::LibraryNode& node, int idx, bool no_capture = true) {
     auto meta = node.pointer_access_type(idx);
     EXPECT_NE(meta, nullptr);
     if (!meta) {
@@ -121,7 +119,9 @@ void expect_read(const data_flow::LibraryNode& node, int idx, int64_t bytes, boo
 }
 
 // Reads exactly one float.
-void expect_scalar_read(const data_flow::LibraryNode& node, int idx) { expect_read(node, idx, 4); }
+void expect_scalar_read(const data_flow::LibraryNode& node, int idx) {
+    expect_read(node, idx, 4);
+}
 
 // Reads the operand, but the read extent is unknown.
 void expect_unknown_read(const data_flow::LibraryNode& node, int idx) {
@@ -209,9 +209,9 @@ TEST(TensorPointerAccessTypeTest, Helpers_LayoutSpanAndSize) {
     EXPECT_TRUE(symbolic::eq(layout.memory_span(), symbolic::integer(3 + 3 * 10 + 5 + 1)));
 
     // Sizes of access patterns are in bytes; unknown element counts or sizes stay unknown.
-    EXPECT_TRUE(symbolic::eq(
-        data_flow::bytes_of(layout.memory_span(), types::PrimitiveType::Double), symbolic::integer(39 * 8)
-    ));
+    EXPECT_TRUE(
+        symbolic::eq(data_flow::bytes_of(layout.memory_span(), types::PrimitiveType::Double), symbolic::integer(39 * 8))
+    );
     EXPECT_TRUE(data_flow::bytes_of(SymEngine::null, types::PrimitiveType::Float).is_null());
     EXPECT_TRUE(data_flow::bytes_of(symbolic::integer(3), SymEngine::null).is_null());
 }

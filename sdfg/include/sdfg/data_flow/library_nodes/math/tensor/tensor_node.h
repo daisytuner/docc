@@ -164,15 +164,14 @@ protected:
     ) const;
 
     /// Input @p input_idx is only written: all of the first @p num_elements elements (unknown extent if null).
-    data_flow::PointerAccessType write_input(int input_idx, const symbolic::Expression& num_elements = SymEngine::null)
-        const;
+    data_flow::PointerAccessType
+    write_input(int input_idx, const symbolic::Expression& num_elements = SymEngine::null) const;
 
     /**
      * Input @p input_idx is only read, within the bytes spanned by @p layout. Every element counts as read only if
      * @p every_element_read and @p layout is dense.
      */
-    data_flow::PointerAccessType read_input(int input_idx, const TensorLayout& layout, bool every_element_read = true)
-        const;
+    data_flow::PointerAccessType read_input(int input_idx, const TensorLayout& layout, bool every_element_read = true) const;
 
     /**
      * Input @p input_idx is written through @p layout, without being read. Unless @p layout is dense, the bytes it

@@ -432,9 +432,8 @@ data_flow::PointerAccessType GEMMNode::pointer_access_type(int input_idx) const 
         auto c_layout = build_operand_layout(m_, n_, ldc_, c_row_major);
         if (beta && *beta == 0.0) {
             return data_flow::PointerAccessMeta::create_full_write_only(
-                data_flow::bytes_of(
-                    calc_matrix_access_range(m_, n_, ldc_, BLAS_Transpose::No, layout_), scalar_primitive()
-                ),
+                data_flow::
+                    bytes_of(calc_matrix_access_range(m_, n_, ldc_, BLAS_Transpose::No, layout_), scalar_primitive()),
                 true,
                 std::move(c_layout)
             );

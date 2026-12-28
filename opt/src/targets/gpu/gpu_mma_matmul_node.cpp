@@ -77,12 +77,15 @@ symbolic::Expression GpuMmaMatmulNode::flop() const {
 
 data_flow::PointerAccessType GpuMmaMatmulNode::pointer_access_type(int input_idx) const {
     if (input_idx == Y_INPUT_IDX) {
-        auto bytes = operand_bytes(input_idx, symbolic::integer(static_cast<int64_t>(mma_block_size_.m) * mma_block_size_.n));
+        auto bytes =
+            operand_bytes(input_idx, symbolic::integer(static_cast<int64_t>(mma_block_size_.m) * mma_block_size_.n));
         if (bytes.is_null()) {
             return data_flow::PointerAccessMeta::create_generic(nullptr, nullptr, true);
         }
         return data_flow::PointerAccessMeta::create_generic(
-            data_flow::ConvexAccessPattern::create(bytes, true), data_flow::ConvexAccessPattern::create(bytes, true), true
+            data_flow::ConvexAccessPattern::create(bytes, true),
+            data_flow::ConvexAccessPattern::create(bytes, true),
+            true
         );
     } else if (input_idx == A_INPUT_IDX) {
         return data_flow::PointerAccessMeta::create_read_only(
