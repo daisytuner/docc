@@ -1,6 +1,7 @@
 #pragma once
 
 #include <algorithm>
+#include <cstddef>
 #include <cstdint>
 #include <cstdlib>
 #include <functional>
@@ -21,6 +22,7 @@
 #include "mlir/Conversion/ControlFlowToLLVM/ControlFlowToLLVM.h"
 #include "mlir/Conversion/FuncToLLVM/ConvertFuncToLLVM.h"
 #include "mlir/Conversion/FuncToLLVM/ConvertFuncToLLVMPass.h"
+#include "mlir/Conversion/MathToLLVM/MathToLLVM.h"
 #include "mlir/Conversion/MemRefToLLVM/MemRefToLLVM.h"
 #include "mlir/Conversion/Passes.h"
 #include "mlir/Conversion/SCFToControlFlow/SCFToControlFlow.h"
@@ -115,6 +117,19 @@ struct TensorBuffer : Buffer<Base[]> {
         Base* raw_data = data.get();
         for (size_t i = 0; i < n; i++) {
             raw_data[i] = vals[i];
+        }
+        TensorBuffer<Base> buffer;
+        buffer.data = data;
+        buffer.dims = dims;
+        return buffer;
+    }
+
+    static TensorBuffer<Base> zeros(const std::vector<size_t>& dims) {
+        size_t n = num_elements(dims);
+        auto data = std::make_shared<Base[]>(n);
+        Base* raw_data = data.get();
+        for (size_t i = 0; i < n; i++) {
+            raw_data[i] = 0;
         }
         TensorBuffer<Base> buffer;
         buffer.data = data;
@@ -239,6 +254,7 @@ void compute_ref_impl(const std::string& mlir_str, const std::string& func_name,
     pass_manager.addPass(mlir::createConvertBufferizationToMemRefPass());
     pass_manager.addPass(mlir::createConvertLinalgToLoopsPass());
     pass_manager.addPass(mlir::createSCFToControlFlowPass());
+    pass_manager.addPass(mlir::createConvertMathToLLVMPass());
     pass_manager.addPass(mlir::createArithToLLVMConversionPass());
     pass_manager.addPass(mlir::memref::createExpandStridedMetadataPass());
     mlir::FinalizeMemRefToLLVMConversionPassOptions memref_options;
