@@ -81,17 +81,6 @@ public:
 
     /// Assigns the cluster's dims their roles and derives the MatMul's layouts and types; false if it is no MatMul.
     bool analyze(const EinsumCluster& cluster, MatMulAnalysis& result) const;
-
-private:
-    /// Adds @p product, the MatMul's dense result, times the factors to Y, or stores it if not @p accumulate.
-    void scale_into_result(
-        builder::StructuredSDFGBuilder& builder,
-        structured_control_flow::Sequence& sequence,
-        const EinsumCluster& cluster,
-        const MatMulAnalysis& analysis,
-        const std::string& product,
-        bool accumulate
-    ) const;
 };
 
 } // namespace sdfg::einsum
