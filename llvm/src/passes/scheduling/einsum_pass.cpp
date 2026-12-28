@@ -5,12 +5,10 @@
 
 #include "docc/analysis/analysis.h"
 #include "docc/analysis/sdfg_registry.h"
-#include "docc/cmd_args.h"
 #include "sdfg/analysis/analysis.h"
 #include "sdfg/builder/structured_sdfg_builder.h"
 #include "sdfg/data_flow/library_node.h"
 #include "sdfg/einsum/einsum.h"
-#include "sdfg/reordering/passes/perfect_loop_distribution.h"
 
 namespace docc {
 namespace passes {
@@ -29,12 +27,6 @@ llvm::PreservedAnalyses EinsumPass::
             report_->in_scope(&sdfg);
         }
 
-        // Expose the full contraction before detection. For instance, a row scaling loop
-        // next to a matrix product otherwise prevents promotion of the row index.
-        if (DOCC_TUNE == "tenstorrent") {
-            sdfg::reordering::PerfectLoopDistributionPass distribute;
-            distribute.run(builder, analysis_manager);
-        }
         sdfg::einsum::lift_contractions(builder, analysis_manager);
     });
 

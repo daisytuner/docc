@@ -9,8 +9,11 @@
 #include "sdfg/einsum/replacers/einsum2tensor.h"
 #include "sdfg/exceptions.h"
 #include "sdfg/helpers/helpers.h"
+#include "sdfg/loops/passes/loop_branches.h"
 #include "sdfg/passes/pipeline.h"
 #include "sdfg/passes/symbolic/symbol_promotion.h"
+#include "sdfg/reordering/passes/component_distribution.h"
+#include "sdfg/reordering/passes/perfect_loop_distribution.h"
 #include "sdfg/structured_control_flow/block.h"
 #include "sdfg/structured_control_flow/sequence.h"
 #include "sdfg/types/scalar.h"
@@ -86,6 +89,15 @@ bool lift_contractions(builder::StructuredSDFGBuilder& builder, analysis::Analys
 
     passes::Pipeline dataflow_simplification = passes::Pipeline::dataflow_simplification(true);
     changed |= dataflow_simplification.run(builder, analysis_manager);
+
+    // Statements sharing a loop with a contraction, e.g. the zero fill of its result, block detection.
+    passes::Pipeline distribution("EinsumLoopDistribution");
+    distribution.register_pass<loops::LoopBranchFoldingPass>();
+    distribution.register_pass<loops::BranchLoopSplitPass>();
+    distribution.register_pass<reordering::PerfectLoopDistributionPass>();
+    distribution.register_pass<reordering::ComponentDistributionPass>();
+    changed |= distribution.run(builder, analysis_manager);
+    analysis_manager.invalidate_all();
 
     EinsumClusterDetectionPass detection;
     changed |= detection.run(builder, analysis_manager);

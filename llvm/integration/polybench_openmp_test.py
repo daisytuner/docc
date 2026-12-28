@@ -128,9 +128,9 @@ def test_correlation(datatype, compiler="clang-21", size="MEDIUM_DATASET"):
         verification={
             "sdfgs": 8,
             "REDUCE": 6,
-            "SEQUENTIAL": 11,
+            "SEQUENTIAL": 10,
             "MAP": 15,
-            "CPU_PARALLEL": 10,
+            "CPU_PARALLEL": 11,
             "FOR": 0,
         },
     )
@@ -181,9 +181,9 @@ def test_covariance(datatype, compiler="clang-21", size="MEDIUM_DATASET"):
         verification={
             "sdfgs": 8,
             "MAP": 11,
-            "CPU_PARALLEL": 7,
+            "CPU_PARALLEL": 8,
             "FOR": 0,
-            "SEQUENTIAL": 9,
+            "SEQUENTIAL": 8,
             "REDUCE": 5,
         },
     )
@@ -238,11 +238,11 @@ def test_gemm(datatype, compiler="clang-21", size="MEDIUM_DATASET"):
     verifier = SDFGVerification(
         verification={
             "sdfgs": 8,
-            "MAP": 7,
-            "CPU_PARALLEL": 4,
+            "MAP": 5,
+            "CPU_PARALLEL": 5,
             "GEMM": 1,
             "FOR": 0,
-            "SEQUENTIAL": 6,
+            "SEQUENTIAL": 3,
             "REDUCE": 3,
         },
     )
@@ -416,11 +416,11 @@ def test_symm(datatype, compiler="clang-21", size="MEDIUM_DATASET"):
     verifier = SDFGVerification(
         verification={
             "sdfgs": 8,
-            "REDUCE": 4,
+            "REDUCE": 3,
             "MAP": 6,
             "CPU_PARALLEL": 3,
             "SEQUENTIAL": 8,
-            "FOR": 1,
+            "FOR": 2,
         },
     )
     test_case = benchmark_path / "symm.c"
@@ -534,8 +534,8 @@ def test_syrk(datatype, compiler="clang-21", size="MEDIUM_DATASET"):
             "sdfgs": 8,
             "REDUCE": 3,
             "SEQUENTIAL": 6,
-            "MAP": 6,
-            "CPU_PARALLEL": 3,
+            "MAP": 7,
+            "CPU_PARALLEL": 4,
             "FOR": 0,
             "GEMM": 1,
         },
@@ -653,11 +653,11 @@ def test_2mm(datatype, compiler="clang-21", size="MEDIUM_DATASET"):
     verifier = SDFGVerification(
         verification={
             "sdfgs": 8,
-            "REDUCE": 5,
-            "SEQUENTIAL": 7,
-            "MAP": 10,
-            "CPU_PARALLEL": 8,
-            "GEMM": 0,
+            "REDUCE": 3,
+            "SEQUENTIAL": 3,
+            "MAP": 6,
+            "CPU_PARALLEL": 6,
+            "GEMM": 2,
             "FOR": 0,
         },
     )
@@ -713,11 +713,11 @@ def test_3mm(datatype, compiler="clang-21", size="MEDIUM_DATASET"):
     verifier = SDFGVerification(
         verification={
             "sdfgs": 8,
-            "REDUCE": 6,
-            "SEQUENTIAL": 9,
-            "MAP": 13,
-            "CPU_PARALLEL": 10,
-            "GEMM": 0,
+            "REDUCE": 3,
+            "SEQUENTIAL": 3,
+            "MAP": 4,
+            "CPU_PARALLEL": 4,
+            "GEMM": 3,
             "FOR": 0,
         },
     )
@@ -774,10 +774,11 @@ def test_atax(datatype, compiler="clang-21", size="MEDIUM_DATASET"):
         verification={
             "sdfgs": 8,
             "REDUCE": 3,
-            "MAP": 4,
-            "CPU_PARALLEL": 4,
-            "SEQUENTIAL": 5,
-            "FOR": 2,
+            "MAP": 3,
+            "CPU_PARALLEL": 3,
+            "SEQUENTIAL": 3,
+            "FOR": 0,
+            "GEMM": 2,
         },
     )
     test_case = benchmark_path / "atax.c"
@@ -834,8 +835,8 @@ def test_bicg(datatype, compiler="clang-21", size="MEDIUM_DATASET"):
             "MAP": 3,
             "CPU_PARALLEL": 3,
             "SEQUENTIAL": 6,
-            "FOR": 2,
-            "REDUCE": 4,
+            "FOR": 3,
+            "REDUCE": 3,
         },
     )
     test_case = benchmark_path / "bicg.c"
@@ -889,11 +890,12 @@ def test_doitgen(datatype, compiler="clang-21", size="MEDIUM_DATASET"):
     verifier = SDFGVerification(
         verification={
             "sdfgs": 9,
-            "REDUCE": 5,
-            "SEQUENTIAL": 15,
+            "REDUCE": 3,
+            "SEQUENTIAL": 14,
             "CPU_PARALLEL": 2,
-            "FOR": 4,
+            "FOR": 5,
             "MAP": 8,
+            "GEMM": 1,
         },
     )
     test_case = benchmark_path / "doitgen.c"
@@ -1067,10 +1069,10 @@ def test_durbin(datatype, compiler="clang-21", size="MEDIUM_DATASET"):
     verifier = SDFGVerification(
         verification={
             "sdfgs": 8,
-            "REDUCE": 4,
+            "REDUCE": 3,
             "MAP": 3,
             "CPU_PARALLEL": 3,
-            "FOR": 1,
+            "FOR": 2,
             "SEQUENTIAL": 5,
         },
     )
@@ -1246,11 +1248,11 @@ def test_ludcmp(datatype, compiler="clang-21", size="MEDIUM_DATASET"):
     verifier = SDFGVerification(
         verification={
             "sdfgs": 8,
-            "REDUCE": 6,
+            "REDUCE": 3,
             "SEQUENTIAL": 20,
             "MAP": 14,
             "CPU_PARALLEL": 5,
-            "FOR": 5,
+            "FOR": 8,
             "GEMM": 1,
         },
     )
