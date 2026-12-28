@@ -228,8 +228,13 @@ TEST_P(CContractionPrecisionTest, ComputesInTheTargetsPrecision) {
     sdfg::analysis::AnalysisManager analysis_manager(sdfg);
     EXPECT_TRUE(sdfg::fp_math::check_precision(sdfg, analysis_manager, precision, spec).empty());
     if (spec.kind == sdfg::fp_math::ContractionPrecision::Kind::Native) {
-        // Loops lift into a MatMul, which targets lower into GEMM calls later.
-        EXPECT_EQ(library_codes(sdfg).count(form == Form::Call ? "GEMM" : "ml::MatMul"), 1);
+        // A CBLAS call stays a GEMM; loops lift into a MatMul, which this target, mapping nothing to BLAS, expands
+        // into loops again before code generation.
+        if (form == Form::Call) {
+            EXPECT_EQ(library_codes(sdfg).count("GEMM"), 1);
+        } else {
+            EXPECT_EQ(library_codes(sdfg).count("ml::MatMul"), 0);
+        }
         EXPECT_EQ(containers_with(sdfg, "_oz_"), 0);
         return;
     }

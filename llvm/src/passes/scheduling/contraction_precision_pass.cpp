@@ -6,8 +6,9 @@
 #include "docc/analysis/sdfg_registry.h"
 #include "docc/cmd_args.h"
 #include "docc/docc.h"
-#include "sdfg/data_flow/library_nodes/math/tensor/matmul_node.h"
+#include "sdfg/data_flow/library_nodes/math/tensor/tensor_node.h"
 #include "sdfg/fp_math/passes/contraction_precision.h"
+#include "sdfg/passes/dataflow/tensor_to_pointer_conversion.h"
 #include "sdfg/passes/expansion/library_node_expansion_pass.h"
 #include "sdfg/visitor/for_each.h"
 
@@ -44,36 +45,40 @@ llvm::PreservedAnalyses ContractionPrecisionPass::
             }
         }
 
-        // The LLVM frontend otherwise has no tensor-node expansion before code generation.
+        // The LLVM frontend otherwise has no tensor-node expansion before code generation: tensor nodes the target did
+        // not take, as the Int8 MatMuls of precision lowering or what einsum lifting made, become loops again.
         for (;;) {
             sdfg::structured_control_flow::Block* block = nullptr;
-            sdfg::math::tensor::MatMulNode* matmul = nullptr;
+            sdfg::math::tensor::TensorNode* node = nullptr;
             sdfg::visitor::for_each_block(
                 sdfg.root(),
                 [&](sdfg::structured_control_flow::Block& candidate) {
-                    if (matmul) {
+                    if (node) {
                         return;
                     }
-                    for (auto* node : candidate.dataflow().library_nodes()) {
-                        auto* found = dynamic_cast<sdfg::math::tensor::MatMulNode*>(node);
-                        if (found && found->input_type() == sdfg::types::PrimitiveType::Int8 &&
+                    for (auto* library_node : candidate.dataflow().library_nodes()) {
+                        auto* found = dynamic_cast<sdfg::math::tensor::TensorNode*>(library_node);
+                        if (found &&
                             std::as_const(*found).implementation_type() == sdfg::data_flow::ImplementationType_NONE) {
                             block = &candidate;
-                            matmul = found;
+                            node = found;
                             break;
                         }
                     }
                 },
                 true
             );
-            if (!matmul) {
+            if (!node) {
                 break;
             }
-            if (!sdfg::passes::expansion::expand_single_math_node(builder, analysis_manager, *block, *matmul).expanded) {
-                throw std::runtime_error("Cannot expand an Int8 matmul produced by contraction precision lowering");
+            if (!sdfg::passes::expansion::expand_single_math_node(builder, analysis_manager, *block, *node).expanded) {
+                throw std::runtime_error("Cannot expand " + node->toStr() + " for code generation");
             }
             analysis_manager.invalidate_all();
         }
+        // As in the other frontends: code generation indexes pointers, not the tensors expansions address.
+        sdfg::passes::TensorToPointerConversionPass tensor_to_pointer;
+        tensor_to_pointer.run(builder, analysis_manager);
     });
     return llvm::PreservedAnalyses::all();
 }
