@@ -236,7 +236,6 @@ protected:
     /// Try to fold a multiplication feeding an input into the cluster. Returns true if applied.
     static bool try_extend(BlockState& state, EinsumCluster& cluster);
 
-    static symbolic::Expression cnf_to_upper_bound(const symbolic::CNF& cnf, const symbolic::Symbol indvar);
     static bool subset_contains_symbol(const data_flow::Subset& subset, const symbolic::Symbol& symbol);
 
     /// Verify the loop can be folded and return the new dimension's per-operand contributions.
@@ -251,6 +250,9 @@ protected:
 
 public:
     EinsumDetection() = default;
+
+    /// Exclusive upper bound of @p indvar in a loop condition, or null if the condition has none.
+    static symbolic::Expression cnf_to_upper_bound(const symbolic::CNF& cnf, const symbolic::Symbol indvar);
 
     /// Loop for operations (reductions) that can form the core of einsum clusters.
     void find_einsum_core_ops(BlockState& state, structured_control_flow::Block& block);
@@ -286,5 +288,17 @@ public:
     bool visit(structured_control_flow::Return& node) override;
     bool handleStructuredLoop(structured_control_flow::StructuredLoop& loop) override;
 };
+
+/**
+ * @brief The loop nest that zeroes exactly the elements @p cluster accumulates into, right before it.
+ *
+ * The cluster's loops compute `Y += ...`; with such a fill in front, they compute `Y = ...`. A match is the sibling
+ * directly before the cluster's outermost consumed loop: a perfect nest of unit-stride loops around a single
+ * `constant 0 -> assign -> Y` block, whose loops iterate the cluster's output dimensions and whose store hits the
+ * cluster's output element. The output must not be one of the cluster's inputs.
+ *
+ * @return the outermost loop of the fill, or nullptr if there is none
+ */
+structured_control_flow::StructuredLoop* find_output_zero_fill(const EinsumCluster& cluster);
 
 } // namespace sdfg::einsum

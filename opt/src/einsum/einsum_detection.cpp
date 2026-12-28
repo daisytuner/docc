@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <functional>
+#include <numeric>
 #include <optional>
 #include <set>
 #include <string>
@@ -887,6 +888,112 @@ size_t EinsumDetection::run(structured_control_flow::ControlFlowNode& start) {
     this->visit(start);
     this->filter_for_coverage();
     return this->all_einsums_.size();
+}
+
+structured_control_flow::StructuredLoop* find_output_zero_fill(const EinsumCluster& cluster) {
+    if (cluster.consumed_loops.empty() || !cluster.output_node || !cluster.output_edge) {
+        return nullptr;
+    }
+    const auto& container = cluster.output_node->data();
+    for (auto& [conn, node] : cluster.input_nodes) {
+        auto* access = dynamic_cast<const data_flow::AccessNode*>(node);
+        if (access && !is_constant(access) && access->data() == container) {
+            return nullptr;
+        }
+    }
+
+    auto& site = *cluster.consumed_loops.front();
+    auto* parent = dynamic_cast<structured_control_flow::Sequence*>(site.get_parent());
+    if (!parent || parent->index(site) < 1) {
+        return nullptr;
+    }
+    auto* fill = dynamic_cast<structured_control_flow::StructuredLoop*>(&parent->at(parent->index(site) - 1));
+    if (!fill) {
+        return nullptr;
+    }
+
+    // A perfect nest of unit-stride loops around a single block.
+    std::vector<EinsumDimension> fill_dims;
+    structured_control_flow::ControlFlowNode* body = fill;
+    while (auto* loop = dynamic_cast<structured_control_flow::StructuredLoop*>(body)) {
+        if (loop->root().size() != 1 || !symbolic::eq(loop->update(), symbolic::add(loop->indvar(), symbolic::one()))) {
+            return nullptr;
+        }
+        symbolic::Expression bound = SymEngine::null;
+        try {
+            bound =
+                EinsumDetection::cnf_to_upper_bound(symbolic::conjunctive_normal_form(loop->condition()), loop->indvar());
+        } catch (const symbolic::CNFException&) {
+            return nullptr;
+        }
+        if (bound.is_null()) {
+            return nullptr;
+        }
+        fill_dims.push_back({loop->indvar(), loop->init(), bound});
+        body = &loop->root().at(0);
+    }
+    auto* block = dynamic_cast<structured_control_flow::Block*>(body);
+    if (!block) {
+        return nullptr;
+    }
+
+    // constant 0 -> assign -> output
+    auto& dataflow = block->dataflow();
+    if (dataflow.nodes().size() != 3 || dataflow.tasklets().size() != 1) {
+        return nullptr;
+    }
+    auto* tasklet = *dataflow.tasklets().begin();
+    if (tasklet->code() != data_flow::TaskletCode::assign || dataflow.in_degree(*tasklet) != 1 ||
+        dataflow.out_degree(*tasklet) != 1) {
+        return nullptr;
+    }
+    auto& value = *dataflow.in_edges(*tasklet).begin();
+    if (!value.is_src_constant(0.0)) {
+        return nullptr;
+    }
+    auto& store = *dataflow.out_edges(*tasklet).begin();
+    auto& target = static_cast<const data_flow::AccessNode&>(store.dst());
+    if (target.data() != container || !(store.base_type() == cluster.output_edge->base_type()) ||
+        store.subset().size() != cluster.out_indices().size()) {
+        return nullptr;
+    }
+
+    // The fill's loops iterate the cluster's output dimensions in some order.
+    std::vector<const EinsumDimension*> out_dims;
+    for (auto& dim : cluster.dims) {
+        for (auto& contribution : cluster.get_output_indexing().contributions) {
+            if (symbolic::eq(contribution.indvar, dim.indvar)) {
+                out_dims.push_back(&dim);
+                break;
+            }
+        }
+    }
+    if (out_dims.size() != fill_dims.size()) {
+        return nullptr;
+    }
+    std::vector<size_t> order(out_dims.size());
+    std::iota(order.begin(), order.end(), 0);
+    do {
+        symbolic::ExpressionMapping renaming;
+        for (size_t d = 0; d < order.size(); ++d) {
+            renaming[fill_dims[d].indvar] = out_dims[order[d]]->indvar;
+        }
+        bool matches = true;
+        for (size_t d = 0; d < order.size() && matches; ++d) {
+            auto& dim = *out_dims[order[d]];
+            matches = symbolic::eq(symbolic::subs(fill_dims[d].init, renaming), dim.init) &&
+                      symbolic::eq(symbolic::subs(fill_dims[d].bound, renaming), dim.bound);
+        }
+        for (size_t p = 0; p < store.subset().size() && matches; ++p) {
+            auto difference =
+                symbolic::sub(symbolic::subs(store.subset().at(p), renaming), cluster.out_indices().at(p));
+            matches = symbolic::eq(symbolic::expand(difference), symbolic::zero());
+        }
+        if (matches) {
+            return fill;
+        }
+    } while (std::next_permutation(order.begin(), order.end()));
+    return nullptr;
 }
 
 } // namespace sdfg::einsum

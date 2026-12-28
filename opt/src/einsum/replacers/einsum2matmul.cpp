@@ -59,7 +59,7 @@ math::tensor::TensorLayout Einsum2MatMul::build_tensor_layout(
 }
 
 bool Einsum2MatMul::analyze(const EinsumCluster& cluster, MatMulAnalysis& analysis) const {
-    // Three loop dimensions (M, N, K), all zero-initialized reductions.
+    // Three loop dimensions (M, N, K). Their starts must not depend on the outer ones (triangular access).
     if (cluster.dims.size() != 3) {
         return false;
     }
@@ -210,6 +210,9 @@ ReplaceOutcome Einsum2MatMul::replace(EinsumReplacementContext& context, const E
 
     // --- Replacement ---
 
+    // The loops add to Y; a fill zeroing exactly Y right before them makes the MatMul overwrite it instead.
+    auto* zero_fill = find_output_zero_fill(cluster);
+
     std::vector<Dir> access_dirs(cluster.inputs.size(), Dir::IndirectRead);
     access_dirs.at(access_dirs.size() - 1) = Dir::IndirectReadWrite;
     auto standalone = context.replacement_requires_access_nodes(access_dirs, true);
@@ -253,6 +256,13 @@ ReplaceOutcome Einsum2MatMul::replace(EinsumReplacementContext& context, const E
     builder.add_computational_memlet(block, y_access, matmul_node, "Y", {}, tensor_y, cluster.block->debug_info());
     builder.add_computational_memlet(block, a_access, matmul_node, "A", {}, tensor_a, cluster.block->debug_info());
     builder.add_computational_memlet(block, b_access, matmul_node, "B", {}, tensor_b, cluster.block->debug_info());
+
+    if (zero_fill) {
+        auto& parent = static_cast<structured_control_flow::Sequence&>(*zero_fill->get_parent());
+        builder.remove_child(parent, parent.index(*zero_fill));
+    } else {
+        static_cast<math::tensor::MatMulNode&>(matmul_node).set_accumulate(symbolic::__true__());
+    }
 
     return standalone->successfully_expanded();
 }

@@ -105,8 +105,101 @@ TEST(Einsum2MatMulTest, MatMul) {
     ASSERT_EQ(matmul_block->dataflow().library_nodes().size(), 1);
 
     auto* matmul = dynamic_cast<math::tensor::MatMulNode*>(*matmul_block->dataflow().library_nodes().begin());
-    EXPECT_TRUE(matmul);
+    ASSERT_TRUE(matmul);
     EXPECT_EQ(matmul_block->dataflow().data_nodes().size(), 3);
+    // Nothing zeroes C before the loops, so the MatMul adds to it like they did.
+    EXPECT_TRUE(symbolic::is_true(matmul->accumulate()));
+}
+
+namespace {
+
+/// `for i < M, j < fill_n: C[i, j] = 0`, then `for i < M, j < N, k < K: C[i, j] += A[i, k] * B[k, j]`.
+void zero_filled_matmul_nest(builder::StructuredSDFGBuilder& builder, const symbolic::Expression& fill_n) {
+    auto& root = builder.subject().root();
+    types::Scalar index(types::PrimitiveType::Int64);
+    for (auto name : {"i", "j", "k", "fi", "fj"}) {
+        builder.add_container(name, index);
+    }
+    for (auto name : {"M", "N", "K"}) {
+        builder.add_container(name, index, true);
+    }
+    types::Scalar element(types::PrimitiveType::Float);
+    auto M = symbolic::symbol("M"), N = symbolic::symbol("N"), K = symbolic::symbol("K");
+    builder.add_container("A", types::Array(types::Array(element, K), M), true);
+    builder.add_container("B", types::Array(types::Array(element, N), K), true);
+    builder.add_container("C", types::Array(types::Array(element, N), M), true);
+
+    auto loop = [&](structured_control_flow::Sequence& scope, const char* name, const symbolic::Expression& bound) {
+        auto var = symbolic::symbol(name);
+        return &builder
+                    .add_for(scope, var, symbolic::Lt(var, bound), symbolic::zero(), symbolic::add(var, symbolic::one()))
+                    .root();
+    };
+    auto fi = symbolic::symbol("fi"), fj = symbolic::symbol("fj");
+    auto& fill = builder.add_block(*loop(*loop(root, "fi", M), "fj", fill_n));
+    auto& assign = builder.add_tasklet(fill, data_flow::TaskletCode::assign, "_out", {"_in"});
+    builder.add_computational_memlet(fill, builder.add_constant(fill, "0.0", element), assign, "_in", {});
+    builder.add_computational_memlet(fill, assign, "_out", builder.add_access(fill, "C"), {fi, fj});
+
+    auto i = symbolic::symbol("i"), j = symbolic::symbol("j"), k = symbolic::symbol("k");
+    auto& block = builder.add_block(*loop(*loop(*loop(root, "i", M), "j", N), "k", K));
+    auto& fma = builder.add_tasklet(block, data_flow::TaskletCode::fp_fma, "_out", {"_in1", "_in2", "_in3"});
+    builder.add_computational_memlet(block, builder.add_access(block, "A"), fma, "_in1", {i, k});
+    builder.add_computational_memlet(block, builder.add_access(block, "B"), fma, "_in2", {k, j});
+    builder.add_computational_memlet(block, builder.add_access(block, "C"), fma, "_in3", {i, j});
+    builder.add_computational_memlet(block, fma, "_out", builder.add_access(block, "C"), {i, j});
+}
+
+math::tensor::MatMulNode* find_matmul(structured_control_flow::Sequence& root) {
+    math::tensor::MatMulNode* matmul = nullptr;
+    visitor::for_each_block(root, [&](structured_control_flow::Block& block) {
+        for (auto* node : block.dataflow().library_nodes()) {
+            if (auto* found = dynamic_cast<math::tensor::MatMulNode*>(node)) {
+                matmul = found;
+            }
+        }
+    });
+    return matmul;
+}
+
+} // namespace
+
+TEST(Einsum2MatMulTest, ZeroFilledResultIsOverwritten) {
+    builder::StructuredSDFGBuilder builder("zero_filled_matmul", FunctionType_CPU);
+    zero_filled_matmul_nest(builder, symbolic::symbol("N"));
+    auto& root = builder.subject().root();
+
+    einsum::EinsumDetection detection;
+    ASSERT_EQ(detection.run(root), 1);
+    auto& cluster = *detection.einsums().at(0);
+    EXPECT_EQ(einsum::find_output_zero_fill(cluster), dynamic_cast<structured_control_flow::StructuredLoop*>(&root.at(0)));
+    ASSERT_TRUE(einsum::replace_einsum_cluster(builder, cluster, einsum::Einsum2MatMul()).applied);
+
+    // Both the fill and the loops are gone; the MatMul writes C.
+    ASSERT_EQ(root.size(), 1);
+    EXPECT_TRUE(dynamic_cast<structured_control_flow::Sequence*>(&root.at(0)));
+    auto* matmul = find_matmul(root);
+    ASSERT_TRUE(matmul);
+    EXPECT_TRUE(symbolic::is_false(matmul->accumulate()));
+}
+
+TEST(Einsum2MatMulTest, PartialZeroFillIsKept) {
+    // The fill leaves the last column of C as it is, which the loops add to.
+    builder::StructuredSDFGBuilder builder("partially_filled_matmul", FunctionType_CPU);
+    zero_filled_matmul_nest(builder, symbolic::sub(symbolic::symbol("N"), symbolic::one()));
+    auto& root = builder.subject().root();
+
+    einsum::EinsumDetection detection;
+    ASSERT_EQ(detection.run(root), 1);
+    auto& cluster = *detection.einsums().at(0);
+    EXPECT_EQ(einsum::find_output_zero_fill(cluster), nullptr);
+    ASSERT_TRUE(einsum::replace_einsum_cluster(builder, cluster, einsum::Einsum2MatMul()).applied);
+
+    ASSERT_EQ(root.size(), 2);
+    EXPECT_TRUE(dynamic_cast<structured_control_flow::StructuredLoop*>(&root.at(0)));
+    auto* matmul = find_matmul(root);
+    ASSERT_TRUE(matmul);
+    EXPECT_TRUE(symbolic::is_true(matmul->accumulate()));
 }
 
 namespace {
@@ -163,6 +256,8 @@ TEST(Einsum2MatMulTest, WidenedOperandsBecomeContractionTypes) {
     });
     ASSERT_NE(matmul, nullptr);
     EXPECT_EQ(matmul->types(), types);
+    // The expansion's zero-init nest folds back: the MatMul overwrites its result again.
+    EXPECT_TRUE(symbolic::is_false(matmul->accumulate()));
 }
 
 TEST(Einsum2MatMulTest, NarrowedOperandsStayLoops) {

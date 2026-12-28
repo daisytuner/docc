@@ -20,8 +20,11 @@ namespace sdfg::einsum {
  * sequence + block after the original computation.
  *
  * POC limitations: only the canonical, non-transposed form C[i,j] += A[i,k] * B[k,j] with
- * exactly two multiplicand inputs of one element type and zero initialization is supported. Operands widened before
+ * exactly two multiplicand inputs of one element type is supported. Operands widened before
  * they multiply, as an Int8 x Int8 contraction summed in Int32, become the MatMul's ContractionTypes.
+ *
+ * The MatMul accumulates into C like the loops do, unless a fill zeroing exactly C directly precedes them
+ * (find_output_zero_fill): then the fill is removed and the MatMul overwrites C.
  */
 class Einsum2MatMul : public EinsumReplacer {
 public:
