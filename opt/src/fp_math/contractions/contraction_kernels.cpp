@@ -60,8 +60,8 @@ std::string unsupported_matmul(const MatMulNode& node, bool batched) {
     if (node.get_parent().in_degree(node) != 3 || node.get_parent().out_degree(node) != 0) {
         return "the matmul is not connected to Y, A and B";
     }
-    if (!symbolic::is_false(node.accumulate())) {
-        return "the matmul accumulates into Y";
+    if (!symbolic::is_false(node.accumulate()) && !symbolic::is_true(node.accumulate())) {
+        return "the matmul accumulates into Y depending on a condition";
     }
     auto& y = node.layout_y();
     if (node.layout_a().dims() < 2 || node.layout_b().dims() < 2 || y.dims() < 2) {
@@ -235,7 +235,7 @@ public:
     MatMulOperands(passes::LibNodeExpander::AccessNodeExpand& standalone, const MatMulNode& node)
         : standalone_(standalone), layout_a_(node.layout_a()), layout_b_(node.layout_b()), layout_y_(node.layout_y()),
           pointer_(types::Scalar(node.output_type())), storage_(node.output_type()),
-          input_pointer_(types::Scalar(node.input_type())) {
+          input_pointer_(types::Scalar(node.input_type())), accumulate_(symbolic::is_true(node.accumulate())) {
         m = node.m();
         n = node.n();
         k = node.k();
@@ -246,9 +246,10 @@ public:
         batch.extents.assign(shape.begin(), shape.end() - 2);
     }
 
-    static std::vector<passes::LibNodeExpander::InputUse> uses() {
+    static std::vector<passes::LibNodeExpander::InputUse> uses(const MatMulNode& node) {
         using Use = passes::LibNodeExpander::InputUse;
-        return {Use::IndirectWrite, Use::IndirectRead, Use::IndirectRead};
+        auto y = symbolic::is_true(node.accumulate()) ? Use::IndirectReadWrite : Use::IndirectWrite;
+        return {y, Use::IndirectRead, Use::IndirectRead};
     }
 
     KernelValue
@@ -276,8 +277,17 @@ public:
         const symbolic::Expression& row,
         const symbolic::Expression& column
     ) override {
+        auto index = element_of(layout_y_, entry, row, column);
+        auto result = value;
+        if (accumulate_) {
+            auto type = value.base_type->primitive_type();
+            auto y =
+                block
+                    .read(standalone_.add_indirect_read_access(block.block(), MatMulNode::Y_INPUT_IDX), {index}, pointer_);
+            result = block.op(TaskletCode::fp_add, {result, block.convert(y, type)}, type);
+        }
         auto& access = standalone_.add_indirect_write_access(block.block(), MatMulNode::Y_INPUT_IDX);
-        block.store(block.convert(value, storage_), access, {element_of(layout_y_, entry, row, column)}, pointer_);
+        block.store(block.convert(result, storage_), access, {index}, pointer_);
     }
 
 private:
@@ -285,6 +295,8 @@ private:
     types::PrimitiveType storage_;
     /// The element type of A and B, the result's or a narrower float.
     types::Pointer input_pointer_;
+    /// Whether the product adds to Y.
+    bool accumulate_;
 
     KernelValue widened(BlockBuilder& block, const KernelValue& value) {
         return input_pointer_.primitive_type() == element ? value : block.convert(value, element);
@@ -555,7 +567,8 @@ public:
         auto* matmul = dynamic_cast<MatMulNode*>(&node);
         auto* gemm = dynamic_cast<GEMMNode*>(&node);
         auto standalone =
-            context.replacement_requires_access_nodes(matmul ? MatMulOperands::uses() : GemmOperands::uses(*gemm));
+            context
+                .replacement_requires_access_nodes(matmul ? MatMulOperands::uses(*matmul) : GemmOperands::uses(*gemm));
         if (!standalone) {
             return context.unable();
         }
