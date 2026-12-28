@@ -445,6 +445,16 @@ bool CodeGenerationPass::generate_code(
         if (!success) {
             throw std::runtime_error("Code generation failed");
         }
+        // Calls the program did not make, as CBLAS for contractions lifted from its loops, link their library.
+        for (auto* dependency : snippet_factory->get_used_lib_dependencies()) {
+            if (dependency->name() == "blas") {
+#if defined(__APPLE__)
+                link_2nd_args.emplace("-Wl,-framework,Accelerate");
+#else
+                link_2nd_args.emplace("-lblas");
+#endif
+            }
+        }
 
         // Dump generated code to files
         if (sdfg_index == 0) {
