@@ -25,6 +25,9 @@ namespace sdfg::einsum {
  * so Y stays row-major where possible. Both operands share an element type; operands widened before they multiply,
  * as an Int8 x Int8 contraction summed in Int32, become the MatMul's ContractionTypes.
  *
+ * Inputs the dims do not index are scalar factors, as alpha or the -1 of a subtraction: the MatMul then writes a dense
+ * buffer, which a map over Y scales into it.
+ *
  * The MatMul accumulates into Y like the loops do, unless a fill zeroing exactly Y directly precedes them
  * (find_output_zero_fill): then the fill is removed and the MatMul overwrites Y.
  */
@@ -58,6 +61,8 @@ public:
         /// The cluster inputs that are A and B.
         int a_idx = -1;
         int b_idx = -1;
+        /// The cluster inputs that scale the sum, which index no dim: as alpha, or the -1 of a subtraction.
+        std::vector<int> factors;
         /// [M, K], [K, N] and [M, N], each led by the batch dim if there is one.
         std::optional<math::tensor::TensorLayout> layout_a;
         std::optional<math::tensor::TensorLayout> layout_b;
@@ -67,10 +72,26 @@ public:
         /// The type the products are summed in if the operands are widened first (EinsumCluster::compute_type), the
         /// output's; Void if they are multiplied as they are read.
         types::PrimitiveType accumulator_type = types::PrimitiveType::Void;
+
+        /// The type the MatMul writes and the factors scale in.
+        types::PrimitiveType element_type() const {
+            return accumulator_type == types::PrimitiveType::Void ? input_type : output_type;
+        }
     };
 
     /// Assigns the cluster's dims their roles and derives the MatMul's layouts and types; false if it is no MatMul.
     bool analyze(const EinsumCluster& cluster, MatMulAnalysis& result) const;
+
+private:
+    /// Adds @p product, the MatMul's dense result, times the factors to Y, or stores it if not @p accumulate.
+    void scale_into_result(
+        builder::StructuredSDFGBuilder& builder,
+        structured_control_flow::Sequence& sequence,
+        const EinsumCluster& cluster,
+        const MatMulAnalysis& analysis,
+        const std::string& product,
+        bool accumulate
+    ) const;
 };
 
 } // namespace sdfg::einsum

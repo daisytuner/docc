@@ -228,7 +228,8 @@ TEST_P(CContractionPrecisionTest, ComputesInTheTargetsPrecision) {
     sdfg::analysis::AnalysisManager analysis_manager(sdfg);
     EXPECT_TRUE(sdfg::fp_math::check_precision(sdfg, analysis_manager, precision, spec).empty());
     if (spec.kind == sdfg::fp_math::ContractionPrecision::Kind::Native) {
-        EXPECT_EQ(library_codes(sdfg).count("GEMM"), 1);
+        // Loops lift into a MatMul, which targets lower into GEMM calls later.
+        EXPECT_EQ(library_codes(sdfg).count(form == Form::Call ? "GEMM" : "ml::MatMul"), 1);
         EXPECT_EQ(containers_with(sdfg, "_oz_"), 0);
         return;
     }
@@ -429,12 +430,9 @@ TEST(CContractionPrecisionNumericTest, LowPrecisionTargetComputesAtItsOwnPrecisi
     }
 }
 
-TEST(CContractionPrecisionNumericTest, KnownGap_RunsLiftedLoops) {
-    bool runs = false;
-    try {
-        runs = lowered_error<double>(gemm_loops("double"), true, PrecisionTestTargets::INT8, "") <=
-               full_precision(PrimitiveType::Double);
-    } catch (const std::bad_cast&) {
-    }
-    known_gap(runs, "code generation of matmuls lifted from loops over arrays throws std::bad_cast");
+TEST(CContractionPrecisionNumericTest, RunsLiftedLoops) {
+    EXPECT_LE(
+        lowered_error<double>(gemm_loops("double"), true, PrecisionTestTargets::INT8, ""),
+        full_precision(PrimitiveType::Double)
+    );
 }

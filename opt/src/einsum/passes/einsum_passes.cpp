@@ -5,6 +5,8 @@
 #include "sdfg/data_flow/library_node.h"
 #include "sdfg/einsum/einsum_detection.h"
 #include "sdfg/einsum/einsum_node.h"
+#include "sdfg/einsum/einsum_replacer.h"
+#include "sdfg/einsum/replacers/einsum2matmul.h"
 #include "sdfg/einsum/transformations/einsum2dot.h"
 #include "sdfg/einsum/transformations/einsum2gemm.h"
 #include "sdfg/einsum/transformations/einsum_extend.h"
@@ -46,92 +48,13 @@ bool EinsumClusterDetectionPass::
             }
         }
     }
+    Einsum2MatMul matmul;
     bool applied = false;
     for (auto& found : detector.einsums()) {
-        auto& cluster = *found;
-        if (shared_intermediates.contains(&cluster)) {
+        if (shared_intermediates.contains(found.get()) || !matmul.can_be_applied(*found)) {
             continue;
         }
-        // An EinsumNode multiplies its operands as they are read: integer and widened contractions keep their loops.
-        if (cluster.compute_type != types::PrimitiveType::Void ||
-            types::is_integer(cluster.output_edge->base_type().primitive_type())) {
-            continue;
-        }
-        if (cluster.consumed_loops.empty() && cluster.consumed_nodes.size() == 1 &&
-            dynamic_cast<EinsumNode*>(cluster.consumed_nodes.front())) {
-            continue;
-        }
-        auto& original = *cluster.block;
-        auto* block = &original;
-        if (!cluster.consumed_loops.empty()) {
-            auto& loop = *cluster.consumed_loops.front();
-            auto& parent = static_cast<structured_control_flow::Sequence&>(*loop.get_parent());
-            block = &builder.add_block_after(parent, loop, original.debug_info());
-        }
-        std::vector<data_flow::Subset> indices;
-        for (size_t i = 0; i < cluster.inputs.size(); ++i) {
-            indices.push_back(cluster.get_input_subset(i));
-        }
-        auto& node = builder.add_library_node<
-            EinsumNode>(*block, original.debug_info(), cluster.inputs, cluster.dims, cluster.out_indices(), indices);
-        for (size_t i = 0; i < cluster.inputs.size(); ++i) {
-            auto* source = cluster.input_nodes.at(cluster.inputs[i]);
-            if (!source) {
-                // Subtraction is represented by a synthetic multiplicative -1.
-                const types::Scalar type(cluster.output_edge->base_type().primitive_type());
-                auto& constant = builder.add_constant(*block, "-1.0", type, original.debug_info());
-                builder.add_computational_memlet(*block, constant, node, cluster.inputs[i], {}, type);
-                continue;
-            }
-            auto& access = block == &original ? *source : builder.copy_node(*block, *source);
-            builder.add_memlet(
-                *block,
-                access,
-                "void",
-                node,
-                cluster.inputs[i],
-                {},
-                cluster.in_edges[i]->base_type(),
-                original.debug_info()
-            );
-        }
-        data_flow::AccessNode* read = nullptr;
-        if (block == &original) {
-            for (auto& edge : original.dataflow().in_edges(*cluster.consumed_nodes.front())) {
-                if (auto* access = dynamic_cast<data_flow::AccessNode*>(&edge.src());
-                    access && access->data() == cluster.output_node->data() && edge.subset() == cluster.out_indices()) {
-                    read = access;
-                    break;
-                }
-            }
-        }
-        if (!read) {
-            read = &builder.add_access(*block, cluster.output_node->data(), original.debug_info());
-        }
-        auto& write = block == &original
-                          ? *cluster.output_node
-                          : builder.add_access(*block, cluster.output_node->data(), original.debug_info());
-        auto& type = cluster.output_edge->base_type();
-        builder.add_memlet(*block, *read, "void", node, "__einsum_out", {}, type, original.debug_info());
-        builder.add_memlet(*block, node, "__einsum_out", write, "void", {}, type, original.debug_info());
-
-        if (!cluster.consumed_loops.empty()) {
-            auto& loop = *cluster.consumed_loops.front();
-            auto& parent = static_cast<structured_control_flow::Sequence&>(*loop.get_parent());
-            builder.remove_child(parent, parent.index(loop));
-        } else {
-            auto& dataflow = original.dataflow();
-            for (auto* consumed : cluster.consumed_nodes) {
-                while (dataflow.in_degree(*consumed)) {
-                    builder.remove_memlet(original, *dataflow.in_edges(*consumed).begin());
-                }
-                while (dataflow.out_degree(*consumed)) {
-                    builder.remove_memlet(original, *dataflow.out_edges(*consumed).begin());
-                }
-                builder.remove_node(original, *consumed);
-            }
-        }
-        applied = true;
+        applied |= replace_einsum_cluster(builder, *found, matmul).applied;
     }
     if (applied) {
         analysis_manager.invalidate_all();
@@ -333,9 +256,6 @@ bool lift_contractions(builder::StructuredSDFGBuilder& builder, analysis::Analys
 
     EinsumClusterDetectionPass detection;
     changed |= detection.run(builder, analysis_manager);
-
-    EinsumConversionPass conversion;
-    changed |= conversion.run(builder, analysis_manager);
     return changed;
 }
 

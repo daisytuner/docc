@@ -283,19 +283,19 @@ TEST(Einsum2MatMulTest, NarrowedOperandsStayLoops) {
     }
 }
 
-TEST(Einsum2MatMulTest, ClusterPassKeepsWidenedLoops) {
-    // An EinsumNode multiplies its operands as it reads them, so the generic lifting leaves a widened contraction
-    // alone.
+TEST(Einsum2MatMulTest, ClusterPassLiftsWidenedContractions) {
+    // The MatMul widens its operands as an Int8 x Int8 contraction summed in Int32 does.
     builder::StructuredSDFGBuilder builder("int8_cluster_pass", FunctionType_CPU);
-    expanded_matmul(
-        builder,
-        math::tensor::ContractionTypes{
-            types::PrimitiveType::Int8, types::PrimitiveType::Int32, types::PrimitiveType::Int32
-        }
-    );
+    math::tensor::ContractionTypes types{
+        types::PrimitiveType::Int8, types::PrimitiveType::Int32, types::PrimitiveType::Int32
+    };
+    expanded_matmul(builder, types);
     analysis::AnalysisManager analysis_manager(builder.subject());
     einsum::EinsumClusterDetectionPass pass;
-    EXPECT_FALSE(pass.run(builder, analysis_manager));
+    EXPECT_TRUE(pass.run(builder, analysis_manager));
+    auto* matmul = find_matmul(builder.subject().root());
+    ASSERT_TRUE(matmul);
+    EXPECT_EQ(matmul->types(), types);
 }
 
 namespace {
@@ -686,4 +686,160 @@ TEST(Einsum2MatMulTest, DotProductIntoAScalarRunsAsBlasDot) {
     }
     kernel(a.data(), b.data(), y.data());
     EXPECT_NEAR(y[0], expected, 1e-12);
+}
+
+TEST(Einsum2MatMulTest, ClusterPassReplacesEinsumNodes) {
+    // y[i, j] += a[i, k] * b[k, j] as an EinsumNode, as NumPy's einsum builds it.
+    builder::StructuredSDFGBuilder builder("einsum_node_matmul", FunctionType_CPU);
+    add_pointers(builder);
+    types::Pointer pointer{types::Scalar(types::PrimitiveType::Double)};
+    for (auto name : {"i", "j", "k"}) {
+        builder.add_container(name, types::Scalar(types::PrimitiveType::Int64));
+    }
+    auto i = symbolic::symbol("i"), j = symbolic::symbol("j"), k = symbolic::symbol("k");
+    auto M = symbolic::integer(5), N = symbolic::integer(7), K = symbolic::integer(9), zero = symbolic::zero();
+    auto at = [](const symbolic::Symbol& row, const symbolic::Expression& width, const symbolic::Symbol& column) {
+        return symbolic::add(symbolic::mul(row, width), column);
+    };
+    auto& block = builder.add_block(builder.subject().root());
+    auto& node = builder.add_library_node<
+        einsum::EinsumNode,
+        const std::vector<std::string>&,
+        const std::vector<einsum::EinsumDimension>&,
+        const data_flow::Subset&,
+        const std::vector<data_flow::Subset>&>(
+        block,
+        DebugInfo(),
+        {"_in1", "_in2"},
+        {{i, zero, M}, {j, zero, N}, {k, zero, K}},
+        {at(i, N, j)},
+        {{at(i, K, k)}, {at(k, N, j)}}
+    );
+    builder.add_computational_memlet(block, builder.add_access(block, "a"), node, "_in1", {}, pointer);
+    builder.add_computational_memlet(block, builder.add_access(block, "b"), node, "_in2", {}, pointer);
+    builder.add_computational_memlet(block, builder.add_access(block, "y"), node, "__einsum_out", {}, pointer);
+    builder.add_computational_memlet(block, node, "__einsum_out", builder.add_access(block, "y"), {}, pointer);
+
+    {
+        analysis::AnalysisManager analysis_manager(builder.subject());
+        einsum::EinsumClusterDetectionPass pass;
+        ASSERT_TRUE(pass.run(builder, analysis_manager));
+    }
+    // The EinsumNode, and the block that held it, are gone.
+    auto& root = builder.subject().root();
+    ASSERT_EQ(root.size(), 1);
+    EXPECT_TRUE(dynamic_cast<structured_control_flow::Sequence*>(&root.at(0)));
+    ASSERT_TRUE(find_matmul(root));
+
+    auto kernel = reinterpret_cast<Kernel>(test::compile_and_load(builder));
+    auto a = random_values(5 * 9, 12), b = random_values(9 * 7, 13), y = random_values(5 * 7, 14);
+    auto expected = y;
+    for (int ii = 0; ii < 5; ++ii) {
+        for (int jj = 0; jj < 7; ++jj) {
+            for (int kk = 0; kk < 9; ++kk) {
+                expected[ii * 7 + jj] += a[ii * 9 + kk] * b[kk * 7 + jj];
+            }
+        }
+    }
+    kernel(a.data(), b.data(), y.data());
+    expect_near(y, expected);
+}
+
+namespace {
+
+/// `for i < 5, j < 7, k < 9: y[i, j] (+/-)= [alpha *] a[i, k] * b[k, j]`, with alpha read from `alpha` if @p scaled
+/// and the product subtracted if @p subtract; lifts it into a MatMul and loads it.
+using ScaledKernel = void (*)(double*, double*, double*, double);
+ScaledKernel lift_scaled(builder::StructuredSDFGBuilder& builder, bool scaled, bool subtract) {
+    add_pointers(builder);
+    types::Scalar element(types::PrimitiveType::Double);
+    builder.add_container("alpha", element, true);
+    builder.add_container("p", element);
+    auto* scope = &builder.subject().root();
+    for (auto [name, bound] : {std::pair{"i", 5}, {"j", 7}, {"k", 9}}) {
+        builder.add_container(name, types::Scalar(types::PrimitiveType::Int64));
+        auto var = symbolic::symbol(name);
+        scope = &builder
+                     .add_for(
+                         *scope,
+                         var,
+                         symbolic::Lt(var, symbolic::integer(bound)),
+                         symbolic::zero(),
+                         symbolic::add(var, symbolic::one())
+                     )
+                     .root();
+    }
+    auto i = symbolic::symbol("i"), j = symbolic::symbol("j"), k = symbolic::symbol("k");
+    auto at = [](const symbolic::Symbol& row, int width, const symbolic::Symbol& column) {
+        return symbolic::add(symbolic::mul(row, symbolic::integer(width)), column);
+    };
+    auto& block = builder.add_block(*scope);
+    auto& a = builder.add_access(block, "a");
+    auto& b = builder.add_access(block, "b");
+    auto& y_in = builder.add_access(block, "y");
+    auto& y_out = builder.add_access(block, "y");
+    data_flow::AccessNode* product = nullptr;
+    auto& mul = builder.add_tasklet(block, data_flow::TaskletCode::fp_mul, "_out", {"_in1", "_in2"});
+    builder.add_computational_memlet(block, a, mul, "_in1", {at(i, 9, k)});
+    builder.add_computational_memlet(block, b, mul, "_in2", {at(k, 7, j)});
+    product = &builder.add_access(block, "p");
+    builder.add_computational_memlet(block, mul, "_out", *product, {});
+    if (scaled) {
+        builder.add_container("q", element);
+        auto& scale = builder.add_tasklet(block, data_flow::TaskletCode::fp_mul, "_out", {"_in1", "_in2"});
+        builder.add_computational_memlet(block, builder.add_access(block, "alpha"), scale, "_in1", {});
+        builder.add_computational_memlet(block, *product, scale, "_in2", {});
+        product = &builder.add_access(block, "q");
+        builder.add_computational_memlet(block, scale, "_out", *product, {});
+    }
+    auto code = subtract ? data_flow::TaskletCode::fp_sub : data_flow::TaskletCode::fp_add;
+    auto& sum = builder.add_tasklet(block, code, "_out", {"_in1", "_in2"});
+    builder.add_computational_memlet(block, y_in, sum, "_in1", {at(i, 7, j)});
+    builder.add_computational_memlet(block, *product, sum, "_in2", {});
+    builder.add_computational_memlet(block, sum, "_out", y_out, {at(i, 7, j)});
+
+    einsum::EinsumDetection detection;
+    EXPECT_EQ(detection.run(builder.subject().root()), 1);
+    if (detection.einsums().size() != 1) {
+        return nullptr;
+    }
+    auto& cluster = *detection.einsums().at(0);
+    einsum::Einsum2MatMul::MatMulAnalysis analysis;
+    EXPECT_TRUE(einsum::Einsum2MatMul().analyze(cluster, analysis)) << cluster.toStr();
+    EXPECT_EQ(analysis.factors.size(), (scaled ? 1u : 0u) + (subtract ? 1u : 0u));
+    EXPECT_TRUE(einsum::replace_einsum_cluster(builder, cluster, einsum::Einsum2MatMul()).applied);
+    EXPECT_TRUE(find_matmul(builder.subject().root()));
+    return reinterpret_cast<ScaledKernel>(test::compile_and_load(builder));
+}
+
+void check_scaled(ScaledKernel kernel, double alpha, double sign, unsigned seed) {
+    ASSERT_TRUE(kernel);
+    auto a = random_values(5 * 9, seed), b = random_values(9 * 7, seed + 1), y = random_values(5 * 7, seed + 2);
+    auto expected = y;
+    for (int ii = 0; ii < 5; ++ii) {
+        for (int jj = 0; jj < 7; ++jj) {
+            for (int kk = 0; kk < 9; ++kk) {
+                expected[ii * 7 + jj] += sign * alpha * a[ii * 9 + kk] * b[kk * 7 + jj];
+            }
+        }
+    }
+    kernel(a.data(), b.data(), y.data(), alpha);
+    expect_near(y, expected);
+}
+
+} // namespace
+
+TEST(Einsum2MatMulTest, ScaledContractionScalesTheProduct) {
+    builder::StructuredSDFGBuilder builder("einsum_scaled", FunctionType_CPU);
+    check_scaled(lift_scaled(builder, true, false), 1.5, 1.0, 20);
+}
+
+TEST(Einsum2MatMulTest, SubtractedContractionNegatesTheProduct) {
+    builder::StructuredSDFGBuilder builder("einsum_subtracted", FunctionType_CPU);
+    check_scaled(lift_scaled(builder, false, true), 1.0, -1.0, 30);
+}
+
+TEST(Einsum2MatMulTest, ScaledAndSubtractedContraction) {
+    builder::StructuredSDFGBuilder builder("einsum_scaled_subtracted", FunctionType_CPU);
+    check_scaled(lift_scaled(builder, true, true), 0.75, -1.0, 40);
 }

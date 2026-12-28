@@ -51,15 +51,17 @@ def test_cluster_detection_preserves_scaled_gemm_accumulation(precision):
     sdfg = accumulate.to_sdfg(1.5, a, b, out)
     sdfg.einsum()
     sdfg.validate()
-    assert "GEMM" in list(_library_codes(json.loads(sdfg.to_json())))
+    # The product goes into a buffer, which alpha scales into out after.
+    codes = [
+        c for c in _library_codes(json.loads(sdfg.to_json())) if isinstance(c, str)
+    ]
+    assert codes == ["Malloc", "ml::MatMul", "Free"]
     sdfg.einsum()
     sdfg.validate()
-    assert list(_library_codes(json.loads(sdfg.to_json()))) == ["GEMM"]
-    if precision != "native":
-        # Emulations need constant coefficients; a precision that cannot apply fails rather than staying native.
-        with pytest.raises(RuntimeError, match="alpha and beta must be constants"):
-            accumulate(1.5, a, b, out)
-        return
+    assert [
+        c for c in _library_codes(json.loads(sdfg.to_json())) if isinstance(c, str)
+    ] == codes
+    # alpha scales outside the contraction, so emulations apply to the MatMul as to any other.
     accumulate(1.5, a, b, out)
     np.testing.assert_allclose(out, 2.5 + 1.5 * (a @ b))
 
