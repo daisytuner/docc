@@ -477,10 +477,10 @@ symbolic::Expression PoolingNode::flop() const {
 
 data_flow::PointerAccessType PoolingNode::pointer_access_type(int input_idx) const {
     if (input_idx == 0) {
-        return write_tensor(connected_layout(input_idx));
+        return write_input(input_idx);
     } else if (input_idx == 1) {
         // strides larger than the dilated kernel skip input elements
-        return read_input(input_idx, false);
+        return read_input(input_idx, SymEngine::null, false);
     } else {
         return TensorNode::pointer_access_type(input_idx);
     }

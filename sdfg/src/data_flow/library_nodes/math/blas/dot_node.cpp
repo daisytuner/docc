@@ -188,9 +188,11 @@ std::unique_ptr<data_flow::DataFlowNode> DotNode::
 
 data_flow::PointerAccessType DotNode::pointer_access_type(int input_idx) const {
     if (input_idx == 0) {
-        return data_flow::PointerAccessMeta::create_read_only(symbolic::mul(n_, incx_), true);
+        return data_flow::PointerAccessMeta::
+            create_read_only(data_flow::bytes_of(symbolic::mul(n_, incx_), scalar_primitive()), true);
     } else if (input_idx == 1) {
-        return data_flow::PointerAccessMeta::create_read_only(symbolic::mul(n_, incy_), true);
+        return data_flow::PointerAccessMeta::
+            create_read_only(data_flow::bytes_of(symbolic::mul(n_, incy_), scalar_primitive()), true);
     } else {
         return BLASNode::pointer_access_type(input_idx);
     }

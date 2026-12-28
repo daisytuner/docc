@@ -202,18 +202,22 @@ std::string OzakiMatMulNode::toStr() const {
 
 data_flow::PointerAccessType OzakiMatMulNode::pointer_access_type(int input_idx) const {
     if (input_idx == Y_INPUT_IDX) {
-        return data_flow::PointerAccessMeta::create_full_write_only(layout_y_.total_elements(), true, layout_y_);
+        return data_flow::PointerAccessMeta::
+            create_full_write_only(operand_bytes(input_idx, layout_y_.memory_span()), true, layout_y_);
     }
     if (input_idx == A_INPUT_IDX) {
-        return data_flow::PointerAccessMeta::create_read_only(layout_a_.total_elements(), true, layout_a_);
+        return data_flow::PointerAccessMeta::
+            create_read_only(operand_bytes(input_idx, layout_a_.memory_span()), true, layout_a_);
     }
     detail::Batch batch{this->batch()};
     if (input_idx == SCALES_INPUT_IDX) {
-        return data_flow::PointerAccessMeta::create_read_only(symbolic::mul(batch.count(), n()), true);
+        return data_flow::PointerAccessMeta::
+            create_read_only(operand_bytes(input_idx, symbolic::mul(batch.count(), n())), true);
     }
     if (input_idx >= static_cast<int>(FIRST_SLICE_INPUT_IDX) &&
         input_idx < static_cast<int>(FIRST_SLICE_INPUT_IDX) + slices_) {
-        return data_flow::PointerAccessMeta::create_read_only(symbolic::mul(batch.count(), symbolic::mul(k(), n())), true);
+        return data_flow::PointerAccessMeta::
+            create_read_only(operand_bytes(input_idx, symbolic::mul(batch.count(), symbolic::mul(k(), n()))), true);
     }
     throw std::invalid_argument("OzakiMatMulNode: invalid input index for pointer access type");
 }
@@ -359,15 +363,18 @@ std::string OzakiSliceNode::toStr() const {
 data_flow::PointerAccessType OzakiSliceNode::pointer_access_type(int input_idx) const {
     detail::Batch batch{this->batch()};
     if (input_idx == X_INPUT_IDX) {
-        return data_flow::PointerAccessMeta::create_read_only(layout_x_.total_elements(), true, layout_x_);
+        return data_flow::PointerAccessMeta::
+            create_read_only(operand_bytes(input_idx, layout_x_.memory_span()), true, layout_x_);
     }
     if (input_idx == SCALES_INPUT_IDX) {
-        return data_flow::PointerAccessMeta::create_full_write_only(symbolic::mul(batch.count(), rows()), true);
+        return data_flow::PointerAccessMeta::
+            create_full_write_only(operand_bytes(input_idx, symbolic::mul(batch.count(), rows())), true);
     }
     if (input_idx >= static_cast<int>(FIRST_SLICE_INPUT_IDX) &&
         input_idx < static_cast<int>(FIRST_SLICE_INPUT_IDX) + slices_) {
-        return data_flow::PointerAccessMeta::
-            create_full_write_only(symbolic::mul(batch.count(), symbolic::mul(rows(), columns())), true);
+        return data_flow::PointerAccessMeta::create_full_write_only(
+            operand_bytes(input_idx, symbolic::mul(batch.count(), symbolic::mul(rows(), columns()))), true
+        );
     }
     throw std::invalid_argument("OzakiSliceNode: invalid input index for pointer access type");
 }

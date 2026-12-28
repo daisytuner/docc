@@ -145,42 +145,46 @@ void TensorNode::validate_shape_matches(
     }
 }
 
-const data_flow::Memlet* TensorNode::connected_edge(int input_idx) const {
-    if (input_idx < 0 || input_idx >= static_cast<int>(inputs_.size())) {
-        return nullptr;
-    }
-    return get_parent().in_edge_for_connector(*this, inputs_.at(input_idx));
-}
-
-std::optional<TensorLayout> TensorNode::connected_layout(int input_idx) const {
-    if (auto* edge = connected_edge(input_idx)) {
-        if (auto* tensor = dynamic_cast<const types::Tensor*>(&edge->base_type())) {
-            return tensor->layout();
+data_flow::PointerAccessType TensorNode::read_input(
+    int input_idx, const symbolic::Expression& num_elements, bool every_element_read
+) const {
+    if (input_idx >= 0 && input_idx < static_cast<int>(inputs_.size())) {
+        auto* edge = get_parent().in_edge_for_connector(*this, inputs_.at(input_idx));
+        if (edge && edge->base_type().type_id() == types::TypeID::Scalar) {
+            return data_flow::PointerAccessMeta::
+                create_read_only(operand_bytes(input_idx, symbolic::one()), true, std::nullopt, true);
         }
     }
-    return std::nullopt;
+    return data_flow::PointerAccessMeta::
+        create_read_only(operand_bytes(input_idx, num_elements), true, std::nullopt, every_element_read);
 }
 
-data_flow::PointerAccessType TensorNode::read_scalar() {
-    return data_flow::PointerAccessMeta::create_read_only(symbolic::one(), true, std::nullopt, true);
+data_flow::PointerAccessType TensorNode::write_input(int input_idx, const symbolic::Expression& num_elements) const {
+    return data_flow::PointerAccessMeta::create_full_write_only(operand_bytes(input_idx, num_elements), true);
 }
 
-data_flow::PointerAccessType TensorNode::read_tensor(std::optional<TensorLayout> layout, bool every_element_read) {
-    // The layout carries the accessed elements; without one the extent is unknown (null size, no pattern).
-    return data_flow::PointerAccessMeta::create_read_only(SymEngine::null, true, std::move(layout), every_element_read);
+data_flow::PointerAccessType TensorNode::read_input(
+    int input_idx, const TensorLayout& layout, bool every_element_read
+) const {
+    return data_flow::PointerAccessMeta::create_read_only(
+        operand_bytes(input_idx, layout.memory_span()),
+        true,
+        std::nullopt,
+        every_element_read && layout.has_linear_accesses_no_padding()
+    );
 }
 
-data_flow::PointerAccessType TensorNode::write_tensor(std::optional<TensorLayout> layout) {
-    return data_flow::PointerAccessMeta::create_full_write_only(SymEngine::null, true, std::move(layout));
-}
-
-data_flow::PointerAccessType TensorNode::read_input(int input_idx, bool every_element_read) const {
-    if (auto* edge = connected_edge(input_idx)) {
-        if (edge->base_type().type_id() == types::TypeID::Scalar) {
-            return read_scalar();
-        }
+data_flow::PointerAccessType TensorNode::write_input(int input_idx, const TensorLayout& layout) const {
+    auto bytes = operand_bytes(input_idx, layout.memory_span());
+    if (layout.has_linear_accesses_no_padding()) {
+        return data_flow::PointerAccessMeta::create_full_write_only(bytes, true);
     }
-    return read_tensor(connected_layout(input_idx), every_element_read);
+    // Strided or offset: the span bounds the writes, but not every byte in it is overwritten.
+    return data_flow::PointerAccessMeta::create_generic(
+        data_flow::NoAccessPattern::instance(),
+        bytes.is_null() ? nullptr : data_flow::ConvexAccessPattern::create(bytes, false),
+        true
+    );
 }
 
 } // namespace tensor

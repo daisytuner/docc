@@ -78,7 +78,7 @@ std::unique_ptr<data_flow::DataFlowNode> GpuMmaFragmentLoadNode::
 data_flow::PointerAccessType GpuMmaFragmentLoadNode::pointer_access_type(int input_idx) const {
     if (input_idx == FRAG_INPUT_IDX) {
         return data_flow::PointerAccessMeta::
-            create_full_write_only(SymEngine::mul(block_size_.get_shape(fragment_type_)), true);
+            create_full_write_only(operand_bytes(input_idx, SymEngine::mul(block_size_.get_shape(fragment_type_))), true);
     } else if (input_idx == PTR_INPUT_IDX) {
         auto t_layout = layout_.to_tensor_layout(block_size_, fragment_type_);
         // without a tensor layout the extent is unknown (null size)

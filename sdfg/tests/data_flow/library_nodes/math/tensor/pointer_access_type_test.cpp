@@ -38,21 +38,16 @@ using math::tensor::TensorLayout;
 
 namespace {
 
-// Asserts that no expression of the pattern refers to the __daisy_nullptr placeholder symbol.
-void expect_no_nullptr_symbol(const data_flow::MemoryAccessPatternType& pattern) {
-    if (auto* convex = dynamic_cast<const data_flow::ConvexAccessPattern*>(pattern.get())) {
-        ASSERT_FALSE(convex->size().is_null());
-        EXPECT_FALSE(symbolic::uses(convex->size(), symbolic::__nullptr__()));
-    }
-    if (auto* layout = pattern->layout()) {
-        for (auto& e : layout->shape()) {
-            EXPECT_FALSE(symbolic::uses(e, symbolic::__nullptr__()));
-        }
-        for (auto& e : layout->strides()) {
-            EXPECT_FALSE(symbolic::uses(e, symbolic::__nullptr__()));
-        }
-        EXPECT_FALSE(symbolic::uses(layout->offset(), symbolic::__nullptr__()));
-    }
+// A flat span of `bytes` bytes, without layout.
+void expect_convex(const data_flow::MemoryAccessPatternType& pattern, int64_t bytes, bool every_element) {
+    ASSERT_NE(pattern, nullptr);
+    auto* convex = dynamic_cast<const data_flow::ConvexAccessPattern*>(pattern.get());
+    ASSERT_NE(convex, nullptr);
+    ASSERT_FALSE(convex->size().is_null());
+    EXPECT_TRUE(symbolic::eq(convex->size(), symbolic::integer(bytes)))
+        << "got " << convex->size()->__str__() << " bytes, expected " << bytes;
+    EXPECT_EQ(pattern->every_element_accessed(), every_element);
+    EXPECT_EQ(pattern->layout(), nullptr);
 }
 
 void expect_layout_pattern(
@@ -63,63 +58,93 @@ void expect_layout_pattern(
     ASSERT_NE(pattern->layout(), nullptr);
     EXPECT_EQ(*pattern->layout(), expected) << "got " << *pattern->layout() << ", expected " << expected;
     EXPECT_EQ(pattern->every_element_accessed(), every_element);
-    expect_no_nullptr_symbol(pattern);
 }
 
-// Fully (densely) writes exactly the elements described by `expected`.
-void expect_write(const data_flow::LibraryNode& node, int idx, const TensorLayout& expected) {
-    SCOPED_TRACE("write operand " + std::to_string(idx));
+// Only writes, never reads, the operand. The returned meta owns the patterns, so it must outlive them.
+data_flow::PointerAccessType
+expect_write_meta(const data_flow::LibraryNode& node, int idx, bool no_capture = true) {
     auto meta = node.pointer_access_type(idx);
-    ASSERT_NE(meta, nullptr);
-    EXPECT_TRUE(meta->no_capture());
+    EXPECT_NE(meta, nullptr);
+    if (!meta) {
+        return nullptr;
+    }
+    EXPECT_EQ(meta->no_capture(), no_capture);
     EXPECT_FALSE(meta->may_contain_reads());
     EXPECT_TRUE(meta->may_contain_writes());
     EXPECT_FALSE(meta->invalidated_after());
     // Not reading is a known, empty pattern; nullptr would mean "unknown".
     auto read_pattern = meta->access_read_pattern();
-    ASSERT_NE(read_pattern, nullptr);
-    EXPECT_TRUE(read_pattern->empty());
+    EXPECT_NE(read_pattern, nullptr);
+    if (read_pattern) {
+        EXPECT_TRUE(read_pattern->empty());
+    }
+    return meta;
+}
+
+// Only reads the operand. The returned meta owns the patterns, so it must outlive them.
+data_flow::PointerAccessType
+expect_read_meta(const data_flow::LibraryNode& node, int idx, bool no_capture = true) {
+    auto meta = node.pointer_access_type(idx);
+    EXPECT_NE(meta, nullptr);
+    if (!meta) {
+        return nullptr;
+    }
+    EXPECT_EQ(meta->no_capture(), no_capture);
+    EXPECT_TRUE(meta->may_contain_reads());
+    EXPECT_FALSE(meta->may_contain_writes());
+    EXPECT_FALSE(meta->invalidated_after());
+    return meta;
+}
+
+// Writes within a span of `bytes` bytes; every byte of it if `every_element`.
+void expect_write(const data_flow::LibraryNode& node, int idx, int64_t bytes, bool every_element = true) {
+    SCOPED_TRACE("write operand " + std::to_string(idx));
+    auto meta = expect_write_meta(node, idx);
+    ASSERT_NE(meta, nullptr);
+    expect_convex(meta->access_write_pattern(), bytes, every_element);
+}
+
+// Writes the operand, but the written extent is unknown.
+void expect_unknown_write(const data_flow::LibraryNode& node, int idx) {
+    SCOPED_TRACE("unknown write operand " + std::to_string(idx));
+    auto meta = expect_write_meta(node, idx);
+    ASSERT_NE(meta, nullptr);
+    EXPECT_EQ(meta->access_write_pattern(), nullptr);
+}
+
+// Reads within a span of `bytes` bytes; every byte of it if `every_element`.
+void expect_read(const data_flow::LibraryNode& node, int idx, int64_t bytes, bool every_element = true) {
+    SCOPED_TRACE("read operand " + std::to_string(idx));
+    auto meta = expect_read_meta(node, idx);
+    ASSERT_NE(meta, nullptr);
+    expect_convex(meta->access_read_pattern(), bytes, every_element);
+}
+
+// Reads exactly one float.
+void expect_scalar_read(const data_flow::LibraryNode& node, int idx) { expect_read(node, idx, 4); }
+
+// Reads the operand, but the read extent is unknown.
+void expect_unknown_read(const data_flow::LibraryNode& node, int idx) {
+    SCOPED_TRACE("unknown read operand " + std::to_string(idx));
+    auto meta = expect_read_meta(node, idx);
+    ASSERT_NE(meta, nullptr);
+    EXPECT_EQ(meta->access_read_pattern(), nullptr);
+}
+
+// Writes the elements of `expected`, as described by the layout (in elements).
+void expect_layout_write(const data_flow::LibraryNode& node, int idx, const TensorLayout& expected, bool no_capture) {
+    SCOPED_TRACE("layout write operand " + std::to_string(idx));
+    auto meta = expect_write_meta(node, idx, no_capture);
+    ASSERT_NE(meta, nullptr);
     expect_layout_pattern(meta->access_write_pattern(), expected, true);
 }
 
-// Reads (some or all of) the elements described by `expected`.
-void expect_read(const data_flow::LibraryNode& node, int idx, const TensorLayout& expected, bool every_element = true) {
-    SCOPED_TRACE("read operand " + std::to_string(idx));
-    auto meta = node.pointer_access_type(idx);
+// Reads (some of) the elements of `expected`, as described by the layout (in elements).
+void expect_layout_read(const data_flow::LibraryNode& node, int idx, const TensorLayout& expected, bool no_capture) {
+    SCOPED_TRACE("layout read operand " + std::to_string(idx));
+    auto meta = expect_read_meta(node, idx, no_capture);
     ASSERT_NE(meta, nullptr);
-    EXPECT_TRUE(meta->no_capture());
-    EXPECT_TRUE(meta->may_contain_reads());
-    EXPECT_FALSE(meta->may_contain_writes());
-    EXPECT_FALSE(meta->invalidated_after());
-    expect_layout_pattern(meta->access_read_pattern(), expected, every_element);
-}
-
-// Reads exactly one scalar value.
-void expect_scalar_read(const data_flow::LibraryNode& node, int idx) {
-    SCOPED_TRACE("scalar operand " + std::to_string(idx));
-    auto meta = node.pointer_access_type(idx);
-    ASSERT_NE(meta, nullptr);
-    EXPECT_TRUE(meta->no_capture());
-    EXPECT_TRUE(meta->may_contain_reads());
-    EXPECT_FALSE(meta->may_contain_writes());
-    EXPECT_FALSE(meta->invalidated_after());
-    auto pattern = meta->access_read_pattern();
-    ASSERT_NE(pattern, nullptr);
-    auto* convex = dynamic_cast<const data_flow::ConvexAccessPattern*>(pattern.get());
-    ASSERT_NE(convex, nullptr);
-    EXPECT_TRUE(symbolic::eq(convex->size(), symbolic::one()));
-    EXPECT_TRUE(pattern->every_element_accessed());
-    EXPECT_EQ(pattern->layout(), nullptr);
-}
-
-// Reads a tensor operand whose extent is unknown because no tensor-typed memlet is connected.
-void expect_unknown_read(const data_flow::LibraryNode& node, int idx) {
-    SCOPED_TRACE("unknown read operand " + std::to_string(idx));
-    auto meta = node.pointer_access_type(idx);
-    ASSERT_NE(meta, nullptr);
-    EXPECT_TRUE(meta->may_contain_reads());
-    EXPECT_FALSE(meta->may_contain_writes());
-    EXPECT_EQ(meta->access_read_pattern(), nullptr);
+    expect_layout_pattern(meta->access_read_pattern(), expected, false);
 }
 
 void expect_out_of_range(const data_flow::LibraryNode& node) {
@@ -145,8 +170,26 @@ struct Fixture {
         builder.add_computational_memlet(block, access, node, node.inputs().at(idx), {}, type);
     }
 
+    // Connects a tensor-typed memlet. Its layout must not influence the pointer access type.
     void connect(data_flow::LibraryNode& node, int idx, const TensorLayout& layout) {
         connect(node, idx, types::Tensor(elem, layout));
+    }
+
+    // Connects a plain pointer memlet to elements of the given type.
+    void connect_ptr(
+        data_flow::LibraryNode& node, int idx, types::PrimitiveType element_type = types::PrimitiveType::Float
+    ) {
+        std::string name = "c" + std::to_string(counter++);
+        types::Pointer type{types::Scalar(element_type)};
+        builder.add_container(name, type, true);
+        auto& access = builder.add_access(block, name);
+        builder.add_computational_memlet(block, access, node, node.inputs().at(idx), {}, type);
+    }
+
+    void connect_all_ptr(data_flow::LibraryNode& node) {
+        for (int i = 0; i < static_cast<int>(node.inputs().size()); i++) {
+            connect_ptr(node, i);
+        }
     }
 };
 
@@ -164,6 +207,33 @@ TEST(TensorPointerAccessTypeTest, Helpers_LayoutSpanAndSize) {
     auto layout = strided_2d();
     EXPECT_TRUE(symbolic::eq(layout.total_elements(), symbolic::integer(24)));
     EXPECT_TRUE(symbolic::eq(layout.memory_span(), symbolic::integer(3 + 3 * 10 + 5 + 1)));
+
+    // Sizes of access patterns are in bytes; unknown element counts or sizes stay unknown.
+    EXPECT_TRUE(symbolic::eq(
+        data_flow::bytes_of(layout.memory_span(), types::PrimitiveType::Double), symbolic::integer(39 * 8)
+    ));
+    EXPECT_TRUE(data_flow::bytes_of(SymEngine::null, types::PrimitiveType::Float).is_null());
+    EXPECT_TRUE(data_flow::bytes_of(symbolic::integer(3), SymEngine::null).is_null());
+}
+
+TEST(TensorPointerAccessTypeTest, OperandBytes_FromMemletElementType) {
+    Fixture f;
+    std::vector<symbolic::Expression> shape = {symbolic::integer(4)};
+    auto& node = f.builder.add_library_node<math::tensor::AddNode>(f.block, DebugInfo(), shape);
+    auto n = symbolic::integer(5);
+
+    // unconnected: the element size is unknown
+    EXPECT_TRUE(node.operand_bytes(0, n).is_null());
+    f.connect_ptr(node, 0, types::PrimitiveType::Double);
+    f.connect(node, 1, TensorLayout(shape));
+    f.connect(node, 2, types::Pointer());
+    EXPECT_TRUE(symbolic::eq(node.operand_bytes(0, n), symbolic::integer(40)));
+    // a tensor-typed memlet contributes only its element type
+    EXPECT_TRUE(symbolic::eq(node.operand_bytes(1, n), symbolic::integer(20)));
+    // opaque pointers have no element size
+    EXPECT_TRUE(node.operand_bytes(2, n).is_null());
+    EXPECT_TRUE(node.operand_bytes(0, SymEngine::null).is_null());
+    EXPECT_TRUE(node.operand_bytes(3, n).is_null());
 }
 
 TEST(TensorPointerAccessTypeTest, ElementWise_Add_TensorAndScalarInputs) {
@@ -172,14 +242,15 @@ TEST(TensorPointerAccessTypeTest, ElementWise_Add_TensorAndScalarInputs) {
     auto& node = f.builder.add_library_node<math::tensor::AddNode>(f.block, DebugInfo(), shape);
     ASSERT_EQ(node.inputs().size(), 3);
 
+    // The tensor types of the memlets are not used, so the extents of the tensor operands are unknown.
     auto y = strided_2d();
     TensorLayout a(shape);
     f.connect(node, 0, y);
     f.connect(node, 1, a);
     f.connect(node, 2, f.elem);
 
-    expect_write(node, 0, y);
-    expect_read(node, 1, a);
+    expect_unknown_write(node, 0);
+    expect_unknown_read(node, 1);
     expect_scalar_read(node, 2);
     expect_out_of_range(node);
 }
@@ -190,10 +261,7 @@ TEST(TensorPointerAccessTypeTest, ElementWise_Unconnected) {
     auto& node = f.builder.add_library_node<math::tensor::AddNode>(f.block, DebugInfo(), shape);
 
     // The output must never be unknown, otherwise analyses would not see the write.
-    auto y = node.pointer_access_type(0);
-    ASSERT_NE(y, nullptr);
-    EXPECT_TRUE(y->may_contain_writes());
-    EXPECT_FALSE(y->may_contain_reads());
+    expect_unknown_write(node, 0);
     expect_unknown_read(node, 1);
     expect_unknown_read(node, 2);
 }
@@ -204,11 +272,10 @@ TEST(TensorPointerAccessTypeTest, ElementWise_Fill) {
     auto& node = f.builder.add_library_node<math::tensor::FillNode>(f.block, DebugInfo(), shape);
     ASSERT_EQ(node.inputs().size(), 2);
 
-    auto y = strided_2d();
-    f.connect(node, 0, y);
+    f.connect(node, 0, strided_2d());
     f.connect(node, 1, f.elem);
 
-    expect_write(node, 0, y);
+    expect_unknown_write(node, 0);
     expect_scalar_read(node, 1);
     expect_out_of_range(node);
 }
@@ -220,12 +287,11 @@ TEST(TensorPointerAccessTypeTest, Reduce_Sum) {
         f.builder.add_library_node<math::tensor::SumNode>(f.block, DebugInfo(), shape, std::vector<int64_t>{1}, false);
 
     TensorLayout y({symbolic::integer(4)}, {symbolic::integer(2)}, symbolic::integer(1));
-    auto x = strided_2d();
     f.connect(node, math::tensor::ReduceNode::RESULT_PTR_IDX, y);
-    f.connect(node, math::tensor::ReduceNode::X_INPUT_IDX, x);
+    f.connect(node, math::tensor::ReduceNode::X_INPUT_IDX, strided_2d());
 
-    expect_write(node, math::tensor::ReduceNode::RESULT_PTR_IDX, y);
-    expect_read(node, math::tensor::ReduceNode::X_INPUT_IDX, x);
+    expect_unknown_write(node, math::tensor::ReduceNode::RESULT_PTR_IDX);
+    expect_unknown_read(node, math::tensor::ReduceNode::X_INPUT_IDX);
     expect_out_of_range(node);
 }
 
@@ -234,10 +300,12 @@ TEST(TensorPointerAccessTypeTest, Arange) {
     std::vector<symbolic::Expression> shape = {symbolic::integer(8)};
     auto& node = f.builder.add_library_node<math::tensor::ArangeNode>(f.block, DebugInfo(), shape);
 
-    TensorLayout y(shape, {symbolic::integer(2)});
-    f.connect(node, math::tensor::ArangeNode::RESULT_PTR_IDX, y);
+    f.connect(node, math::tensor::ArangeNode::RESULT_PTR_IDX, TensorLayout(shape, {symbolic::integer(2)}));
+    f.connect(node, math::tensor::ArangeNode::START_IDX, f.elem);
+    f.connect(node, math::tensor::ArangeNode::END_IDX, f.elem);
+    f.connect(node, math::tensor::ArangeNode::STEP_IDX, f.elem);
 
-    expect_write(node, math::tensor::ArangeNode::RESULT_PTR_IDX, y);
+    expect_unknown_write(node, math::tensor::ArangeNode::RESULT_PTR_IDX);
     expect_scalar_read(node, math::tensor::ArangeNode::START_IDX);
     expect_scalar_read(node, math::tensor::ArangeNode::END_IDX);
     expect_scalar_read(node, math::tensor::ArangeNode::STEP_IDX);
@@ -250,13 +318,11 @@ TEST(TensorPointerAccessTypeTest, Broadcast) {
     std::vector<symbolic::Expression> out_shape = {symbolic::integer(4), symbolic::integer(6)};
     auto& node = f.builder.add_library_node<math::tensor::BroadcastNode>(f.block, DebugInfo(), in_shape, out_shape);
 
-    auto y = strided_2d();
-    TensorLayout x(in_shape);
-    f.connect(node, math::tensor::BroadcastNode::RESULT_PTR_IDX, y);
-    f.connect(node, math::tensor::BroadcastNode::X_INPUT_IDX, x);
+    f.connect(node, math::tensor::BroadcastNode::RESULT_PTR_IDX, strided_2d());
+    f.connect(node, math::tensor::BroadcastNode::X_INPUT_IDX, TensorLayout(in_shape));
 
-    expect_write(node, math::tensor::BroadcastNode::RESULT_PTR_IDX, y);
-    expect_read(node, math::tensor::BroadcastNode::X_INPUT_IDX, x);
+    expect_unknown_write(node, math::tensor::BroadcastNode::RESULT_PTR_IDX);
+    expect_unknown_read(node, math::tensor::BroadcastNode::X_INPUT_IDX);
     expect_out_of_range(node);
 }
 
@@ -266,13 +332,13 @@ TEST(TensorPointerAccessTypeTest, Clamp) {
     auto& node = f.builder.add_library_node<math::tensor::ClampNode>(f.block, DebugInfo(), shape, true, true);
     ASSERT_EQ(node.inputs().size(), 4);
 
-    auto y = strided_2d();
-    TensorLayout x(shape);
-    f.connect(node, math::tensor::ClampNode::Y_INPUT_IDX, y);
-    f.connect(node, math::tensor::ClampNode::X_INPUT_IDX, x);
+    f.connect(node, math::tensor::ClampNode::Y_INPUT_IDX, strided_2d());
+    f.connect(node, math::tensor::ClampNode::X_INPUT_IDX, TensorLayout(shape));
+    f.connect(node, 2, f.elem);
+    f.connect(node, 3, f.elem);
 
-    expect_write(node, math::tensor::ClampNode::Y_INPUT_IDX, y);
-    expect_read(node, math::tensor::ClampNode::X_INPUT_IDX, x);
+    expect_unknown_write(node, math::tensor::ClampNode::Y_INPUT_IDX);
+    expect_unknown_read(node, math::tensor::ClampNode::X_INPUT_IDX);
     expect_scalar_read(node, 2);
     expect_scalar_read(node, 3);
     expect_out_of_range(node);
@@ -283,13 +349,14 @@ TEST(TensorPointerAccessTypeTest, Elu) {
     std::vector<symbolic::Expression> shape = {symbolic::integer(4), symbolic::integer(6)};
     auto& node = f.builder.add_library_node<math::tensor::EluNode>(f.block, DebugInfo(), shape);
 
-    auto y = strided_2d();
-    TensorLayout x(shape);
-    f.connect(node, math::tensor::EluNode::Y_INPUT_IDX, y);
-    f.connect(node, math::tensor::EluNode::X_INPUT_IDX, x);
+    f.connect(node, math::tensor::EluNode::Y_INPUT_IDX, strided_2d());
+    f.connect(node, math::tensor::EluNode::X_INPUT_IDX, TensorLayout(shape));
+    f.connect(node, math::tensor::EluNode::ALPHA_INPUT_IDX, f.elem);
+    f.connect(node, math::tensor::EluNode::SCALE_INPUT_IDX, f.elem);
+    f.connect(node, math::tensor::EluNode::INPUT_SCALE_INPUT_IDX, f.elem);
 
-    expect_write(node, math::tensor::EluNode::Y_INPUT_IDX, y);
-    expect_read(node, math::tensor::EluNode::X_INPUT_IDX, x);
+    expect_unknown_write(node, math::tensor::EluNode::Y_INPUT_IDX);
+    expect_unknown_read(node, math::tensor::EluNode::X_INPUT_IDX);
     expect_scalar_read(node, math::tensor::EluNode::ALPHA_INPUT_IDX);
     expect_scalar_read(node, math::tensor::EluNode::SCALE_INPUT_IDX);
     expect_scalar_read(node, math::tensor::EluNode::INPUT_SCALE_INPUT_IDX);
@@ -301,13 +368,12 @@ TEST(TensorPointerAccessTypeTest, LeakyReLU) {
     std::vector<symbolic::Expression> shape = {symbolic::integer(4), symbolic::integer(6)};
     auto& node = f.builder.add_library_node<math::tensor::LeakyReLUNode>(f.block, DebugInfo(), shape);
 
-    auto y = strided_2d();
-    TensorLayout x(shape);
-    f.connect(node, math::tensor::LeakyReLUNode::Y_INPUT_IDX, y);
-    f.connect(node, math::tensor::LeakyReLUNode::X_INPUT_IDX, x);
+    f.connect(node, math::tensor::LeakyReLUNode::Y_INPUT_IDX, strided_2d());
+    f.connect(node, math::tensor::LeakyReLUNode::X_INPUT_IDX, TensorLayout(shape));
+    f.connect(node, math::tensor::LeakyReLUNode::ALPHA_INPUT_IDX, f.elem);
 
-    expect_write(node, math::tensor::LeakyReLUNode::Y_INPUT_IDX, y);
-    expect_read(node, math::tensor::LeakyReLUNode::X_INPUT_IDX, x);
+    expect_unknown_write(node, math::tensor::LeakyReLUNode::Y_INPUT_IDX);
+    expect_unknown_read(node, math::tensor::LeakyReLUNode::X_INPUT_IDX);
     expect_scalar_read(node, math::tensor::LeakyReLUNode::ALPHA_INPUT_IDX);
     expect_out_of_range(node);
 }
@@ -341,12 +407,11 @@ TEST(TensorPointerAccessTypeTest, Conv_WithAndWithoutBias) {
             f.connect(node, math::tensor::ConvNode::B_INPUT_IDX, b);
         }
 
-        expect_write(node, math::tensor::ConvNode::Y_INPUT_IDX, y);
-        // Strided windows may skip input elements.
-        expect_read(node, math::tensor::ConvNode::X_INPUT_IDX, x, false);
-        expect_read(node, math::tensor::ConvNode::W_INPUT_IDX, w);
+        expect_unknown_write(node, math::tensor::ConvNode::Y_INPUT_IDX);
+        expect_unknown_read(node, math::tensor::ConvNode::X_INPUT_IDX);
+        expect_unknown_read(node, math::tensor::ConvNode::W_INPUT_IDX);
         if (with_bias) {
-            expect_read(node, math::tensor::ConvNode::B_INPUT_IDX, b);
+            expect_unknown_read(node, math::tensor::ConvNode::B_INPUT_IDX);
         } else {
             EXPECT_EQ(node.pointer_access_type(math::tensor::ConvNode::B_INPUT_IDX), nullptr);
         }
@@ -371,8 +436,8 @@ TEST(TensorPointerAccessTypeTest, Pooling) {
     f.connect(node, 0, y);
     f.connect(node, 1, x);
 
-    expect_write(node, 0, y);
-    expect_read(node, 1, x, false);
+    expect_unknown_write(node, 0);
+    expect_unknown_read(node, 1);
     expect_out_of_range(node);
 }
 
@@ -393,8 +458,8 @@ TEST(TensorPointerAccessTypeTest, Upsample) {
     f.connect(node, math::tensor::UpsampleBilinear2DNode::Y_OUTPUT_IDX, y);
     f.connect(node, math::tensor::UpsampleBilinear2DNode::X_INPUT_IDX, x);
 
-    expect_write(node, math::tensor::UpsampleBilinear2DNode::Y_OUTPUT_IDX, y);
-    expect_read(node, math::tensor::UpsampleBilinear2DNode::X_INPUT_IDX, x, false);
+    expect_unknown_write(node, math::tensor::UpsampleBilinear2DNode::Y_OUTPUT_IDX);
+    expect_unknown_read(node, math::tensor::UpsampleBilinear2DNode::X_INPUT_IDX);
     expect_out_of_range(node);
 }
 
@@ -412,10 +477,9 @@ TEST(TensorPointerAccessTypeTest, Embedding) {
     f.connect(node, math::tensor::EmbeddingNode::W_INPUT_IDX, w);
     f.connect(node, math::tensor::EmbeddingNode::INDEX_IDX, types::Tensor(types::Scalar(types::PrimitiveType::Int64), idx));
 
-    expect_write(node, math::tensor::EmbeddingNode::RESULT_PTR_IDX, y);
-    // Only the selected rows of the weight are read.
-    expect_read(node, math::tensor::EmbeddingNode::W_INPUT_IDX, w, false);
-    expect_read(node, math::tensor::EmbeddingNode::INDEX_IDX, idx);
+    expect_unknown_write(node, math::tensor::EmbeddingNode::RESULT_PTR_IDX);
+    expect_unknown_read(node, math::tensor::EmbeddingNode::W_INPUT_IDX);
+    expect_unknown_read(node, math::tensor::EmbeddingNode::INDEX_IDX);
     expect_out_of_range(node);
 }
 
@@ -427,45 +491,40 @@ TEST(TensorPointerAccessTypeTest, BatchNorm) {
     TensorLayout layout({n, c, h, w});
 
     {
-        SCOPED_TRACE("unconnected: falls back to the node layout");
+        SCOPED_TRACE("unconnected: no element size, every extent unknown");
         Fixture f;
         auto& node = f.builder.add_library_node<
             math::tensor::BatchNormNode>(f.block, DebugInfo(), layout, types::PrimitiveType::Float);
-        expect_read(node, 0, layout);
-        for (int i = 1; i <= 4; i++) {
-            expect_read(node, i, TensorLayout({c}));
+        expect_unknown_read(node, 0);
+        for (int i = 1; i <= 5; i++) {
+            expect_unknown_read(node, i);
         }
-        expect_scalar_read(node, 5);
-        expect_write(node, 6, layout);
+        expect_unknown_write(node, 6);
         expect_out_of_range(node);
     }
-    TensorLayout strided(
-        {n, c, h, w},
-        {symbolic::integer(200), symbolic::integer(40), symbolic::integer(10), symbolic::one()},
-        symbolic::integer(7)
-    );
     {
-        SCOPED_TRACE("only Batch connected: B_out falls back to the Batch memlet layout");
+        SCOPED_TRACE("connected: the per-channel parameters are C floats, Batch and B_out stay unknown");
         Fixture f;
         auto& node = f.builder.add_library_node<
             math::tensor::BatchNormNode>(f.block, DebugInfo(), layout, types::PrimitiveType::Float);
+        TensorLayout strided(
+            {n, c, h, w},
+            {symbolic::integer(200), symbolic::integer(40), symbolic::integer(10), symbolic::one()},
+            symbolic::integer(7)
+        );
         f.connect(node, 0, strided);
-        expect_read(node, 0, strided);
-        expect_write(node, 6, strided);
-    }
-    {
-        SCOPED_TRACE("both connected: each operand uses its own memlet layout");
-        Fixture f;
-        auto& node = f.builder.add_library_node<
-            math::tensor::BatchNormNode>(f.block, DebugInfo(), layout, types::PrimitiveType::Float);
-        TensorLayout
-            out({n, c, h, w},
-                {symbolic::integer(60), symbolic::integer(20), symbolic::integer(5), symbolic::one()},
-                symbolic::integer(3));
-        f.connect(node, 0, strided);
-        f.connect(node, 6, out);
-        expect_read(node, 0, strided);
-        expect_write(node, 6, out);
+        for (int i = 1; i <= 4; i++) {
+            f.connect_ptr(node, i);
+        }
+        f.connect(node, 5, f.elem);
+        f.connect(node, 6, strided);
+        expect_unknown_read(node, 0);
+        for (int i = 1; i <= 4; i++) {
+            expect_read(node, i, 3 * 4);
+        }
+        expect_scalar_read(node, 5);
+        expect_unknown_write(node, 6);
+        expect_out_of_range(node);
     }
 }
 
@@ -483,10 +542,16 @@ TEST(TensorPointerAccessTypeTest, LayerNorm) {
         Fixture f;
         auto& node = f.builder.add_library_node<
             math::tensor::LayerNormNode>(f.block, DebugInfo(), symbolic::MultiExpression{d}, y, stats, stats, x);
-        expect_write(node, math::tensor::LayerNormNode::Y_INPUT_IDX, y);
-        expect_write(node, math::tensor::LayerNormNode::MEAN_INPUT_IDX, stats);
-        expect_write(node, math::tensor::LayerNormNode::RSTD_INPUT_IDX, stats);
-        expect_read(node, math::tensor::LayerNormNode::X_INPUT_IDX, x);
+        f.connect_ptr(node, math::tensor::LayerNormNode::Y_INPUT_IDX);
+        f.connect_ptr(node, math::tensor::LayerNormNode::MEAN_INPUT_IDX);
+        f.connect_ptr(node, math::tensor::LayerNormNode::RSTD_INPUT_IDX);
+        f.connect_ptr(node, math::tensor::LayerNormNode::X_INPUT_IDX);
+        f.connect(node, math::tensor::LayerNormNode::EPS_INPUT_IDX, f.elem);
+        // Y is strided and offset: its span is 4 + 16 + 7 + 1 = 28 floats, not all of which are written.
+        expect_write(node, math::tensor::LayerNormNode::Y_INPUT_IDX, 28 * 4, false);
+        expect_write(node, math::tensor::LayerNormNode::MEAN_INPUT_IDX, 2 * 4);
+        expect_write(node, math::tensor::LayerNormNode::RSTD_INPUT_IDX, 2 * 4);
+        expect_read(node, math::tensor::LayerNormNode::X_INPUT_IDX, 16 * 4);
         expect_scalar_read(node, math::tensor::LayerNormNode::EPS_INPUT_IDX);
         EXPECT_EQ(node.pointer_access_type(math::tensor::LayerNormNode::GAMMA_INPUT_IDX), nullptr);
         EXPECT_EQ(node.pointer_access_type(math::tensor::LayerNormNode::BETA_INPUT_IDX), nullptr);
@@ -497,8 +562,10 @@ TEST(TensorPointerAccessTypeTest, LayerNorm) {
         auto& node = f.builder.add_library_node<math::tensor::LayerNormNode>(
             f.block, DebugInfo(), symbolic::MultiExpression{d}, y, stats, stats, x, gamma, beta
         );
-        expect_read(node, math::tensor::LayerNormNode::GAMMA_INPUT_IDX, gamma);
-        expect_read(node, math::tensor::LayerNormNode::BETA_INPUT_IDX, beta);
+        f.connect_all_ptr(node);
+        expect_read(node, math::tensor::LayerNormNode::GAMMA_INPUT_IDX, 8 * 4);
+        // beta has stride 2: a span of 15 floats of which only every other one is read
+        expect_read(node, math::tensor::LayerNormNode::BETA_INPUT_IDX, 15 * 4, false);
         expect_out_of_range(node);
     }
 }
@@ -509,11 +576,27 @@ TEST(TensorPointerAccessTypeTest, ConstPadding) {
     TensorLayout y({symbolic::integer(6)});
     TensorLayout x({symbolic::integer(4)}, {symbolic::integer(3)}, symbolic::integer(2));
     auto& node = f.builder.add_library_node<math::tensor::ConstPaddingNode>(f.block, DebugInfo(), pads, y, x);
+    f.connect_ptr(node, math::tensor::ConstPaddingNode::Y_INPUT_IDX);
+    f.connect_ptr(node, math::tensor::ConstPaddingNode::X_INPUT_IDX);
+    f.connect(node, math::tensor::ConstPaddingNode::VAL_INPUT_IDX, f.elem);
 
-    expect_write(node, math::tensor::ConstPaddingNode::Y_INPUT_IDX, y);
-    expect_read(node, math::tensor::ConstPaddingNode::X_INPUT_IDX, x);
+    expect_write(node, math::tensor::ConstPaddingNode::Y_INPUT_IDX, 6 * 4);
+    expect_read(node, math::tensor::ConstPaddingNode::X_INPUT_IDX, (2 + 3 * 3 + 1) * 4, false);
     expect_scalar_read(node, math::tensor::ConstPaddingNode::VAL_INPUT_IDX);
     expect_out_of_range(node);
+}
+
+TEST(TensorPointerAccessTypeTest, ConstPadding_Unconnected) {
+    Fixture f;
+    symbolic::MultiExpression pads = {symbolic::one(), symbolic::one()};
+    TensorLayout y({symbolic::integer(6)});
+    TensorLayout x({symbolic::integer(4)});
+    auto& node = f.builder.add_library_node<math::tensor::ConstPaddingNode>(f.block, DebugInfo(), pads, y, x);
+
+    // Without a memlet the element size, and hence the number of bytes, is unknown.
+    expect_unknown_write(node, math::tensor::ConstPaddingNode::Y_INPUT_IDX);
+    expect_unknown_read(node, math::tensor::ConstPaddingNode::X_INPUT_IDX);
+    expect_unknown_read(node, math::tensor::ConstPaddingNode::VAL_INPUT_IDX);
 }
 
 TEST(TensorPointerAccessTypeTest, EmbeddingRenorm) {
@@ -523,10 +606,16 @@ TEST(TensorPointerAccessTypeTest, EmbeddingRenorm) {
     TensorLayout indices({symbolic::integer(3)});
     auto& node =
         f.builder.add_library_node<math::tensor::EmbeddingRenormNode>(f.block, DebugInfo(), y, weight, indices);
+    f.connect_ptr(node, math::tensor::EmbeddingRenormNode::Y_INPUT_IDX);
+    f.connect_ptr(node, math::tensor::EmbeddingRenormNode::WEIGHT_INPUT_IDX);
+    f.connect_ptr(node, math::tensor::EmbeddingRenormNode::INDICES_INPUT_IDX, types::PrimitiveType::Int64);
+    f.connect(node, math::tensor::EmbeddingRenormNode::MAX_NORM_INPUT_IDX, f.elem);
+    f.connect(node, math::tensor::EmbeddingRenormNode::NORM_TYPE_INPUT_IDX, f.elem);
 
-    expect_write(node, math::tensor::EmbeddingRenormNode::Y_INPUT_IDX, y);
-    expect_read(node, math::tensor::EmbeddingRenormNode::WEIGHT_INPUT_IDX, weight);
-    expect_read(node, math::tensor::EmbeddingRenormNode::INDICES_INPUT_IDX, indices);
+    expect_write(node, math::tensor::EmbeddingRenormNode::Y_INPUT_IDX, 40 * 4);
+    // rows of 4 floats with a stride of 8: a span of 9 * 8 + 3 + 1 floats
+    expect_read(node, math::tensor::EmbeddingRenormNode::WEIGHT_INPUT_IDX, 76 * 4, false);
+    expect_read(node, math::tensor::EmbeddingRenormNode::INDICES_INPUT_IDX, 3 * 8);
     expect_scalar_read(node, math::tensor::EmbeddingRenormNode::MAX_NORM_INPUT_IDX);
     expect_scalar_read(node, math::tensor::EmbeddingRenormNode::NORM_TYPE_INPUT_IDX);
     expect_out_of_range(node);
@@ -542,12 +631,16 @@ TEST(TensorPointerAccessTypeTest, Index) {
     auto& node = f.builder.add_library_node<math::tensor::IndexNode>(
         f.block, DebugInfo(), std::vector<long long>{1, 2}, y, x, std::vector<TensorLayout>{i1, i2}
     );
+    f.connect_ptr(node, math::tensor::IndexNode::Y_INPUT_IDX);
+    f.connect_ptr(node, math::tensor::IndexNode::X_INPUT_IDX);
+    f.connect_ptr(node, math::tensor::IndexNode::INDEX_INPUT_OFFSET, types::PrimitiveType::Int64);
+    f.connect_ptr(node, math::tensor::IndexNode::INDEX_INPUT_OFFSET + 1, types::PrimitiveType::Int64);
 
-    expect_write(node, math::tensor::IndexNode::Y_INPUT_IDX, y);
-    // Only the indexed elements of X are read.
-    expect_read(node, math::tensor::IndexNode::X_INPUT_IDX, x, false);
-    expect_read(node, math::tensor::IndexNode::INDEX_INPUT_OFFSET, i1);
-    expect_read(node, math::tensor::IndexNode::INDEX_INPUT_OFFSET + 1, i2);
+    expect_write(node, math::tensor::IndexNode::Y_INPUT_IDX, 8 * 4);
+    // Only the indexed elements of X are read, within a span of 3 * 32 + 3 * 8 + 3 + 1 floats.
+    expect_read(node, math::tensor::IndexNode::X_INPUT_IDX, 124 * 4, false);
+    expect_read(node, math::tensor::IndexNode::INDEX_INPUT_OFFSET, 2 * 8);
+    expect_read(node, math::tensor::IndexNode::INDEX_INPUT_OFFSET + 1, 1 * 8);
     expect_out_of_range(node);
 }
 
@@ -559,10 +652,10 @@ TEST(TensorPointerAccessTypeTest, MatMul) {
     auto& node = static_cast<
         math::tensor::MatMulNode&>(f.builder.add_library_node<math::tensor::MatMulNode>(f.block, DebugInfo(), a, b));
 
-    // Y is written completely, even though the expansion accumulates into it.
-    expect_write(node, math::tensor::MatMulNode::Y_INPUT_IDX, node.layout_y());
-    expect_read(node, math::tensor::MatMulNode::A_INPUT_IDX, a);
-    expect_read(node, math::tensor::MatMulNode::B_INPUT_IDX, b);
+    // MatMul keeps describing its operands by its own layouts (in elements).
+    expect_layout_write(node, math::tensor::MatMulNode::Y_INPUT_IDX, node.layout_y(), true);
+    expect_layout_read(node, math::tensor::MatMulNode::A_INPUT_IDX, a, true);
+    expect_layout_read(node, math::tensor::MatMulNode::B_INPUT_IDX, b, true);
     expect_out_of_range(node);
 }
 
@@ -572,8 +665,8 @@ TEST(TensorPointerAccessTypeTest, TensorCopy) {
     TensorLayout y({symbolic::integer(4), symbolic::integer(6)});
     auto& node = f.builder.add_library_node<math::tensor::TensorCopyNode>(f.block, DebugInfo(), x, y);
 
-    expect_read(node, math::tensor::TensorCopyNode::X_INPUT_IDX, x);
-    expect_write(node, math::tensor::TensorCopyNode::Y_INPUT_IDX, y);
+    expect_layout_read(node, math::tensor::TensorCopyNode::X_INPUT_IDX, x, false);
+    expect_layout_write(node, math::tensor::TensorCopyNode::Y_INPUT_IDX, y, false);
     expect_out_of_range(node);
 }
 
@@ -585,12 +678,17 @@ TEST(TensorPointerAccessTypeTest, ConditionalCopy) {
     TensorLayout y({symbolic::integer(4), symbolic::integer(6)});
     auto& node =
         f.builder.add_library_node<math::tensor::ConditionalTensorCopyNode>(f.block, DebugInfo(), mask, x1, x2, y);
+    f.connect_ptr(node, math::tensor::ConditionalTensorCopyNode::MASK_INPUT_IDX, types::PrimitiveType::Bool);
+    f.connect_ptr(node, math::tensor::ConditionalTensorCopyNode::X1_INPUT_IDX);
+    f.connect_ptr(node, math::tensor::ConditionalTensorCopyNode::X2_INPUT_IDX);
+    f.connect_ptr(node, math::tensor::ConditionalTensorCopyNode::Y_INPUT_IDX);
 
-    expect_read(node, math::tensor::ConditionalTensorCopyNode::MASK_INPUT_IDX, mask);
+    expect_read(node, math::tensor::ConditionalTensorCopyNode::MASK_INPUT_IDX, 24 * 1);
     // Each element is taken from only one of the two sources.
-    expect_read(node, math::tensor::ConditionalTensorCopyNode::X1_INPUT_IDX, x1, false);
-    expect_read(node, math::tensor::ConditionalTensorCopyNode::X2_INPUT_IDX, x2, false);
-    expect_write(node, math::tensor::ConditionalTensorCopyNode::Y_INPUT_IDX, y);
+    expect_read(node, math::tensor::ConditionalTensorCopyNode::X1_INPUT_IDX, 39 * 4, false);
+    // a broadcast row: 6 floats
+    expect_read(node, math::tensor::ConditionalTensorCopyNode::X2_INPUT_IDX, 6 * 4, false);
+    expect_write(node, math::tensor::ConditionalTensorCopyNode::Y_INPUT_IDX, 24 * 4);
     expect_out_of_range(node);
 }
 
@@ -604,9 +702,10 @@ TEST(TensorPointerAccessTypeTest, Concat) {
         f.block, DebugInfo(), "_y", y, std::vector<std::string>{"_t0", "_t1"}, std::vector<TensorLayout>{t0, t1}, 0
     );
     ASSERT_EQ(node.inputs().size(), 3);
+    f.connect_all_ptr(node);
 
-    expect_read(node, 0, t0);
-    expect_read(node, 1, t1);
-    expect_write(node, 2, y);
+    expect_read(node, 0, 6 * 4);
+    expect_read(node, 1, (1 + 3 * 5 + 2 + 1) * 4, false);
+    expect_write(node, 2, 18 * 4);
     expect_out_of_range(node);
 }

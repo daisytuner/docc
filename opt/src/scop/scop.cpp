@@ -17,6 +17,7 @@
 //===----------------------------------------------------------------------===//
 #include "sdfg/scop/scop.h"
 #include "sdfg/types/tensor.h"
+#include "sdfg/types/utils.h"
 
 #include <algorithm>
 #include <numeric>
@@ -577,10 +578,12 @@ void ScopBuilder::add_footprints(
         }
         return;
     }
+    // Flat spans are in bytes; the relations address the elements the operand points to.
+    auto element_size = types::get_contiguous_element_size(memlet.base_type(), false);
     if (meta->may_contain_reads()) {
         auto pattern = meta->access_read_pattern();
         if (!pattern || !pattern->empty()) {
-            auto relation = footprint(pattern.get(), exact);
+            auto relation = footprint(pattern.get(), exact, element_size);
             bool must = exact && pattern->every_element_accessed();
             add_access(statement, AccessType::READ, relation, data, &memlet, must);
         }
@@ -588,7 +591,7 @@ void ScopBuilder::add_footprints(
     if (meta->may_contain_writes() && !this->failed_) {
         auto pattern = meta->access_write_pattern();
         if (!pattern || !pattern->empty()) {
-            auto relation = footprint(pattern.get(), exact);
+            auto relation = footprint(pattern.get(), exact, element_size);
             bool must = exact && pattern->every_element_accessed();
             add_access(statement, AccessType::WRITE, relation, data, &memlet, must);
         }
@@ -629,9 +632,13 @@ bool ScopBuilder::is_variant(const symbolic::Expression& expr) const {
     });
 }
 
-std::string ScopBuilder::footprint(const data_flow::MemoryAccessPattern* pattern, bool& exact) {
+std::string
+ScopBuilder::footprint(const data_flow::MemoryAccessPattern* pattern, bool& exact, const symbolic::Expression& element_size) {
     exact = pattern != nullptr;
     std::vector<std::string> constraints;
+    // For a flat span: the elements it covers completely, which only differ from those it touches if it ends within
+    // an element.
+    std::string covered;
     if (pattern && pattern->layout()) {
         auto& layout = *pattern->layout();
         std::vector<std::string> coordinates;
@@ -653,9 +660,13 @@ std::string ScopBuilder::footprint(const data_flow::MemoryAccessPattern* pattern
             };
         }
     } else if (auto convex = dynamic_cast<const data_flow::ConvexAccessPattern*>(pattern);
-               convex && !convex->size().is_null()) {
+               convex && !convex->size().is_null() && !element_size.is_null()) {
+        // The span is in bytes; an element is touched if it starts within it.
         register_parameters(convex->size());
-        constraints.push_back("0 <= __element < " + symbolic::expression_to_isl_str(convex->size()));
+        auto bytes = symbolic::expression_to_isl_str(convex->size());
+        auto width = symbolic::expression_to_isl_str(element_size);
+        constraints.push_back("0 <= __element and " + width + "*__element < " + bytes);
+        covered = "0 <= __element and " + width + "*__element + " + width + " <= " + bytes;
     } else {
         exact = false;
     }
@@ -664,12 +675,18 @@ std::string ScopBuilder::footprint(const data_flow::MemoryAccessPattern* pattern
     if (constraints.empty()) {
         return unconstrained;
     }
+    std::string covered_relation = relation + " : " + covered + " }";
     relation += " : " + helpers::join(constraints, " and ") + " }";
     // A footprint whose extents are not affine, as with symbolic strides, may be any element.
     isl_map* map = isl_map_read_from_str(scop_->ctx(), relation.c_str());
     if (!map) {
         exact = false;
         return unconstrained;
+    }
+    if (exact && !covered.empty()) {
+        isl_map* covered_map = isl_map_read_from_str(scop_->ctx(), covered_relation.c_str());
+        exact = covered_map && isl_map_is_equal(map, covered_map) == isl_bool_true;
+        isl_map_free(covered_map);
     }
     isl_map_free(map);
     return relation;

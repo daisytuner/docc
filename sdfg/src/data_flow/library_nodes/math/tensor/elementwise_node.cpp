@@ -378,7 +378,7 @@ data_flow::PointerAccessType ElementWiseDataflowTensorNode::pointer_access_type(
     // Every element of the target tensor is written once; every element of each input tensor is read. Non-tensor
     // inputs are scalar values.
     if (input_idx == 0) {
-        return write_tensor(connected_layout(input_idx));
+        return write_input(input_idx);
     } else if (input_idx > 0 && input_idx < static_cast<int>(inputs_.size())) {
         return read_input(input_idx);
     } else {

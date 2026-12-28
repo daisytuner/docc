@@ -13,6 +13,15 @@ namespace sdfg::data_flow {
 class PointerAccessMeta;
 class MemoryAccessPattern;
 
+/**
+ * @p num_elements elements of @p element_size bytes each, in bytes: the unit of access pattern sizes.
+ * Null (unknown) if either is null.
+ */
+symbolic::Expression bytes_of(const symbolic::Expression& num_elements, const symbolic::Expression& element_size);
+
+/// @p num_elements elements of @p element_type, in bytes. Null (unknown) if @p num_elements is null.
+symbolic::Expression bytes_of(const symbolic::Expression& num_elements, types::PrimitiveType element_type);
+
 template<typename T>
 struct PtrMetaDeleter {
     bool should_delete_;
@@ -68,6 +77,10 @@ public:
     virtual void serialize_to_json(nlohmann::json& entry) = 0;
 };
 
+/**
+ * The flat range [ptr, ptr + size) of bytes behind the pointer. The size is always in bytes, whatever the element
+ * type of the operand; use bytes_of() to convert an element count.
+ */
 class ConvexAccessPattern : public MemoryAccessPattern {
 private:
     symbolic::Expression size_;
@@ -77,6 +90,7 @@ public:
     ConvexAccessPattern(symbolic::Expression size, bool not_sparse = false) : size_(size), not_sparse_(not_sparse) {
     }
 
+    /// The number of bytes in the range
     symbolic::Expression size() const {
         return size_;
     }
@@ -200,8 +214,9 @@ public:
     /**
      * Describes which elements are accessed (for example a function may only access the range of [ptr, ptr+8] bytes and
      * not touch or care about what comes after) Pointer access metadata only applies to the elements that are part of
-     * the pattern. A structured operand carries its real shape/strides through a
-     * TensorLayoutPattern; a flat convex span through a ConvexAccessPattern.
+     * the pattern. A structured operand carries its real shape/strides (in elements) through a
+     * TensorLayoutPattern; a flat convex span (in bytes) through a ConvexAccessPattern. No pattern means the extent
+     * is unknown.
      */
     virtual MemoryAccessPatternType access_read_pattern() const = 0;
     virtual MemoryAccessPatternType access_write_pattern() const = 0;
@@ -215,15 +230,20 @@ public:
 
     virtual void serialize_to_json(nlohmann::json& entry) = 0;
 
+    /**
+     * @param size_in_bytes the extent of a flat ConvexAccessPattern, in bytes; null if unknown. Unused if @p layout
+     * is given, which describes the access in elements instead.
+     */
     static PointerAccessType create_read_only(
-        const symbolic::Expression& size,
+        const symbolic::Expression& size_in_bytes,
         bool no_capture,
         std::optional<math::tensor::TensorLayout> layout = std::nullopt,
         bool every_element_read = false
     );
     static PointerAccessType create_invalidate();
+    /// @param size_in_bytes as for create_read_only()
     static PointerAccessType create_full_write_only(
-        const symbolic::Expression& size,
+        const symbolic::Expression& size_in_bytes,
         bool no_capture,
         std::optional<math::tensor::TensorLayout> layout = std::nullopt
     );

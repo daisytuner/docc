@@ -540,10 +540,10 @@ symbolic::Expression ConvNode::flop() const {
 
 data_flow::PointerAccessType ConvNode::pointer_access_type(int input_idx) const {
     if (input_idx == Y_INPUT_IDX) {
-        return write_tensor(connected_layout(input_idx));
+        return write_input(input_idx);
     } else if (input_idx == X_INPUT_IDX) {
         // strides larger than the dilated kernel skip input elements
-        return read_input(input_idx, false);
+        return read_input(input_idx, SymEngine::null, false);
     } else if (input_idx == W_INPUT_IDX || (input_idx == B_INPUT_IDX && has_bias())) {
         return read_input(input_idx);
     } else {

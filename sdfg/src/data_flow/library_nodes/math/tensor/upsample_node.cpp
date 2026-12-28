@@ -413,10 +413,10 @@ symbolic::Expression UpsampleBilinear2DNode::flop() const {
 
 data_flow::PointerAccessType UpsampleBilinear2DNode::pointer_access_type(int input_idx) const {
     if (input_idx == Y_OUTPUT_IDX) {
-        return write_tensor(connected_layout(input_idx));
+        return write_input(input_idx);
     } else if (input_idx == X_INPUT_IDX) {
         // downsampling interpolates between a subset of the input elements only
-        return read_input(input_idx, false);
+        return read_input(input_idx, SymEngine::null, false);
     } else {
         return TensorNode::pointer_access_type(input_idx);
     }

@@ -404,13 +404,13 @@ data_flow::PointerAccessType ConditionalTensorCopyNode::pointer_access_type(int 
     // Every element of Y is copied from either X1 or X2, as selected by the corresponding element of Mask.
     switch (input_idx) {
         case MASK_INPUT_IDX:
-            return read_tensor(this->layout_mask_);
+            return read_input(input_idx, this->layout_mask_);
         case X1_INPUT_IDX:
-            return read_tensor(this->layout_x1_, false);
+            return read_input(input_idx, this->layout_x1_, false);
         case X2_INPUT_IDX:
-            return read_tensor(this->layout_x2_, false);
+            return read_input(input_idx, this->layout_x2_, false);
         case Y_INPUT_IDX:
-            return write_tensor(this->layout_y_);
+            return write_input(input_idx, this->layout_y_);
         default:
             return TensorNode::pointer_access_type(input_idx);
     }

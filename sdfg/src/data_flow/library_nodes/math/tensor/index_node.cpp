@@ -482,16 +482,16 @@ symbolic::Expression IndexNode::flop() const {
 
 data_flow::PointerAccessType IndexNode::pointer_access_type(int input_idx) const {
     if (input_idx == Y_INPUT_IDX) {
-        return write_tensor(this->y_layout_);
+        return write_input(input_idx, this->y_layout_);
     }
     if (input_idx == X_INPUT_IDX) {
         // only the elements selected by the indices are gathered
-        return read_tensor(this->x_layout_, false);
+        return read_input(input_idx, this->x_layout_, false);
     }
 
     long long num_indices = this->num_indices();
     if (input_idx >= INDEX_INPUT_OFFSET && input_idx < num_indices + INDEX_INPUT_OFFSET) {
-        return read_tensor(this->index_layouts_.at(input_idx - INDEX_INPUT_OFFSET));
+        return read_input(input_idx, this->index_layouts_.at(input_idx - INDEX_INPUT_OFFSET));
     }
 
     return nullptr;

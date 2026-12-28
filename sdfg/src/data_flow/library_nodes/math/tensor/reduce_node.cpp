@@ -215,7 +215,7 @@ void ReduceNode::replace(const symbolic::ExpressionMapping& replacements) {
 data_flow::PointerAccessType ReduceNode::pointer_access_type(int input_idx) const {
     // Every element of the result is written and every element of the input contributes to it.
     if (input_idx == RESULT_PTR_IDX) {
-        return write_tensor(connected_layout(input_idx));
+        return write_input(input_idx);
     } else if (input_idx == X_INPUT_IDX) {
         return read_input(input_idx);
     } else {

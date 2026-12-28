@@ -509,9 +509,11 @@ symbolic::Expression TensorCopyNode::flop() const {
 data_flow::PointerAccessType TensorCopyNode::pointer_access_type(int input_idx) const {
     switch (input_idx) {
         case X_INPUT_IDX:
-            return read_tensor(this->layout_x_);
+            return data_flow::PointerAccessMeta::
+                create_read_only(operand_bytes(input_idx, this->layout_x_.memory_span()), false, this->layout_x_);
         case Y_INPUT_IDX:
-            return write_tensor(this->layout_y_);
+            return data_flow::PointerAccessMeta::
+                create_full_write_only(operand_bytes(input_idx, this->layout_y_.memory_span()), false, this->layout_y_);
         default:
             return nullptr;
     }

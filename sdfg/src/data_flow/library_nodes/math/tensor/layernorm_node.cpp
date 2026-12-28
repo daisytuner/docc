@@ -810,24 +810,24 @@ symbolic::Expression LayerNormNode::flop() const {
 data_flow::PointerAccessType LayerNormNode::pointer_access_type(int input_idx) const {
     switch (input_idx) {
         case Y_INPUT_IDX:
-            return write_tensor(this->y_layout_);
+            return write_input(input_idx, this->y_layout_);
         case MEAN_INPUT_IDX:
-            return write_tensor(this->mean_layout_);
+            return write_input(input_idx, this->mean_layout_);
         case RSTD_INPUT_IDX:
-            return write_tensor(this->rstd_layout_);
+            return write_input(input_idx, this->rstd_layout_);
         case X_INPUT_IDX:
-            return read_tensor(this->x_layout_);
+            return read_input(input_idx, this->x_layout_);
         case EPS_INPUT_IDX:
-            return read_scalar();
+            return read_input(input_idx, symbolic::one());
         case GAMMA_INPUT_IDX:
             if (this->elementwise_affine_) {
-                return read_tensor(this->gamma_layout_);
+                return read_input(input_idx, *this->gamma_layout_);
             } else {
                 return nullptr;
             }
         case BETA_INPUT_IDX:
             if (this->bias_) {
-                return read_tensor(this->beta_layout_);
+                return read_input(input_idx, *this->beta_layout_);
             } else {
                 return nullptr;
             }

@@ -416,14 +416,14 @@ data_flow::PointerAccessType GEMMNode::pointer_access_type(int input_idx) const 
     const bool products_read = alpha && *alpha != 0.0;
     if (input_idx == 0) { // A: m x k
         return data_flow::PointerAccessMeta::create_read_only(
-            calc_matrix_access_range(m_, k_, lda_, trans_a_, layout_),
+            data_flow::bytes_of(calc_matrix_access_range(m_, k_, lda_, trans_a_, layout_), scalar_primitive()),
             true,
             build_operand_layout(m_, k_, lda_, a_row_major),
             products_read
         );
     } else if (input_idx == 1) { // B: k x n
         return data_flow::PointerAccessMeta::create_read_only(
-            calc_matrix_access_range(k_, n_, ldb_, trans_b_, layout_),
+            data_flow::bytes_of(calc_matrix_access_range(k_, n_, ldb_, trans_b_, layout_), scalar_primitive()),
             true,
             build_operand_layout(k_, n_, ldb_, b_row_major),
             products_read
@@ -432,7 +432,11 @@ data_flow::PointerAccessType GEMMNode::pointer_access_type(int input_idx) const 
         auto c_layout = build_operand_layout(m_, n_, ldc_, c_row_major);
         if (beta && *beta == 0.0) {
             return data_flow::PointerAccessMeta::create_full_write_only(
-                calc_matrix_access_range(m_, n_, ldc_, BLAS_Transpose::No, layout_), true, std::move(c_layout)
+                data_flow::bytes_of(
+                    calc_matrix_access_range(m_, n_, ldc_, BLAS_Transpose::No, layout_), scalar_primitive()
+                ),
+                true,
+                std::move(c_layout)
             );
         }
         return data_flow::PointerAccessMeta::create_generic(

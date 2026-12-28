@@ -148,15 +148,23 @@ TEST(BatchNormTest, BatchNorm_OutputUsesItsOwnLayout) {
         .add_computational_memlet(block, builder.add_access(block, "B_out"), batchnorm_node, "B_out", {}, b_out_tensor);
     builder.subject().validate();
 
-    // The pointer metadata reports the B_out memlet layout for the write ...
+    // The pointer metadata does not rely on the memlet types: B_out is written with an unknown extent, ...
     auto meta = batchnorm_node.pointer_access_type(6);
     ASSERT_NE(meta, nullptr);
-    auto pattern = meta->access_write_pattern();
-    ASSERT_NE(pattern, nullptr);
-    ASSERT_NE(pattern->layout(), nullptr);
-    EXPECT_EQ(*pattern->layout(), out_layout);
+    EXPECT_TRUE(meta->may_contain_writes());
+    EXPECT_FALSE(meta->may_contain_reads());
+    EXPECT_EQ(meta->access_write_pattern(), nullptr);
+    // ... while the per-channel parameters are 10 floats each.
+    for (int idx = 1; idx <= 4; idx++) {
+        auto param = batchnorm_node.pointer_access_type(idx);
+        ASSERT_NE(param, nullptr);
+        auto read = param->access_read_pattern();
+        auto* convex = dynamic_cast<data_flow::ConvexAccessPattern*>(read.get());
+        ASSERT_NE(convex, nullptr);
+        EXPECT_TRUE(symbolic::eq(convex->size(), symbolic::integer(40)));
+    }
 
-    // ... and the expansion indeed writes B_out through that layout, not through the one of Batch.
+    // The expansion writes B_out through its own memlet layout, not through the one of Batch.
     analysis::AnalysisManager ana(builder.subject());
     passes::expansion::expand_single_math_node(builder, ana, block, batchnorm_node);
     builder.subject().validate();

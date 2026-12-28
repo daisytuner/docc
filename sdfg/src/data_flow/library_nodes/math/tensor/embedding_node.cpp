@@ -200,10 +200,10 @@ std::unique_ptr<data_flow::DataFlowNode> EmbeddingNode::
 
 data_flow::PointerAccessType EmbeddingNode::pointer_access_type(int input_idx) const {
     if (input_idx == RESULT_PTR_IDX) {
-        return write_tensor(connected_layout(input_idx));
+        return write_input(input_idx);
     } else if (input_idx == W_INPUT_IDX) {
         // only the rows selected by the indices are gathered
-        return read_input(input_idx, false);
+        return read_input(input_idx, SymEngine::null, false);
     } else if (input_idx == INDEX_IDX) {
         return read_input(input_idx);
     } else {

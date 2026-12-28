@@ -158,11 +158,11 @@ passes::LibNodeExpander::ExpandOutcome LeakyReLUNode::
 
 data_flow::PointerAccessType LeakyReLUNode::pointer_access_type(int input_idx) const {
     if (input_idx == Y_INPUT_IDX) {
-        return write_tensor(connected_layout(input_idx));
+        return write_input(input_idx);
     } else if (input_idx == X_INPUT_IDX) {
         return read_input(input_idx);
     } else if (input_idx == ALPHA_INPUT_IDX) {
-        return read_scalar();
+        return read_input(input_idx, symbolic::one());
     }
     return TensorNode::pointer_access_type(input_idx);
 }

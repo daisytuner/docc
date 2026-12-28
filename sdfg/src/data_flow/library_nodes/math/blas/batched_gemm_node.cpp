@@ -211,13 +211,15 @@ std::string BatchedGEMMNode::toStr() const {
 data_flow::PointerAccessType BatchedGEMMNode::pointer_access_type(int input_idx) const {
     if (input_idx == 0) { // A: batched m x k
         auto per_batch_range = GEMMNode::calc_matrix_access_range(m_, k_, lda_, trans_a_, layout_);
-        return data_flow::PointerAccessMeta::create_read_only(symbolic::mul(batch_count_, per_batch_range), true);
+        return data_flow::PointerAccessMeta::
+            create_read_only(data_flow::bytes_of(symbolic::mul(batch_count_, per_batch_range), scalar_primitive()), true);
     } else if (input_idx == 1) { // B: batched k x n
         auto per_batch_range = GEMMNode::calc_matrix_access_range(k_, n_, ldb_, trans_b_, layout_);
-        return data_flow::PointerAccessMeta::create_read_only(symbolic::mul(batch_count_, per_batch_range), true);
+        return data_flow::PointerAccessMeta::
+            create_read_only(data_flow::bytes_of(symbolic::mul(batch_count_, per_batch_range), scalar_primitive()), true);
     } else if (input_idx == 2) {
         auto per_batch_range = GEMMNode::calc_matrix_access_range(m_, n_, ldc_, BLAS_Transpose::No, layout_);
-        auto range = symbolic::mul(batch_count_, per_batch_range);
+        auto range = data_flow::bytes_of(symbolic::mul(batch_count_, per_batch_range), scalar_primitive());
 
         const bool dense = symbolic::eq(ldc_, n_);
         auto beta = constant_input("__beta");

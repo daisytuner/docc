@@ -519,14 +519,14 @@ data_flow::PointerAccessType EmbeddingRenormNode::pointer_access_type(int input_
     switch (input_idx) {
         // Y is a full copy of the weight in which the selected rows are rescaled.
         case Y_INPUT_IDX:
-            return write_tensor(this->y_layout_);
+            return write_input(input_idx, this->y_layout_);
         case WEIGHT_INPUT_IDX:
-            return read_tensor(this->weight_layout_);
+            return read_input(input_idx, this->weight_layout_);
         case INDICES_INPUT_IDX:
-            return read_tensor(this->indices_layout_);
+            return read_input(input_idx, this->indices_layout_);
         case MAX_NORM_INPUT_IDX:
         case NORM_TYPE_INPUT_IDX:
-            return read_scalar();
+            return read_input(input_idx, symbolic::one());
         default:
             return nullptr;
     }

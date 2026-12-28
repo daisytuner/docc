@@ -3,21 +3,35 @@
 #include "cereal/types/utility.hpp"
 #include "sdfg/data_flow/library_nodes/math/tensor/tensor_layout.h"
 #include "sdfg/serializer/json_serializer.h"
+#include "sdfg/types/scalar.h"
+#include "sdfg/types/utils.h"
 
 namespace sdfg::data_flow {
 
-// A size-only access is a flat convex span; a structured layout, when given, wins
+symbolic::Expression bytes_of(const symbolic::Expression& num_elements, const symbolic::Expression& element_size) {
+    if (num_elements.is_null() || element_size.is_null()) {
+        return SymEngine::null;
+    }
+    return symbolic::mul(num_elements, element_size);
+}
+
+symbolic::Expression bytes_of(const symbolic::Expression& num_elements, types::PrimitiveType element_type) {
+    return bytes_of(num_elements, types::get_type_size(types::Scalar(element_type), false));
+}
+
+// A size-only access is a flat convex span of bytes; a structured layout, when given, wins
 // and is preserved verbatim through a TensorLayoutPattern. A null size with no
 // layout means the access is unbounded (no pattern).
-static MemoryAccessPatternType
-build_pattern(const symbolic::Expression& size, std::optional<math::tensor::TensorLayout> layout, bool not_sparse) {
+static MemoryAccessPatternType build_pattern(
+    const symbolic::Expression& size_in_bytes, std::optional<math::tensor::TensorLayout> layout, bool not_sparse
+) {
     if (layout) {
         return TensorLayoutPattern::create(std::move(*layout), not_sparse);
     }
-    if (size.is_null()) {
+    if (size_in_bytes.is_null()) {
         return nullptr;
     }
-    return ConvexAccessPattern::create(size, not_sparse);
+    return ConvexAccessPattern::create(size_in_bytes, not_sparse);
 }
 
 MemoryAccessPatternType MemoryAccessPattern::ref() const {
@@ -77,14 +91,14 @@ PointerAccessType PointerAccessMeta::ref() const {
 }
 
 PointerAccessType PointerAccessMeta::create_read_only(
-    const symbolic::Expression& size,
+    const symbolic::Expression& size_in_bytes,
     bool no_capture,
     std::optional<math::tensor::TensorLayout> layout,
     bool every_element_read
 ) {
-    return std::unique_ptr<
-        PointerAccessMeta,
-        PtrAccessDeleter>(new PointerReadOnly(build_pattern(size, std::move(layout), every_element_read), no_capture));
+    return std::unique_ptr<PointerAccessMeta, PtrAccessDeleter>(
+        new PointerReadOnly(build_pattern(size_in_bytes, std::move(layout), every_element_read), no_capture)
+    );
 }
 
 PointerAccessType PointerAccessMeta::create_invalidate() {
@@ -92,10 +106,11 @@ PointerAccessType PointerAccessMeta::create_invalidate() {
 }
 
 PointerAccessType PointerAccessMeta::create_full_write_only(
-    const symbolic::Expression& size, bool no_capture, std::optional<math::tensor::TensorLayout> layout
+    const symbolic::Expression& size_in_bytes, bool no_capture, std::optional<math::tensor::TensorLayout> layout
 ) {
     return std::unique_ptr<PointerAccessMeta, PtrAccessDeleter>(
-        new PointerFullWriteOnly(build_pattern(size, std::move(layout), true), no_capture), PtrAccessDeleter(true)
+        new PointerFullWriteOnly(build_pattern(size_in_bytes, std::move(layout), true), no_capture),
+        PtrAccessDeleter(true)
     );
 }
 

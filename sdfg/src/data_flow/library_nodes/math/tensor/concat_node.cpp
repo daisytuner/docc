@@ -313,9 +313,9 @@ void ConcatNode::replace(const symbolic::ExpressionMapping& replacements) {
 data_flow::PointerAccessType ConcatNode::pointer_access_type(int input_idx) const {
     // The inputs are the concatenated tensors, each copied completely, followed by the result, written completely.
     if (input_idx >= 0 && input_idx < static_cast<int>(this->tensor_layouts_.size())) {
-        return read_tensor(this->tensor_layouts_.at(input_idx));
+        return read_input(input_idx, this->tensor_layouts_.at(input_idx));
     } else if (input_idx == static_cast<int>(this->inputs_.size()) - 1) {
-        return write_tensor(this->result_layout_);
+        return write_input(input_idx, this->result_layout_);
     }
     return TensorNode::pointer_access_type(input_idx);
 }

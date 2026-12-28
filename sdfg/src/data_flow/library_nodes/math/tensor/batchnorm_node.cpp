@@ -202,15 +202,15 @@ symbolic::Expression BatchNormNode::flop() const {
 
 data_flow::PointerAccessType BatchNormNode::pointer_access_type(int input_idx) const {
     // {"Batch", "Var", "E", "Gamma", "Beta", "epsilon", "B_out"}: the expansion accesses Batch and B_out through their
-    // own memlet types and the per-channel parameters as dense [C] vectors.
+    // own memlet types (unknown extent here) and the per-channel parameters as dense [C] vectors.
     if (input_idx == 0) {
-        return read_tensor(connected_layout(0).value_or(layout_));
+        return read_input(input_idx);
     } else if (input_idx == 6) {
-        return write_tensor(connected_layout(6).value_or(connected_layout(0).value_or(layout_)));
+        return write_input(input_idx);
     } else if (input_idx >= 1 && input_idx <= 4) {
-        return read_tensor(TensorLayout({num_features()}));
+        return read_input(input_idx, num_features());
     } else if (input_idx == 5) {
-        return read_scalar();
+        return read_input(input_idx, symbolic::one());
     } else {
         return TensorNode::pointer_access_type(input_idx);
     }

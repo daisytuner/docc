@@ -334,9 +334,9 @@ symbolic::Expression ArangeNode::flop() const {
 
 data_flow::PointerAccessType ArangeNode::pointer_access_type(int input_idx) const {
     if (input_idx == RESULT_PTR_IDX) {
-        return write_tensor(connected_layout(input_idx));
+        return write_input(input_idx);
     } else if (input_idx == START_IDX || input_idx == END_IDX || input_idx == STEP_IDX) {
-        return read_scalar();
+        return read_input(input_idx, symbolic::one());
     } else {
         return TensorNode::pointer_access_type(input_idx);
     }

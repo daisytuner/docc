@@ -211,6 +211,13 @@ public:
     PointerAccessType pointer_access_type(const Memlet& edge) const;
 
     /**
+     * @p num_elements elements of the operand at @p input_idx, in bytes (the unit of access pattern sizes), using
+     * the element type its connected memlet points to. Null (unknown) if the input is not connected, that element
+     * type has no static size (e.g. an opaque pointer) or @p num_elements is null.
+     */
+    symbolic::Expression operand_bytes(int input_idx, const symbolic::Expression& num_elements) const;
+
+    /**
      * Repoint the operand at @p input_idx to a locally staged buffer. @p packed is the
      * operand's own view of that buffer: its shape, the buffer's strides, and the
      * buffer offset of its origin (in elements; may be a sub-window of the staged

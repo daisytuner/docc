@@ -3,6 +3,7 @@
 #include <string>
 #include "sdfg/data_flow/data_flow_graph.h"
 #include "sdfg/symbolic/symbolic.h"
+#include "sdfg/types/utils.h"
 #include "symengine/symengine_rcp.h"
 
 namespace sdfg {
@@ -55,6 +56,17 @@ PointerAccessType LibraryNode::pointer_access_type(const Memlet& edge) const {
     auto& conn = edge.dst_conn();
     auto idx = std::find(inputs_.begin(), inputs_.end(), conn) - inputs_.begin();
     return pointer_access_type(idx);
+}
+
+symbolic::Expression LibraryNode::operand_bytes(int input_idx, const symbolic::Expression& num_elements) const {
+    if (num_elements.is_null() || input_idx < 0 || input_idx >= static_cast<int>(inputs_.size())) {
+        return SymEngine::null;
+    }
+    auto* edge = get_parent().in_edge_for_connector(*this, inputs_.at(input_idx));
+    if (edge == nullptr) {
+        return SymEngine::null;
+    }
+    return bytes_of(num_elements, types::get_contiguous_element_size(edge->base_type(), false));
 }
 
 EdgeRemoveOption LibraryNode::can_remove_out_edge(const data_flow::DataFlowGraph& graph, const Memlet* memlet) const {
