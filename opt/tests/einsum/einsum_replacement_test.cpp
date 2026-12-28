@@ -1088,3 +1088,75 @@ TEST(Einsum2TensorTest, IntegerProductAddsThroughABuffer) {
         64
     );
 }
+
+TEST(Einsum2TensorTest, SymbolicRowLengthsDelinearize) {
+    // y[i * N + j] += a[i * N + k] * b[k * N + j] over flat pointers of N x N matrices: the loops stride by N.
+    auto build = [](builder::StructuredSDFGBuilder& builder) {
+        types::Pointer pointer{types::Scalar(types::PrimitiveType::Double)};
+        for (auto name : {"a", "b", "y"}) {
+            builder.add_container(name, pointer, true);
+        }
+        builder.add_container("N", types::Scalar(types::PrimitiveType::Int64), true);
+        auto N = symbolic::symbol("N");
+        auto* scope = &builder.subject().root();
+        for (auto name : {"i", "j", "k"}) {
+            builder.add_container(name, types::Scalar(types::PrimitiveType::Int64));
+            auto var = symbolic::symbol(name);
+            scope =
+                &builder
+                     .add_for(*scope, var, symbolic::Lt(var, N), symbolic::zero(), symbolic::add(var, symbolic::one()))
+                     .root();
+        }
+        auto flat = [&](const char* row, const char* column) {
+            return symbolic::add(symbolic::mul(symbolic::symbol(row), N), symbolic::symbol(column));
+        };
+        auto& block = builder.add_block(*scope);
+        auto& fma = builder.add_tasklet(block, data_flow::TaskletCode::fp_fma, "_out", {"_in1", "_in2", "_in3"});
+        builder.add_computational_memlet(block, builder.add_access(block, "a"), fma, "_in1", {flat("i", "k")});
+        builder.add_computational_memlet(block, builder.add_access(block, "b"), fma, "_in2", {flat("k", "j")});
+        builder.add_computational_memlet(block, builder.add_access(block, "y"), fma, "_in3", {flat("i", "j")});
+        builder.add_computational_memlet(block, fma, "_out", builder.add_access(block, "y"), {flat("i", "j")});
+    };
+
+    // Without delinearization, the loops striding by N do not fold in.
+    {
+        builder::StructuredSDFGBuilder builder("symbolic_plain", FunctionType_CPU);
+        build(builder);
+        einsum::EinsumDetection detection;
+        detection.run(builder.subject().root());
+        for (auto& cluster : detection.einsums()) {
+            EXPECT_FALSE(einsum::Einsum2MatMul().can_be_applied(*cluster)) << cluster->toStr();
+        }
+    }
+
+    builder::StructuredSDFGBuilder builder("symbolic_delinearized", FunctionType_CPU);
+    build(builder);
+    {
+        analysis::AnalysisManager analysis_manager(builder.subject());
+        einsum::EinsumDetection detection(analysis_manager);
+        ASSERT_EQ(detection.run(builder.subject().root()), 1);
+        einsum::Einsum2MatMul::MatMulAnalysis analysis;
+        ASSERT_TRUE(einsum::Einsum2MatMul().analyze(*detection.einsums().at(0), analysis));
+        symbolic::Expression N = symbolic::symbol("N"), one = symbolic::one();
+        expect_layout(*analysis.layout_a, {N, N}, {N, one});
+        expect_layout(*analysis.layout_b, {N, N}, {N, one});
+        expect_layout(*analysis.layout_y, {N, N}, {N, one});
+        einsum::EinsumClusterDetectionPass pass;
+        ASSERT_TRUE(pass.run(builder, analysis_manager));
+    }
+    ASSERT_TRUE(find_matmul(builder.subject().root()));
+
+    auto kernel = reinterpret_cast<void (*)(double*, double*, double*, int64_t)>(test::compile_and_load(builder));
+    const int n = 7;
+    auto a = random_values(n * n, 50), b = random_values(n * n, 51), y = random_values(n * n, 52);
+    auto expected = y;
+    for (int i = 0; i < n; ++i) {
+        for (int j = 0; j < n; ++j) {
+            for (int k = 0; k < n; ++k) {
+                expected[i * n + j] += a[i * n + k] * b[k * n + j];
+            }
+        }
+    }
+    kernel(a.data(), b.data(), y.data(), n);
+    expect_near(y, expected);
+}

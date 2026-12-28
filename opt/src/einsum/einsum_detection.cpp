@@ -128,7 +128,9 @@ size_t compute_covered(const data_flow::Subset& subset, const std::vector<Einsum
                 acc = symbolic::add(acc, symbolic::mul(symbolic::integer(c.factor), c.indvar));
             }
         }
-        if (any && symbolic::eq(acc, subset.at(p))) {
+        // A position the dims reach up to a constant offset, as `1 + i`, is theirs.
+        auto rest = any ? symbolic::expand(symbolic::sub(subset.at(p), acc)) : SymEngine::null;
+        if (any && SymEngine::is_a<SymEngine::Integer>(*rest)) {
             covered++;
         } else {
             break;
@@ -184,7 +186,7 @@ std::pair<data_flow::AccessNode*, const data_flow::Subset&> EinsumCluster::get_i
 const data_flow::Subset& EinsumCluster::get_input_subset(size_t input_idx) const {
     static const data_flow::Subset scalar_indices;
     auto& edge = in_edges.at(input_idx);
-    return edge ? edge->subset() : scalar_indices;
+    return edge ? edge->indices() : scalar_indices;
 }
 
 const EinsumIndexing& EinsumCluster::get_output_indexing() const {
@@ -256,7 +258,12 @@ bool LinearAccess::uses(size_t dim) const {
 std::optional<LinearAccess> EinsumCluster::linear_access(int input_idx) const {
     auto& edge = input_idx >= 0 ? in_edges.at(input_idx) : output_edge;
     symbolic::Expression element = symbolic::zero();
-    if (edge) {
+    if (edge && edge->layout()) {
+        if (edge->indices().size() != edge->layout()->shape().size()) {
+            return std::nullopt;
+        }
+        element = edge->layout()->resolve_element(edge->indices());
+    } else if (edge) {
         element = flat_index(edge->base_type(), edge->subset());
     }
     if (element.is_null()) {
@@ -300,6 +307,10 @@ const data_flow::Subset& EinsumCluster::out_indices() const {
     return output_edge->subset();
 }
 
+const data_flow::Subset& EinsumCluster::output_indices() const {
+    return output_edge->indices();
+}
+
 
 const std::vector<EinsumIndexing>& EinsumCluster::get_input_indexings() const {
     return this->einsum_in_indices;
@@ -318,7 +329,7 @@ std::string EinsumCluster::toStr() const {
         }
     };
 
-    print_subset(this->out_indices(), this->einsum_out_indices.covered);
+    print_subset(this->output_indices(), this->einsum_out_indices.covered);
     stream << " = ";
     size_t num_inputs = this->inputs.size();
     if (num_inputs > 1) {
@@ -328,14 +339,14 @@ std::string EinsumCluster::toStr() const {
             }
             stream << this->inputs.at(i);
             auto& edge = this->in_edges.at(i);
-            print_subset(edge->subset(), i < this->einsum_in_indices.size() ? this->einsum_in_indices.at(i).covered : 0);
+            print_subset(edge->indices(), i < this->einsum_in_indices.size() ? this->einsum_in_indices.at(i).covered : 0);
         }
         stream << " + ";
     }
     stream << this->inputs.at(num_inputs - 1);
     if (auto& edge = this->in_edges.at(num_inputs - 1)) {
         size_t last = num_inputs - 1;
-        print_subset(edge->subset(), last < this->einsum_in_indices.size() ? this->einsum_in_indices.at(last).covered : 0);
+        print_subset(edge->indices(), last < this->einsum_in_indices.size() ? this->einsum_in_indices.at(last).covered : 0);
     }
 
     for (auto& dim : this->dims) {
@@ -700,7 +711,7 @@ PromotionCheck EinsumDetection::can_promote(EinsumCluster& cluster, structured_c
 
     // Output contribution: must match the integer-affine index pattern if the indvar appears.
     {
-        auto contrib = contribution_of(cluster.out_indices(), indvar);
+        auto contrib = contribution_of(cluster.output_indices(), indvar);
         if (contrib.kind == Contribution::Kind::Invalid) {
             return {};
         }
@@ -762,7 +773,7 @@ void EinsumDetection::
     }
     if (check.output.contributes) {
         add_contribution(
-            cluster.einsum_out_indices, cluster.out_indices(), {indvar, check.output.index, check.output.factor}
+            cluster.einsum_out_indices, cluster.output_indices(), {indvar, check.output.index, check.output.factor}
         );
     }
 }
@@ -772,10 +783,10 @@ void EinsumDetection::recompute_einsum_indices(EinsumCluster& cluster) {
     cluster.einsum_in_indices.reserve(cluster.in_edges.size());
     data_flow::Subset empty_subset;
     for (auto& edge : cluster.in_edges) {
-        const data_flow::Subset& subset = edge ? edge->subset() : empty_subset;
+        const data_flow::Subset& subset = edge ? edge->indices() : empty_subset;
         cluster.einsum_in_indices.push_back(compute_indexing(subset, cluster.dims));
     }
-    cluster.einsum_out_indices = compute_indexing(cluster.out_indices(), cluster.dims);
+    cluster.einsum_out_indices = compute_indexing(cluster.output_indices(), cluster.dims);
 }
 
 bool EinsumDetection::try_to_consume_loop(EinsumCluster& cluster, structured_control_flow::StructuredLoop& loop) {
@@ -842,6 +853,7 @@ bool EinsumDetection::visit(structured_control_flow::Block& node) {
     BlockState state;
     this->find_einsum_core_ops(state, node);
     this->consume_input_operations(state);
+    this->delinearize(state);
 
     bool has_ops = !node.dataflow().tasklets().empty() || !node.dataflow().library_nodes().empty();
     if (!this->loop_stack_.empty() && has_ops) {
@@ -907,6 +919,32 @@ bool EinsumDetection::handleStructuredLoop(structured_control_flow::StructuredLo
     }
 
     return true;
+}
+
+EinsumDetection::EinsumDetection(analysis::AnalysisManager& analysis_manager)
+    : layouts_(&analysis_manager.get<memory::LayoutAnalysis>()) {
+}
+
+void EinsumDetection::delinearize(BlockState& state) {
+    if (!layouts_) {
+        return;
+    }
+    auto apply = [&](EinsumEdge* edge) {
+        auto* original = dynamic_cast<EinsumEdgeOriginal*>(edge);
+        if (!original) {
+            return;
+        }
+        auto* access = layouts_->access(*original->original_edge());
+        if (access && access->is_point() && access->min_subset.size() == access->layout.shape().size()) {
+            original->delinearize(access->min_subset, access->layout);
+        }
+    };
+    for (auto* cluster : state.clusters) {
+        for (auto& edge : cluster->in_edges) {
+            apply(edge.get());
+        }
+        apply(cluster->output_edge.get());
+    }
 }
 
 size_t EinsumDetection::run(structured_control_flow::ControlFlowNode& start) {
