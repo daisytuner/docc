@@ -18,12 +18,12 @@ using namespace sdfg;
 
 namespace {
 
-bool same_shape(const symbolic::MultiExpression& a, const symbolic::MultiExpression& b) {
+bool same_shape(const sdfg::symbolic::MultiExpression& a, const sdfg::symbolic::MultiExpression& b) {
     if (a.size() != b.size()) {
         return false;
     }
     for (size_t i = 0; i < a.size(); ++i) {
-        if (!symbolic::eq(a.at(i), b.at(i))) {
+        if (!sdfg::symbolic::eq(a.at(i), b.at(i))) {
             return false;
         }
     }
@@ -34,7 +34,7 @@ bool same_shape(const symbolic::MultiExpression& a, const symbolic::MultiExpress
 bool is_dense_operand(
     const data_flow::LibraryNode& node,
     const std::string& conn,
-    const symbolic::MultiExpression& shape,
+    const sdfg::symbolic::MultiExpression& shape,
     types::PrimitiveType type
 ) {
     auto* edge = node.get_parent().in_edge_for_connector(node, conn);
@@ -92,7 +92,7 @@ bool is_row_major_or_transposed(const math::tensor::TensorLayout& layout) {
 }
 
 bool can_map_matmul(const math::tensor::MatMulNode& node) {
-    if (!symbolic::is_false(node.accumulate())) {
+    if (!sdfg::symbolic::is_false(node.accumulate())) {
         return false;
     }
     auto type = node.uniform_quantization(node.get_parent());
@@ -113,7 +113,7 @@ bool can_map_matmul(const math::tensor::MatMulNode& node) {
         return false;
     }
     for (int i = 0; i < a.dims() - 2; ++i) {
-        if (!symbolic::eq(a.get_dim(i), b.get_dim(i))) {
+        if (!sdfg::symbolic::eq(a.get_dim(i), b.get_dim(i))) {
             return false;
         }
     }

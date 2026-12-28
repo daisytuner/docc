@@ -11,7 +11,7 @@ using namespace sdfg;
 namespace {
 
 /// The shape of the operand as it lies in memory: transposed operands store their last two dimensions swapped
-symbolic::MultiExpression stored_shape(const math::tensor::TensorLayout& layout, bool transposed) {
+sdfg::symbolic::MultiExpression stored_shape(const math::tensor::TensorLayout& layout, bool transposed) {
     auto shape = layout.shape();
     if (transposed) {
         std::swap(shape.at(shape.size() - 1), shape.at(shape.size() - 2));

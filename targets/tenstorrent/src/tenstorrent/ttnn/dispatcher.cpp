@@ -105,7 +105,7 @@ void TTNNDispatcher::upload(
     codegen::CodegenOutput& out,
     const std::string& name,
     const std::string& ptr,
-    const symbolic::MultiExpression& shape,
+    const sdfg::symbolic::MultiExpression& shape,
     types::PrimitiveType type
 ) const {
     out.stream << "auto " << name << " = __docc_tt::upload<" << host_type(type) << ">(" << ptr
