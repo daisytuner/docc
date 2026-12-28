@@ -101,6 +101,18 @@ bool Einsum2MatMul::analyze(const EinsumCluster& cluster, MatMulAnalysis& analys
     analysis.layout_a = layout(inputs[0], M, K);
     analysis.layout_b = layout(inputs[1], K, N);
     analysis.layout_y = layout(*y, M, N);
+    // Every point of Y's dims is its own element of Y.
+    std::vector<int> y_dims;
+    std::vector<symbolic::Expression> y_extents;
+    for (Role role : {Batch, M, N}) {
+        if (role_dims[role] != -1) {
+            y_dims.push_back(role_dims[role]);
+            y_extents.push_back(extents[role]);
+        }
+    }
+    if (!injective(*y, y_dims, y_extents)) {
+        return false;
+    }
 
     // Determine and check the element types from the reduction core.
     analysis.input_type = cluster.in_edges.at(analysis.a_idx)->base_type().primitive_type();

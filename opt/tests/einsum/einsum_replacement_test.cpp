@@ -843,3 +843,20 @@ TEST(Einsum2MatMulTest, ScaledAndSubtractedContraction) {
     builder::StructuredSDFGBuilder builder("einsum_scaled_subtracted", FunctionType_CPU);
     check_scaled(lift_scaled(builder, true, true), 0.75, -1.0, 40);
 }
+
+TEST(Einsum2MatMulTest, OverlappingResultsAreNoMatMul) {
+    // y[i + j] += a[i, k] * b[k, j]: rows of y overlap.
+    builder::StructuredSDFGBuilder builder("overlapping", FunctionType_CPU);
+    add_pointers(builder);
+    auto i = symbolic::symbol("i"), j = symbolic::symbol("j"), k = symbolic::symbol("k");
+    auto N = symbolic::integer(16), K = symbolic::integer(32);
+    einsum::Einsum2MatMul::MatMulAnalysis analysis;
+    EXPECT_FALSE(analyze_contraction(
+        builder,
+        {{"i", symbolic::integer(8)}, {"j", N}, {"k", K}},
+        {symbolic::add(symbolic::mul(i, K), k)},
+        {symbolic::add(symbolic::mul(k, N), j)},
+        {symbolic::add(i, j)},
+        analysis
+    ));
+}

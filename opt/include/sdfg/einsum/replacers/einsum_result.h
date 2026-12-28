@@ -34,6 +34,10 @@ std::optional<EinsumOperands> split_operands(const EinsumCluster& cluster);
 math::tensor::TensorLayout
 dims_layout(const LinearAccess& access, const std::vector<int>& dims, const symbolic::MultiExpression& shape);
 
+/// Whether @p access reaches a distinct element for every point of @p dims, cluster dims with the given extents: some
+/// order of them nests, each stride spanning the ones inside it.
+bool injective(const LinearAccess& access, const std::vector<int>& dims, const std::vector<symbolic::Expression>& extents);
+
 /// Whether the factors of @p cluster have @p type, which they scale the result in.
 bool factors_of_type(const EinsumCluster& cluster, const std::vector<int>& factors, types::PrimitiveType type);
 

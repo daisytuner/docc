@@ -1,5 +1,8 @@
 #include "sdfg/einsum/replacers/einsum_result.h"
 
+#include <algorithm>
+#include <numeric>
+
 #include "sdfg/data_flow/library_nodes/stdlib/free.h"
 #include "sdfg/data_flow/library_nodes/stdlib/malloc.h"
 #include "sdfg/structured_control_flow/map.h"
@@ -57,6 +60,45 @@ dims_layout(const LinearAccess& access, const std::vector<int>& dims, const symb
         inner = symbolic::mul(strides[p], shape[p]);
     }
     return math::tensor::TensorLayout(shape, strides, access.offset);
+}
+
+namespace {
+
+/// Whether @p lhs >= @p rhs holds for sure: they are equal, or differ by a non-negative integer.
+bool at_least(const symbolic::Expression& lhs, const symbolic::Expression& rhs) {
+    auto slack = symbolic::expand(symbolic::sub(lhs, rhs));
+    return symbolic::eq(slack, symbolic::zero()) ||
+           (SymEngine::is_a<SymEngine::Integer>(*slack) &&
+            !SymEngine::rcp_static_cast<const SymEngine::Integer>(slack)->is_negative());
+}
+
+} // namespace
+
+bool injective(const LinearAccess& access, const std::vector<int>& dims, const std::vector<symbolic::Expression>& extents) {
+    std::vector<size_t> order(dims.size());
+    std::iota(order.begin(), order.end(), 0);
+    auto magnitude = [](const symbolic::Expression& stride) {
+        auto expanded = symbolic::expand(stride);
+        if (SymEngine::is_a<SymEngine::Integer>(*expanded) &&
+            SymEngine::rcp_static_cast<const SymEngine::Integer>(expanded)->is_negative()) {
+            return symbolic::expand(symbolic::mul(symbolic::integer(-1), expanded));
+        }
+        return expanded;
+    };
+    do {
+        // Innermost first: each stride at least spans the dims inside it.
+        symbolic::Expression span = symbolic::one();
+        bool nests = true;
+        for (size_t p = 0; p < order.size() && nests; ++p) {
+            auto stride = magnitude(access.strides.at(dims[order[p]]));
+            nests = !symbolic::eq(stride, symbolic::zero()) && at_least(stride, span);
+            span = symbolic::mul(stride, extents[order[p]]);
+        }
+        if (nests) {
+            return true;
+        }
+    } while (std::next_permutation(order.begin(), order.end()));
+    return false;
 }
 
 bool factors_of_type(const EinsumCluster& cluster, const std::vector<int>& factors, types::PrimitiveType type) {
