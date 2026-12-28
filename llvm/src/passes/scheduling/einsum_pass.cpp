@@ -39,11 +39,6 @@ llvm::PreservedAnalyses EinsumPass::
         }
         sdfg::einsum::lift_contractions(builder, analysis_manager);
 
-        // Einsums that are no BLAS nodes become loops again
-        sdfg::passes::Pipeline lower("EinsumLower");
-        lower.register_pass<sdfg::einsum::EinsumLowerPass>();
-        lower.run(builder, analysis_manager);
-
         sdfg::passes::Pipeline data_parallelism = sdfg::parallelization::data_parallelism();
         data_parallelism.run(builder, analysis_manager);
     });

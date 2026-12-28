@@ -9,7 +9,6 @@
 #include "sdfg/einsum/einsum_replacer.h"
 #include "sdfg/einsum/passes/einsum_passes.h"
 #include "sdfg/einsum/replacers/einsum2matmul.h"
-#include "sdfg/einsum/transformations/einsum_lift.h"
 #include "sdfg/passes/expansion/library_node_expansion_pass.h"
 #include "sdfg/serializer/json_serializer.h"
 #include "sdfg/targets/gpu/gpu_mma_expander.h"
@@ -109,7 +108,6 @@ einsum::ReplaceOutcome GpuMmaEinsumReplacer::
     replace(einsum::EinsumReplacementContext& context, const einsum::EinsumCluster& cluster) const {
     using Dir = passes::LibNodeExpander::InputUse;
 
-    // --- Applicability (mirrors Einsum2Gemm, restricted to the canonical MatMul form) ---
 
     EinsumMmaAnalysis analysis;
     if (!this->analyze(cluster, analysis)) {

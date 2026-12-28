@@ -161,7 +161,6 @@ TEST(TransformationSerializationTest, DomainPluginsRegisterIsolatedFactories) {
     EXPECT_EQ(other_context.transformation_registry().create(f.builder, desc)->name(), "LocalStorage");
     einsum::register_einsum_plugin(other_context);
     fp_math::register_fp_math_plugin(other_context);
-    EXPECT_TRUE(other_context.transformation_registry().contains("EinsumLift"));
     EXPECT_TRUE(other_context.transformation_registry().contains("FuseFMA"));
 }
 

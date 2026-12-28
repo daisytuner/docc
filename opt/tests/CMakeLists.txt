@@ -27,11 +27,6 @@ set(TEST_FILES
     einsum/einsum_detection_test.cpp
     einsum/einsum_node_test.cpp
     einsum/einsum_replacement_test.cpp
-    einsum/passes/einsum_passes_test.cpp
-    einsum/transformations/einsum2gemm_test.cpp
-    einsum/transformations/einsum_extend_test.cpp
-    einsum/transformations/einsum_lift_test.cpp
-    einsum/transformations/einsum_promotion_test.cpp
     fp_math/contractions/contraction_test.cpp
     fp_math/passes/approximate_math_test.cpp
     fp_math/passes/fma_fusion_test.cpp
