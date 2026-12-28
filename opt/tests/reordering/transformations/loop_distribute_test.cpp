@@ -187,6 +187,59 @@ TEST(LoopDistributeTest, KeepsABufferEachIterationOverwritesWithItsReaders) {
     EXPECT_FALSE(transformation.can_be_applied(builder, analysis_manager));
 }
 
+TEST(LoopDistributeTest, KeepsABufferWrittenThroughAViewWithItsReaders) {
+    // for i: { v = &s[0]; copy(a[i*M : i*M + M]) -> v; for j2: acc[j2] = acc[j2] + s[j2]; }
+    // The copy writes s through the view v, which LCDA does not relate to s: distributed, all sums would read the
+    // last row.
+    builder::StructuredSDFGBuilder builder("sdfg_test", FunctionType_CPU);
+    auto& root = builder.subject().root();
+
+    types::Scalar element(types::PrimitiveType::Float);
+    types::Pointer pointer(element);
+    types::Scalar index(types::PrimitiveType::UInt64);
+    builder.add_container("a", pointer, true);
+    builder.add_container("acc", pointer, true);
+    types::Array row(element, symbolic::integer(64));
+    builder.add_container("s", row);
+    builder.add_container("v", pointer);
+    builder.add_container("N", index, true);
+    for (auto* name : {"i", "j2"}) {
+        builder.add_container(name, index);
+    }
+    auto M = symbolic::integer(64);
+    auto i = symbolic::symbol("i");
+    auto& loop =
+        builder
+            .add_for(root, i, symbolic::Lt(i, symbolic::symbol("N")), symbolic::zero(), symbolic::add(i, symbolic::one()));
+    auto& copy = builder.add_block(loop.root());
+    auto& view = builder.add_access(copy, "v");
+    builder.add_reference_memlet(copy, builder.add_access(copy, "s"), view, {symbolic::zero()}, row);
+    math::tensor::TensorLayout from({M}, {symbolic::one()}, symbolic::mul(i, M));
+    math::tensor::TensorLayout to({M}, {symbolic::one()}, symbolic::zero());
+    auto& node = builder.add_library_node<math::tensor::TensorCopyNode>(copy, DebugInfo(), from, to);
+    builder.add_computational_memlet(copy, builder.add_access(copy, "a"), node, "X", {}, pointer);
+    builder.add_computational_memlet(copy, view, node, "Y", {}, pointer);
+
+    auto j2 = symbolic::symbol("j2");
+    auto& sum = builder.add_map(
+        loop.root(),
+        j2,
+        symbolic::Lt(j2, M),
+        symbolic::zero(),
+        symbolic::add(j2, symbolic::one()),
+        structured_control_flow::ScheduleType_Sequential::create()
+    );
+    auto& update = builder.add_block(sum.root());
+    auto& add = builder.add_tasklet(update, data_flow::TaskletCode::fp_add, "_out", {"_in1", "_in2"});
+    builder.add_computational_memlet(update, builder.add_access(update, "acc"), add, "_in1", {j2}, pointer);
+    builder.add_computational_memlet(update, builder.add_access(update, "s"), add, "_in2", {j2}, row);
+    builder.add_computational_memlet(update, add, "_out", builder.add_access(update, "acc"), {j2}, pointer);
+
+    analysis::AnalysisManager analysis_manager(builder.subject());
+    reordering::transformations::LoopDistribute transformation(loop);
+    EXPECT_FALSE(transformation.can_be_applied(builder, analysis_manager));
+}
+
 TEST(LoopDistributeTest, StagedArrayMustRemainWithItsReaders) {
     for (bool disjoint_rows : {false, true}) {
         builder::StructuredSDFGBuilder builder("sdfg_test", FunctionType_CPU);

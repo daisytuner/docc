@@ -39,6 +39,31 @@ bool user_in_subtree(users::User* user, const structured_control_flow::ControlFl
     return false;
 }
 
+// Whether the body writes through @p pointer: Users records writes through a library node's write-only pointer input,
+// not through those it also reads, as a GEMM's C.
+bool written_through(const users::UsersView& body_view, const std::string& pointer) {
+    for (auto* use : body_view.uses(pointer)) {
+        if (use->use() == users::Use::WRITE) {
+            return true;
+        }
+        auto* access = dynamic_cast<data_flow::AccessNode*>(use->element());
+        if (access == nullptr) {
+            continue;
+        }
+        for (auto& edge : access->get_parent().out_edges(*access)) {
+            auto* library_node = dynamic_cast<data_flow::LibraryNode*>(&edge.dst());
+            if (library_node == nullptr) {
+                continue;
+            }
+            auto access_type = library_node->pointer_access_type(edge);
+            if (!access_type || access_type->may_contain_writes()) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
 } // namespace
 
 bool LoopDistribute::can_be_applied(builder::StructuredSDFGBuilder& builder, analysis::AnalysisManager& analysis_manager) {
@@ -138,6 +163,34 @@ bool LoopDistribute::can_be_applied(builder::StructuredSDFGBuilder& builder, ana
             continue;
         }
         int group = group_of(piece_of(write));
+        for (auto* use : body_view.uses(container)) {
+            if (group_of(piece_of(use)) != group) {
+                return false;
+            }
+        }
+    }
+
+    // (0c) Accesses through a view the body takes, such as a library node writing a row, name the view, not the
+    // container, so LCDA does not relate them to the container's other accesses. A container the body writes, directly
+    // or through one of its views, must keep all its uses in one destination group.
+    for (auto* view : body_view.views()) {
+        auto& container = view->container();
+        bool written = !body_view.writes(container).empty();
+        auto* access = dynamic_cast<data_flow::AccessNode*>(view->element());
+        if (!written && access != nullptr) {
+            for (auto& edge : access->get_parent().out_edges(*access)) {
+                auto* target = dynamic_cast<data_flow::AccessNode*>(&edge.dst());
+                if (edge.type() == data_flow::MemletType::Reference && target != nullptr &&
+                    written_through(body_view, target->data())) {
+                    written = true;
+                    break;
+                }
+            }
+        }
+        if (!written) {
+            continue;
+        }
+        int group = group_of(piece_of(view));
         for (auto* use : body_view.uses(container)) {
             if (group_of(piece_of(use)) != group) {
                 return false;
