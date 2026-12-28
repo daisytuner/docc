@@ -68,10 +68,16 @@ node. Once the computation is a tensor node, the compiler can:
    by the operands it indexes, a missing M or N becomes extent 1 (matrix-vector
    and dot products), scalar factors such as alpha are applied by a map after
    the MatMul, and a fill zeroing the result before the loops is folded in.
-   Replacers for targets, as `GpuMmaEinsumReplacer`, refine `Einsum2MatMul`.
+   `Einsum2Sum` maps a sum over one operand (row sums, totals) to a `SumNode`,
+   and `Einsum2Elementwise` a product summing nothing (outer and Hadamard
+   products) to an elementwise `TaskletTensorNode`. `EinsumResult` decides
+   whether the node writes the result itself or a buffer that is scaled and
+   added into it. Replacers for targets, as `GpuMmaEinsumReplacer`, refine
+   `Einsum2MatMul`.
 3. **Frontends** call `lift_contractions` (`passes/einsum_passes.h`), which
-   runs `EinsumClusterDetectionPass`: every cluster a replacer takes is
-   replaced, every other one stays as it is.
+   runs `EinsumClusterDetectionPass` with `Einsum2Tensor`, trying the MatMul,
+   the sum and the elementwise product in turn: every cluster one of them
+   takes is replaced, every other one stays as it is.
 4. **Targets** lower the tensor nodes: on CPUs `MatMulBlasExpander` calls GEMM,
    with a unit dim for matrix-vector products, or DOT; GPUs call cuBLAS and
    rocBLAS or tile MMA units; what no target takes expands into loops again.
