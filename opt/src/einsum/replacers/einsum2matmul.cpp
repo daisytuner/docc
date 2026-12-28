@@ -34,9 +34,8 @@ operand_layout(const LinearAccess& access, const std::vector<int>& dims, const s
 } // namespace
 
 bool Einsum2MatMul::analyze(const EinsumCluster& cluster, MatMulAnalysis& analysis) const {
-    // Two operands multiplied, without scaling or subtraction, into an element of memory.
-    if (cluster.inputs.size() != 2 || cluster.subtraction || !cluster.output_node ||
-        cluster.output_edge->base_type().type_id() == types::TypeID::Scalar) {
+    // Two operands multiplied, without scaling or subtraction.
+    if (cluster.inputs.size() != 2 || cluster.subtraction || !cluster.output_node) {
         return false;
     }
     // A rectangular iteration space: no dim's start or end depends on another dim (triangular access).
@@ -174,7 +173,37 @@ ReplaceOutcome Einsum2MatMul::replace(EinsumReplacementContext& context, const E
 
     auto& a_access = standalone->add_indirect_read_access(block, static_cast<size_t>(analysis.a_idx));
     auto& b_access = standalone->add_indirect_read_access(block, static_cast<size_t>(analysis.b_idx));
-    auto& y_access = standalone->add_output_access(block, 0);
+    types::Scalar
+        y_element(analysis.accumulator_type == types::PrimitiveType::Void ? analysis.input_type : analysis.output_type);
+
+    // A scalar result, as of a dot product, has no memory to write to: the MatMul adds to a copy of it in an array of
+    // one element instead.
+    const bool scalar_y = cluster.output_edge->base_type().type_id() == types::TypeID::Scalar;
+    std::string staged;
+    auto copy = [&](const std::string& from,
+                    const data_flow::Subset& from_subset,
+                    const std::string& to,
+                    const data_flow::Subset& to_subset,
+                    bool before) -> structured_control_flow::Block& {
+        auto& copy_block = before ? builder.add_block_before(sequence, block, cluster.block->debug_info())
+                                  : builder.add_block(sequence, cluster.block->debug_info());
+        auto& assign = builder.add_tasklet(copy_block, data_flow::TaskletCode::assign, "_out", {"_in"});
+        types::Array array(y_element, symbolic::one());
+        const types::IType& from_type = from_subset.empty() ? static_cast<const types::IType&>(y_element) : array;
+        const types::IType& to_type = to_subset.empty() ? static_cast<const types::IType&>(y_element) : array;
+        builder.add_computational_memlet(
+            copy_block, builder.add_access(copy_block, from), assign, "_in", from_subset, from_type
+        );
+        builder
+            .add_computational_memlet(copy_block, assign, "_out", builder.add_access(copy_block, to), to_subset, to_type);
+        return copy_block;
+    };
+    if (scalar_y) {
+        staged = builder.find_new_name("_einsum_y");
+        builder.add_container(staged, types::Array(y_element, symbolic::one()));
+    }
+    auto& y_access = scalar_y ? builder.add_access(block, staged, cluster.block->debug_info())
+                              : standalone->add_output_access(block, 0);
 
     auto& matmul_node =
         analysis.accumulator_type == types::PrimitiveType::Void
@@ -198,12 +227,16 @@ ReplaceOutcome Einsum2MatMul::replace(EinsumReplacementContext& context, const E
     types::Scalar scalar_type = types::Scalar(analysis.input_type);
     types::Pointer tensor_a(scalar_type);
     types::Pointer tensor_b(scalar_type);
-    types::Pointer tensor_y(
-        types::Scalar(analysis.accumulator_type == types::PrimitiveType::Void ? analysis.input_type : analysis.output_type)
-    );
+    types::Pointer tensor_y(y_element);
     builder.add_computational_memlet(block, y_access, matmul_node, "Y", {}, tensor_y, cluster.block->debug_info());
     builder.add_computational_memlet(block, a_access, matmul_node, "A", {}, tensor_a, cluster.block->debug_info());
     builder.add_computational_memlet(block, b_access, matmul_node, "B", {}, tensor_b, cluster.block->debug_info());
+
+    if (scalar_y) {
+        const auto& result = cluster.output_node->data();
+        copy(result, {}, staged, {symbolic::zero()}, true);
+        copy(staged, {symbolic::zero()}, result, {}, false);
+    }
 
     if (zero_fill) {
         auto& parent = static_cast<structured_control_flow::Sequence&>(*zero_fill->get_parent());

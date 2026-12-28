@@ -644,3 +644,46 @@ TEST(Einsum2MatMulTest, StridedDotProductRunsAsBlasDot) {
     kernel(a.data(), b.data(), y.data());
     expect_near(y, expected);
 }
+
+TEST(Einsum2MatMulTest, DotProductIntoAScalarRunsAsBlasDot) {
+    // s = 0.5; for k: s += a[k] * b[k]; y[0] = s
+    builder::StructuredSDFGBuilder builder("einsum_blas_scalar_dot", FunctionType_CPU);
+    add_pointers(builder);
+    types::Scalar element(types::PrimitiveType::Double);
+    builder.add_container("s", element);
+    builder.add_container("k", types::Scalar(types::PrimitiveType::Int64));
+    auto& root = builder.subject().root();
+    auto k = symbolic::symbol("k");
+
+    auto& init = builder.add_block(root);
+    auto& set = builder.add_tasklet(init, data_flow::TaskletCode::assign, "_out", {"_in"});
+    builder.add_computational_memlet(init, builder.add_constant(init, "0.5", element), set, "_in", {});
+    builder.add_computational_memlet(init, set, "_out", builder.add_access(init, "s"), {});
+
+    auto& loop =
+        builder
+            .add_for(root, k, symbolic::Lt(k, symbolic::integer(32)), symbolic::zero(), symbolic::add(k, symbolic::one()));
+    auto& body = builder.add_block(loop.root());
+    auto& fma = builder.add_tasklet(body, data_flow::TaskletCode::fp_fma, "_out", {"_in1", "_in2", "_in3"});
+    builder.add_computational_memlet(body, builder.add_access(body, "a"), fma, "_in1", {k});
+    builder.add_computational_memlet(body, builder.add_access(body, "b"), fma, "_in2", {k});
+    builder.add_computational_memlet(body, builder.add_access(body, "s"), fma, "_in3", {});
+    builder.add_computational_memlet(body, fma, "_out", builder.add_access(body, "s"), {});
+
+    auto& store = builder.add_block(root);
+    auto& copy = builder.add_tasklet(store, data_flow::TaskletCode::assign, "_out", {"_in"});
+    builder.add_computational_memlet(store, builder.add_access(store, "s"), copy, "_in", {});
+    builder.add_computational_memlet(store, copy, "_out", builder.add_access(store, "y"), {symbolic::zero()});
+
+    auto kernel = lift_to_blas<math::blas::DotNode>(builder);
+    ASSERT_TRUE(kernel);
+
+    auto a = random_values(32, 10), b = random_values(32, 11);
+    std::vector<double> y(1, 0.0);
+    double expected = 0.5;
+    for (int kk = 0; kk < 32; ++kk) {
+        expected += a[kk] * b[kk];
+    }
+    kernel(a.data(), b.data(), y.data());
+    EXPECT_NEAR(y[0], expected, 1e-12);
+}
