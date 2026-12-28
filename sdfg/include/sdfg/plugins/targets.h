@@ -183,8 +183,9 @@ struct DoccTarget {
     // Since API version 5, the target's properties are grouped by the stage reading them, in pipeline order. Plugins
     // of earlier versions get the defaults.
 
-    /// Whether docc lifts contractions from loops into einsums before expansion, when the user leaves einsum unset.
-    bool lift_einsums = false;
+    /// Whether docc lifts contractions from loops into tensor nodes before expansion, when the user leaves einsum
+    /// unset; frontends compiling for no target keep them as loops.
+    bool lift_einsums = true;
 
     [[nodiscard]] bool safe_get_lift_einsums() const {
         return api_ver >= 5 && lift_einsums;

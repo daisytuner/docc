@@ -1,6 +1,14 @@
 import pytest
 
 
+@pytest.fixture(autouse=True)
+def _keep_loops_by_default(monkeypatch):
+    # The tests check the code the frontends emit as written; those testing contraction lifting ask for einsum.
+    monkeypatch.setattr(
+        "docc.compiler.docc_program.target_default_einsum", lambda target: False
+    )
+
+
 def pytest_sessionfinish(session, exitstatus):
     if exitstatus == pytest.ExitCode.NO_TESTS_COLLECTED:
         session.exitstatus = pytest.ExitCode.OK
