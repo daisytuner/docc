@@ -144,10 +144,10 @@ set(TEST_FILES
     test.cpp
 )
 
-# Now simply link against gtest or gtest_main as needed. Eg
+# Link against gtest (not gtest_main) because test.cpp already provides a main method
 add_executable(sdfgopt_test ${TEST_FILES})
 target_include_directories(sdfgopt_test PRIVATE ./)
-target_link_libraries(sdfgopt_test gtest_main sdfg::opt)
+target_link_libraries(sdfgopt_test gtest sdfg::opt)
 # Numeric tests compile generated code with the project's compiler and load it.
 target_link_libraries(sdfgopt_test docc_test_support)
 if(DOCC_BUILD_TARGET_TENSTORRENT)
