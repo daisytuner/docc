@@ -12,6 +12,7 @@ set(TEST_FILES
     arithmetic.cpp
     basics.cpp
     ml/attention.cpp
+    ml/batchnorm.cpp
     ml/linear.cpp
     test.cpp
 )
