@@ -232,6 +232,9 @@ public:
  * a loop scope only contains a single EinsumCluster and no other operation, the
  * loop is folded into that cluster on the way out of the scope.
  *
+ * Accesses are read as LayoutAnalysis delinearizes them (EinsumEdge::indices), so loops striding through flat
+ * memory by a symbol fold in like any other.
+ *
  * The SDFG is never modified.
  */
 class EinsumDetection : public visitor::ActualStructuredSDFGVisitor {
@@ -278,16 +281,15 @@ protected:
     bool block_fully_consumed(BlockState& state, structured_control_flow::Block& block);
     void register_cluster_in_scope(EinsumCluster* cluster);
 
-    /// Delinearizes accesses, if given, so that loops striding by symbols fold in, as over `a[i * N + j]`.
+    analysis::AnalysisManager& analysis_manager_;
+    /// Delinearizes accesses, so that loops striding by symbols fold in, as over `a[i * N + j]`; set by run().
     memory::LayoutAnalysis* layouts_ = nullptr;
 
     /// Delinearizes the edges of the clusters of @p state.
     void delinearize(BlockState& state);
 
 public:
-    EinsumDetection() = default;
-
-    /// Detection that delinearizes accesses through @p analysis_manager's LayoutAnalysis.
+    /// Detection reading accesses as @p analysis_manager's LayoutAnalysis delinearizes them.
     explicit EinsumDetection(analysis::AnalysisManager& analysis_manager);
 
     /// Exclusive upper bound of @p indvar in a loop condition, or null if the condition has none.

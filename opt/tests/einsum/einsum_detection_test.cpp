@@ -88,7 +88,8 @@ TEST(EinsumDetectionTest, GEMM) {
 
     // Run pass
     analysis::AnalysisManager analysis_manager(sdfg);
-    einsum::EinsumDetection einsum_detection;
+    analysis::AnalysisManager einsum_detection_manager(builder.subject());
+    einsum::EinsumDetection einsum_detection(einsum_detection_manager);
     ASSERT_EQ(einsum_detection.run(builder.subject().root()), 1);
 
     // Check
@@ -193,7 +194,8 @@ TEST(EinsumDetectionTest, Means) {
     dump_sdfg(builder.subject(), "0.means");
 
     // Run analysis
-    einsum::EinsumDetection einsum_detection;
+    analysis::AnalysisManager einsum_detection_manager(builder.subject());
+    einsum::EinsumDetection einsum_detection(einsum_detection_manager);
     ASSERT_EQ(einsum_detection.run(builder.subject().root()), 1);
 
     // Check
@@ -279,7 +281,8 @@ TEST(EinsumDetectionTest, Mean) {
     dump_sdfg(builder.subject(), "0.mean");
 
     // Run analysis
-    einsum::EinsumDetection einsum_detection;
+    analysis::AnalysisManager einsum_detection_manager(builder.subject());
+    einsum::EinsumDetection einsum_detection(einsum_detection_manager);
     ASSERT_EQ(einsum_detection.run(builder.subject().root()), 1);
 
     // Check

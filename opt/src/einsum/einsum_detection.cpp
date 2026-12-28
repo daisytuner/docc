@@ -921,14 +921,10 @@ bool EinsumDetection::handleStructuredLoop(structured_control_flow::StructuredLo
     return true;
 }
 
-EinsumDetection::EinsumDetection(analysis::AnalysisManager& analysis_manager)
-    : layouts_(&analysis_manager.get<memory::LayoutAnalysis>()) {
+EinsumDetection::EinsumDetection(analysis::AnalysisManager& analysis_manager) : analysis_manager_(analysis_manager) {
 }
 
 void EinsumDetection::delinearize(BlockState& state) {
-    if (!layouts_) {
-        return;
-    }
     auto apply = [&](EinsumEdge* edge) {
         auto* original = dynamic_cast<EinsumEdgeOriginal*>(edge);
         if (!original) {
@@ -950,6 +946,7 @@ void EinsumDetection::delinearize(BlockState& state) {
 size_t EinsumDetection::run(structured_control_flow::ControlFlowNode& start) {
     this->all_einsums_.clear();
     this->loop_stack_.clear();
+    this->layouts_ = &this->analysis_manager_.get<memory::LayoutAnalysis>();
     this->visit(start);
     this->filter_for_coverage();
     return this->all_einsums_.size();

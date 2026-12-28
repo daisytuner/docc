@@ -168,7 +168,7 @@ bool GpuMmaEinsumTransform::run_internal(
         }
     }
 
-    einsum::EinsumDetection detector;
+    einsum::EinsumDetection detector(analysis_manager);
     detector.run(outermost_mma_loop_);
 
     std::vector<einsum::EinsumNode*> mapped_einsums;

@@ -92,7 +92,8 @@ TEST(Einsum2MatMulTest, MatMul) {
     dump_sdfg(builder.subject(), "0.init");
 
     // Detect the single einsum cluster spanning all three loops.
-    einsum::EinsumDetection einsum_detection;
+    analysis::AnalysisManager einsum_detection_manager(builder.subject());
+    einsum::EinsumDetection einsum_detection(einsum_detection_manager);
     ASSERT_EQ(einsum_detection.run(root), 1);
     auto& cluster = *einsum_detection.einsums().at(0);
 
@@ -180,7 +181,9 @@ TEST(Einsum2MatMulTest, ZeroFilledResultIsOverwritten) {
     zero_filled_matmul_nest(builder, symbolic::symbol("N"));
     auto& root = builder.subject().root();
 
-    einsum::EinsumDetection detection;
+    analysis::AnalysisManager detection_manager(builder.subject());
+
+    einsum::EinsumDetection detection(detection_manager);
     ASSERT_EQ(detection.run(root), 1);
     auto& cluster = *detection.einsums().at(0);
     EXPECT_EQ(einsum::find_output_zero_fill(cluster), dynamic_cast<structured_control_flow::StructuredLoop*>(&root.at(0)));
@@ -200,7 +203,9 @@ TEST(Einsum2MatMulTest, PartialZeroFillIsKept) {
     zero_filled_matmul_nest(builder, symbolic::sub(symbolic::symbol("N"), symbolic::one()));
     auto& root = builder.subject().root();
 
-    einsum::EinsumDetection detection;
+    analysis::AnalysisManager detection_manager(builder.subject());
+
+    einsum::EinsumDetection detection(detection_manager);
     ASSERT_EQ(detection.run(root), 1);
     auto& cluster = *detection.einsums().at(0);
     EXPECT_EQ(einsum::find_output_zero_fill(cluster), nullptr);
@@ -246,7 +251,9 @@ TEST(Einsum2MatMulTest, WidenedOperandsBecomeContractionTypes) {
     expanded_matmul(builder, types);
     auto& root = builder.subject().root();
 
-    einsum::EinsumDetection detection;
+    analysis::AnalysisManager detection_manager(builder.subject());
+
+    einsum::EinsumDetection detection(detection_manager);
     ASSERT_EQ(detection.run(root), 1);
     auto& cluster = *detection.einsums().at(0);
     EXPECT_EQ(cluster.compute_type, types::PrimitiveType::Int32);
@@ -280,7 +287,8 @@ TEST(Einsum2MatMulTest, NarrowedOperandsStayLoops) {
             types::PrimitiveType::Int32, types::PrimitiveType::Int8, types::PrimitiveType::Int8
         }
     );
-    einsum::EinsumDetection detection;
+    analysis::AnalysisManager detection_manager(builder.subject());
+    einsum::EinsumDetection detection(detection_manager);
     ASSERT_EQ(detection.run(builder.subject().root()), 1);
     for (auto& cluster : detection.einsums()) {
         EXPECT_EQ(cluster->compute_type, types::PrimitiveType::Void);
@@ -341,7 +349,8 @@ bool analyze_contraction(
     einsum::Einsum2MatMul::MatMulAnalysis& analysis
 ) {
     add_contraction(builder, loops, a_idx, b_idx, y_idx);
-    einsum::EinsumDetection detection;
+    analysis::AnalysisManager detection_manager(builder.subject());
+    einsum::EinsumDetection detection(detection_manager);
     if (detection.run(builder.subject().root()) != 1) {
         return false;
     }
@@ -439,7 +448,8 @@ TEST(Einsum2MatMulTest, DotProductIntoAnElementHasNeitherMNorN) {
     expect_layout(*analysis.layout_y, {one, one}, {one, one}, symbolic::integer(3));
 
     // It replaces the loop like any other MatMul.
-    einsum::EinsumDetection detection;
+    analysis::AnalysisManager detection_manager(builder.subject());
+    einsum::EinsumDetection detection(detection_manager);
     ASSERT_EQ(detection.run(builder.subject().root()), 1);
     ASSERT_TRUE(einsum::replace_einsum_cluster(builder, *detection.einsums().at(0), einsum::Einsum2MatMul()).applied);
     ASSERT_TRUE(find_matmul(builder.subject().root()));
@@ -530,7 +540,8 @@ using Kernel = void (*)(double*, double*, double*);
 template<typename Call>
 Kernel lift_to_blas(builder::StructuredSDFGBuilder& builder) {
     auto& root = builder.subject().root();
-    einsum::EinsumDetection detection;
+    analysis::AnalysisManager detection_manager(builder.subject());
+    einsum::EinsumDetection detection(detection_manager);
     EXPECT_EQ(detection.run(root), 1);
     EXPECT_TRUE(einsum::replace_einsum_cluster(builder, *detection.einsums().at(0), einsum::Einsum2MatMul()).applied);
     auto* matmul = find_matmul(root);
@@ -803,7 +814,9 @@ ScaledKernel lift_scaled(builder::StructuredSDFGBuilder& builder, bool scaled, b
     builder.add_computational_memlet(block, *product, sum, "_in2", {});
     builder.add_computational_memlet(block, sum, "_out", y_out, {at(i, 7, j)});
 
-    einsum::EinsumDetection detection;
+    analysis::AnalysisManager detection_manager(builder.subject());
+
+    einsum::EinsumDetection detection(detection_manager);
     EXPECT_EQ(detection.run(builder.subject().root()), 1);
     if (detection.einsums().size() != 1) {
         return nullptr;
@@ -1117,17 +1130,6 @@ TEST(Einsum2TensorTest, SymbolicRowLengthsDelinearize) {
         builder.add_computational_memlet(block, builder.add_access(block, "y"), fma, "_in3", {flat("i", "j")});
         builder.add_computational_memlet(block, fma, "_out", builder.add_access(block, "y"), {flat("i", "j")});
     };
-
-    // Without delinearization, the loops striding by N do not fold in.
-    {
-        builder::StructuredSDFGBuilder builder("symbolic_plain", FunctionType_CPU);
-        build(builder);
-        einsum::EinsumDetection detection;
-        detection.run(builder.subject().root());
-        for (auto& cluster : detection.einsums()) {
-            EXPECT_FALSE(einsum::Einsum2MatMul().can_be_applied(*cluster)) << cluster->toStr();
-        }
-    }
 
     builder::StructuredSDFGBuilder builder("symbolic_delinearized", FunctionType_CPU);
     build(builder);
