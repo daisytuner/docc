@@ -18,6 +18,8 @@ namespace tenstorrent {
 
 inline data_flow::ImplementationType ImplementationType_Tenstorrent_WithTransfers{"TENSTORRENT_WithTransfers"};
 inline data_flow::ImplementationType ImplementationType_Tenstorrent_WithoutTransfers{"TENSTORRENT_WithoutTransfers"};
+/// Library nodes run as TT-NN ops, see docc::target::tenstorrent::ttnn::TTNNMapper.
+inline data_flow::ImplementationType ImplementationType_TTNN{"TTNN"};
 
 /**
  * Specifically the code that will be mapped onto cores on the Tenstorrent device.

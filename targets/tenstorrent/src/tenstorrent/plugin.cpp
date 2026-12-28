@@ -4,6 +4,32 @@
 #include "docc/target/tenstorrent/math_node_implementation_override_pass.h"
 #include "docc/target/tenstorrent/target.h"
 #include "docc/target/tenstorrent/tenstorrent_scheduler.h"
+#include "docc/target/tenstorrent/ttnn/dispatcher.h"
+#include "docc/target/tenstorrent/ttnn/mapper.h"
+#include "sdfg/data_flow/library_nodes/math/tensor/elementwise_ops/abs_node.h"
+#include "sdfg/data_flow/library_nodes/math/tensor/elementwise_ops/add_node.h"
+#include "sdfg/data_flow/library_nodes/math/tensor/elementwise_ops/div_node.h"
+#include "sdfg/data_flow/library_nodes/math/tensor/elementwise_ops/erf_node.h"
+#include "sdfg/data_flow/library_nodes/math/tensor/elementwise_ops/exp_node.h"
+#include "sdfg/data_flow/library_nodes/math/tensor/elementwise_ops/gelu_node.h"
+#include "sdfg/data_flow/library_nodes/math/tensor/elementwise_ops/logical_not_node.h"
+#include "sdfg/data_flow/library_nodes/math/tensor/elementwise_ops/maximum_node.h"
+#include "sdfg/data_flow/library_nodes/math/tensor/elementwise_ops/minimum_node.h"
+#include "sdfg/data_flow/library_nodes/math/tensor/elementwise_ops/mul_node.h"
+#include "sdfg/data_flow/library_nodes/math/tensor/elementwise_ops/pow_node.h"
+#include "sdfg/data_flow/library_nodes/math/tensor/elementwise_ops/relu_node.h"
+#include "sdfg/data_flow/library_nodes/math/tensor/elementwise_ops/rsqrt_node.h"
+#include "sdfg/data_flow/library_nodes/math/tensor/elementwise_ops/sigmoid_node.h"
+#include "sdfg/data_flow/library_nodes/math/tensor/elementwise_ops/sqrt_node.h"
+#include "sdfg/data_flow/library_nodes/math/tensor/elementwise_ops/sub_node.h"
+#include "sdfg/data_flow/library_nodes/math/tensor/elementwise_ops/tanh_node.h"
+#include "sdfg/data_flow/library_nodes/math/tensor/matmul_node.h"
+#include "sdfg/data_flow/library_nodes/math/tensor/reduce_ops/max_node.h"
+#include "sdfg/data_flow/library_nodes/math/tensor/reduce_ops/mean_node.h"
+#include "sdfg/data_flow/library_nodes/math/tensor/reduce_ops/min_node.h"
+#include "sdfg/data_flow/library_nodes/math/tensor/reduce_ops/softmax_node.h"
+#include "sdfg/data_flow/library_nodes/math/tensor/reduce_ops/std_node.h"
+#include "sdfg/data_flow/library_nodes/math/tensor/reduce_ops/sum_node.h"
 #include "sdfg/passes/targets/target_mapping_pass.h"
 #include "sdfg/plugins/target_mapping.h"
 #include "sdfg/plugins/targets.h"
@@ -31,6 +57,12 @@ docc::target::DoccTarget tenstorrent_target = {
         builder.add_include_path(tt_path / "include" / "metalium-thirdparty");
         builder.add_include_path(tt_path / "include" / "tracy");
         builder.add_compile_option("-DSPDLOG_FMT_EXTERNAL");
+        // TT-NN, for library nodes of ImplementationType_TTNN. Its C++ library is named _ttnncpp.so, without the
+        // "lib" prefix -l needs; only linked if the generated code uses TT-NN.
+        builder.add_compile_option("-DDISABLE_NAMESPACE_STATIC_ASSERT");
+        builder.add_link_option("-Wl,--push-state,--as-needed");
+        builder.add_link_option((lib_path / "_ttnncpp.so").string());
+        builder.add_link_option("-Wl,--pop-state");
 
         docc::compile::SrcFileCompilerBuilder sub;
         sub.inherit(builder);
@@ -39,7 +71,12 @@ docc::target::DoccTarget tenstorrent_target = {
         builder.redirect_snippet(TTKernelManagementCodegen::TT_SNIPPET_EXT, std::move(sub));
         return true;
     },
-    .apply_expand_time_mapping = nullptr,
+    .apply_expand_time_mapping = [](sdfg::builder::StructuredSDFGBuilder& builder,
+                                    sdfg::analysis::AnalysisManager& analysis_manager,
+                                    const docc::target::TargetOptions&) -> bool {
+        passes::TargetMappingPass mapping({std::make_shared<docc::target::tenstorrent::ttnn::TTNNMapper>()});
+        return mapping.run_pass(builder, analysis_manager);
+    },
     .apply_sched_time_mapping = [](sdfg::builder::StructuredSDFGBuilder& builder,
                                    sdfg::analysis::AnalysisManager& analysis_manager,
                                    const docc::target::TargetOptions& options) -> bool {
@@ -71,6 +108,25 @@ namespace docc::target::tenstorrent {
 
 using namespace sdfg::tenstorrent;
 using namespace sdfg;
+
+namespace {
+
+template<typename Dispatcher>
+void register_ttnn_dispatcher(plugins::Context& context, const data_flow::LibraryNodeCode& code) {
+    context.library_node_dispatcher_registry.register_library_node_dispatcher(
+        code,
+        ImplementationType_TTNN,
+        [](codegen::LanguageExtension& language_extension,
+           const Function& function,
+           analysis::AnalysisManager& analysis_manager,
+           const data_flow::DataFlowGraph& data_flow_graph,
+           const data_flow::LibraryNode& node) {
+            return std::make_unique<Dispatcher>(language_extension, function, analysis_manager, data_flow_graph, node);
+        }
+    );
+}
+
+} // namespace
 
 void register_plugin(sdfg::plugins::Context& context) {
     context.map_dispatcher_registry.register_map_dispatcher(
@@ -161,6 +217,41 @@ void register_plugin(sdfg::plugins::Context& context) {
             );
         }
     );
+
+    // TT-NN dispatchers
+
+    for (auto* code :
+         {&math::tensor::LibraryNodeType_Abs,
+          &math::tensor::LibraryNodeType_Exp,
+          &math::tensor::LibraryNodeType_Erf,
+          &math::tensor::LibraryNodeType_Sqrt,
+          &math::tensor::LibraryNodeType_Rsqrt,
+          &math::tensor::LibraryNodeType_ReLU,
+          &math::tensor::LibraryNodeType_Sigmoid,
+          &math::tensor::LibraryNodeType_Tanh,
+          &math::tensor::LibraryNodeType_GELU,
+          &math::tensor::LibraryNodeType_LogicalNot,
+          &math::tensor::LibraryNodeType_Add,
+          &math::tensor::LibraryNodeType_Sub,
+          &math::tensor::LibraryNodeType_Mul,
+          &math::tensor::LibraryNodeType_Div,
+          &math::tensor::LibraryNodeType_Pow,
+          &math::tensor::LibraryNodeType_Maximum,
+          &math::tensor::LibraryNodeType_Minimum}) {
+        register_ttnn_dispatcher<ttnn::ElementwiseDispatcher>(context, *code);
+    }
+
+    for (auto* code :
+         {&math::tensor::LibraryNodeType_Sum,
+          &math::tensor::LibraryNodeType_Mean,
+          &math::tensor::LibraryNodeType_Max,
+          &math::tensor::LibraryNodeType_Min,
+          &math::tensor::LibraryNodeType_Std,
+          &math::tensor::LibraryNodeType_Softmax}) {
+        register_ttnn_dispatcher<ttnn::ReduceDispatcher>(context, *code);
+    }
+
+    register_ttnn_dispatcher<ttnn::MatMulDispatcher>(context, math::tensor::LibraryNodeType_MatMul);
 
     context.add_target(&tenstorrent_target);
 }
