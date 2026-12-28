@@ -10,8 +10,6 @@
 #include "sdfg/builder/structured_sdfg_builder.h"
 #include "sdfg/data_flow/library_node.h"
 #include "sdfg/einsum/einsum.h"
-#include "sdfg/parallelization/parallelization.h"
-#include "sdfg/passes/pipeline.h"
 #include "sdfg/reordering/passes/perfect_loop_distribution.h"
 
 namespace docc {
@@ -38,9 +36,6 @@ llvm::PreservedAnalyses EinsumPass::
             distribute.run(builder, analysis_manager);
         }
         sdfg::einsum::lift_contractions(builder, analysis_manager);
-
-        sdfg::passes::Pipeline data_parallelism = sdfg::parallelization::data_parallelism();
-        data_parallelism.run(builder, analysis_manager);
     });
 
     if (report_) {
