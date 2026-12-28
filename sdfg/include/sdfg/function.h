@@ -154,11 +154,6 @@ public:
         return std::views::keys(this->containers_);
     };
 
-    /// @deprecated Use kind(), storage_type(), value_type() or scalar_type(), or analysis::TypeAnalysis::declaration
-    /// for a whole declaration.
-    [[deprecated("use kind/storage_type/value_type/scalar_type or analysis::TypeAnalysis::declaration")]]
-    const types::IType& type(const std::string& name) const;
-
     /// @brief The kind of @p name's declaration (scalar, pointer, array, structure, function, ...).
     /// @throws InvalidSDFGException if @p name is not declared
     types::TypeID kind(const std::string& name) const;

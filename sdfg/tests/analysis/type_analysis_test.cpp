@@ -29,8 +29,7 @@ TEST(TypeAnalysisTest, ScalarType) {
     analysis::AnalysisManager manager(sdfg);
     auto& type_analysis = manager.get<analysis::TypeAnalysis>();
 
-    EXPECT_TRUE(type_analysis.get_outer_type("i") != nullptr);
-    EXPECT_TRUE(*type_analysis.get_outer_type("i") == types::Scalar(types::PrimitiveType::Int32));
+    test::expect_info(type_analysis, "i", analysis::TypeClass::Homogeneous, &scalar_type, 32);
 }
 
 TEST(TypeAnalysisTest, TypedPointerDeclarationIsRestored) {
@@ -48,7 +47,6 @@ TEST(TypeAnalysisTest, TypedPointerDeclarationIsRestored) {
     auto& type_analysis = manager.get<analysis::TypeAnalysis>();
 
     EXPECT_EQ(sdfg.kind("i"), types::TypeID::Pointer);
-    EXPECT_EQ(type_analysis.get_outer_type("i"), nullptr);
     EXPECT_EQ(type_analysis.declaration("i"), ptr);
 }
 
@@ -64,8 +62,8 @@ TEST(TypeAnalysisTest, ArrayType) {
     analysis::AnalysisManager manager(sdfg);
     auto& type_analysis = manager.get<analysis::TypeAnalysis>();
 
-    EXPECT_TRUE(type_analysis.get_outer_type("i") != nullptr);
-    EXPECT_TRUE(*type_analysis.get_outer_type("i") == arr);
+    types::Scalar element(types::PrimitiveType::Int32);
+    test::expect_info(type_analysis, "i", analysis::TypeClass::Homogeneous, &element, 32);
 }
 
 TEST(TypeAnalysisTest, StructureType) {
@@ -101,11 +99,9 @@ TEST(TypeAnalysisTest, OpaquePointerTypeRead) {
     analysis::AnalysisManager manager(sdfg);
     auto& type_analysis = manager.get<analysis::TypeAnalysis>();
 
-    EXPECT_TRUE(type_analysis.get_outer_type("i") != nullptr);
-    EXPECT_TRUE(*type_analysis.get_outer_type("i") == array2dType);
-
-    EXPECT_TRUE(type_analysis.get_outer_type("N") != nullptr);
-    EXPECT_TRUE(*type_analysis.get_outer_type("N") == array1dType);
+    // i's memory holds int pointers; N is one of them but is not accessed.
+    test::expect_info(type_analysis, "i", analysis::TypeClass::Homogeneous, &array1dType, 64);
+    test::expect_info(type_analysis, "N", analysis::TypeClass::Unknown, nullptr, std::nullopt);
 }
 
 TEST(TypeAnalysisTest, OpaquePointerTypeWrite) {
@@ -132,11 +128,9 @@ TEST(TypeAnalysisTest, OpaquePointerTypeWrite) {
     analysis::AnalysisManager manager(sdfg);
     auto& type_analysis = manager.get<analysis::TypeAnalysis>();
 
-    EXPECT_TRUE(type_analysis.get_outer_type("i") != nullptr);
-    EXPECT_TRUE(*type_analysis.get_outer_type("i") == array2dType);
-
-    EXPECT_TRUE(type_analysis.get_outer_type("N") != nullptr);
-    EXPECT_TRUE(*type_analysis.get_outer_type("N") == array1dType);
+    // i's memory holds int pointers; N is one of them but is not accessed.
+    test::expect_info(type_analysis, "i", analysis::TypeClass::Homogeneous, &array1dType, 64);
+    test::expect_info(type_analysis, "N", analysis::TypeClass::Unknown, nullptr, std::nullopt);
 }
 
 TEST(TypeAnalysisTest, OpaquePointerTypeView) {
@@ -163,11 +157,9 @@ TEST(TypeAnalysisTest, OpaquePointerTypeView) {
     analysis::AnalysisManager manager(sdfg);
     auto& type_analysis = manager.get<analysis::TypeAnalysis>();
 
-    EXPECT_TRUE(type_analysis.get_outer_type("i") != nullptr);
-    EXPECT_TRUE(*type_analysis.get_outer_type("i") == array2dType);
-
-    EXPECT_TRUE(type_analysis.get_outer_type("N") != nullptr);
-    EXPECT_TRUE(*type_analysis.get_outer_type("N") == array2dType);
+    // An address computation does not access memory: N points into i's memory, which nothing accesses.
+    test::expect_info(type_analysis, "i", analysis::TypeClass::Unknown, nullptr, std::nullopt);
+    test::expect_info(type_analysis, "N", analysis::TypeClass::Unknown, nullptr, std::nullopt);
 }
 
 TEST(TypeAnalysisTest, TaskletReadWrite) {
@@ -197,11 +189,8 @@ TEST(TypeAnalysisTest, TaskletReadWrite) {
     analysis::AnalysisManager manager(sdfg);
     auto& type_analysis = manager.get<analysis::TypeAnalysis>();
 
-    EXPECT_TRUE(type_analysis.get_outer_type("i") != nullptr);
-    EXPECT_TRUE(*type_analysis.get_outer_type("i") == array1dType);
-
-    EXPECT_TRUE(type_analysis.get_outer_type("N") != nullptr);
-    EXPECT_TRUE(*type_analysis.get_outer_type("N") == base_desc);
+    test::expect_info(type_analysis, "i", analysis::TypeClass::Homogeneous, &base_desc, 32);
+    test::expect_info(type_analysis, "N", analysis::TypeClass::Homogeneous, &base_desc, 32);
 }
 
 TEST(TypeAnalysisTest, Dereference_Chain) {
@@ -237,14 +226,15 @@ TEST(TypeAnalysisTest, Dereference_Chain) {
     analysis::AnalysisManager manager(sdfg);
     auto& type_analysis = manager.get<analysis::TypeAnalysis>();
 
-    EXPECT_TRUE(type_analysis.get_outer_type("A") != nullptr);
-    EXPECT_TRUE(*type_analysis.get_outer_type("A") == array2dType);
-
-    EXPECT_TRUE(type_analysis.get_outer_type("B") != nullptr);
-    EXPECT_TRUE(*type_analysis.get_outer_type("B") == array1dType);
-
-    EXPECT_TRUE(type_analysis.get_outer_type("C") != nullptr);
-    EXPECT_TRUE(*type_analysis.get_outer_type("C") == array2dType);
+    // B is loaded from A's memory, written as ints and stored to C's memory: A's and C's memory hold int pointers,
+    // and the memory those point to is B's.
+    test::expect_info(type_analysis, "A", analysis::TypeClass::Homogeneous, &array1dType, 64);
+    test::expect_info(type_analysis, "B", analysis::TypeClass::Homogeneous, &base_desc, 32);
+    test::expect_info(type_analysis, "C", analysis::TypeClass::Homogeneous, &array1dType, 64);
+    auto& a_level2 = type_analysis.info("A", nullptr, 2);
+    EXPECT_EQ(a_level2.cls, analysis::TypeClass::Homogeneous);
+    ASSERT_NE(a_level2.canonical, nullptr);
+    EXPECT_EQ(*a_level2.canonical, base_desc);
 }
 
 TEST(TypeAnalysisTest, MultipleTypesWrite) {
@@ -287,10 +277,10 @@ TEST(TypeAnalysisTest, MultipleTypesWrite) {
     analysis::AnalysisManager manager(sdfg);
     auto& type_analysis = manager.get<analysis::TypeAnalysis>();
 
-    EXPECT_TRUE(type_analysis.get_outer_type("i") == nullptr);
-
-    EXPECT_TRUE(type_analysis.get_outer_type("N") != nullptr);
-    EXPECT_TRUE(*type_analysis.get_outer_type("N") == base_desc);
+    // i's memory is accessed as int and as float: of equal width, so pseudo-heterogeneous.
+    EXPECT_EQ(type_analysis.info("i").cls, analysis::TypeClass::PseudoHeterogeneous);
+    EXPECT_EQ(type_analysis.info("i").element_bits, 32);
+    EXPECT_EQ(type_analysis.declaration("N"), base_desc);
 }
 
 TEST(TypeAnalysisTest, MultipleTypesRead) {
@@ -334,10 +324,10 @@ TEST(TypeAnalysisTest, MultipleTypesRead) {
     analysis::AnalysisManager manager(sdfg);
     auto& type_analysis = manager.get<analysis::TypeAnalysis>();
 
-    EXPECT_TRUE(type_analysis.get_outer_type("i") == nullptr);
-
-    EXPECT_TRUE(type_analysis.get_outer_type("N") != nullptr);
-    EXPECT_TRUE(*type_analysis.get_outer_type("N") == base_desc);
+    // i's memory is accessed as int and as float: of equal width, so pseudo-heterogeneous.
+    EXPECT_EQ(type_analysis.info("i").cls, analysis::TypeClass::PseudoHeterogeneous);
+    EXPECT_EQ(type_analysis.info("i").element_bits, 32);
+    EXPECT_EQ(type_analysis.declaration("N"), base_desc);
 }
 
 namespace {
@@ -529,7 +519,6 @@ TEST(TypeAnalysisClassTest, MemsetIsBulk) {
     std::unique_ptr<analysis::AnalysisManager> manager;
     auto& type_analysis = analyze(t, manager);
     test::expect_info(type_analysis, "p", TypeClass::Homogeneous, &f, 32);
-    test::expect_outer_type(type_analysis, "p", &static_cast<const types::IType&>(pointer_to(f)));
 }
 
 TEST(TypeAnalysisClassTest, AllocThenAccess) {
