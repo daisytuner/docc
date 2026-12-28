@@ -193,3 +193,23 @@ TEST(HoistChildTest, SerializationRoundTrip) {
     HoistChild::from_json(l.builder, j).to_json(again);
     EXPECT_EQ(j, again);
 }
+
+TEST(HoistChildTest, MixedWidthWriteKeepsTheLoadInTheLoop) {
+    // for i < 8: ((uint8_t*)W)[i + 8] = 0; w = ((double*)W)[1]: the bytes written are those of the double loaded.
+    Loop l;
+    types::Scalar byte(types::PrimitiveType::UInt8);
+    auto& block = l.builder.add_block(l.loop->root());
+    auto& tasklet = l.builder.add_tasklet(block, data_flow::TaskletCode::assign, "_out", {"_in"});
+    l.builder.add_computational_memlet(block, l.builder.add_constant(block, "0", byte), tasklet, "_in", {}, byte);
+    l.builder.add_computational_memlet(
+        block,
+        tasklet,
+        "_out",
+        l.builder.add_access(block, "W"),
+        {symbolic::add(i(), symbolic::integer(8))},
+        types::Pointer(byte)
+    );
+    auto& load = l.assign("W", symbolic::one(), "w", std::nullopt);
+    analysis::AnalysisManager analysis_manager(l.builder.subject());
+    EXPECT_FALSE(HoistChild(*l.loop, load).can_be_applied(l.builder, analysis_manager));
+}
