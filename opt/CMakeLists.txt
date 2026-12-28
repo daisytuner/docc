@@ -15,6 +15,7 @@ set(SOURCE_FILES
     src/einsum/einsum_replacer.cpp
     src/einsum/replacers/einsum2matmul.cpp
     src/einsum/replacers/einsum_result.cpp
+    src/einsum/replacers/einsum2tensor.cpp
     src/einsum/passes/einsum_passes.cpp
     src/fp_math/contractions/contraction_kernels.cpp
     src/fp_math/contractions/kernel_builder.cpp

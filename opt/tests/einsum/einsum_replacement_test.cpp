@@ -1,8 +1,11 @@
 #include "sdfg/einsum/einsum_replacer.h"
 #include "sdfg/einsum/replacers/einsum2matmul.h"
+#include "sdfg/einsum/replacers/einsum2tensor.h"
 
 #include <gtest/gtest.h>
 
+#include <functional>
+#include <optional>
 #include <random>
 #include <vector>
 
@@ -11,7 +14,9 @@
 #include "sdfg/builder/structured_sdfg_builder.h"
 #include "sdfg/data_flow/library_nodes/math/blas/dot_node.h"
 #include "sdfg/data_flow/library_nodes/math/blas/gemm_node.h"
+#include "sdfg/data_flow/library_nodes/math/tensor/elementwise_ops/tasklet_node.h"
 #include "sdfg/data_flow/library_nodes/math/tensor/matmul_node.h"
+#include "sdfg/data_flow/library_nodes/math/tensor/reduce_ops/sum_node.h"
 #include "sdfg/einsum/einsum_detection.h"
 #include "sdfg/einsum/passes/einsum_passes.h"
 #include "sdfg/function.h"
@@ -859,4 +864,227 @@ TEST(Einsum2MatMulTest, OverlappingResultsAreNoMatMul) {
         {symbolic::add(i, j)},
         analysis
     ));
+}
+
+namespace {
+
+/// Loops `for (name < bound)...` around a block that @p body fills, after a nest zeroing y[0..zeroed) if @p zeroed is
+/// non-zero; a, b, y are pointers of type @p T.
+template<typename T>
+void build_nest(
+    builder::StructuredSDFGBuilder& builder,
+    const std::vector<std::pair<std::string, int>>& loops,
+    const std::function<void(structured_control_flow::Block&)>& body,
+    int zeroed = 0
+) {
+    auto primitive = std::is_same_v<T, double> ? types::PrimitiveType::Double : types::PrimitiveType::Int32;
+    types::Scalar element(primitive);
+    types::Pointer pointer(element);
+    for (auto name : {"a", "b", "y"}) {
+        builder.add_container(name, pointer, true);
+    }
+    auto& root = builder.subject().root();
+    auto loop = [&](structured_control_flow::Sequence& scope, const std::string& name, int bound) {
+        if (!builder.subject().exists(name)) {
+            builder.add_container(name, types::Scalar(types::PrimitiveType::Int64));
+        }
+        auto var = symbolic::symbol(name);
+        return &builder
+                    .add_for(
+                        scope,
+                        var,
+                        symbolic::Lt(var, symbolic::integer(bound)),
+                        symbolic::zero(),
+                        symbolic::add(var, symbolic::one())
+                    )
+                    .root();
+    };
+    if (zeroed) {
+        auto& fill = builder.add_block(*loop(root, "z", zeroed));
+        auto& assign = builder.add_tasklet(fill, data_flow::TaskletCode::assign, "_out", {"_in"});
+        builder.add_computational_memlet(fill, builder.add_constant(fill, "0", element), assign, "_in", {});
+        builder.add_computational_memlet(fill, assign, "_out", builder.add_access(fill, "y"), {symbolic::symbol("z")});
+    }
+    auto* scope = &root;
+    for (auto& [name, bound] : loops) {
+        scope = loop(*scope, name, bound);
+    }
+    body(builder.add_block(*scope));
+}
+
+/// `y[y_idx] += a[a_idx] (* b[b_idx])` of type @p T in @p block.
+template<typename T>
+void accumulate(
+    builder::StructuredSDFGBuilder& builder,
+    structured_control_flow::Block& block,
+    const data_flow::Subset& y_idx,
+    const data_flow::Subset& a_idx,
+    const std::optional<data_flow::Subset>& b_idx = std::nullopt
+) {
+    const bool fp = std::is_same_v<T, double>;
+    auto& y_out = builder.add_access(block, "y");
+    data_flow::AccessNode* term = &builder.add_access(block, "a");
+    data_flow::Subset term_idx = a_idx;
+    if (b_idx) {
+        auto name = builder.find_new_name("p");
+        builder.add_container(name, types::Scalar(fp ? types::PrimitiveType::Double : types::PrimitiveType::Int32));
+        auto& mul = builder.add_tasklet(
+            block, fp ? data_flow::TaskletCode::fp_mul : data_flow::TaskletCode::int_mul, "_out", {"_in1", "_in2"}
+        );
+        builder.add_computational_memlet(block, *term, mul, "_in1", a_idx);
+        builder.add_computational_memlet(block, builder.add_access(block, "b"), mul, "_in2", *b_idx);
+        term = &builder.add_access(block, name);
+        builder.add_computational_memlet(block, mul, "_out", *term, {});
+        term_idx = {};
+    }
+    auto& add = builder.add_tasklet(
+        block, fp ? data_flow::TaskletCode::fp_add : data_flow::TaskletCode::int_add, "_out", {"_in1", "_in2"}
+    );
+    builder.add_computational_memlet(block, builder.add_access(block, "y"), add, "_in1", y_idx);
+    builder.add_computational_memlet(block, *term, add, "_in2", term_idx);
+    builder.add_computational_memlet(block, add, "_out", y_out, y_idx);
+}
+
+/// Builds the SDFG @p build makes twice, one lifted by the cluster pass into a node of type @p Node, and expects both
+/// to compute the same y from the same a, b and y.
+template<typename Node, typename T>
+void expect_lifted_like_loops(
+    const std::string& name, const std::function<void(builder::StructuredSDFGBuilder&)>& build, size_t size
+) {
+    builder::StructuredSDFGBuilder loops(name + "_loops", FunctionType_CPU);
+    build(loops);
+    builder::StructuredSDFGBuilder lifted(name + "_lifted", FunctionType_CPU);
+    build(lifted);
+    {
+        analysis::AnalysisManager analysis_manager(lifted.subject());
+        einsum::EinsumClusterDetectionPass pass;
+        ASSERT_TRUE(pass.run(lifted, analysis_manager));
+    }
+    bool found = false;
+    visitor::for_each_block(lifted.subject().root(), [&](structured_control_flow::Block& block) {
+        for (auto* node : block.dataflow().library_nodes()) {
+            found |= dynamic_cast<Node*>(node) != nullptr;
+        }
+    });
+    EXPECT_TRUE(found);
+
+    using Function = void (*)(T*, T*, T*);
+    auto reference = reinterpret_cast<Function>(test::compile_and_load(loops));
+    auto function = reinterpret_cast<Function>(test::compile_and_load(lifted));
+    std::vector<T> a(size), b(size), y(size);
+    std::mt19937 generator(7);
+    for (size_t i = 0; i < size; ++i) {
+        a[i] = static_cast<T>(static_cast<int>(generator() % 19) - 9) / (std::is_same_v<T, double> ? 4 : 1);
+        b[i] = static_cast<T>(static_cast<int>(generator() % 13) - 6);
+        y[i] = static_cast<T>(static_cast<int>(generator() % 7) - 3);
+    }
+    auto expected = y;
+    auto a_copy = a, b_copy = b;
+    reference(a_copy.data(), b_copy.data(), expected.data());
+    function(a.data(), b.data(), y.data());
+    for (size_t i = 0; i < size; ++i) {
+        EXPECT_EQ(y[i], expected[i]) << "element " << i;
+    }
+}
+
+symbolic::Expression flat(const std::string& row, int width, const std::string& column) {
+    return symbolic::add(symbolic::mul(symbolic::symbol(row), symbolic::integer(width)), symbolic::symbol(column));
+}
+
+} // namespace
+
+TEST(Einsum2TensorTest, RowSumAddsToY) {
+    expect_lifted_like_loops<math::tensor::SumNode, double>(
+        "row_sum",
+        [](builder::StructuredSDFGBuilder& builder) {
+            build_nest<double>(builder, {{"i", 6}, {"j", 9}}, [&](structured_control_flow::Block& block) {
+                accumulate<double>(builder, block, {symbolic::symbol("i")}, {flat("i", 9, "j")});
+            });
+        },
+        64
+    );
+}
+
+TEST(Einsum2TensorTest, ColumnSumOfAZeroedResultWritesY) {
+    expect_lifted_like_loops<math::tensor::SumNode, double>(
+        "column_sum",
+        [](builder::StructuredSDFGBuilder& builder) {
+            build_nest<double>(
+                builder,
+                {{"i", 6}, {"j", 9}},
+                [&](structured_control_flow::Block& block) {
+                    accumulate<double>(builder, block, {symbolic::symbol("j")}, {flat("i", 9, "j")});
+                },
+                9
+            );
+        },
+        64
+    );
+}
+
+TEST(Einsum2TensorTest, SumOfAllElementsIntoOne) {
+    expect_lifted_like_loops<math::tensor::SumNode, double>(
+        "total_sum",
+        [](builder::StructuredSDFGBuilder& builder) {
+            build_nest<double>(builder, {{"i", 6}, {"j", 9}}, [&](structured_control_flow::Block& block) {
+                accumulate<double>(builder, block, {symbolic::integer(2)}, {flat("i", 9, "j")});
+            });
+        },
+        64
+    );
+}
+
+TEST(Einsum2TensorTest, OuterProductAddsToY) {
+    expect_lifted_like_loops<math::tensor::TaskletTensorNode, double>(
+        "outer",
+        [](builder::StructuredSDFGBuilder& builder) {
+            build_nest<double>(builder, {{"i", 6}, {"j", 9}}, [&](structured_control_flow::Block& block) {
+                accumulate<double>(
+                    builder,
+                    block,
+                    {flat("i", 9, "j")},
+                    {symbolic::symbol("i")},
+                    data_flow::Subset{symbolic::symbol("j")}
+                );
+            });
+        },
+        64
+    );
+}
+
+TEST(Einsum2TensorTest, HadamardProductOfAZeroedResultWritesY) {
+    expect_lifted_like_loops<math::tensor::TaskletTensorNode, double>(
+        "hadamard",
+        [](builder::StructuredSDFGBuilder& builder) {
+            build_nest<double>(
+                builder,
+                {{"i", 40}},
+                [&](structured_control_flow::Block& block) {
+                    auto i = symbolic::symbol("i");
+                    accumulate<double>(builder, block, {i}, {i}, data_flow::Subset{i});
+                },
+                40
+            );
+        },
+        64
+    );
+}
+
+TEST(Einsum2TensorTest, IntegerProductAddsThroughABuffer) {
+    // A row of b scaled by each element of a, broadcasting b along i.
+    expect_lifted_like_loops<math::tensor::TaskletTensorNode, int32_t>(
+        "integer_product",
+        [](builder::StructuredSDFGBuilder& builder) {
+            build_nest<int32_t>(builder, {{"i", 6}, {"j", 9}}, [&](structured_control_flow::Block& block) {
+                accumulate<int32_t>(
+                    builder,
+                    block,
+                    {flat("i", 9, "j")},
+                    {symbolic::symbol("i")},
+                    data_flow::Subset{symbolic::symbol("j")}
+                );
+            });
+        },
+        64
+    );
 }

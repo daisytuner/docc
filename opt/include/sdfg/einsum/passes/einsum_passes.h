@@ -12,7 +12,7 @@
 namespace sdfg {
 namespace einsum {
 
-/// Replaces the contractions einsum detection finds, in loops or EinsumNodes, with tensor nodes (Einsum2MatMul); the
+/// Replaces the contractions einsum detection finds, in loops or EinsumNodes, with tensor nodes (Einsum2Tensor); the
 /// others stay as they are.
 class EinsumClusterDetectionPass : public passes::Pass {
 public:

@@ -6,7 +6,7 @@
 #include "sdfg/einsum/einsum_detection.h"
 #include "sdfg/einsum/einsum_node.h"
 #include "sdfg/einsum/einsum_replacer.h"
-#include "sdfg/einsum/replacers/einsum2matmul.h"
+#include "sdfg/einsum/replacers/einsum2tensor.h"
 #include "sdfg/exceptions.h"
 #include "sdfg/helpers/helpers.h"
 #include "sdfg/passes/pipeline.h"
@@ -43,13 +43,13 @@ bool EinsumClusterDetectionPass::
             }
         }
     }
-    Einsum2MatMul matmul;
+    Einsum2Tensor replacer;
     bool applied = false;
     for (auto& found : detector.einsums()) {
-        if (shared_intermediates.contains(found.get()) || !matmul.can_be_applied(*found)) {
+        if (shared_intermediates.contains(found.get()) || !replacer.can_be_applied(*found)) {
             continue;
         }
-        applied |= replace_einsum_cluster(builder, *found, matmul).applied;
+        applied |= replace_einsum_cluster(builder, *found, replacer).applied;
     }
     if (applied) {
         analysis_manager.invalidate_all();
