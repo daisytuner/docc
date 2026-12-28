@@ -66,31 +66,31 @@ def test_gramschmidt(target):
         verifier = SDFGVerification(
             verification={
                 "GEMM": 1,
-                "MAP": 8,
-                "SEQUENTIAL": 14,
-                "FOR": 11,
+                "MAP": 6,
+                "SEQUENTIAL": 9,
+                "FOR": 2,
             }
         )
     elif target == "openmp":
         verifier = SDFGVerification(
             verification={
-                "SEQUENTIAL": 2,
+                "SEQUENTIAL": 5,
                 "GEMM": 1,
-                "MAP": 6,
-                "CPU_PARALLEL": 4,
-                "FOR": 9,
+                "MAP": 4,
+                "CPU_PARALLEL": 2,
+                "FOR": 2,
             }
         )
     elif target == "cuda":
         verifier = SDFGVerification(
             verification={
                 "GEMM": 1,
-                "CUDA_Offload": 5,
+                "CUDA_Offload": 4,
                 "MAP": 6,
-                "CUDAOffloading": 14,
+                "CUDAOffloading": 18,
                 "DOT": 0,
-                "SEQUENTIAL": 1,
-                "FOR": 9,
+                "SEQUENTIAL": 5,
+                "FOR": 2,
                 "Malloc": 2,
             }
         )
@@ -98,12 +98,12 @@ def test_gramschmidt(target):
         verifier = SDFGVerification(
             verification={
                 "GEMM": 1,
-                "ROCM_Offload": 5,
+                "ROCM_Offload": 4,
                 "MAP": 6,
-                "ROCMOffloading": 14,
+                "ROCMOffloading": 18,
                 "DOT": 0,
-                "SEQUENTIAL": 1,
-                "FOR": 9,
+                "SEQUENTIAL": 5,
+                "FOR": 2,
                 "Malloc": 2,
             }
         )

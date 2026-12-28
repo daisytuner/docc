@@ -22,23 +22,18 @@ private:
     std::shared_ptr<rpc::RpcContext> rpc_context_;
     docc::target::TargetOptions options_;
     sdfg::PassReportConsumer* report_ = nullptr;
-    bool normalize_ = true;
     bool schedule_loops_ = true;
 
 public:
-    /**
-     * @param normalize whether the server brings the SDFG into normal form before tuning it; false sends it as it is
-     */
     RpcOptimizationPass(
         const plugins::Context& context,
         std::shared_ptr<rpc::RpcContext> rpc_context,
         docc::target::TargetOptions options,
-        bool normalize = true,
         bool schedule_loops = true,
         sdfg::PassReportConsumer* report = nullptr
     )
         : context_(context), rpc_context_(rpc_context), options_(std::move(options)), report_(report),
-          normalize_(normalize), schedule_loops_(schedule_loops) {
+          schedule_loops_(schedule_loops) {
     }
     ~RpcOptimizationPass() override = default;
 

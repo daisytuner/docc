@@ -6,6 +6,17 @@
 
 using namespace sdfg;
 
+TEST(MapsTest, DependenceDistanceNonnegative) {
+    using symbolic::maps::DependenceDeltas;
+    const DependenceDeltas distances{false, "{ [i, j] : i > 0 and -1 <= j <= 3 }", {"i", "j"}};
+    EXPECT_TRUE(symbolic::maps::distance_is_nonnegative(distances, "i"));
+    EXPECT_FALSE(symbolic::maps::distance_is_nonnegative(distances, "j"));
+    EXPECT_FALSE(symbolic::maps::distance_is_nonnegative(distances, "missing"));
+    EXPECT_FALSE(symbolic::maps::distance_is_nonnegative({false, "", {}}, "i"));
+    EXPECT_FALSE(symbolic::maps::distance_is_nonnegative({false, "invalid", {"i"}}, "i"));
+    EXPECT_FALSE(symbolic::maps::distance_is_nonnegative({false, "{ [i, j] }", {"i"}}, "i"));
+}
+
 TEST(MapsTest, IsDisjoint_Stencil7P) {
     using desc_i64 = int32_t;
     using desc_i32 = int32_t;

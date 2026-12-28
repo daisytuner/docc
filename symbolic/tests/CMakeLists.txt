@@ -10,10 +10,13 @@ option(DOCC_TESTS_ENABLE_DUMP "Enable dumping intermediary files of test cases" 
 
 set(TEST_FILES
     symbolic/assumptions_test.cpp
-    symbolic/conjunctive_normal_form_test.cpp
+    symbolic/conditions/bounds_test.cpp
+    symbolic/conditions/conjunctive_normal_form_test.cpp
+    symbolic/conditions/operations_test.cpp
     symbolic/delinearization_test.cpp
     symbolic/extreme_values_test.cpp
     symbolic/integer_division_test.cpp
+    symbolic/loops/projections_test.cpp
     symbolic/isl_maps_test.cpp
     symbolic/maps_test.cpp
     symbolic/polyhedral_test.cpp

@@ -169,9 +169,12 @@ void OMPMapDispatcher::dispatch_node(
     auto condition = node_.condition();
 
     // OpenMP requires the loop condition to be in a simple form (no && or ||), so we rely on canonical_bound()
-    auto canonical_bound = node_.canonical_bound_upper();
+    auto stride = node_.stride();
+    auto canonical_bound = !stride.is_null() && stride->as_int() > 0 ? node_.canonical_bound() : symbolic::Expression{};
     if (!canonical_bound.is_null()) {
         condition = symbolic::Lt(node_.indvar(), canonical_bound);
+    } else if (SymEngine::is_a<SymEngine::And>(*condition) || SymEngine::is_a<SymEngine::Or>(*condition)) {
+        throw std::runtime_error("Cannot canonicalize OpenMP loop condition without discarding constraints");
     }
     main_stream << language_extension_.expression(condition);
     main_stream << ";";

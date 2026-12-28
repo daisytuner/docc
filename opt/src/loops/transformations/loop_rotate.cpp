@@ -51,7 +51,7 @@ bool LoopRotate::can_be_applied(builder::StructuredSDFGBuilder& builder, analysi
     }
 
     // Check that we can extract the lower bound
-    auto lower_bound = loop_.canonical_bound_lower();
+    auto lower_bound = loop_.canonical_bound();
     if (lower_bound.is_null()) {
         return false;
     }
@@ -65,7 +65,7 @@ void LoopRotate::apply(builder::StructuredSDFGBuilder& builder, analysis::Analys
 
     // Get lower bound (exclusive): condition is "bound < indvar"
     // So the last valid value is bound + 1
-    auto lower_bound = loop_.canonical_bound_lower();
+    auto lower_bound = loop_.canonical_bound();
 
     // New init: start at lower_bound + 1
     auto new_init = symbolic::add(lower_bound, symbolic::one());

@@ -1,397 +1,42 @@
 #include "sdfg/reordering/transformations/loop_interchange.h"
 
-#include <isl/ctx.h>
-#include <isl/map.h>
-#include <isl/options.h>
-#include <isl/set.h>
-
 #include <functional>
 #include <optional>
 
+#include "docc/symbolic/loops/projections.h"
 #include "sdfg/analysis/assumptions_analysis.h"
 #include "sdfg/exceptions.h"
 #include "sdfg/reordering/analysis/loop_carried_dependency_analysis.h"
 #include "sdfg/structured_control_flow/for.h"
 #include "sdfg/structured_control_flow/reduce.h"
 #include "sdfg/structured_control_flow/structured_loop.h"
-#include "sdfg/symbolic/polynomials.h"
 #include "sdfg/types/scalar.h"
 
 namespace sdfg {
 namespace reordering {
 namespace transformations {
 
-// The projection of `deltas` onto `dim_name` is provably non-negative; false when unknown.
-static bool is_inner_distance_nonneg(const symbolic::maps::DependenceDeltas& deltas, const std::string& dim_name) {
-    if (deltas.deltas_str.empty()) {
-        return false;
-    }
-    auto it = std::find(deltas.dimensions.begin(), deltas.dimensions.end(), dim_name);
-    if (it == deltas.dimensions.end()) {
-        return false;
-    }
-    int dim = it - deltas.dimensions.begin();
-
-    isl_ctx* ctx = isl_ctx_alloc();
-    isl_options_set_on_error(ctx, ISL_ON_ERROR_CONTINUE);
-    bool legal = false;
-    isl_set* set = isl_set_read_from_str(ctx, deltas.deltas_str.c_str());
-    if (set && isl_set_dim(set, isl_dim_set) == static_cast<isl_size>(deltas.dimensions.size())) {
-        int n = isl_set_dim(set, isl_dim_set);
-        set = isl_set_project_out(set, isl_dim_set, dim + 1, n - dim - 1);
-        set = isl_set_project_out(set, isl_dim_set, 0, dim);
-        isl_set* negative = isl_set_read_from_str(ctx, "{ [x] : x < 0 }");
-        set = isl_set_intersect(set, negative);
-        legal = set && isl_set_is_empty(set) == isl_bool_true;
-    }
-    isl_set_free(set);
-    isl_ctx_free(ctx);
-    return legal;
-}
-
-/// Extract the upper bound from a condition of the form `indvar [+ offset] < expr`,
-/// or `And(indvar < expr1, indvar < expr2, ...)`.
-/// Returns the equivalent RHS such that `indvar < result` (using min for conjunctions).
-/// Returns SymEngine::null if the condition is not extractable.
-static symbolic::Expression
-extract_strict_upper_bound(const symbolic::Condition& condition, const symbolic::Symbol& indvar) {
-    if (SymEngine::is_a<SymEngine::StrictLessThan>(*condition)) {
-        auto lt = SymEngine::rcp_static_cast<const SymEngine::StrictLessThan>(condition);
-        auto lhs = lt->get_arg1();
-        auto rhs = lt->get_arg2();
-        if (symbolic::eq(lhs, indvar)) {
-            return rhs;
-        }
-        // Handle: Lt(indvar + offset, bound) → indvar < bound - offset
-        if (symbolic::uses(lhs, indvar->get_name()) && !symbolic::uses(rhs, indvar->get_name())) {
-            auto offset = symbolic::sub(lhs, indvar);
-            if (!symbolic::uses(offset, indvar->get_name())) {
-                return symbolic::sub(rhs, offset);
-            }
-        }
-    }
-    // Handle: And(cond1, cond2, ...) → min of extracted bounds
-    if (SymEngine::is_a<SymEngine::And>(*condition)) {
-        auto conj = SymEngine::rcp_static_cast<const SymEngine::And>(condition);
-        symbolic::Expression result = SymEngine::null;
-        for (auto& arg : conj->get_container()) {
-            auto bound = extract_strict_upper_bound(SymEngine::rcp_dynamic_cast<const SymEngine::Boolean>(arg), indvar);
-            if (bound == SymEngine::null) {
-                return SymEngine::null;
-            }
-            if (result == SymEngine::null) {
-                result = bound;
-            } else {
-                result = symbolic::min(result, bound);
-            }
-        }
-        return result;
-    }
-    return SymEngine::null;
-}
-
-/// `floor((coefficient * sym + constant) / divisor)` with a non-negative integer coefficient and positive divisor.
-struct AffinePiece {
-    int64_t coefficient;
-    symbolic::Expression constant;
-    int64_t divisor = 1;
-};
-
-// Proves `expr >= 0` within the loop nest; empty when no assumptions are available.
 using NonNegProof = std::function<bool(const symbolic::Expression&)>;
 
-// Marks `idiv(x, q)` known to equal floor(x / q) in its context; only lives inside piece collection.
-static symbolic::Expression floor_piece(const symbolic::Expression& numerator, const symbolic::Expression& divisor) {
-    return SymEngine::function_symbol("__floor_piece", {numerator, divisor});
-}
-
-static bool is_floor_piece(const symbolic::Expression& expr) {
-    return SymEngine::is_a<SymEngine::FunctionSymbol>(*expr) &&
-           SymEngine::down_cast<const SymEngine::FunctionSymbol&>(*expr).get_name() == "__floor_piece";
-}
-
-static bool positive_integer_divisor(const symbolic::Expression& expr) {
-    return SymEngine::is_a<SymEngine::Integer>(*expr) &&
-           SymEngine::down_cast<const SymEngine::Integer&>(*expr).is_positive();
-}
-
-static bool contains_min_max(const symbolic::Expression& expr) {
-    if (SymEngine::is_a<SymEngine::Min>(*expr) || SymEngine::is_a<SymEngine::Max>(*expr)) {
-        return true;
-    }
-    for (auto& arg : expr->get_args()) {
-        if (contains_min_max(arg)) {
-            return true;
-        }
-    }
-    return false;
-}
-
-// Flattens `expr` into affine pieces it is the min (or max) of, distributing sums and positive scalings.
-static bool collect_pieces(
-    const symbolic::Expression& expr, bool is_min, const NonNegProof& nonneg, std::vector<symbolic::Expression>& out
-) {
-    constexpr size_t max_pieces = 16;
-    if ((is_min && SymEngine::is_a<SymEngine::Min>(*expr)) || (!is_min && SymEngine::is_a<SymEngine::Max>(*expr))) {
-        for (auto& arg : expr->get_args()) {
-            if (!collect_pieces(arg, is_min, nonneg, out) || out.size() > max_pieces) {
-                return false;
-            }
-        }
-        return true;
-    }
-    if (SymEngine::is_a<SymEngine::FunctionSymbol>(*expr) &&
-        SymEngine::down_cast<const SymEngine::FunctionSymbol&>(*expr).get_name() == "idiv" &&
-        positive_integer_divisor(expr->get_args()[1])) {
-        auto numerator = expr->get_args()[0];
-        auto divisor = expr->get_args()[1];
-        // max(0, trunc(x/q)) == max(0, floor(x/q)), so the zero sibling makes truncation exact.
-        if (!is_min && SymEngine::is_a<SymEngine::Max>(*numerator)) {
-            auto args = numerator->get_args();
-            bool has_zero = std::any_of(args.begin(), args.end(), [](auto& a) {
-                return symbolic::eq(a, symbolic::zero());
-            });
-            if (has_zero) {
-                for (auto& arg : args) {
-                    if (symbolic::eq(arg, symbolic::zero())) {
-                        out.push_back(symbolic::zero());
-                        continue;
-                    }
-                    std::vector<symbolic::Expression> numerators;
-                    if (!collect_pieces(arg, is_min, nonneg, numerators) ||
-                        out.size() + numerators.size() > max_pieces) {
-                        return false;
-                    }
-                    for (auto& piece : numerators) {
-                        out.push_back(floor_piece(piece, divisor));
-                    }
-                }
-                return true;
-            }
-        }
-        if (nonneg && !contains_min_max(numerator) && nonneg(numerator)) {
-            out.push_back(floor_piece(numerator, divisor));
-            return true;
-        }
-        return false;
-    }
-    if (SymEngine::is_a<SymEngine::Add>(*expr)) {
-        std::vector<symbolic::Expression> sums = {symbolic::zero()};
-        for (auto& term : expr->get_args()) {
-            std::vector<symbolic::Expression> term_pieces;
-            if (!collect_pieces(term, is_min, nonneg, term_pieces) || sums.size() * term_pieces.size() > max_pieces) {
-                return false;
-            }
-            std::vector<symbolic::Expression> next;
-            for (auto& sum : sums) {
-                for (auto& piece : term_pieces) {
-                    next.push_back(symbolic::add(sum, piece));
-                }
-            }
-            sums = std::move(next);
-        }
-        out.insert(out.end(), sums.begin(), sums.end());
-        return true;
-    }
-    if (SymEngine::is_a<SymEngine::Mul>(*expr)) {
-        auto& mul = SymEngine::down_cast<const SymEngine::Mul&>(*expr);
-        auto factor = mul.get_coef();
-        auto rest = SymEngine::div(expr, factor);
-        if (SymEngine::is_a<SymEngine::Integer>(*factor) &&
-            SymEngine::down_cast<const SymEngine::Integer&>(*factor).is_positive() && !symbolic::eq(rest, expr)) {
-            std::vector<symbolic::Expression> rest_pieces;
-            if (!collect_pieces(rest, is_min, nonneg, rest_pieces)) {
-                return false;
-            }
-            for (auto& piece : rest_pieces) {
-                out.push_back(symbolic::mul(factor, piece));
-            }
-            return true;
-        }
-    }
-    if (contains_min_max(expr)) {
-        return false;
-    }
-    out.push_back(expr);
-    return true;
-}
-
-static std::optional<AffinePiece> linear_piece(const symbolic::Expression& expr, const symbolic::Symbol& sym) {
-    symbolic::SymbolVec syms = {sym};
-    auto poly = symbolic::polynomial(expr, syms);
-    if (poly == SymEngine::null) {
-        return std::nullopt;
-    }
-    auto coeffs = symbolic::affine_coefficients(poly);
-    if (coeffs.empty()) {
-        return std::nullopt;
-    }
-    auto coeff = coeffs[sym];
-    if (!SymEngine::is_a<SymEngine::Integer>(*coeff)) {
-        return std::nullopt;
-    }
-    int64_t value = SymEngine::down_cast<const SymEngine::Integer&>(*coeff).as_int();
-    return AffinePiece{value, coeffs[symbolic::symbol("__daisy_constant__")]};
-}
-
-// `r + floor(p / q)` with r, p affine in sym becomes floor((p + q*r) / q).
-static std::optional<AffinePiece> affine_piece(const symbolic::Expression& expr, const symbolic::Symbol& sym) {
-    symbolic::Expression floor_term = SymEngine::null;
-    std::vector<symbolic::Expression> rest;
-    auto terms = SymEngine::is_a<SymEngine::Add>(*expr) ? expr->get_args() : SymEngine::vec_basic{expr};
-    for (auto& term : terms) {
-        if (is_floor_piece(term)) {
-            if (!floor_term.is_null()) {
-                return std::nullopt;
-            }
-            floor_term = term;
-        } else {
-            rest.push_back(term);
-        }
-    }
-    auto linear = linear_piece(rest.empty() ? symbolic::Expression(symbolic::zero()) : SymEngine::add(rest), sym);
-    if (!linear) {
-        return std::nullopt;
-    }
-    AffinePiece piece = *linear;
-    if (!floor_term.is_null()) {
-        auto numerator = linear_piece(floor_term->get_args()[0], sym);
-        if (!numerator) {
-            return std::nullopt;
-        }
-        int64_t q = SymEngine::down_cast<const SymEngine::Integer&>(*floor_term->get_args()[1]).as_int();
-        piece = AffinePiece{
-            numerator->coefficient + q * piece.coefficient,
-            symbolic::add(numerator->constant, symbolic::mul(symbolic::integer(q), piece.constant)),
-            q
-        };
-    }
-    if (piece.coefficient < 0 || symbolic::uses(piece.constant, "__floor_piece")) {
-        return std::nullopt;
-    }
-    return piece;
-}
-
-static std::optional<std::vector<AffinePiece>>
-affine_pieces(const symbolic::Expression& expr, bool is_min, const symbolic::Symbol& sym, const NonNegProof& nonneg) {
-    std::vector<symbolic::Expression> pieces;
-    if (!collect_pieces(expr, is_min, nonneg, pieces)) {
-        return std::nullopt;
-    }
-    std::vector<AffinePiece> result;
-    for (auto& piece : pieces) {
-        auto decomp = affine_piece(piece, sym);
-        if (!decomp) {
-            return std::nullopt;
-        }
-        result.push_back(*decomp);
-    }
-    return result;
-}
-
-static std::optional<int64_t> positive_stride(const structured_control_flow::StructuredLoop& loop) {
-    auto stride = symbolic::sub(loop.update(), loop.indvar());
-    if (!SymEngine::is_a<SymEngine::Integer>(*stride)) {
-        return std::nullopt;
-    }
-    int64_t value = SymEngine::down_cast<const SymEngine::Integer&>(*stride).as_int();
-    if (value <= 0) {
-        return std::nullopt;
-    }
-    return value;
-}
-
-/// Fourier-Motzkin projection of the 2-D nest
-///   for o = o_init; o < o_bound; o += S_o:  for j = max_l(v_l(o)); j < min_k(v_k(o)); j += S_j
-/// with pieces v(o) = floor((a*o + b) / q), a >= 0, q >= 1. Returns the new outer (j) and inner (o)
-/// headers, or nullopt if unsupported.
 static std::optional<::sdfg::loops::LoopSwap> dependent_interchange(
     structured_control_flow::StructuredLoop& outer_loop,
     structured_control_flow::StructuredLoop& inner_loop,
     const NonNegProof& nonneg
 ) {
-    auto o = outer_loop.indvar();
-    auto j = inner_loop.indvar();
-    auto outer_stride = positive_stride(outer_loop);
-    auto inner_stride = positive_stride(inner_loop);
-    auto o_bound = extract_strict_upper_bound(outer_loop.condition(), o);
-    auto j_bound = extract_strict_upper_bound(inner_loop.condition(), j);
-    if (!outer_stride || !inner_stride || o_bound.is_null() || j_bound.is_null() ||
-        symbolic::uses(o_bound, j->get_name())) {
+    auto projected = ::docc::symbolic::loops::interchange_dependent_domains(
+        {outer_loop.indvar(), outer_loop.init(), outer_loop.condition(), outer_loop.update()},
+        {inner_loop.indvar(), inner_loop.init(), inner_loop.condition(), inner_loop.update()},
+        nonneg
+    );
+    if (!projected) {
         return std::nullopt;
     }
-    auto lowers = affine_pieces(inner_loop.init(), /*is_min=*/false, o, nonneg);
-    auto uppers = affine_pieces(j_bound, /*is_min=*/true, o, nonneg);
-    if (!lowers || !uppers) {
-        return std::nullopt;
-    }
-    // j keeps its stride, so every outer iteration must start j on the same lattice.
-    if (*inner_stride > 1 && (lowers->size() != 1 || lowers->at(0).divisor != 1 ||
-                              (lowers->at(0).coefficient * *outer_stride) % *inner_stride != 0)) {
-        return std::nullopt;
-    }
-
-    ::sdfg::loops::LoopSwap result{
+    return ::sdfg::loops::LoopSwap{
         outer_loop,
         inner_loop,
-        {inner_loop.init(), inner_loop.condition(), inner_loop.update()},
-        {outer_loop.init(), outer_loop.condition(), outer_loop.update()}
+        {projected->new_outer.init, projected->new_outer.condition, projected->new_outer.update},
+        {projected->new_inner.init, projected->new_inner.condition, projected->new_inner.update}
     };
-    // All pieces are non-decreasing in o, so the j range is spanned by the first and last o.
-    result.new_outer.init = symbolic::subs(inner_loop.init(), o, outer_loop.init());
-    result.new_outer.condition = symbolic::
-        Lt(j,
-           symbolic::simplify(symbolic::expand(symbolic::subs(j_bound, o, symbolic::sub(o_bound, symbolic::one())))));
-
-    // Bounds on o are expressed relative to o_init, which keeps every numerator non-negative and
-    // turns floor division into plain C division. For a piece v(o) = floor((a*o + b) / q):
-    //   j <  v(o)  <=>  o >= o_init + idiv(max(0, q*(j+1) - b - a*o_init + a - 1), a)   (with o >= o_init)
-    //   j >= v(o)  <=>  o <  o_init + idiv(q*j + q - 1 - b - a*o_init, a) + 1           (j >= J_0 >= v(o_init))
-    auto o_init = outer_loop.init();
-    auto quotient = [](const symbolic::Expression& numerator, int64_t coefficient) {
-        auto simplified = symbolic::simplify(symbolic::expand(numerator));
-        return coefficient == 1 ? simplified : symbolic::div(simplified, symbolic::integer(coefficient));
-    };
-    symbolic::Expression lower_offset = SymEngine::null;
-    for (auto& piece : *uppers) {
-        if (piece.coefficient > 0) {
-            auto a = symbolic::integer(piece.coefficient);
-            auto q = symbolic::integer(piece.divisor);
-            auto numerator = symbolic::
-                add(symbolic::
-                        sub(symbolic::sub(symbolic::mul(q, symbolic::add(j, symbolic::one())), piece.constant),
-                            symbolic::mul(a, o_init)),
-                    symbolic::integer(piece.coefficient - 1));
-            numerator = symbolic::max(symbolic::zero(), symbolic::simplify(symbolic::expand(numerator)));
-            auto offset = quotient(numerator, piece.coefficient);
-            lower_offset = lower_offset.is_null() ? offset : symbolic::max(lower_offset, offset);
-        }
-    }
-    if (lower_offset.is_null()) {
-        lower_offset = symbolic::zero();
-    }
-    symbolic::Expression o_upper = o_bound;
-    for (auto& piece : *lowers) {
-        if (piece.coefficient > 0) {
-            auto a = symbolic::integer(piece.coefficient);
-            auto q = symbolic::integer(piece.divisor);
-            auto numerator = symbolic::sub(
-                symbolic::sub(symbolic::add(symbolic::mul(q, j), symbolic::integer(piece.divisor - 1)), piece.constant),
-                symbolic::mul(a, o_init)
-            );
-            auto bound = symbolic::add(symbolic::add(o_init, quotient(numerator, piece.coefficient)), symbolic::one());
-            o_upper = symbolic::min(o_upper, symbolic::simplify(symbolic::expand(bound)));
-        }
-    }
-    if (*outer_stride > 1) {
-        // Round up onto the outer lattice o_init + S_o * k; the offset is non-negative.
-        auto stride = symbolic::integer(*outer_stride);
-        lower_offset = symbolic::
-            mul(stride, symbolic::div(symbolic::add(lower_offset, symbolic::integer(*outer_stride - 1)), stride));
-    }
-    result.new_inner.init = symbolic::simplify(symbolic::add(o_init, lower_offset));
-    result.new_inner.condition = symbolic::Lt(o, symbolic::simplify(o_upper));
-    return result;
 }
 
 LoopInterchange::LoopInterchange(
@@ -544,7 +189,7 @@ bool LoopInterchange::can_be_applied(builder::StructuredSDFGBuilder& builder, an
         if (is_reduction(container) || is_private_scalar(container)) {
             continue;
         }
-        if (!is_inner_distance_nonneg(deltas, inner_indvar_name)) {
+        if (!symbolic::maps::distance_is_nonnegative(deltas, inner_indvar_name)) {
             return false;
         }
     }

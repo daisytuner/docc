@@ -51,6 +51,10 @@
 #include <symengine/symbol.h>
 
 #include <unordered_map>
+#include "docc/symbolic/conditions/operations.h"
+#include "docc/symbolic/expressions/casts.h"
+#include "docc/symbolic/expressions/operations.h"
+#include "docc/symbolic/expressions/runtime.h"
 #include "symengine/functions.h"
 #include "symengine/subs.h"
 
@@ -65,7 +69,7 @@ namespace symbolic {
  */
 
 /** @brief Reference-counted pointer to a SymEngine Symbol */
-typedef SymEngine::RCP<const SymEngine::Symbol> Symbol;
+using ::docc::symbolic::Symbol;
 
 /** @brief Reference-counted pointer to a SymEngine Number */
 typedef SymEngine::RCP<const SymEngine::Number> Number;
@@ -77,10 +81,48 @@ typedef SymEngine::RCP<const SymEngine::Integer> Integer;
 typedef SymEngine::RCP<const SymEngine::Infty> Infty;
 
 /** @brief Reference-counted pointer to a symbolic expression (SymEngine Basic) */
-typedef SymEngine::RCP<const SymEngine::Basic> Expression;
+using ::docc::symbolic::Expression;
 
 /** @brief Reference-counted pointer to a boolean condition expression */
-typedef SymEngine::RCP<const SymEngine::Boolean> Condition;
+using ::docc::symbolic::Condition;
+
+using ::docc::symbolic::conditions::__false__;
+using ::docc::symbolic::conditions::__true__;
+using ::docc::symbolic::conditions::And;
+using ::docc::symbolic::conditions::Eq;
+using ::docc::symbolic::conditions::Ge;
+using ::docc::symbolic::conditions::Gt;
+using ::docc::symbolic::conditions::is_false;
+using ::docc::symbolic::conditions::is_true;
+using ::docc::symbolic::conditions::Le;
+using ::docc::symbolic::conditions::Lt;
+using ::docc::symbolic::conditions::Ne;
+using ::docc::symbolic::conditions::Not;
+using ::docc::symbolic::conditions::Or;
+
+using ::docc::symbolic::expressions::abs;
+using ::docc::symbolic::expressions::add;
+using ::docc::symbolic::expressions::bit_xor;
+using ::docc::symbolic::expressions::ceil_count;
+using ::docc::symbolic::expressions::ceil_div;
+using ::docc::symbolic::expressions::div;
+using ::docc::symbolic::expressions::floor_div;
+using ::docc::symbolic::expressions::IModFunction;
+using ::docc::symbolic::expressions::max;
+using ::docc::symbolic::expressions::min;
+using ::docc::symbolic::expressions::mod;
+using ::docc::symbolic::expressions::mul;
+using ::docc::symbolic::expressions::pow;
+using ::docc::symbolic::expressions::sub;
+using ::docc::symbolic::expressions::trunc_i32;
+using ::docc::symbolic::expressions::TruncI32Function;
+using ::docc::symbolic::expressions::zext_i64;
+using ::docc::symbolic::expressions::ZExtI64Function;
+using ::docc::symbolic::expressions::runtime::dynamic_sizeof;
+using ::docc::symbolic::expressions::runtime::DynamicSizeOfFunction;
+using ::docc::symbolic::expressions::runtime::has_dynamic_sizeof;
+using ::docc::symbolic::expressions::runtime::malloc_usable_size;
+using ::docc::symbolic::expressions::runtime::MallocUsableSizeFunction;
 
 /** @brief Vector of symbolic expressions for multi-dimensional operations */
 typedef std::vector<Expression> MultiExpression;
@@ -151,18 +193,6 @@ Integer zero();
 Integer one();
 
 /**
- * @brief Creates a boolean false condition
- * @return False as a Condition
- */
-Condition __false__();
-
-/**
- * @brief Creates a boolean true condition
- * @return True as a Condition
- */
-Condition __true__();
-
-/**
  * @brief Creates a special null pointer symbol
  * @return A Symbol representing the null pointer
  *
@@ -199,334 +229,6 @@ bool is_pointer(const Symbol symbol);
 bool is_nv(const Symbol symbol);
 
 /** @} */ // end of symbolic_creation group
-
-/**
- * @defgroup symbolic_logic Logical Operations
- * @brief Functions for building and evaluating logical conditions
- *
- * These functions construct boolean conditions used in control flow (if-else statements)
- * and loop guards. They follow standard boolean logic semantics.
- * @{
- */
-
-/**
- * @brief Logical AND of two conditions
- * @param lhs Left-hand side condition
- * @param rhs Right-hand side condition
- * @return A condition representing (lhs AND rhs)
- *
- * @code
- * auto cond = symbolic::And(symbolic::Ge(x, zero()), symbolic::Lt(x, integer(10)));
- * // Represents: x >= 0 AND x < 10
- * @endcode
- */
-Condition And(const Condition lhs, const Condition rhs);
-
-/**
- * @brief Logical OR of two conditions
- * @param lhs Left-hand side condition
- * @param rhs Right-hand side condition
- * @return A condition representing (lhs OR rhs)
- */
-Condition Or(const Condition lhs, const Condition rhs);
-
-/**
- * @brief Logical NOT (negation) of a condition
- * @param expr Condition to negate
- * @return A condition representing NOT expr
- */
-Condition Not(const Condition expr);
-
-/**
- * @brief Tests if an expression evaluates to true
- * @param expr Expression to test
- * @return true if expr is the constant true value
- */
-bool is_true(const Expression expr);
-
-/**
- * @brief Tests if an expression evaluates to false
- * @param expr Expression to test
- * @return true if expr is the constant false value
- */
-bool is_false(const Expression expr);
-
-/** @} */ // end of symbolic_logic group
-
-/**
- * @defgroup symbolic_arithmetic Arithmetic Operations
- * @brief Functions for building arithmetic expressions
- *
- * These functions construct symbolic arithmetic expressions representing integer operations.
- * They are used in address calculations (memlets) and loop bounds.
- *
- * @code
- * // Example: Compute 2*i + j
- * auto i = symbolic::symbol("i");
- * auto j = symbolic::symbol("j");
- * auto expr = symbolic::add(symbolic::mul(symbolic::integer(2), i), j);
- * @endcode
- *
- * @{
- */
-
-/**
- * @brief Addition of two expressions
- * @param lhs Left-hand side expression
- * @param rhs Right-hand side expression
- * @return Expression representing (lhs + rhs)
- */
-Expression add(const Expression lhs, const Expression rhs);
-
-/**
- * @brief Subtraction of two expressions
- * @param lhs Left-hand side expression
- * @param rhs Right-hand side expression
- * @return Expression representing (lhs - rhs)
- */
-Expression sub(const Expression lhs, const Expression rhs);
-
-/**
- * @brief Multiplication of two expressions
- * @param lhs Left-hand side expression
- * @param rhs Right-hand side expression
- * @return Expression representing (lhs * rhs)
- */
-Expression mul(const Expression lhs, const Expression rhs);
-
-/**
- * @brief Integer division `idiv(lhs, rhs)` with the semantics of signed C/C++ `lhs / rhs` on int64
- *
- * The quotient is truncated toward zero, e.g. `idiv(-7, 2) == -3`; codegen emits `/`.
- * Integer literals are folded unless the result is undefined in C (`rhs == 0`, `INT64_MIN / -1`).
- */
-Expression div(const Expression lhs, const Expression rhs);
-
-/**
- * @brief Exact floor division `floor(lhs / divisor)` in terms of `idiv`
- *
- * Integer literals fold for any non-zero divisor. Otherwise the divisor must be positive
- * (a negative integer literal is normalized by negating both operands).
- */
-Expression floor_div(const Expression lhs, const Expression divisor);
-
-/**
- * @brief Exact ceiling division `ceil(dividend / divisor)` in terms of `idiv`
- *
- * Integer literals fold for any non-zero divisor. Otherwise the divisor must be positive
- * (a negative integer literal is normalized by negating both operands).
- */
-Expression ceil_div(const Expression dividend, const Expression divisor);
-
-/**
- * @brief Number of chunks of size `chunk` (positive) covering `extent`: `max(0, ceil(extent / chunk))`
- *
- * For trip counts, grid sizes, page counts, etc. Cheaper than `max(0, ceil_div(...))`:
- * `idiv(extent + chunk - 1, chunk)` is exact under the clamp.
- */
-Expression ceil_count(const Expression extent, const Expression chunk);
-
-/**
- * @brief Minimum of two expressions
- * @param lhs First expression
- * @param rhs Second expression
- * @return Expression representing min(lhs, rhs)
- */
-Expression min(const Expression lhs, const Expression rhs);
-
-/**
- * @brief Maximum of two expressions
- * @param lhs First expression
- * @param rhs Second expression
- * @return Expression representing max(lhs, rhs)
- */
-Expression max(const Expression lhs, const Expression rhs);
-
-/**
- * @brief Absolute value of an expression
- * @param expr Expression to take absolute value of
- * @return Expression representing |expr|
- */
-Expression abs(const Expression expr);
-
-/**
- * @brief Integer remainder `imod(lhs, rhs)` with the semantics of signed C/C++ `lhs % rhs` on int64
- *
- * The result has the sign of `lhs` and satisfies `lhs == rhs * idiv(lhs, rhs) + imod(lhs, rhs)`,
- * e.g. `imod(-7, 2) == -1`; codegen emits `%`. Folding follows the same rules as `div`.
- */
-Expression mod(const Expression lhs, const Expression rhs);
-
-/**
- * @brief Bitwise XOR operation (integer)
- * @param lhs Left operand
- * @param rhs Right operand
- * @return Expression representing (lhs ^ rhs); lowered to `^` by codegen. Used by
- *         swizzled shared-memory layouts (a bijection on a power-of-two range).
- */
-Expression bit_xor(const Expression lhs, const Expression rhs);
-
-/**
- * @brief Function class for integer modulo operation
- *
- * This class represents the symbolic function for integer modulo.
- */
-class IModFunction : public SymEngine::FunctionSymbol {
-public:
-    IModFunction(const Expression lhs, const Expression rhs) : FunctionSymbol("imod", {lhs, rhs}) {
-    }
-};
-
-/**
- * @brief Power/exponentiation operation
- * @param base Base expression
- * @param exp Exponent expression
- * @return Expression representing base^exp
- */
-Expression pow(const Expression base, const Expression exp);
-
-/**
- * @brief Zero-extend to 64-bit integer
- * @param expr Expression to zero-extend
- * @return Expression representing the zero-extended value
- */
-Expression zext_i64(const Expression expr);
-
-/**
- * @brief Function class for zero-extension to 64-bit integer
- *
- * This class represents a symbolic function that zero-extends its argument to 64-bit.
- */
-class ZExtI64Function : public SymEngine::FunctionSymbol {
-public:
-    explicit ZExtI64Function(const Expression expr) : FunctionSymbol("zext_i64", expr) {
-    }
-};
-
-/**
- * @brief Truncate to 32-bit integer
- * @param expr Expression to truncate
- * @return Expression representing the truncated value
- */
-Expression trunc_i32(const Expression expr);
-
-/**
- * @brief Function class for truncation to 32-bit integer
- *
- * This class represents a symbolic function that truncates its argument to 32-bit.
- */
-class TruncI32Function : public SymEngine::FunctionSymbol {
-public:
-    explicit TruncI32Function(const Expression expr) : FunctionSymbol("trunc_i32", expr) {
-    }
-};
-
-/** @} */ // end of symbolic_arithmetic group
-
-/**
- * @defgroup symbolic_sizeof Size Operations
- * @brief Functions for computing sizes of types and dynamic allocations
- * @{
- */
-
-/**
- * @brief Computes the dynamic size of a memory region
- * @param symbol Symbol representing a memory allocation
- * @return Expression representing the dynamic size of the allocation
- *
- * This is used for dynamically-sized allocations where the size is not
- * known statically.
- */
-Expression dynamic_sizeof(const Symbol symbol);
-
-/**
- * @brief Function class for dynamic sizeof operation
- */
-class DynamicSizeOfFunction : public SymEngine::FunctionSymbol {
-public:
-    explicit DynamicSizeOfFunction(const Symbol symbol) : FunctionSymbol("dynamic_sizeof", symbol) {
-    }
-};
-
-/**
- * @brief Computes the usable size of a malloc allocation
- * @param symbol Symbol representing a malloc'd pointer
- * @return Expression representing malloc_usable_size(symbol)
- *
- * This represents the actual usable size of a memory allocation, which may
- * be larger than the requested size due to allocator alignment.
- */
-Expression malloc_usable_size(const Symbol symbol);
-
-/**
- * @brief Function class for malloc_usable_size operation
- */
-class MallocUsableSizeFunction : public SymEngine::FunctionSymbol {
-public:
-    explicit MallocUsableSizeFunction(const Symbol symbol) : FunctionSymbol("malloc_usable_size", symbol) {
-    }
-};
-
-/** @} */ // end of symbolic_sizeof group
-
-/**
- * @defgroup symbolic_comparison Comparison Operations
- * @brief Functions for building comparison conditions
- *
- * These functions construct relational comparison expressions that evaluate to boolean conditions.
- * Used extensively in loop bounds and conditional statements.
- * @{
- */
-
-/**
- * @brief Equality comparison
- * @param lhs Left-hand side expression
- * @param rhs Right-hand side expression
- * @return Condition representing (lhs == rhs)
- */
-Condition Eq(const Expression lhs, const Expression rhs);
-
-/**
- * @brief Inequality comparison
- * @param lhs Left-hand side expression
- * @param rhs Right-hand side expression
- * @return Condition representing (lhs != rhs)
- */
-Condition Ne(const Expression lhs, const Expression rhs);
-
-/**
- * @brief Less-than comparison
- * @param lhs Left-hand side expression
- * @param rhs Right-hand side expression
- * @return Condition representing (lhs < rhs)
- */
-Condition Lt(const Expression lhs, const Expression rhs);
-
-/**
- * @brief Greater-than comparison
- * @param lhs Left-hand side expression
- * @param rhs Right-hand side expression
- * @return Condition representing (lhs > rhs)
- */
-Condition Gt(const Expression lhs, const Expression rhs);
-
-/**
- * @brief Less-than-or-equal comparison
- * @param lhs Left-hand side expression
- * @param rhs Right-hand side expression
- * @return Condition representing (lhs <= rhs)
- */
-Condition Le(const Expression lhs, const Expression rhs);
-
-/**
- * @brief Greater-than-or-equal comparison
- * @param lhs Left-hand side expression
- * @param rhs Right-hand side expression
- * @return Condition representing (lhs >= rhs)
- */
-Condition Ge(const Expression lhs, const Expression rhs);
-
-/** @} */ // end of symbolic_comparison group
 
 /**
  * @defgroup symbolic_manipulation Expression Manipulation
@@ -586,6 +288,27 @@ Expression overapproximate(const Expression expr);
  * @return The value if @p expr expands to an integer that fits 64 bits, e.g. 2 for `2*(i + 1) - 2*i`
  */
 std::optional<int64_t> constant(const Expression expr);
+
+/// The additive terms of @p expr: its arguments if it is a sum, else @p expr itself.
+MultiExpression summands(const Expression expr);
+
+/// The integer factor of a term: 32 for `32*i`, the value of an integer literal, and 1 otherwise (e.g. `i/2`).
+int64_t integer_coefficient(const Expression term);
+
+/**
+ * @brief Whether no term of @p expr has a fractional numeric factor, as `i/2 + 1` does
+ *
+ * Unlike is_integer_affine, non-affine terms such as `idiv(i, 3)` or `N*i` count too.
+ */
+bool has_integer_coefficients(const Expression expr);
+
+/**
+ * @brief Folds the `idiv(a, c)` and `imod(a, c)` with a positive literal `c` that need no symbol's value
+ *
+ * Folds them where every term of the expanded `a` is a multiple of `c`, or `a` is a literal, e.g.
+ * `idiv(32*t + 32, 32)` to `t + 1` and `imod(64*t, 32)` to 0; `idiv(t, 32)` stays.
+ */
+Expression fold_integer_divisions(Expression expr);
 
 /**
  * @brief Tests structural equality of two expressions
@@ -660,13 +383,6 @@ inline ExpressionSet find(const Expression expr) {
     }
     return res;
 }
-
-/**
- * @brief Checks if an expression contains a dynamic_sizeof operation
- * @param expr Expression to check
- * @return true if expr contains dynamic_sizeof
- */
-bool has_dynamic_sizeof(const Expression expr);
 
 /**
  * @brief Extracts all multiplication operations from an expression

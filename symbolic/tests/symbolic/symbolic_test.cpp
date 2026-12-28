@@ -1,10 +1,61 @@
 #include "sdfg/symbolic/symbolic.h"
+#include "docc/symbolic/expressions/casts.h"
+#include "docc/symbolic/expressions/operations.h"
+#include "docc/symbolic/expressions/runtime.h"
 
 #include <gtest/gtest.h>
 
 #include <limits>
+#include <type_traits>
 
 using namespace sdfg;
+
+TEST(SymbolicTest, ExpressionNamespacesRetainLegacyNames) {
+    namespace expr = docc::symbolic::expressions;
+    namespace runtime = docc::symbolic::expressions::runtime;
+    static_assert(std::is_same_v<symbolic::IModFunction, expr::IModFunction>);
+    static_assert(std::is_same_v<symbolic::ZExtI64Function, expr::ZExtI64Function>);
+    static_assert(std::is_same_v<symbolic::TruncI32Function, expr::TruncI32Function>);
+    static_assert(std::is_same_v<symbolic::DynamicSizeOfFunction, runtime::DynamicSizeOfFunction>);
+    static_assert(std::is_same_v<symbolic::MallocUsableSizeFunction, runtime::MallocUsableSizeFunction>);
+    EXPECT_EQ(&symbolic::add, &expr::add);
+    EXPECT_EQ(&symbolic::sub, &expr::sub);
+    EXPECT_EQ(&symbolic::mul, &expr::mul);
+    EXPECT_EQ(&symbolic::div, &expr::div);
+    EXPECT_EQ(&symbolic::floor_div, &expr::floor_div);
+    EXPECT_EQ(&symbolic::ceil_div, &expr::ceil_div);
+    EXPECT_EQ(&symbolic::ceil_count, &expr::ceil_count);
+    EXPECT_EQ(&symbolic::min, &expr::min);
+    EXPECT_EQ(&symbolic::max, &expr::max);
+    EXPECT_EQ(&symbolic::abs, &expr::abs);
+    EXPECT_EQ(&symbolic::mod, &expr::mod);
+    EXPECT_EQ(&symbolic::bit_xor, &expr::bit_xor);
+    EXPECT_EQ(&symbolic::pow, &expr::pow);
+    EXPECT_EQ(&symbolic::zext_i64, &expr::zext_i64);
+    EXPECT_EQ(&symbolic::trunc_i32, &expr::trunc_i32);
+    EXPECT_EQ(&symbolic::dynamic_sizeof, &runtime::dynamic_sizeof);
+    EXPECT_EQ(&symbolic::malloc_usable_size, &runtime::malloc_usable_size);
+    EXPECT_EQ(&symbolic::has_dynamic_sizeof, &runtime::has_dynamic_sizeof);
+}
+
+TEST(SymbolicTest, ExpressionNamespacesConstructSpecialFunctions) {
+    namespace expr = docc::symbolic::expressions;
+    namespace runtime = docc::symbolic::expressions::runtime;
+    auto x = SymEngine::symbol("x");
+    auto extended = expr::zext_i64(x);
+    auto truncated = expr::trunc_i32(x);
+    EXPECT_EQ(extended->__str__(), "zext_i64(x)");
+    EXPECT_EQ(truncated->__str__(), "trunc_i32(x)");
+    EXPECT_FALSE(SymEngine::rcp_dynamic_cast<const symbolic::ZExtI64Function>(extended).is_null());
+    EXPECT_FALSE(SymEngine::rcp_dynamic_cast<const symbolic::TruncI32Function>(truncated).is_null());
+    auto size = runtime::dynamic_sizeof(x);
+    EXPECT_EQ(size->__str__(), "dynamic_sizeof(x)");
+    EXPECT_TRUE(runtime::has_dynamic_sizeof(expr::add(size, SymEngine::integer(1))));
+    auto usable = runtime::malloc_usable_size(x);
+    EXPECT_EQ(usable->__str__(), "malloc_usable_size(x)");
+    EXPECT_FALSE(SymEngine::rcp_dynamic_cast<const symbolic::MallocUsableSizeFunction>(usable).is_null());
+    EXPECT_FALSE(runtime::has_dynamic_sizeof(usable));
+}
 
 TEST(SymbolicTest, Symbols) {
     auto x = symbolic::symbol("x");
@@ -240,4 +291,32 @@ TEST(SymbolicTest, ConstantReadsEvery64BitInteger) {
     EXPECT_EQ(symbolic::constant(literal("-9223372036854775808")), std::numeric_limits<int64_t>::min());
     EXPECT_EQ(symbolic::constant(literal("9223372036854775808")), std::nullopt);
     EXPECT_EQ(symbolic::constant(literal("-9223372036854775809")), std::nullopt);
+}
+
+TEST(SymbolicTest, SummandsAndTheirIntegerCoefficients) {
+    auto i = symbolic::symbol("i");
+    auto j = symbolic::symbol("j");
+    auto expr = symbolic::add(symbolic::mul(symbolic::integer(32), i), symbolic::add(j, symbolic::integer(4)));
+    auto terms = symbolic::summands(expr);
+    ASSERT_EQ(terms.size(), 3u);
+    int64_t sum = 0;
+    for (auto& term : terms) {
+        sum += symbolic::integer_coefficient(term);
+    }
+    EXPECT_EQ(sum, 32 + 1 + 4);
+    ASSERT_EQ(symbolic::summands(i).size(), 1u);
+    EXPECT_EQ(symbolic::integer_coefficient(SymEngine::div(i, symbolic::integer(2))), 1);
+}
+
+TEST(SymbolicTest, IntegerCoefficientsAllowTermsThatAreNotAffine) {
+    auto i = symbolic::symbol("i");
+    auto n = symbolic::symbol("N");
+    EXPECT_TRUE(
+        symbolic::has_integer_coefficients(symbolic::add(symbolic::mul(n, i), symbolic::div(i, symbolic::integer(3))))
+    );
+    EXPECT_FALSE(
+        symbolic::has_integer_coefficients(
+            symbolic::expand(symbolic::add(SymEngine::div(i, symbolic::integer(2)), symbolic::one()))
+        )
+    );
 }

@@ -44,6 +44,13 @@ struct DependenceDeltas {
 };
 
 /**
+ * @brief Proves that one distance component is non-negative throughout a delta set.
+ *
+ * Returns false if the dimension or set is unavailable, invalid, or the proof fails.
+ */
+bool distance_is_nonnegative(const DependenceDeltas& deltas, const std::string& dimension);
+
+/**
  * @brief Checks if an expression is monotonic with respect to a symbol
  * @param expr The expression to check
  * @param sym The symbol to check monotonicity with respect to

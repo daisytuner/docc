@@ -460,8 +460,7 @@ void PyStructuredSDFG::simplify(const docc::target::TargetOptions& options) {
         task_fuse_pass.run(builder_opt, analysis_manager);
     }
 
-    // Fuse maps (no init-into-reduction hoisting in simplify; reserved for the final
-    // normalize() map-fusion run so loop distribution and fusion do not fight)
+    // Fuse maps (no init-into-reduction hoisting in simplify)
     auto map_fusion = sdfg::reordering::map_fusion(false, false);
     map_fusion.run(builder_opt, analysis_manager);
 
@@ -560,13 +559,9 @@ void PyStructuredSDFG::schedule(const docc::target::TargetOptions& options, bool
     };
 
     if (options.remote_tuning) {
-        config.remote_tuning = [this, &options, schedule_loops](bool remote_normalize) {
+        config.remote_tuning = [this, &options, schedule_loops]() {
             return std::make_unique<sdfg::passes::scheduler::RpcOptimizationPass>(
-                docc_context_,
-                sdfg::passes::rpc::DaisytunerRpcContext::from_docc_config(),
-                options,
-                remote_normalize,
-                schedule_loops
+                docc_context_, sdfg::passes::rpc::DaisytunerRpcContext::from_docc_config(), options, schedule_loops
             );
         };
     }

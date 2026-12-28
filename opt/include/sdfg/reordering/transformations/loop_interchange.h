@@ -21,7 +21,7 @@ namespace transformations {
  * - Independent bounds: inner loop bounds do not reference the outer induction
  *   variable. The loop headers are simply swapped.
  * - Dependent bounds (Fourier-Motzkin): inner loop bounds are min/max of affine
- *   terms in the outer induction variable with non-negative coefficients. The new
+ *   terms in the outer induction variable with supported signed coefficients. The new
  *   outer range is spanned by the first and last outer iteration; the new inner
  *   range inverts each affine term, rounded onto the outer loop's stride lattice.
  *

@@ -7,6 +7,7 @@
 #include <isl/set.h>
 #include <isl/space.h>
 
+#include <algorithm>
 #include <iostream>
 
 #include "sdfg/symbolic/delinearization.h"
@@ -18,6 +19,40 @@
 namespace sdfg {
 namespace symbolic {
 namespace maps {
+
+bool distance_is_nonnegative(const DependenceDeltas& deltas, const std::string& dimension) {
+    if (deltas.deltas_str.empty()) {
+        return false;
+    }
+    auto it = std::find(deltas.dimensions.begin(), deltas.dimensions.end(), dimension);
+    if (it == deltas.dimensions.end()) {
+        return false;
+    }
+    auto dim = static_cast<unsigned>(it - deltas.dimensions.begin());
+    polyhedral::IslCtx ctx;
+    if (!ctx) {
+        return false;
+    }
+    polyhedral::IslSet set(isl_set_read_from_str(ctx.get(), deltas.deltas_str.c_str()));
+    if (!set || isl_set_dim(set.get(), isl_dim_set) != static_cast<isl_size>(deltas.dimensions.size())) {
+        return false;
+    }
+    auto n = static_cast<unsigned>(deltas.dimensions.size());
+    set.reset(isl_set_project_out(set.release(), isl_dim_set, dim + 1, n - dim - 1));
+    if (!set) {
+        return false;
+    }
+    set.reset(isl_set_project_out(set.release(), isl_dim_set, 0, dim));
+    if (!set) {
+        return false;
+    }
+    polyhedral::IslSet negative(isl_set_read_from_str(ctx.get(), "{ [x] : x < 0 }"));
+    if (!negative) {
+        return false;
+    }
+    set.reset(isl_set_intersect(set.release(), negative.release()));
+    return set && isl_set_is_empty(set.get()) == isl_bool_true;
+}
 
 bool is_monotonic_affine(const Expression expr, const Symbol sym, const Assumptions& assums) {
     SymbolVec symbols = {sym};

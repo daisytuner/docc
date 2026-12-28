@@ -35,9 +35,6 @@ protected:
      * @param tile_sizes Tile sizes in application order, each applied to the inner loop
      * @return true if affected reductions are unmaterialized and their proposed footprints are exact
      */
-    /// Whether @p tile_size tiles @p loop: a multiple of its positive constant stride greater than it.
-    static bool tiles_on_stride(const structured_control_flow::StructuredLoop& loop, size_t tile_size);
-
     bool reduction_buffers_supported(
         builder::StructuredSDFGBuilder& builder,
         analysis::AnalysisManager& analysis_manager,

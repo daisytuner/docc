@@ -7,6 +7,8 @@
 #include <unordered_map>
 #include <vector>
 
+#include "docc/symbolic/conditions/bounds.h"
+#include "docc/symbolic/conditions/operations.h"
 #include "sdfg/symbolic/polynomials.h"
 #include "sdfg/symbolic/symbolic.h"
 #include "sdfg/symbolic/utils.h"
@@ -95,9 +97,9 @@ const ConstraintProjection& project_constraint(const Expression& c, const Symbol
         memo.clear();
     }
     ConstraintProjection proj;
-    proj.upper = symbolic::solve_affine_bound(c, sym, symbolic::zero(), /*is_lower_bound=*/false);
-    auto neg_c = symbolic::expand(symbolic::mul(symbolic::integer(-1), c));
-    proj.lower = symbolic::solve_affine_bound(neg_c, sym, symbolic::zero(), /*is_lower_bound=*/true);
+    auto bounds = ::docc::symbolic::conditions::extract_bounds(symbolic::Le(c, symbolic::zero()), sym);
+    proj.upper = bounds.upper.value_or(Expression(SymEngine::null));
+    proj.lower = bounds.lower.value_or(Expression(SymEngine::null));
     return memo.emplace(std::move(key), std::move(proj)).first->second;
 }
 
@@ -348,9 +350,7 @@ Interval BoundAnalysis::visit_symbol(const SymEngine::RCP<const SymEngine::Symbo
     // result so a later top-level query for the same symbol (without the
     // cycle context) can re-run the projection successfully.
     //
-    // Sign handling: `solve_affine_bound` only inverts positive
-    // coefficients. For negative coefficients, negate the constraint and
-    // flip the inequality direction.
+    // The condition solver handles either coefficient sign.
     static const ExpressionSet kNoConstraints;
     for (const auto& c : project_constraints_ ? assum.constraints() : kNoConstraints) {
         // Copy: the memo may be cleared by nested visits.

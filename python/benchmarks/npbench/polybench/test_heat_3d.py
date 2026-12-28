@@ -60,9 +60,9 @@ def test_heat_3d(target):
             verification={"CPU_PARALLEL": 2, "MAP": 2, "SEQUENTIAL": 1, "FOR": 1}
         )
     elif target == "cuda":
-        verifier = SDFGVerification(verification={"MAP": 6, "SEQUENTIAL": 7, "FOR": 1})
+        verifier = SDFGVerification(verification={"MAP": 6, "SEQUENTIAL": 1, "FOR": 1})
     elif target == "rocm":
-        verifier = SDFGVerification(verification={"MAP": 6, "SEQUENTIAL": 7, "FOR": 1})
+        verifier = SDFGVerification(verification={"MAP": 6, "SEQUENTIAL": 1, "FOR": 1})
     run_pytest(initialize, kernel, PARAMETERS, target, verifier=verifier)
 
 

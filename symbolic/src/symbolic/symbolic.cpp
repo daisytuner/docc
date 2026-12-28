@@ -1,5 +1,6 @@
 #include "sdfg/symbolic/symbolic.h"
 
+#include <algorithm>
 #include <cmath>
 #include <limits>
 #include <map>
@@ -42,14 +43,6 @@ Integer one() {
     return symbolic::integer(1);
 };
 
-Condition __false__() {
-    return SymEngine::boolean(false);
-};
-
-Condition __true__() {
-    return SymEngine::boolean(true);
-};
-
 Symbol __nullptr__() {
     return SymEngine::symbol("__daisy_nullptr");
 };
@@ -76,6 +69,19 @@ bool is_nv(const Symbol symbol) {
         return false;
     }
 };
+
+} // namespace symbolic
+} // namespace sdfg
+
+namespace docc {
+namespace symbolic {
+namespace expressions {
+
+namespace legacy = ::sdfg::symbolic;
+using legacy::eq;
+using legacy::integer;
+using legacy::one;
+using legacy::zero;
 
 namespace {
 
@@ -108,45 +114,25 @@ Expression ceil_div(const Expression dividend, const Expression divisor) {
     }
     if (SymEngine::is_a<SymEngine::Integer>(*divisor) &&
         SymEngine::down_cast<const SymEngine::Integer&>(*divisor).is_negative()) {
-        return symbolic::ceil_div(symbolic::mul(integer(-1), dividend), symbolic::mul(integer(-1), divisor));
+        return expressions::ceil_div(expressions::mul(integer(-1), dividend), expressions::mul(integer(-1), divisor));
     }
     // ceil(a/b) = idiv(max(a,0) + b-1, b) + idiv(min(a,0), b) for b > 0: one term is zero, and C truncation
     // rounds the negative quotient up.
-    return symbolic::
-        add(symbolic::div(symbolic::add(symbolic::max(dividend, zero()), symbolic::sub(divisor, one())), divisor),
-            symbolic::div(symbolic::min(dividend, zero()), divisor));
+    return expressions::add(
+        expressions::div(expressions::add(expressions::max(dividend, zero()), expressions::sub(divisor, one())), divisor),
+        expressions::div(expressions::min(dividend, zero()), divisor)
+    );
 }
 
 Expression ceil_count(const Expression dividend, const Expression divisor) {
     int64_t a, b;
     if (int64_operands(dividend, divisor, a, b) && c_division_defined(a, b)) {
-        return symbolic::max(zero(), symbolic::ceil_div(dividend, divisor));
+        return expressions::max(zero(), expressions::ceil_div(dividend, divisor));
     }
     // For dividend <= 0 the truncated quotient is <= 0 as well, so the clamp makes this exact.
-    return symbolic::max(zero(), symbolic::div(symbolic::add(dividend, symbolic::sub(divisor, one())), divisor));
+    return expressions::
+        max(zero(), expressions::div(expressions::add(dividend, expressions::sub(divisor, one())), divisor));
 }
-
-/***** Logical Expressions *****/
-
-Condition And(const Condition lhs, const Condition rhs) {
-    return SymEngine::logical_and({lhs, rhs});
-};
-
-Condition Or(const Condition lhs, const Condition rhs) {
-    return SymEngine::logical_or({lhs, rhs});
-};
-
-Condition Not(const Condition expr) {
-    return expr->logical_not();
-};
-
-bool is_true(const Expression expr) {
-    return SymEngine::eq(*SymEngine::boolTrue, *expr);
-};
-
-bool is_false(const Expression expr) {
-    return SymEngine::eq(*SymEngine::boolFalse, *expr);
-};
 
 /***** Integer Functions *****/
 
@@ -177,7 +163,7 @@ Expression div(const Expression lhs, const Expression rhs) {
         return lhs;
     }
     if (eq(rhs, integer(-1))) {
-        return symbolic::mul(integer(-1), lhs);
+        return expressions::mul(integer(-1), lhs);
     }
     if (eq(lhs, zero())) {
         return zero();
@@ -195,15 +181,16 @@ Expression floor_div(const Expression lhs, const Expression divisor) {
     }
     if (SymEngine::is_a<SymEngine::Integer>(*divisor) &&
         SymEngine::down_cast<const SymEngine::Integer&>(*divisor).is_negative()) {
-        return symbolic::floor_div(symbolic::mul(integer(-1), lhs), symbolic::mul(integer(-1), divisor));
+        return expressions::floor_div(expressions::mul(integer(-1), lhs), expressions::mul(integer(-1), divisor));
     }
     if (eq(divisor, one())) {
         return lhs;
     }
     // floor(x/b) = idiv(max(x,0), b) - idiv(b-1-min(x,0), b) for b > 0: one term is zero, both numerators are >= 0.
-    return symbolic::
-        sub(symbolic::div(symbolic::max(lhs, zero()), divisor),
-            symbolic::div(symbolic::sub(symbolic::sub(divisor, one()), symbolic::min(lhs, zero())), divisor));
+    return expressions::sub(
+        expressions::div(expressions::max(lhs, zero()), divisor),
+        expressions::div(expressions::sub(expressions::sub(divisor, one()), expressions::min(lhs, zero())), divisor)
+    );
 };
 
 Expression min(const Expression lhs, const Expression rhs) {
@@ -227,7 +214,7 @@ Expression mod(const Expression lhs, const Expression rhs) {
     if (eq(rhs, one()) || eq(rhs, integer(-1)) || eq(lhs, zero())) {
         return zero();
     }
-    if (eq(lhs, rhs) || eq(lhs, symbolic::mul(integer(-1), rhs))) {
+    if (eq(lhs, rhs) || eq(lhs, expressions::mul(integer(-1), rhs))) {
         return zero();
     }
     return SymEngine::function_symbol("imod", {lhs, rhs});
@@ -257,6 +244,8 @@ Expression trunc_i32(const Expression expr) {
     return trunc;
 }
 
+namespace runtime {
+
 Expression dynamic_sizeof(const Symbol symbol) {
     auto so = SymEngine::make_rcp<DynamicSizeOfFunction>(symbol);
     return so;
@@ -267,31 +256,23 @@ Expression malloc_usable_size(const Symbol symbol) {
     return mus;
 }
 
-/***** Comparisions *****/
+bool has_dynamic_sizeof(const Expression expr) {
+    for (auto& func : SymEngine::atoms<SymEngine::FunctionSymbol>(*expr)) {
+        if (SymEngine::is_a<DynamicSizeOfFunction>(*func) &&
+            SymEngine::rcp_static_cast<const SymEngine::FunctionSymbol>(func)->get_name() == "dynamic_sizeof") {
+            return true;
+        }
+    }
+    return false;
+}
 
-Condition Eq(const Expression lhs, const Expression rhs) {
-    return SymEngine::Eq(lhs, rhs);
-};
+} // namespace runtime
+} // namespace expressions
+} // namespace symbolic
+} // namespace docc
 
-Condition Ne(const Expression lhs, const Expression rhs) {
-    return SymEngine::Ne(lhs, rhs);
-};
-
-Condition Lt(const Expression lhs, const Expression rhs) {
-    return SymEngine::Lt(lhs, rhs);
-};
-
-Condition Gt(const Expression lhs, const Expression rhs) {
-    return SymEngine::Gt(lhs, rhs);
-};
-
-Condition Le(const Expression lhs, const Expression rhs) {
-    return SymEngine::Le(lhs, rhs);
-};
-
-Condition Ge(const Expression lhs, const Expression rhs) {
-    return SymEngine::Ge(lhs, rhs);
-};
+namespace sdfg {
+namespace symbolic {
 
 /***** Modification *****/
 
@@ -1088,6 +1069,73 @@ std::optional<int64_t> constant(const Expression expr) {
     return static_cast<int64_t>(bits);
 }
 
+Expression fold_integer_divisions(Expression expr) {
+    for (bool changed = true; changed;) {
+        changed = false;
+        for (auto& call : SymEngine::atoms<SymEngine::FunctionSymbol>(*expr)) {
+            auto& function = SymEngine::down_cast<const SymEngine::FunctionSymbol&>(*call);
+            auto args = function.get_args();
+            bool division = function.get_name() == "idiv";
+            if (!division && function.get_name() != "imod") {
+                continue;
+            }
+            auto divisor = constant(args[1]);
+            if (!divisor || *divisor <= 0) {
+                continue;
+            }
+            auto dividend = symbolic::expand(args[0]);
+            bool exact = std::ranges::all_of(summands(dividend), [&](auto& term) {
+                return integer_coefficient(term) % *divisor == 0;
+            });
+            Expression folded;
+            if (exact) {
+                folded = division ? symbolic::expand(SymEngine::div(dividend, args[1])) : Expression(zero());
+            } else if (constant(dividend)) {
+                folded = division ? symbolic::div(dividend, args[1]) : symbolic::mod(dividend, args[1]);
+            } else {
+                continue;
+            }
+            expr = symbolic::expand(symbolic::subs(expr, call, folded));
+            changed = true;
+            break;
+        }
+    }
+    return expr;
+}
+
+MultiExpression summands(const Expression expr) {
+    if (SymEngine::is_a<SymEngine::Add>(*expr)) {
+        auto args = expr->get_args();
+        return MultiExpression(args.begin(), args.end());
+    }
+    return {expr};
+}
+
+int64_t integer_coefficient(const Expression term) {
+    if (auto value = constant(term)) {
+        return *value;
+    }
+    if (SymEngine::is_a<SymEngine::Mul>(*term)) {
+        if (auto factor = constant(SymEngine::down_cast<const SymEngine::Mul&>(*term).get_coef())) {
+            return *factor;
+        }
+    }
+    return 1;
+}
+
+bool has_integer_coefficients(const Expression expr) {
+    for (auto& term : summands(expr)) {
+        Expression factor = term;
+        if (SymEngine::is_a<SymEngine::Mul>(*term)) {
+            factor = SymEngine::down_cast<const SymEngine::Mul&>(*term).get_coef();
+        }
+        if (SymEngine::is_a_Number(*factor) && !SymEngine::is_a<SymEngine::Integer>(*factor)) {
+            return false;
+        }
+    }
+    return true;
+}
+
 bool uses(const Expression expr, const Symbol sym) {
     return SymEngine::has_symbol(*expr, *sym);
 };
@@ -1270,16 +1318,6 @@ Symbol gridDim_y() {
 Symbol gridDim_z() {
     return symbol("gridDim.z");
 }
-
-bool has_dynamic_sizeof(const Expression expr) {
-    for (auto& func : SymEngine::atoms<SymEngine::FunctionSymbol>(*expr)) {
-        if (SymEngine::is_a<DynamicSizeOfFunction>(*func) &&
-            SymEngine::rcp_static_cast<const SymEngine::FunctionSymbol>(func)->get_name() == "dynamic_sizeof") {
-            return true;
-        }
-    }
-    return false;
-};
 
 } // namespace symbolic
 } // namespace sdfg

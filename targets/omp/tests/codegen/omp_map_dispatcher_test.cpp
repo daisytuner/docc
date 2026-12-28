@@ -130,7 +130,7 @@ TEST(OMPMapDispatcherTest, DispatchNodeNumThreads) {
 
 // Regression test: a conjunctive loop condition (i < N && i < i_tile0 + 8) is NOT a
 // legal OpenMP canonical loop form. The dispatcher must collapse it via
-// canonical_bound_upper() into a single relational expression `i < min(N, i_tile0 + 8)`
+// canonical_bound() into a single relational expression `i < min(N, i_tile0 + 8)`
 // that the OpenMP compiler will accept.
 TEST(OMPMapDispatcherTest, DispatchNodeConjunctiveConditionCollapsedToCanonicalBound) {
     builder::StructuredSDFGBuilder builder("sdfg_a", FunctionType_CPU);
@@ -172,7 +172,7 @@ TEST(OMPMapDispatcherTest, DispatchNodeConjunctiveConditionCollapsedToCanonicalB
     const std::string out = main_stream.str();
 
     // The raw conjunction would have embedded "&&", which is illegal in an OpenMP
-    // canonical loop form. The dispatcher must collapse it via canonical_bound_upper().
+    // canonical loop form. The dispatcher must collapse it via canonical_bound().
     EXPECT_EQ(out.find("&&"), std::string::npos)
         << "OpenMP dispatcher must not emit a conjunctive loop condition. Output:\n"
         << out;
@@ -183,6 +183,30 @@ TEST(OMPMapDispatcherTest, DispatchNodeConjunctiveConditionCollapsedToCanonicalB
         << out;
     EXPECT_NE(out.find("N"), std::string::npos);
     EXPECT_NE(out.find("i_tile0"), std::string::npos);
+}
+
+TEST(OMPMapDispatcherTest, RejectsConjunctionWithNonredundantConstraint) {
+    builder::StructuredSDFGBuilder builder("sdfg_a", FunctionType_CPU);
+    builder.add_container("i", types::Scalar(types::PrimitiveType::Int32));
+    auto i = symbolic::symbol("i");
+    auto& loop = builder.add_map(
+        builder.subject().root(),
+        i,
+        symbolic::And(symbolic::Lt(i, symbolic::integer(10)), symbolic::Ge(i, symbolic::integer(3))),
+        symbolic::zero(),
+        symbolic::add(i, symbolic::one()),
+        omp::ScheduleType_OMP::create()
+    );
+    auto sdfg = builder.move();
+    analysis::AnalysisManager analysis_manager(*sdfg);
+    codegen::CLanguageExtension language_extension(*sdfg);
+    auto instrumentation = codegen::InstrumentationPlan::none(*sdfg);
+    auto arg_capture = codegen::ArgCapturePlan::none(*sdfg);
+    omp::OMPMapDispatcher dispatcher(language_extension, *sdfg, analysis_manager, loop, *instrumentation, *arg_capture);
+    codegen::PrettyPrinter main_stream;
+    codegen::PrettyPrinter globals_stream;
+    codegen::CodeSnippetFactory library_factory;
+    EXPECT_THROW(dispatcher.dispatch_node(main_stream, globals_stream, library_factory), std::runtime_error);
 }
 
 TEST(OMPMapDispatcherTest, CopiesVariablesTheBodyDoesNotAssign) {

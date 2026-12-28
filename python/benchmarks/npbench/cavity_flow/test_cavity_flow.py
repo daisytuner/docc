@@ -137,35 +137,35 @@ def test_cavity_flow(target):
         )
     elif target == "sequential":
         verifier = SDFGVerification(
-            verification={"MAP": 56, "SEQUENTIAL": 59, "FOR": 3}
+            verification={"MAP": 69, "SEQUENTIAL": 72, "FOR": 3}
         )
     elif target == "openmp":
         verifier = SDFGVerification(
             verification={
-                "CPU_PARALLEL": 23,
-                "MAP": 40,
-                "SEQUENTIAL": 20,
+                "CPU_PARALLEL": 29,
+                "MAP": 48,
+                "SEQUENTIAL": 22,
                 "FOR": 3,
             }
         )
     elif target == "cuda":
         verifier = SDFGVerification(
             verification={
-                "CUDA_Offload": 52,
-                "SEQUENTIAL": 24,
-                "FOR": 4,
-                "MAP": 76,
-                "CUDAOffloading": 73,
+                "CUDA_Offload": 46,
+                "SEQUENTIAL": 20,
+                "FOR": 3,
+                "MAP": 63,
+                "CUDAOffloading": 80,
             }
         )
     elif target == "rocm":
         verifier = SDFGVerification(
             verification={
-                "ROCM_Offload": 52,
-                "SEQUENTIAL": 24,
-                "FOR": 4,
-                "MAP": 76,
-                "ROCMOffloading": 73,
+                "ROCM_Offload": 46,
+                "SEQUENTIAL": 20,
+                "FOR": 3,
+                "MAP": 63,
+                "ROCMOffloading": 80,
             }
         )
     run_pytest(initialize, kernel, PARAMETERS, target, verifier=verifier)

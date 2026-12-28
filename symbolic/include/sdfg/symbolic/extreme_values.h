@@ -37,10 +37,18 @@
 #include <string>
 #include <unordered_map>
 
+namespace docc {
+namespace symbolic {
+namespace indexing {
+struct DelinearizeResult;
+}
+} // namespace symbolic
+} // namespace docc
+
 namespace sdfg {
 namespace symbolic {
 
-struct DelinearizeResult;
+using ::docc::symbolic::indexing::DelinearizeResult;
 
 // Default proof-search work budget (node visits per top-level query). Some
 // queries over deeply-nested tile nests fan out into many fruitless sub-proofs;
