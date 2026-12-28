@@ -468,6 +468,26 @@ TEST(Einsum2MatMulTest, DotProductsAreMatMuls) {
     EXPECT_TRUE(symbolic::eq(analysis.k, symbolic::integer(32)));
 }
 
+TEST(Einsum2MatMulTest, TriangularLoopsStayAroundTheMatMul) {
+    // for i: for k: for j <= i: y[i][j] += a[i][k] * b[j][k], as syrk: each i is a matrix-vector product.
+    builder::StructuredSDFGBuilder builder("syrk", FunctionType_CPU);
+    add_pointers(builder);
+    symbolic::Expression i = symbolic::symbol("i"), j = symbolic::symbol("j"), k = symbolic::symbol("k"),
+                         N = symbolic::integer(16), K = symbolic::integer(32);
+    einsum::Einsum2MatMul::MatMulAnalysis analysis;
+    ASSERT_TRUE(analyze_contraction(
+        builder,
+        {{"i", N}, {"k", K}, {"j", symbolic::add(i, symbolic::one())}},
+        {symbolic::add(symbolic::mul(i, K), k)},
+        {symbolic::add(symbolic::mul(j, K), k)},
+        {symbolic::add(symbolic::mul(i, N), j)},
+        analysis
+    ));
+    // b is read row-major along k, so it is A, and j its M.
+    EXPECT_TRUE(analysis.indvar_outer_2.is_null());
+    EXPECT_TRUE(symbolic::eq(analysis.m, symbolic::add(i, symbolic::one())));
+}
+
 TEST(Einsum2MatMulTest, BatchedMatMulLeadsWithTheBatch) {
     builder::StructuredSDFGBuilder builder("batched", FunctionType_CPU);
     add_pointers(builder);
