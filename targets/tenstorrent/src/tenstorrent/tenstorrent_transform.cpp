@@ -58,7 +58,7 @@ void TenstorrentTransform::add_device_buffer(
     symbolic::Expression arg_size
 ) {
     // TODO cannot model shared_ptr as ptr. But that is the actual return type of CreateBuffer()
-    auto type = types::Structure("std::shared_ptr<tt::tt_metal::Buffer>");
+    auto type = types::Structure("std::shared_ptr<tt::tt_metal::distributed::MeshBuffer>");
     type.storage_type(global_device_storage_type(arg_size));
     builder.add_container(device_arg_name, type);
 }

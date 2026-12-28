@@ -208,11 +208,8 @@ void TTDataOffloadingNodeDispatcher::dispatch_enqueue_read_full(
     bool blocking,
     int cq_no
 ) {
-    stream << "tt::tt_metal::EnqueueReadBuffer(" << std::endl;
-    stream << "\t" << dev_handle << "->command_queue(" << cq_no << "), " << std::endl;
-    stream << "\t" << src_ptr << ", " << dst_ptr << ", " << std::endl;
-    stream << "\t" << blocking << std::endl;
-    stream << ");" << std::endl;
+    stream << dev_handle << "->mesh_command_queue(" << cq_no << ").enqueue_read_mesh_buffer(" << dst_ptr << ", "
+           << src_ptr << ", " << blocking << ");" << std::endl;
 }
 
 void TTDataOffloadingNodeDispatcher::dispatch_enqueue_write_safe(
@@ -248,11 +245,8 @@ void TTDataOffloadingNodeDispatcher::dispatch_enqueue_write_full(
     bool blocking,
     int cq_no
 ) {
-    stream << "tt::tt_metal::EnqueueWriteBuffer(" << std::endl;
-    stream << "\t" << dev_handle << "->command_queue(" << cq_no << "), " << std::endl;
-    stream << "\t" << dst_ptr << ", " << src_ptr << ", " << std::endl;
-    stream << "\t" << blocking << std::endl;
-    stream << ");" << std::endl;
+    stream << dev_handle << "->mesh_command_queue(" << cq_no << ").enqueue_write_mesh_buffer(" << dst_ptr << ", "
+           << src_ptr << ", " << blocking << ");" << std::endl;
 }
 
 void TTDataOffloadingNodeDispatcher::dispatch_allocate(
@@ -265,81 +259,77 @@ void TTDataOffloadingNodeDispatcher::dispatch_allocate(
     const symbolic::Expression size,
     const symbolic::Expression page_size
 ) {
-    stream << var_name << " = tt::tt_metal::CreateBuffer({" << std::endl;
+    stream << var_name << " = tt::tt_metal::distributed::MeshBuffer::create(" << std::endl;
     auto orgIndent = stream.indent();
     stream.setIndent(orgIndent + 4);
-    stream << ".device = " << device_handle << ", " << std::endl;
-    stream << ".size = static_cast<tt::tt_metal::DeviceAddr>(" << language_extension.expression(size) << "),"
-           << std::endl;
-    stream << ".page_size = static_cast<tt::tt_metal::DeviceAddr>(" << language_extension.expression(page_size) << "), "
-           << std::endl;
-    stream << ".buffer_type = tt::tt_metal::BufferType::DRAM" << std::endl;
+    stream << "tt::tt_metal::distributed::ReplicatedBufferConfig{.size = static_cast<tt::tt_metal::DeviceAddr>("
+           << language_extension.expression(size) << ")}," << std::endl;
+    stream << "tt::tt_metal::distributed::DeviceLocalBufferConfig{" << std::endl;
+    stream << "    .page_size = static_cast<tt::tt_metal::DeviceAddr>(" << language_extension.expression(page_size)
+           << ")," << std::endl;
+    stream << "    .buffer_type = tt::tt_metal::BufferType::DRAM}," << std::endl;
+    stream << device_handle << std::endl;
     stream.setIndent(orgIndent);
-    stream << "});" << std::endl;
+    stream << ");" << std::endl;
 }
 
-void TTDataOffloadingNodeDispatcher::dispatch(
-    codegen::PrettyPrinter& stream,
-    codegen::PrettyPrinter& globals_stream,
-    codegen::CodeSnippetFactory& library_snippet_factory
+void TTDataOffloadingNodeDispatcher::dispatch_code_with_edges(
+    codegen::CodegenOutput& out,
+    std::vector<codegen::DispatchInput>& inputs,
+    std::vector<codegen::DispatchOutput>& outputs
 ) {
-    auto& offloading_node = static_cast<const TTDataOffloadingNode&>(node_);
+    auto& offloading_node = static_cast<const TTDataOffloadingNode&>(this->node_);
 
-    auto& graph = this->node_.get_parent();
-    auto& oedge = *graph.out_edges((this->node_)).begin();
-
-    auto& dst = dynamic_cast<const data_flow::AccessNode&>(oedge.dst());
-    std::string dst_name = this->language_extension_.access_node(dst);
-
+    std::string dev_buf;
     if (offloading_node.is_alloc()) {
-        auto& org_size = offloading_node.alloc_size();
-        auto& page_size = offloading_node.page_size();
-
-        TTDataOffloadingNodeDispatcher::dispatch_allocate(
-            stream,
-            globals_stream,
-            library_snippet_factory,
+        auto& buf = outputs.at(0);
+        pre_allocate_output(out, buf, offloading_node.output(0));
+        dev_buf = *buf.local_name;
+        dispatch_allocate(
+            out.stream,
+            out.globals_stream,
+            out.library_snippet_factory,
             language_extension_,
-            dst_name,
+            dev_buf,
             offloading_node.device_handle(),
-            org_size,
-            page_size
+            offloading_node.alloc_size(),
+            offloading_node.page_size()
+        );
+    } else {
+        dev_buf = inputs.at(offloading_node.dev_ptr_input_idx()).expr;
+    }
+
+    if (offloading_node.is_h2d()) {
+        dispatch_enqueue_write_safe(
+            language_extension_,
+            out.stream,
+            out.globals_stream,
+            out.library_snippet_factory,
+            inputs.at(offloading_node.host_ptr_input_idx()).expr,
+            dev_buf,
+            offloading_node.device_handle(),
+            offloading_node.size(),
+            offloading_node.blocking(),
+            offloading_node.cq_no()
+        );
+    } else if (offloading_node.is_d2h()) {
+        dispatch_enqueue_read_safe(
+            language_extension_,
+            out.stream,
+            out.globals_stream,
+            out.library_snippet_factory,
+            dev_buf,
+            inputs.at(offloading_node.host_ptr_input_idx()).expr,
+            offloading_node.device_handle(),
+            offloading_node.size(),
+            offloading_node.blocking(),
+            offloading_node.cq_no()
         );
     }
 
-    if (offloading_node.has_transfer()) {
-        auto& iedge = *graph.in_edges((this->node_)).begin();
-
-        auto& src = dynamic_cast<const data_flow::AccessNode&>(iedge.src());
-        std::string src_name = this->language_extension_.access_node(src);
-
-        if (offloading_node.is_d2h()) {
-            TTDataOffloadingNodeDispatcher::dispatch_enqueue_read_safe(
-                language_extension_,
-                stream,
-                globals_stream,
-                library_snippet_factory,
-                src_name,
-                dst_name,
-                offloading_node.device_handle(),
-                offloading_node.size(),
-                offloading_node.blocking(),
-                offloading_node.cq_no()
-            );
-        } else if (offloading_node.is_h2d()) {
-            TTDataOffloadingNodeDispatcher::dispatch_enqueue_write_safe(
-                language_extension_,
-                stream,
-                globals_stream,
-                library_snippet_factory,
-                src_name,
-                dst_name,
-                offloading_node.device_handle(),
-                offloading_node.size(),
-                offloading_node.blocking(),
-                offloading_node.cq_no()
-            );
-        }
+    if (offloading_node.is_free()) {
+        // MeshBuffer is reference counted: releasing the handle deallocates it.
+        out.stream << dev_buf << ".reset();" << std::endl;
     }
 }
 

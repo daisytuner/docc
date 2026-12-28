@@ -1,8 +1,8 @@
 #pragma once
 
 inline const std::string generic_tt_writer_unary_interleaved = R"a(
-#include "dataflow_api.h"
-#include <debug/dprint.h>
+#include "api/dataflow/dataflow_api.h"
+#include "api/debug/dprint.h"
 
 void kernel_main() {
     uint32_t dst_addr = get_arg_val<uint32_t>(0);
@@ -34,7 +34,7 @@ void kernel_main() {
 #endif
         cb_wait_front(cb_id_out, onetile);
         uint32_t l1_read_addr = get_read_ptr(cb_id_out);
-        noc_async_write_tile(i, s, l1_read_addr);
+        noc_async_write_page(i, s, l1_read_addr);
         noc_async_write_barrier();  // This will wait until the write is done. As an alternative,
                                     // noc_async_write_flushed() can be faster because it waits
                                     // until the write request is sent. In that case, you have to

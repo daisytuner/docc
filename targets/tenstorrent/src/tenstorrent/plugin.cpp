@@ -24,9 +24,12 @@ docc::target::DoccTarget tenstorrent_target = {
         auto lib_path = tt_path / "lib";
         builder.add_library_path(lib_path);
         builder.add_link_option("-ltt_metal");
+        builder.add_link_option("-ltt_stl");
+        builder.add_link_option("-lfmt");
         builder.add_link_option("-Wl,-rpath,\"" + lib_path.string() + "\"");
         builder.add_include_path(tt_path / "include");
         builder.add_include_path(tt_path / "include" / "metalium-thirdparty");
+        builder.add_include_path(tt_path / "include" / "tracy");
         builder.add_compile_option("-DSPDLOG_FMT_EXTERNAL");
 
         docc::compile::SrcFileCompilerBuilder sub;

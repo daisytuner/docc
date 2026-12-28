@@ -10,18 +10,19 @@ env:
   # Shared self-hosted runners saturate the link to PyPI; pip defaults are 15s / 5 retries
   PIP_DEFAULT_TIMEOUT: 60
   PIP_RETRIES: 10
+  # Open-source functional simulator (bit-exact, not cycle-accurate): https://github.com/tenstorrent/ttsim
+  TTSIM_VERSION: v1.20.0
+  TTSIM_SHA256_WH: a328e77f51cd1e3a6b7a8677efb1449a68ec5d341765ecdd7e9428d951cff70d
+  TTSIM_SHA256_BH: 370c8dfcc919fceaedeaf6d6355f69d7cab36b4f879d50d6e7b9e134dc13d1c8
 
 jobs:
   tests-tenstorrent:
-    timeout-minutes: 30
+    timeout-minutes: 60
     runs-on:
       group: dahlia
-      labels: tenstorrent
+      labels: Linux
     container:
-      image: daisytuner/docc-run-env-llvm21-ubuntu-24.04-tenstorrent:latest-0.63.0-amd64
-      options: >-
-        --security-opt seccomp=/etc/containers/seccomp-papi.json
-        --security-opt unmask=/sys/devices:/sys/bus/event_source
+      image: daisytuner/docc-run-env-llvm21-ubuntu-24.04-ttnn:beta-0.85.0-amd64
 
     steps:
       - uses: actions/checkout@v7
@@ -47,8 +48,21 @@ jobs:
           python -m pip install --upgrade pip
           pip install pybind11 coverage build scikit-build-core
           pip install pytest pytest-xdist
-          pip install numpy scipy ml_dtypes jsonschema
+          pip install numpy pandas scipy ml_dtypes jsonschema
           pip install -r mlir/requirements.txt
+
+      - name: Download ttsim
+        run: |
+          mkdir -p "$RUNNER_TEMP/ttsim"
+          cd "$RUNNER_TEMP/ttsim"
+          for arch in wh bh; do
+            curl -fsSL --retry 5 -o "libttsim_${arch}.so" \
+              "https://github.com/tenstorrent/ttsim/releases/download/${TTSIM_VERSION}/libttsim_${arch}.so"
+          done
+          echo "${TTSIM_SHA256_WH}  libttsim_wh.so" > SHA256SUMS
+          echo "${TTSIM_SHA256_BH}  libttsim_bh.so" >> SHA256SUMS
+          sha256sum -c SHA256SUMS
+          echo "TTSIM_DIR=$RUNNER_TEMP/ttsim" >> $GITHUB_ENV
 
       - name: Build
         run: |
@@ -71,15 +85,49 @@ jobs:
             -DBUILD_BENCHMARKS_GOOGLE:BOOL=OFF \
             ..
           ninja -j$(nproc)
+          cpack -G DEB
 
-      - name: Python Tests
+          apt-get install -y ./docc*.deb
+
+      # ttsim only supports slow dispatch; SFPLOADMACRO is not modelled.
+      - name: LLVM Tests (Wormhole sim)
+        env:
+          TT_METAL_SLOW_DISPATCH_MODE: "1"
+          TT_METAL_DISABLE_SFPLOADMACRO: "1"
+        run: |
+          export TT_METAL_SIMULATOR=$TTSIM_DIR/libttsim_wh.so
+          export LLVM_SYMBOLIZER_PATH=$(which llvm-symbolizer-21)
+          export CPLUS_INCLUDE_PATH=$(pwd)/rtl/include/daisy_rtl:$CPLUS_INCLUDE_PATH
+
+          cd llvm/integration
+          pytest -v -rx polybench_tenstorrent_test.py
+
+      - name: LLVM Tests (Blackhole sim)
+        env:
+          TT_METAL_SLOW_DISPATCH_MODE: "1"
+          TT_METAL_DISABLE_SFPLOADMACRO: "1"
+        run: |
+          export TT_METAL_SIMULATOR=$TTSIM_DIR/libttsim_bh.so
+          export LLVM_SYMBOLIZER_PATH=$(which llvm-symbolizer-21)
+          export CPLUS_INCLUDE_PATH=$(pwd)/rtl/include/daisy_rtl:$CPLUS_INCLUDE_PATH
+
+          cd llvm/integration
+          pytest -v -rx polybench_tenstorrent_test.py
+
+      - name: Python Tests (Wormhole sim)
         env:
           DOCC_ACCESS_TOKEN: ${{ secrets.DOCC_CI_TOKEN }}
+          TT_METAL_SLOW_DISPATCH_MODE: "1"
+          TT_METAL_DISABLE_SFPLOADMACRO: "1"
         run: |
+          export TT_METAL_SIMULATOR=$TTSIM_DIR/libttsim_wh.so
           pytest -v python/tests -m "tenstorrent"
 
-      - name: MLIR Tests
+      - name: Python Tests (Blackhole sim)
         env:
           DOCC_ACCESS_TOKEN: ${{ secrets.DOCC_CI_TOKEN }}
+          TT_METAL_SLOW_DISPATCH_MODE: "1"
+          TT_METAL_DISABLE_SFPLOADMACRO: "1"
         run: |
-          pytest -v mlir/integration -m "tenstorrent"
+          export TT_METAL_SIMULATOR=$TTSIM_DIR/libttsim_bh.so
+          pytest -v python/tests -m "tenstorrent"

@@ -64,9 +64,9 @@ std::pair<symbolic::Expression, symbolic::Expression> GEMMNodeDispatcher_Tenstor
 
 static const std::string reader_kernel = R"a(
 #include <stdint.h>
-#include "dataflow_api.h"
+#include "api/dataflow/dataflow_api.h"
 
-#include "debug/dprint.h"
+#include "api/debug/dprint.h"
 
 void kernel_main() {
     // same arg indices as in reader_binary_diff_lenghts for compat
@@ -128,19 +128,19 @@ void kernel_main() {
         if (c_in_addr) {
             cb_reserve_back(cb_id_in_c, onetile);
             uint32_t l1_write_addr_in_c = get_write_ptr(cb_id_in_c);
-            noc_async_read_tile(output_tile_start_id + n, c_addr_gen, l1_write_addr_in_c);
+            noc_async_read_page(output_tile_start_id + n, c_addr_gen, l1_write_addr_in_c);
         }
         for (uint32_t kt = 0; kt < Kt; kt++) {
             {  // Read A's tile at (mt, kt)
                 cb_reserve_back(cb_id_a, onetile);
                 uint32_t l1_write_addr_in0 = get_write_ptr(cb_id_a);
-                noc_async_read_tile(itileA, s0, l1_write_addr_in0);
+                noc_async_read_page(itileA, s0, l1_write_addr_in0);
             }
 
             {  // Read B's tile at (kt, nt)
                 cb_reserve_back(cb_id_b, onetile);
                 uint32_t l1_write_addr_in1 = get_write_ptr(cb_id_b);
-                noc_async_read_tile(itileB, s1, l1_write_addr_in1);
+                noc_async_read_page(itileB, s1, l1_write_addr_in1);
             }
 
             noc_async_read_barrier();
@@ -181,17 +181,16 @@ void kernel_main() {
 
 static const std::string compute_kernel = R"a(
 #include <cstdint>
-#include "compute_kernel_api/tile_move_copy.h"
-#include "compute_kernel_api/matmul.h"
-#include "compute_kernel_api/eltwise_unary/binop_with_scalar.h"
-#include "compute_kernel_api/eltwise_binary_sfpu.h"
-#include "compute_kernel_api/tile_move_copy.h"
-#include <debug/dprint.h>
+#include "api/compute/compute_kernel_hw_startup.h"
+#include "api/compute/tile_move_copy.h"
+#include "api/compute/matmul.h"
+#include "api/compute/eltwise_unary/binop_with_scalar.h"
+#include "api/compute/eltwise_binary_sfpu.h"
+#include "api/debug/dprint.h"
 
 using std::uint32_t;
 
-namespace NAMESPACE {
-void MAIN {
+void kernel_main() {
     constexpr int onetile = 1;
 
     constexpr int cb_a = 0;
@@ -210,7 +209,8 @@ void MAIN {
     int dst_tile_index = 0;
     int in0_block_tile_index = 0;
 
-    mm_init(cb_a, cb_b, cb_out_c);
+    compute_kernel_hw_startup<SrcOrder::Reverse>(cb_a, cb_b, cb_out_c);
+    matmul_init(cb_a, cb_b);
 
     binop_with_scalar_tile_init();
 
@@ -227,7 +227,7 @@ void MAIN {
                     cb_wait_front(cb_a, onetile);
                     cb_wait_front(cb_b, onetile);
 
-                    matmul_tiles(cb_a, cb_b, 0, 0, 0, false);
+                    matmul_tiles(cb_a, cb_b, 0, 0, 0);
 
                     cb_pop_front(cb_a, onetile);
                     cb_pop_front(cb_b, onetile);
@@ -238,7 +238,7 @@ void MAIN {
                 }
 
                 if (beta != 0x0) { // != 0.0f
-                    copy_tile_init(cb_in_c);
+                    copy_init(cb_in_c);
                     cb_wait_front(cb_in_c, onetile);
 
                     copy_tile(cb_in_c, 0, 2);
@@ -256,7 +256,7 @@ void MAIN {
                     cb_pop_front(cb_in_c, onetile);
 
                     // reset config back to matmul
-                    mm_init(cb_a, cb_b, cb_out_c);
+                    matmul_init(cb_a, cb_b);
 
                     //binop_with_scalar_tile_init();
                 }
@@ -272,7 +272,6 @@ void MAIN {
         }
     }
 }
-}  // namespace NAMESPACE
 )a";
 
 void GEMMNodeDispatcher_Tenstorrent::dispatch(
@@ -358,7 +357,7 @@ void GEMMNodeDispatcher_Tenstorrent::dispatch(
 
     auto tile_size = symbolic::mul(tile_elems, prim_bytes);
 
-    stream << "std::shared_ptr<tt::tt_metal::Buffer> " << "A_tt;" << std::endl;
+    stream << "std::shared_ptr<tt::tt_metal::distributed::MeshBuffer> " << "A_tt;" << std::endl;
     TTDataOffloadingNodeDispatcher::dispatch_allocate(
         stream,
         globals_stream,
@@ -366,7 +365,7 @@ void GEMMNodeDispatcher_Tenstorrent::dispatch(
         language_extension_,
         "A_tt",
         dev_handle_var,
-        symbolic::mul(B_elems, prim_bytes),
+        symbolic::mul(A_elems, prim_bytes),
         tile_size
     );
     TTDataOffloadingNodeDispatcher::dispatch_enqueue_write_full(
@@ -376,7 +375,7 @@ void GEMMNodeDispatcher_Tenstorrent::dispatch(
            << ", " << language_extension_.expression(gemm_node.k()) << ", "
            << language_extension_.expression(gemm_node.n()) << ", " << language_extension_.expression(gemm_node.ldb())
            << ", " << "B_tt_tilized, " << K_tt_var << ", " << N_tt_var << ", 32, 32, 16, 16);" << std::endl;
-    stream << "std::shared_ptr<tt::tt_metal::Buffer> " << "B_tt;" << std::endl;
+    stream << "std::shared_ptr<tt::tt_metal::distributed::MeshBuffer> " << "B_tt;" << std::endl;
     TTDataOffloadingNodeDispatcher::dispatch_allocate(
         stream,
         globals_stream,
@@ -384,14 +383,14 @@ void GEMMNodeDispatcher_Tenstorrent::dispatch(
         language_extension_,
         "B_tt",
         dev_handle_var,
-        symbolic::mul(A_elems, prim_bytes),
+        symbolic::mul(B_elems, prim_bytes),
         tile_size
     );
     TTDataOffloadingNodeDispatcher::dispatch_enqueue_write_full(
         stream, globals_stream, library_snippet_factory, "B_tt_tilized", "B_tt", dev_handle_var, false
     );
 
-    stream << "std::shared_ptr<tt::tt_metal::Buffer> " << "C_in_tt;" << std::endl;
+    stream << "std::shared_ptr<tt::tt_metal::distributed::MeshBuffer> " << "C_in_tt;" << std::endl;
     if (!beta_is_zero_static) {
         stream << "if (!" << beta_is_zero_var << ") {" << std::endl;
         stream.setIndent(stream.indent() + 4);
@@ -421,7 +420,7 @@ void GEMMNodeDispatcher_Tenstorrent::dispatch(
         stream << "}" << std::endl;
     }
 
-    stream << "std::shared_ptr<tt::tt_metal::Buffer> " << "C_out_tt;" << std::endl;
+    stream << "std::shared_ptr<tt::tt_metal::distributed::MeshBuffer> " << "C_out_tt;" << std::endl;
     TTDataOffloadingNodeDispatcher::dispatch_allocate(
         stream,
         globals_stream,

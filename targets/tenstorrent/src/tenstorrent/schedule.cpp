@@ -135,8 +135,8 @@ void TenstorrentMapDispatcher::generate_movement_kernel(
     std::vector<ArgDesc> selected_args;
 
     stream << "#include <cstdint>" << std::endl;
-    stream << "#include <dataflow_api.h>" << std::endl;
-    stream << "#include <debug/dprint.h>" << std::endl;
+    stream << "#include <api/dataflow/dataflow_api.h>" << std::endl;
+    stream << "#include <api/debug/dprint.h>" << std::endl;
     stream << std::endl;
 
     stream << "void kernel_main() {" << std::endl;
@@ -183,8 +183,8 @@ void TenstorrentMapDispatcher::generate_movement_kernel(
         ++arg_idx;
     }
 
-    stream << "DPRINT << \"Hello world from " << (type == TTMovementKernelType::Read ? "movRd" : "movWr") << " tt_"
-           << kernel_id << "\" << ENDL();" << std::endl;
+    stream << "DPRINT(\"Hello world from " << (type == TTMovementKernelType::Read ? "movRd" : "movWr") << " tt_"
+           << kernel_id << "\\n\");" << std::endl;
 
     auto& indvar = map_.indvar();
     auto& indvar_name = indvar->get_name();
@@ -239,7 +239,7 @@ void TenstorrentMapDispatcher::generate_movement_kernel(
                     stream << "cb_reserve_back(" << mem_arg_idx << ", 1);" << std::endl;
                     stream << "uint32_t l1_write_addr_" << mem_arg_idx << " = get_write_ptr(" << mem_arg_idx << ");"
                            << std::endl;
-                    stream << "noc_async_read_tile(tile_idx, " << addr_gen_name << ", l1_write_addr_" << mem_arg_idx
+                    stream << "noc_async_read_page(tile_idx, " << addr_gen_name << ", l1_write_addr_" << mem_arg_idx
                            << ");" << std::endl;
                 }
                 ++mem_arg_idx;
@@ -265,7 +265,7 @@ void TenstorrentMapDispatcher::generate_movement_kernel(
                         // stream << "}" << std::endl;
                     }
 
-                    stream << "noc_async_write_tile(tile_idx - " << pipeline_depth << ", " << addr_gen_name
+                    stream << "noc_async_write_page(tile_idx - " << pipeline_depth << ", " << addr_gen_name
                            << ", l1_read_addr_" << mem_arg_idx << ");" << std::endl;
                 }
                 ++mem_arg_idx;
@@ -283,7 +283,7 @@ void TenstorrentMapDispatcher::generate_movement_kernel(
                     stream << "if (tile_idx == 0) {" << std::endl;
                     stream << "    uint32_t* addr = reinterpret_cast<uint32_t*>(l1_write_addr_0);" << std::endl;
                     stream << "    for (uint32_t i = 0; i < 1024; ++i) {" << std::endl;
-                    stream << "        DPRINT << i << \": 0x\" << HEX() << addr[i] << DEC() << ENDL();" << std::endl;
+                    stream << "        DPRINT(\"{}: {:#x}\\n\", i, addr[i]);" << std::endl;
                     stream << "    }" << std::endl;
                     stream << "}" << std::endl;
                     stream << "cb_push_back(" << mem_arg_idx << ", 1);" << std::endl;
@@ -339,8 +339,10 @@ void TenstorrentMapDispatcher::generate_movement_kernel(
 }
 
 std::string TenstorrentMapDispatcher::build_kernel_file_name(const std::string& kernel_id, const std::string& type) {
-    std::filesystem::path sdfg_file = this->sdfg_.metadata("sdfg_file");
-    auto sdfg_name = sdfg_file.filename().replace_extension().string();
+    std::string sdfg_name = this->sdfg_.name();
+    if (auto* sdfg_file = this->sdfg_.metadata_if_exists("sdfg_file")) {
+        sdfg_name = std::filesystem::path(*sdfg_file).filename().replace_extension().string();
+    }
     auto filename = sdfg_name + "_tenstorrent_kernel_" + kernel_id + "." + type;
     return filename;
 }
@@ -354,17 +356,18 @@ void TenstorrentMapDispatcher::generate_combined_kernel(
     const std::unordered_set<std::string>& locals
 ) {
     auto filename = build_kernel_file_name(kernel_id, "combined");
-    auto& snippet = snippets.require(filename, "cpp", true);
+    auto& snippet = snippets.require(filename, TTKernelManagementCodegen::TT_SNIPPET_EXT, true);
     auto& stream = snippet.stream();
 
     stream << "#include <cstdint>" << std::endl;
-    stream << "#include <dataflow_api.h>" << std::endl;
-    stream << "#include <debug/dprint.h>" << std::endl;
-    stream << "#include <tools/profiler/kernel_profiler.hpp>" << std::endl;
+    stream << "#include <api/dataflow/dataflow_api.h>" << std::endl;
+    stream << "#include <api/debug/dprint.h>" << std::endl;
+    stream << "#include <api/debug/kernel_profiler.hpp>" << std::endl;
     stream << std::endl;
     stream << "#define __daisy_min(a, b) ((a) < (b) ? (a) : (b))" << std::endl;
     stream << "#define __daisy_max(a, b) ((a) > (b) ? (a) : (b))" << std::endl;
     stream << "#define __daisy_fma(a, b, c) a * b + c" << std::endl;
+    stream << "#define fmaf(a, b, c) ((a) * (b) + (c))" << std::endl;
     stream << std::endl;
 
     stream << "void kernel_main() {" << std::endl;
@@ -426,11 +429,11 @@ void TenstorrentMapDispatcher::generate_combined_kernel(
 
     stream << std::endl;
 
-    stream << "DPRINT << \"Up " << filename << "\" << ENDL();" << std::endl;
+    stream << "DPRINT(\"Up " << filename << "\\n\");" << std::endl;
 
     if (debug_scalar_args_) {
         for (const auto& [use_as, org] : scalar_args) {
-            stream << "DPRINT << \" scalar arg " << org << " = \" << " << org << " << ENDL();" << std::endl;
+            stream << "DPRINT(\" scalar arg " << org << " = {}\\n\", " << org << ");" << std::endl;
         }
     }
 
@@ -464,7 +467,7 @@ void TenstorrentMapDispatcher::generate_combined_kernel(
     stream << std::endl;
     stream << "{" << std::endl;
     stream.changeIndent(+4);
-    stream << "DeviceZoneScopedN(\"fetch\")" << std::endl << std::endl;
+    stream << "DeviceZoneScopedN(\"fetch\");" << std::endl << std::endl;
 
     for (auto& [bufDesc, addr_name, tensor_name, cb_id] : bufs) { // read data
         if (bufDesc.is_input) { // fill input-buffer with data from DRAM
@@ -481,7 +484,7 @@ void TenstorrentMapDispatcher::generate_combined_kernel(
 
     stream << "{" << std::endl;
     stream.changeIndent(+4);
-    stream << "DeviceZoneScopedN(\"compute\")" << std::endl;
+    stream << "DeviceZoneScopedN(\"compute\");" << std::endl;
     stream << std::endl;
 
     for (auto& [bufDesc, addr_name, tensor_name, cb_id] : bufs) { // provide ptrs under org-name
@@ -508,7 +511,7 @@ void TenstorrentMapDispatcher::generate_combined_kernel(
 
     stream << "{" << std::endl;
     stream.changeIndent(+4);
-    stream << "DeviceZoneScopedN(\"wb\")" << std::endl;
+    stream << "DeviceZoneScopedN(\"wb\");" << std::endl;
     stream << std::endl;
 
     for (auto& [bufDesc, addr_name, tensor_name, cb_id] : bufs) { // write data back to DRAM
@@ -613,24 +616,27 @@ TTKernelConfig TenstorrentMapDispatcher::generate_compute_kernel(
     const std::unordered_map<std::string, analysis::RegionArgument>& arg_meta
 ) {
     auto filename = "tenstorrent_kernel_" + kernel_id + ".comp";
-    auto& stream = snippets.require(filename, "cpp", true).stream();
+    auto& stream = snippets.require(filename, TTKernelManagementCodegen::TT_SNIPPET_EXT, true).stream();
 
     stream << "#include <cstdint>" << std::endl;
-    stream << "#include <compute_kernel_api.h>" << std::endl;
-    stream << "#include <compute_kernel_api/common.h>" << std::endl;
-    stream << "#include <compute_kernel_api/cb_api.h>" << std::endl;
-    stream << "#include <compute_kernel_api/pack.h>" << std::endl;
-    stream << "#include <compute_kernel_api/tile_move_copy.h>" << std::endl;
-    stream << "#include <compute_kernel_api/eltwise_unary/eltwise_unary.h>" << std::endl;
-    stream << "#include <debug/dprint.h>" << std::endl;
+    stream << "#include <api/compute/compute_kernel_api.h>" << std::endl;
+    stream << "#include <api/compute/common.h>" << std::endl;
+    stream << "#include <api/compute/compute_kernel_hw_startup.h>" << std::endl;
+    stream << "#include <api/compute/cb_api.h>" << std::endl;
+    stream << "#include <api/compute/pack.h>" << std::endl;
+    stream << "#include <api/compute/tile_move_copy.h>" << std::endl;
+    stream << "#include <api/compute/eltwise_unary/eltwise_unary.h>" << std::endl;
+    stream << "#include <api/debug/dprint.h>" << std::endl;
     stream << std::endl;
-    stream << "namespace NAMESPACE {" << std::endl;
 
-    stream << "void MAIN {" << std::endl;
+    stream << "void kernel_main() {" << std::endl;
     stream.setIndent(4);
 
     TTKernelConfig kernel_config{
-        true, snippets.output_path() / (filename + ".cpp"), cores_var, TTKernelTarget::Compute
+        true,
+        snippets.output_path() / (filename + "." + TTKernelManagementCodegen::TT_SNIPPET_EXT),
+        cores_var,
+        TTKernelTarget::Compute
     };
 
     int arg_idx = 0;
@@ -660,11 +666,12 @@ TTKernelConfig TenstorrentMapDispatcher::generate_compute_kernel(
         ++arg_idx;
     }
 
-    stream << "DPRINT_MATH(DPRINT << \"Hello world from comp tt_" << kernel_id << "\" << ENDL());" << std::endl;
+    stream << "DPRINT_MATH(\"Hello world from comp tt_" << kernel_id << "\\n\");" << std::endl;
 
     stream << std::endl;
 
-    stream << "init_sfpu(0, 1);"; // TODO hardcoded 0 -> 1
+    stream << "compute_kernel_hw_startup(0, 1);" << std::endl; // TODO hardcoded 0 -> 1
+    stream << "copy_init(0);";
 
     stream << std::endl;
 
@@ -698,7 +705,7 @@ TTKernelConfig TenstorrentMapDispatcher::generate_compute_kernel(
     bool log_progress = false;
 
     if (log_progress) {
-        stream << "DPRINT_MATH(DPRINT << \"tile\" << tile_idx << ENDL());" << std::endl;
+        stream << "DPRINT_MATH(\"tile{}\\n\", tile_idx);" << std::endl;
     }
     stream << "tile_regs_acquire();" << std::endl;
 
@@ -764,9 +771,6 @@ TTKernelConfig TenstorrentMapDispatcher::generate_compute_kernel(
 
     stream.setIndent(0);
     stream << "}" << std::endl;
-
-    stream << std::endl;
-    stream << "} // namespace NAMESPACE" << std::endl;
 
     return kernel_config;
 }
@@ -972,7 +976,7 @@ void TenstorrentMapDispatcher::dispatch_node(
     codegen.emit_launch(blocking);
 
     if (blocking && dev_profile_) {
-        main_stream << "tt::tt_metal::detail::ReadDeviceProfilerResults(" << dev_handle_var
+        main_stream << "tt::tt_metal::ReadMeshDeviceProfilerResults(*" << dev_handle_var
                     << ", tt::tt_metal::ProfilerReadState::LAST_FD_READ);" << std::endl;
     }
 

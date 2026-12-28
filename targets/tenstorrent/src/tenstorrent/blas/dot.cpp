@@ -11,9 +11,10 @@ namespace sdfg::tenstorrent::blas {
 
 static const std::string reader_kernel_2_tile_streams = R"a(
 #include <stdint.h>
-#include "dataflow_api.h"
+#include "api/dataflow/dataflow_api.h"
 
-#include "debug/dprint.h"
+#include "api/debug/dprint.h"
+#include "api/debug/kernel_profiler.hpp"
 
 void kernel_main() {
     constexpr uint32_t cb_x = 0;
@@ -29,7 +30,7 @@ void kernel_main() {
     constexpr auto y_tensor_args = TensorAccessorArgs<x_tensor_args.next_compile_time_args_offset(), x_tensor_args.next_common_runtime_args_offset()>();
     const auto y_tensor = TensorAccessor(y_tensor_args, addr_y, get_tile_size(cb_y));
 
-    DPRINT << "reader up" << ENDL();
+    DPRINT("reader up\n");
 
     uint32_t end_tile = begin_tile + input_tiles;
     for (uint32_t tile = begin_tile; tile < end_tile; ++tile) {
@@ -49,24 +50,27 @@ void kernel_main() {
             cb_push_back(cb_y, 1);
         }
 
-        DPRINT << "read tiles " << tile << ENDL();
+        DPRINT("read tiles {}\n", tile);
     }
 }
 )a";
 
 static const std::string compute_kernel = R"a(
-#include "compute_kernel_api.h"
-#include "compute_kernel_api/common.h"
-#include "compute_kernel_api/tile_move_copy.h"
-#include "compute_kernel_api/eltwise_unary/eltwise_unary.h"
-#include "compute_kernel_api/eltwise_unary/binop_with_scalar.h"
-#include "compute_kernel_api/eltwise_binary_sfpu.h"
-#include <debug/dprint.h>
-#include <tools/profiler/kernel_profiler.hpp>
+#include "api/compute/compute_kernel_api.h"
+#include "api/compute/common.h"
+#include "api/compute/compute_kernel_hw_startup.h"
+#include "api/compute/tile_move_copy.h"
+#include "api/compute/eltwise_unary/eltwise_unary.h"
+#include "api/compute/eltwise_unary/binop_with_scalar.h"
+#include "api/compute/eltwise_binary_sfpu.h"
+#include "api/debug/dprint.h"
+#include "api/debug/kernel_profiler.hpp"
 
 #ifdef TRISC_MATH
 #include "llk_math_eltwise_unary_sfpu_params.h"
 #include "sfpi.h"
+
+using namespace sfpi;
 
 inline void calculate_daisy_sum() {
     vFloat sum = 0.0f;
@@ -92,17 +96,17 @@ inline void calculate_daisy_sum() {
 }
 #endif
 
-namespace NAMESPACE {
-void MAIN {
+void kernel_main() {
     constexpr uint32_t cb_x = 0;
     constexpr uint32_t cb_y = 1;
     constexpr uint32_t cb_res = 2;
 
     uint32_t input_tiles = get_arg_val<uint32_t>(0);
 
-    init_sfpu(cb_x, cb_res);
+    compute_kernel_hw_startup(cb_x, cb_res);
+    copy_init(cb_x);
 
-    DPRINT << "dot up" << ENDL();
+    DPRINT("dot up\n");
 
     tile_regs_acquire();
 
@@ -113,7 +117,7 @@ void MAIN {
             cb_wait_front(cb_y, 1);
         }
 
-        UNPACK(DPRINT << "got tiles " << tile << ENDL();)
+        DPRINT_UNPACK("got tiles {}\n", tile);
 
         copy_tile(cb_x, 0, 0);
         copy_tile(cb_y, 0, 1);
@@ -131,7 +135,7 @@ void MAIN {
 
     {
         MATH(DeviceZoneScopedN("CustomVecMath"));
-        MATH(_llk_math_eltwise_unary_sfpu_params_<APPROX>(calculate_daisy_sum, 2, (int)VectorMode::RC_custom));
+        MATH(_llk_math_eltwise_unary_sfpu_params_(calculate_daisy_sum, 2, VectorMode::RC_custom));
     }
 
     tile_regs_commit();
@@ -149,12 +153,12 @@ void MAIN {
         tile_regs_release();
     }
 }
-}  // namespace NAMESPACE
 )a";
 
 inline const std::string writer_kernel_1_scalar = R"a(
-#include "dataflow_api.h"
-#include <debug/dprint.h>
+#include "api/dataflow/dataflow_api.h"
+#include "api/debug/dprint.h"
+#include "api/debug/kernel_profiler.hpp"
 
 void kernel_main() {
     uint32_t dst_addr = get_arg_val<uint32_t>(0);
@@ -166,14 +170,14 @@ void kernel_main() {
     constexpr auto out_tensor_args = TensorAccessorArgs<0,0>();
     const auto out_tensor = TensorAccessor(out_tensor_args, dst_addr, bytes_per_page);
 
-    DPRINT << "writer up" << ENDL();
+    DPRINT("writer up\n");
 
     {
         DeviceZoneScopedN("WaitingForData");
         cb_wait_front(cb_res, 1);
     }
 
-    DPRINT << "got data" << ENDL();
+    DPRINT("got data\n");
     auto cb_rd_ptr = get_read_ptr(cb_res);
     float* val_ptr = reinterpret_cast<float*>(cb_rd_ptr);
 
@@ -184,13 +188,13 @@ void kernel_main() {
         for (int i = 0; i < 64; i += 16) { // steps over first 4x8 (even cols) vector in first face
             float val = val_ptr[i];
             val_ptr[t++] = val;
-            DPRINT << "val" << t << ": " << val << ENDL();
+            DPRINT("val{}: {}\n", t, val);
         }
     }
 
 
     noc_async_write_page(0, out_tensor, cb_rd_ptr, 16, core_idx * sizeof(float)*4);
-    DPRINT << "wrote result: " << sum << ENDL();
+    DPRINT("wrote result: {}\n", sum);
 
     noc_async_writes_flushed();
     cb_pop_front(cb_res, 1);
@@ -329,7 +333,7 @@ void DotNodeDispatcher_Tenstorrent::dispatch(
     auto intType = types::Scalar(types::PrimitiveType::UInt32);
     stream << language_extension_.declaration("resBytes", intType) << " = " << language_extension_.expression(resBytes)
            << ";" << std::endl;
-    stream << "std::shared_ptr<tt::tt_metal::Buffer> " << "res_tt;" << std::endl;
+    stream << "std::shared_ptr<tt::tt_metal::distributed::MeshBuffer> " << "res_tt;" << std::endl;
     TTDataOffloadingNodeDispatcher::dispatch_allocate(
         stream, globals_stream, library_snippet_factory, language_extension_, "res_tt", dev_handle_var, resBytes, resBytes
     );
