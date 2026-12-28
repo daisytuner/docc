@@ -6,7 +6,7 @@
 |---|---|---|
 | `pointer.h` | Does a subtree read or write a container through its pointer, and can the container be reached another way: does the pointer escape, is it overwritten, does a library node capture it? | `PointerUse{reads, writes, escapes, overwritten, captured}`, `uses(sdfg, node[, container])`, `body_uses(sdfg, loop, container)`, `assignments(users, container)` (moves and allocations that set the pointer itself) |
 | `pointer_analyzers.h` | The policies behind `pointer.h`: callbacks on escapes, overwrites and indirect accesses, driven by a `BaseUserVisitor` | `PointerEscapeAnalyzer`, `PointerOverwriteAnalyzer`, `PointerUsedAnalyzer` |
-| `layout.h` | Which elements does a memlet or a scope touch, in which layout? | `Layout`, `Access`, `AccessGroup`, `LayoutAnalysis`, `operand_layout`, `indices(user, layouts)` |
+| `layout.h` | Which elements does a memlet or a scope touch, in which layout? | `Layout`, `Access`, `AccessGroup`, `LayoutAnalysis`, `operand_layout`, `indices(user, layouts)`, `mixed_widths(analysis_manager, container)` |
 | `region.h` | Do two sets of elements share one, and at which distance along a loop's counter? | `Box`, `Elements` (indices over bounded symbols), `elements(box \| layout)`, `share`, `may_overlap`, `distances`, and over lists of subsets `intersects`, `covers` |
 | `reaching_definitions.h` | Which writes may each read observe, per container, over the uses the Users analysis records? | `ReachingDefinitions` |
 | `pointer_definitions.h` | Which assignment (move) of a pointer does each use of it see? | `PointerDefinitions` |
