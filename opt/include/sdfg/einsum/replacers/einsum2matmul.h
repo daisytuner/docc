@@ -16,9 +16,10 @@ namespace sdfg::einsum {
  * @brief Replaces a contraction of two operands, `Y[b, m, n] += A[b, m, k] * B[b, k, n]`, with a MatMulNode.
  *
  * Each dim of the cluster takes the role its operands give it: a batch dim indexes A, B and Y, an M dim A and Y, an N
- * dim B and Y, and a K dim A and B. Each role holds at most one dim. A missing M, N or K becomes a dim of extent 1, so
- * matrix-vector products, vector-matrix products and dot products are MatMuls as well; targets decide how far they
- * lower them. Without a batch dim the operands are matrices, otherwise they carry a leading batch dim.
+ * dim B and Y, and a K dim A and B. Each role holds at most one dim, and K one. A missing M or N becomes a dim of
+ * extent 1, so matrix-vector and vector-matrix products are MatMuls as well; targets decide how far they lower them.
+ * Dot products, missing both, are worth no call and stay loops. Without a batch dim the operands are matrices,
+ * otherwise they carry a leading batch dim.
  *
  * Operands are read through their linear accesses (EinsumCluster::linear_access), so any strides and offsets the
  * loops address them with carry over into the layouts. If Y's N dim is not contiguous but its M dim is, A and B swap,

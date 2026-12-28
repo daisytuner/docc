@@ -54,8 +54,8 @@ bool Einsum2MatMul::analyze(const EinsumCluster& cluster, MatMulAnalysis& analys
         }
         role_dims[role] = static_cast<int>(d);
     }
-    // Products that sum nothing are elementwise.
-    if (role_dims[K] == -1) {
+    // Products that sum nothing are elementwise; dot products, without M and N, are worth no call and stay loops.
+    if (role_dims[K] == -1 || (role_dims[M] == -1 && role_dims[N] == -1)) {
         return false;
     }
     // Y = A B is Y^T = B^T A^T: keep Y row-major where possible.

@@ -437,22 +437,16 @@ TEST(Einsum2MatMulTest, VectorMatrixProductHasNoM) {
     expect_layout(*analysis.layout_y, {one, N}, {N, one});
 }
 
-TEST(Einsum2MatMulTest, DotProductIntoAnElementHasNeitherMNorN) {
+TEST(Einsum2MatMulTest, DotProductsStayLoops) {
+    // y[3] += a[k] * b[k] has neither M nor N: a call per dot product is worth less than the loop.
     builder::StructuredSDFGBuilder builder("dot", FunctionType_CPU);
     add_pointers(builder);
-    symbolic::Expression k = symbolic::symbol("k"), K = symbolic::integer(32), one = symbolic::one();
+    symbolic::Expression k = symbolic::symbol("k");
     einsum::Einsum2MatMul::MatMulAnalysis analysis;
-    ASSERT_TRUE(analyze_contraction(builder, {{"k", K}}, {k}, {k}, {symbolic::integer(3)}, analysis));
-    expect_layout(*analysis.layout_a, {one, K}, {K, one});
-    expect_layout(*analysis.layout_b, {K, one}, {one, one});
-    expect_layout(*analysis.layout_y, {one, one}, {one, one}, symbolic::integer(3));
-
-    // It replaces the loop like any other MatMul.
-    analysis::AnalysisManager detection_manager(builder.subject());
-    einsum::EinsumDetection detection(detection_manager);
-    ASSERT_EQ(detection.run(builder.subject().root()), 1);
-    ASSERT_TRUE(einsum::replace_einsum_cluster(builder, *detection.einsums().at(0), einsum::Einsum2MatMul()).applied);
-    ASSERT_TRUE(find_matmul(builder.subject().root()));
+    EXPECT_FALSE(analyze_contraction(builder, {{"k", symbolic::integer(32)}}, {k}, {k}, {symbolic::integer(3)}, analysis));
+    analysis::AnalysisManager analysis_manager(builder.subject());
+    einsum::EinsumClusterDetectionPass pass;
+    EXPECT_FALSE(pass.run(builder, analysis_manager));
 }
 
 TEST(Einsum2MatMulTest, BatchedMatMulLeadsWithTheBatch) {
@@ -641,67 +635,57 @@ TEST(Einsum2MatMulTest, MatrixVectorProductRunsAsBlasGemm) {
     expect_near(y, expected);
 }
 
-TEST(Einsum2MatMulTest, StridedDotProductRunsAsBlasDot) {
-    // y[3] += a[2 k] * b[k]
-    builder::StructuredSDFGBuilder builder("einsum_blas_dot", FunctionType_CPU);
-    add_pointers(builder);
-    auto k = symbolic::symbol("k");
-    add_contraction(
-        builder, {{"k", symbolic::integer(32)}}, {symbolic::mul(symbolic::integer(2), k)}, {k}, {symbolic::integer(3)}
-    );
-    auto kernel = lift_to_blas<math::blas::DotNode>(builder);
-    ASSERT_TRUE(kernel);
+TEST(Einsum2TensorTest, SumIntoAScalarAddsToIt) {
+    // s = 0.5; for k: s += a[k]; y[0] = s
+    builder::StructuredSDFGBuilder loops("scalar_sum_loops", FunctionType_CPU);
+    builder::StructuredSDFGBuilder lifted("scalar_sum_lifted", FunctionType_CPU);
+    for (auto* builder : {&loops, &lifted}) {
+        add_pointers(*builder);
+        types::Scalar element(types::PrimitiveType::Double);
+        builder->add_container("s", element);
+        builder->add_container("k", types::Scalar(types::PrimitiveType::Int64));
+        auto& root = builder->subject().root();
+        auto k = symbolic::symbol("k");
 
-    auto a = random_values(64, 7), b = random_values(32, 8), y = random_values(8, 9);
-    auto expected = y;
-    for (int kk = 0; kk < 32; ++kk) {
-        expected[3] += a[2 * kk] * b[kk];
+        auto& init = builder->add_block(root);
+        auto& set = builder->add_tasklet(init, data_flow::TaskletCode::assign, "_out", {"_in"});
+        builder->add_computational_memlet(init, builder->add_constant(init, "0.5", element), set, "_in", {});
+        builder->add_computational_memlet(init, set, "_out", builder->add_access(init, "s"), {});
+
+        auto& loop = builder->add_for(
+            root, k, symbolic::Lt(k, symbolic::integer(32)), symbolic::zero(), symbolic::add(k, symbolic::one())
+        );
+        auto& body = builder->add_block(loop.root());
+        auto& add = builder->add_tasklet(body, data_flow::TaskletCode::fp_add, "_out", {"_in1", "_in2"});
+        builder->add_computational_memlet(body, builder->add_access(body, "s"), add, "_in1", {});
+        builder->add_computational_memlet(body, builder->add_access(body, "a"), add, "_in2", {k});
+        builder->add_computational_memlet(body, add, "_out", builder->add_access(body, "s"), {});
+
+        auto& store = builder->add_block(root);
+        auto& copy = builder->add_tasklet(store, data_flow::TaskletCode::assign, "_out", {"_in"});
+        builder->add_computational_memlet(store, builder->add_access(store, "s"), copy, "_in", {});
+        builder->add_computational_memlet(store, copy, "_out", builder->add_access(store, "y"), {symbolic::zero()});
     }
+    {
+        analysis::AnalysisManager analysis_manager(lifted.subject());
+        einsum::EinsumClusterDetectionPass pass;
+        ASSERT_TRUE(pass.run(lifted, analysis_manager));
+    }
+    bool sum = false;
+    visitor::for_each_block(lifted.subject().root(), [&](structured_control_flow::Block& block) {
+        for (auto* node : block.dataflow().library_nodes()) {
+            sum |= dynamic_cast<math::tensor::SumNode*>(node) != nullptr;
+        }
+    });
+    ASSERT_TRUE(sum);
+
+    auto reference = reinterpret_cast<Kernel>(test::compile_and_load(loops));
+    auto kernel = reinterpret_cast<Kernel>(test::compile_and_load(lifted));
+    auto a = random_values(32, 10), b = random_values(32, 11);
+    std::vector<double> expected(1, 0.0), y(1, 0.0);
+    reference(a.data(), b.data(), expected.data());
     kernel(a.data(), b.data(), y.data());
     expect_near(y, expected);
-}
-
-TEST(Einsum2MatMulTest, DotProductIntoAScalarRunsAsBlasDot) {
-    // s = 0.5; for k: s += a[k] * b[k]; y[0] = s
-    builder::StructuredSDFGBuilder builder("einsum_blas_scalar_dot", FunctionType_CPU);
-    add_pointers(builder);
-    types::Scalar element(types::PrimitiveType::Double);
-    builder.add_container("s", element);
-    builder.add_container("k", types::Scalar(types::PrimitiveType::Int64));
-    auto& root = builder.subject().root();
-    auto k = symbolic::symbol("k");
-
-    auto& init = builder.add_block(root);
-    auto& set = builder.add_tasklet(init, data_flow::TaskletCode::assign, "_out", {"_in"});
-    builder.add_computational_memlet(init, builder.add_constant(init, "0.5", element), set, "_in", {});
-    builder.add_computational_memlet(init, set, "_out", builder.add_access(init, "s"), {});
-
-    auto& loop =
-        builder
-            .add_for(root, k, symbolic::Lt(k, symbolic::integer(32)), symbolic::zero(), symbolic::add(k, symbolic::one()));
-    auto& body = builder.add_block(loop.root());
-    auto& fma = builder.add_tasklet(body, data_flow::TaskletCode::fp_fma, "_out", {"_in1", "_in2", "_in3"});
-    builder.add_computational_memlet(body, builder.add_access(body, "a"), fma, "_in1", {k});
-    builder.add_computational_memlet(body, builder.add_access(body, "b"), fma, "_in2", {k});
-    builder.add_computational_memlet(body, builder.add_access(body, "s"), fma, "_in3", {});
-    builder.add_computational_memlet(body, fma, "_out", builder.add_access(body, "s"), {});
-
-    auto& store = builder.add_block(root);
-    auto& copy = builder.add_tasklet(store, data_flow::TaskletCode::assign, "_out", {"_in"});
-    builder.add_computational_memlet(store, builder.add_access(store, "s"), copy, "_in", {});
-    builder.add_computational_memlet(store, copy, "_out", builder.add_access(store, "y"), {symbolic::zero()});
-
-    auto kernel = lift_to_blas<math::blas::DotNode>(builder);
-    ASSERT_TRUE(kernel);
-
-    auto a = random_values(32, 10), b = random_values(32, 11);
-    std::vector<double> y(1, 0.0);
-    double expected = 0.5;
-    for (int kk = 0; kk < 32; ++kk) {
-        expected += a[kk] * b[kk];
-    }
-    kernel(a.data(), b.data(), y.data());
-    EXPECT_NEAR(y[0], expected, 1e-12);
 }
 
 TEST(Einsum2MatMulTest, ClusterPassReplacesEinsumNodes) {
