@@ -236,11 +236,11 @@ def test_gemm(datatype, compiler="clang-21", size="MEDIUM_DATASET"):
     verifier = SDFGVerification(
         verification={
             "sdfgs": 8,
-            "MAP": 6,
-            "CPU_PARALLEL": 5,
-            "GEMM": 0,
-            "FOR": 1,
-            "SEQUENTIAL": 5,
+            "MAP": 7,
+            "CPU_PARALLEL": 4,
+            "GEMM": 1,
+            "FOR": 0,
+            "SEQUENTIAL": 6,
             "REDUCE": 3,
         },
     )
@@ -296,11 +296,12 @@ def test_gemver(datatype, compiler="clang-21", size="MEDIUM_DATASET"):
     verifier = SDFGVerification(
         verification={
             "sdfgs": 8,
-            "REDUCE": 5,
-            "SEQUENTIAL": 6,
+            "REDUCE": 3,
+            "SEQUENTIAL": 3,
             "MAP": 5,
-            "CPU_PARALLEL": 4,
+            "CPU_PARALLEL": 5,
             "FOR": 0,
+            "GEMM": 2,
         },
     )
     test_case = benchmark_path / "gemver.c"
@@ -532,8 +533,9 @@ def test_syrk(datatype, compiler="clang-21", size="MEDIUM_DATASET"):
             "REDUCE": 3,
             "SEQUENTIAL": 6,
             "MAP": 6,
-            "CPU_PARALLEL": 4,
-            "FOR": 1,
+            "CPU_PARALLEL": 3,
+            "FOR": 0,
+            "GEMM": 1,
         },
     )
     test_case = benchmark_path / "syrk.c"
@@ -943,11 +945,12 @@ def test_mvt(datatype, compiler="clang-21", size="MEDIUM_DATASET"):
     verifier = SDFGVerification(
         verification={
             "sdfgs": 8,
-            "REDUCE": 5,
-            "MAP": 3,
-            "CPU_PARALLEL": 2,
-            "SEQUENTIAL": 6,
+            "REDUCE": 3,
+            "MAP": 1,
+            "CPU_PARALLEL": 1,
+            "SEQUENTIAL": 3,
             "FOR": 0,
+            "GEMM": 2,
         },
     )
     test_case = benchmark_path / "mvt.c"
@@ -1002,10 +1005,11 @@ def test_cholesky(datatype, compiler="clang-21", size="MEDIUM_DATASET"):
         verification={
             "sdfgs": 8,
             "REDUCE": 5,
-            "SEQUENTIAL": 10,
-            "MAP": 8,
-            "CPU_PARALLEL": 6,
-            "FOR": 3,
+            "SEQUENTIAL": 9,
+            "MAP": 6,
+            "CPU_PARALLEL": 4,
+            "FOR": 2,
+            "GEMM": 1,
         },
     )
     test_case = benchmark_path / "cholesky.c"
@@ -1032,8 +1036,8 @@ def test_cholesky(datatype, compiler="clang-21", size="MEDIUM_DATASET"):
         partial(
             verify,
             dtype=np.float64 if datatype == "-DDATA_TYPE_IS_DOUBLE" else np.float32,
-            rtol=1e-4,
-            atol=1e-6,
+            # BLAS sums init_array's A A^T in its own order, which the factorization amplifies.
+            max_ulps=1e5,
         ),
         sdfg_verification=verifier,
         docc_flags=["-mllvm", "-docc-einsum"],
@@ -1180,10 +1184,11 @@ def test_lu(datatype, compiler="clang-21", size="MEDIUM_DATASET"):
         verification={
             "sdfgs": 8,
             "REDUCE": 5,
-            "SEQUENTIAL": 11,
-            "MAP": 9,
-            "CPU_PARALLEL": 6,
-            "FOR": 3,
+            "SEQUENTIAL": 10,
+            "MAP": 7,
+            "CPU_PARALLEL": 4,
+            "FOR": 2,
+            "GEMM": 1,
         },
     )
     test_case = benchmark_path / "lu.c"
@@ -1210,8 +1215,8 @@ def test_lu(datatype, compiler="clang-21", size="MEDIUM_DATASET"):
         partial(
             verify,
             dtype=np.float64 if datatype == "-DDATA_TYPE_IS_DOUBLE" else np.float32,
-            rtol=1e-4,
-            atol=1e-6,
+            # BLAS sums init_array's A A^T in its own order, which the factorization amplifies.
+            max_ulps=1e5,
         ),
         sdfg_verification=verifier,
         docc_flags=["-mllvm", "-docc-einsum"],
@@ -1240,10 +1245,11 @@ def test_ludcmp(datatype, compiler="clang-21", size="MEDIUM_DATASET"):
         verification={
             "sdfgs": 8,
             "REDUCE": 7,
-            "SEQUENTIAL": 15,
-            "MAP": 10,
-            "CPU_PARALLEL": 7,
-            "FOR": 5,
+            "SEQUENTIAL": 14,
+            "MAP": 8,
+            "CPU_PARALLEL": 5,
+            "FOR": 4,
+            "GEMM": 1,
         },
     )
     test_case = benchmark_path / "ludcmp.c"
