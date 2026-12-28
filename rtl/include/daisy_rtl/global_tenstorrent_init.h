@@ -1,9 +1,9 @@
 #pragma once
 
-#include <cstdlib>
 #include <memory>
 #include <tt-metalium/mesh/mesh_device.hpp>
-#include <unordered_map>
+
+#include "daisy_rtl/tenstorrent_device_registry.h"
 
 #ifndef DAISY_TT_DEVICE_IDX
 #define DAISY_TT_DEVICE_IDX 0
@@ -13,39 +13,26 @@ namespace daisy::tenstorrent {
 
 using TTDevice = tt::tt_metal::distributed::MeshDevice;
 
-// Devices opened by generated code, by logical id. One process-wide handle per device, shared by Metalium kernels
-// and TT-NN operations.
-__attribute__((weak)) std::unordered_map<int, std::shared_ptr<TTDevice>> __daisy_global_tt_devices;
-
-__attribute__((weak)) void daisy_force_close_all_tt_devices() {
-    for (auto& [id, device] : __daisy_global_tt_devices) {
-        if (device) {
-            device->close();
-        }
-    }
-    __daisy_global_tt_devices.clear();
+// Devices are kept in a process-wide registry in libdaisy_rtl, so all generated libraries share one handle per
+// device, shared by Metalium kernels and TT-NN operations.
+inline std::shared_ptr<void> daisy_create_tt_device(int physical_device_id) {
+    std::shared_ptr<TTDevice> device = TTDevice::create_unit_mesh(physical_device_id);
+    TTDevice* raw = device.get();
+    return std::shared_ptr<void>(raw, [device = std::move(device)](void*) mutable {
+        device->close();
+        device.reset();
+    });
 }
 
-__attribute__((weak)) TTDevice* daisy_get_tt_device(int device_id = 0) {
-    auto& device = __daisy_global_tt_devices[device_id];
-    if (!device) {
-        device = TTDevice::create_unit_mesh(DAISY_TT_DEVICE_IDX + device_id);
-        // Registered after tt-metal created its global state, so this runs before that state is destructed
-        static bool close_at_exit = (std::atexit(daisy_force_close_all_tt_devices), true);
-        (void) close_at_exit;
-    }
-    return device.get();
+inline TTDevice* daisy_get_tt_device(int device_id = 0) {
+    return static_cast<TTDevice*>(
+        registry::get_or_create_device(DAISY_TT_DEVICE_IDX + device_id, daisy_create_tt_device).get()
+    );
 }
 
-__attribute__((weak)) bool daisy_force_close_tt_device(TTDevice* device) {
-    for (auto it = __daisy_global_tt_devices.begin(); it != __daisy_global_tt_devices.end(); ++it) {
-        if (it->second.get() == device) {
-            device->close();
-            __daisy_global_tt_devices.erase(it);
-            return true;
-        }
-    }
-    return false;
+inline bool daisy_force_close_tt_device(TTDevice* device) {
+    // Dropping the released handle closes the device
+    return registry::release_device(device) != nullptr;
 }
 
 } // namespace daisy::tenstorrent

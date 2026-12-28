@@ -139,6 +139,7 @@ void add_schedule_type_specific_linker_args(const ScheduleType& schedule_type, s
         linker_args.emplace("-ltt_metal");
         linker_args.emplace("-ltt_stl");
         linker_args.emplace("-lfmt");
+        linker_args.emplace("-ldaisy_rtl"); // process-wide TT device registry
         linker_args.emplace("-lstdc++");
     } else {
         // no 2nd link stage needed
