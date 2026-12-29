@@ -216,10 +216,8 @@ jobs:
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install pybind11 coverage build scikit-build-core
-          pip install pytest pytest-xdist
-          pip install numpy scipy ml_dtypes jsonschema transformers
-          pip install -r requirements-formatter.txt
+          # PyTorch already installed in the container
+          pip install -r python/requirements.txt
 
       - name: Build
         run: |
@@ -380,10 +378,8 @@ jobs:
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install pybind11 coverage build scikit-build-core
-          pip install pytest pytest-xdist
-          pip install numpy scipy ml_dtypes jsonschema
-          pip install -r requirements-formatter.txt
+          pip install -r python/requirements.txt
+          pip install -r mlir/requirements.txt
 
       - name: Build
         run: |
@@ -409,8 +405,6 @@ jobs:
           DOCC_ACCESS_TOKEN: ${{ secrets.DOCC_CI_TOKEN }}
         run: |
           ./build/mlir/tests/docc_mlir_test
-
-          pip install -r mlir/requirements.txt
 
           cd mlir/
           pytest -v -n auto --dist=worksteal integration/ -m "unmarked"
@@ -451,10 +445,7 @@ jobs:
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install pybind11 coverage build scikit-build-core
-          pip install pytest pytest-xdist pytest-cov
-          pip install sympy numpy ml_dtypes scipy
-          pip install -r requirements-formatter.txt
+          pip install -r python/requirements.txt
 
       - name: Build
         run: |

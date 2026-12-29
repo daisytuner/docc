@@ -1,0 +1,17 @@
+pybind11>=2.12
+coverage
+build
+scikit-build-core>=0.10
+pytest
+pytest-xdist
+pytest-cov
+sympy>=1.14.0
+numpy>=1.19.0,<=2.5.5
+ml_dtypes>=0.5.4
+scipy
+-r ../requirements-formatter.txt
+-r ../requirements-typecheck.txt
+
+pandas
+jsonschema
+transformers
