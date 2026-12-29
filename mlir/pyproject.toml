@@ -33,7 +33,7 @@ classifiers = [
 keywords = ["pytorch", "mlir", "sdfg", "compiler", "optimization"]
 dependencies = [
     # "docc-compiler",
-    "numpy>=1.19.0",
+    "numpy>=1.19.0,<=2.5.5",
     "ml_dtypes>=0.5.4"
 ]
 
