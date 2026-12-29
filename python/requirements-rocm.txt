@@ -1,0 +1,2 @@
+-r requirements.txt
+cupy-rocm-7-0

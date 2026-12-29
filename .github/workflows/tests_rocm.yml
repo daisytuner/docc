@@ -43,7 +43,7 @@ jobs:
         run: |
           python -m venv .venv
           echo "$PWD/.venv/bin" >> $GITHUB_PATH
-          echo "PYTHONPATH=$PWD/python:$PWD/mlir" >> $GITHUB_ENV
+          echo "PYTHONPATH=$PWD/python:$PWD/pytorch" >> $GITHUB_ENV
 
       - name: Prepare workspace
         uses: ./.github/actions/prepare-workspace
@@ -51,11 +51,8 @@ jobs:
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install pybind11 coverage build scikit-build-core
-          pip install pytest pytest-xdist
-          pip install numpy scipy ml_dtypes jsonschema transformers
-
-          pip install -r mlir/requirements-rocm.txt
+          # Covers the python frontend's dependencies too
+          pip install -r pytorch/requirements-rocm.txt
 
       - name: Build
         run: |
@@ -114,12 +111,4 @@ jobs:
 
       - name: PyTorch Tests
         run: |
-          # Separate venv: the PyTorch frontend has its own torch/cupy
-          # requirements. Same Python version, so the shared build is reused.
-          python -m venv .venv-pytorch
-          .venv-pytorch/bin/python -m pip install --upgrade pip
-          .venv-pytorch/bin/pip install -r pytorch/requirements-rocm.txt
-
-          export PYTHONPATH=$PWD/python:$PWD/pytorch
-
-          .venv-pytorch/bin/pytest -v -n 4 --dist=worksteal pytorch/tests --target=rocm
+          pytest -v -n 4 --dist=worksteal pytorch/tests --target=rocm

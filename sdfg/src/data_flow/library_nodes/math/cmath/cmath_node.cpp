@@ -1,11 +1,14 @@
 #include "sdfg/data_flow/library_nodes/math/cmath/cmath_node.h"
 
+#include <algorithm>
 #include <string>
 #include <unordered_map>
 
 #include "sdfg/data_flow/library_node.h"
 #include "sdfg/data_flow/pointer_metadata.h"
 #include "sdfg/symbolic/symbolic.h"
+#include "sdfg/types/scalar.h"
+#include "sdfg/types/tensor.h"
 #include "sdfg/types/utils.h"
 
 namespace sdfg {
@@ -219,6 +222,9 @@ CMathNode::CMathNode(
     for (size_t i = 0; i < cmath_function_to_arity(function); i++) {
         this->inputs_.push_back("_in" + std::to_string(i + 1));
     }
+    if (auto* second = cmath_function_second_output(function)) {
+        this->outputs_.push_back(second);
+    }
 }
 
 CMathFunction CMathNode::function() const {
@@ -280,71 +286,54 @@ void CMathNode::validate(const Function& function) const {
     if (this->outputs_.size() != dataflow.out_degree(*this)) {
         throw InvalidSDFGException("CMathNode: Mismatch between number of outputs and out-degree of the node");
     }
-    for (const auto& iedge : dataflow.in_edges(*this)) {
-        auto inferred_type = types::infer_type(function, iedge.base_type(), iedge.subset());
+
+    auto scalar_primitive_type = [&](const data_flow::Memlet& edge, const std::string& conn) {
+        auto inferred_type = types::infer_type(function, edge.base_type(), edge.subset());
         auto type_id = inferred_type->type_id();
-        bool type_ok = false;
-        if (type_id == types::TypeID::Scalar) {
-            type_ok = true;
-        } else if (type_id == types::TypeID::Tensor) {
-            auto& tensor = dynamic_cast<types::Tensor&>(*inferred_type);
-            if (tensor.is_scalar()) {
-                type_ok = true;
-            }
-        }
+        bool type_ok = type_id == types::TypeID::Scalar ||
+                       (type_id == types::TypeID::Tensor &&
+                        static_cast<const types::Tensor&>(*inferred_type).is_scalar());
         if (!type_ok) {
             throw InvalidSDFGException(
-                "CMathNode: Input type on " + std::to_string(this->element_id()) + ":" + iedge.dst_conn() +
-                " must be scalar, but was " + std::to_string(static_cast<int>(type_id))
-            );
-        }
-        auto& scalar_type = static_cast<const types::Scalar&>(*inferred_type);
-        if (scalar_type.primitive_type() != this->primitive_type_) {
-            std::string input_primitive_type_str = types::primitive_type_to_string(scalar_type.primitive_type());
-            std::string node_primitive_type_str = types::primitive_type_to_string(this->primitive_type_);
-            throw InvalidSDFGException(
-                "CMathNode: Input primitive type " + input_primitive_type_str + " does not match node primitive type " +
-                node_primitive_type_str + " for function " + cmath_function_to_stem(this->function_)
-            );
-        }
-    }
-    for (const auto& oedge : dataflow.out_edges(*this)) {
-        auto inferred_type = types::infer_type(function, oedge.base_type(), oedge.subset());
-        auto type_id = inferred_type->type_id();
-        bool type_ok = false;
-        if (type_id == types::TypeID::Scalar) {
-            type_ok = true;
-        } else if (type_id == types::TypeID::Tensor) {
-            auto& tensor = dynamic_cast<types::Tensor&>(*inferred_type);
-            if (tensor.is_scalar()) {
-                type_ok = true;
-            }
-        }
-        if (!type_ok) {
-            throw InvalidSDFGException(
-                "Output: Input type in " + std::to_string(this->element_id()) + " must be scalar, but was " +
+                "CMathNode: Type on " + std::to_string(this->element_id()) + ":" + conn + " must be scalar, but was " +
                 std::to_string(static_cast<int>(type_id))
             );
         }
-        auto& scalar_type = static_cast<const types::Scalar&>(*inferred_type);
-        if (this->function_ == CMathFunction::lrint || this->function_ == CMathFunction::llrint ||
-            this->function_ == CMathFunction::lround || this->function_ == CMathFunction::llround) {
-            if (!types::is_integer(scalar_type.primitive_type())) {
-                std::string output_primitive_type_str = types::primitive_type_to_string(scalar_type.primitive_type());
-                throw InvalidSDFGException(
-                    "CMathNode: Output primitive type must be an integer type for lrint, llrint, lround, llround "
-                    "functions. Found: " +
-                    output_primitive_type_str
-                );
+        return inferred_type->primitive_type();
+    };
+    auto check_primitive_type =
+        [&](types::PrimitiveType actual, bool integer, const std::string& kind, const std::string& conn) {
+            if (integer ? types::is_integer(actual) : actual == this->primitive_type_) {
+                return;
             }
-        } else if (scalar_type.primitive_type() != this->primitive_type_) {
-            std::string output_primitive_type_str = types::primitive_type_to_string(scalar_type.primitive_type());
-            std::string node_primitive_type_str = types::primitive_type_to_string(this->primitive_type_);
+            std::string expected = integer ? "an integer type" : types::primitive_type_to_string(this->primitive_type_);
             throw InvalidSDFGException(
-                "CMathNode: Output primitive type " + output_primitive_type_str +
-                " does not match node primitive type " + node_primitive_type_str
+                "CMathNode: " + kind + " primitive type " + types::primitive_type_to_string(actual) + " on " + conn +
+                " must be " + expected + " for function " + cmath_function_to_stem(this->function_)
             );
+        };
+
+    for (const auto& iedge : dataflow.in_edges(*this)) {
+        auto& conn = iedge.dst_conn();
+        auto it = std::find(this->inputs_.begin(), this->inputs_.end(), conn);
+        if (it == this->inputs_.end()) {
+            throw InvalidSDFGException("CMathNode: Unknown input connector " + conn);
         }
+        size_t idx = std::distance(this->inputs_.begin(), it);
+        check_primitive_type(
+            scalar_primitive_type(iedge, conn), cmath_function_input_is_integer(this->function_, idx), "Input", conn
+        );
+    }
+    for (const auto& oedge : dataflow.out_edges(*this)) {
+        auto& conn = oedge.src_conn();
+        auto it = std::find(this->outputs_.begin(), this->outputs_.end(), conn);
+        if (it == this->outputs_.end()) {
+            throw InvalidSDFGException("CMathNode: Unknown output connector " + conn);
+        }
+        size_t idx = std::distance(this->outputs_.begin(), it);
+        check_primitive_type(
+            scalar_primitive_type(oedge, conn), cmath_function_output_is_integer(this->function_, idx), "Output", conn
+        );
     }
 }
 
@@ -361,17 +350,6 @@ symbolic::Expression CMathNode::flop() const {
 
 std::string CMathNode::toStr() const {
     return LibraryNode::toStr() + "(" + get_cmath_intrinsic_name(this->function_, this->primitive_type_) + ")";
-}
-
-data_flow::EdgeRemoveOption CMathNode::
-    can_remove_out_edge(const data_flow::DataFlowGraph& graph, const data_flow::Memlet* memlet) const {
-    if (graph.out_edges_for_connector(*this, memlet->src_conn()).size() > 1) {
-        return data_flow::EdgeRemoveOption::Trivially;
-    } else {
-        // trick to allow removal of Tasklets, without having general mark-and-sweep logic to checkl tha that all
-        // outputs are
-        return data_flow::EdgeRemoveOption::RemoveNodeAfter;
-    }
 }
 
 nlohmann::json CMathNodeSerializer::serialize(const data_flow::LibraryNode& library_node) {
@@ -466,6 +444,27 @@ void CMathNodeDispatcher::dispatch_code(
         }
     }
 
+    // C stores the second result through a pointer: let it write a local of the exact C parameter type (int for
+    // frexp, the libm float type for modf), then convert it into the connector.
+    const char* second = cmath_function_second_output(node.function());
+    std::string second_local;
+    if (second) {
+        second_local = std::string("_") + cmath_function_to_stem(node.function()) + second;
+        types::PrimitiveType c_type;
+        if (node.function() == CMathFunction::frexp) {
+            c_type = types::PrimitiveType::Int32;
+        } else if (node.primitive_type() == types::PrimitiveType::Double) {
+            c_type = types::PrimitiveType::Double;
+        } else if (node.primitive_type() == types::PrimitiveType::X86_FP80 ||
+                   node.primitive_type() == types::PrimitiveType::FP128 ||
+                   node.primitive_type() == types::PrimitiveType::PPC_FP128) {
+            c_type = types::PrimitiveType::X86_FP80;
+        } else {
+            c_type = types::PrimitiveType::Float;
+        }
+        stream << this->language_extension_.local_declaration(second_local, types::Scalar(c_type)) << std::endl;
+    }
+
     stream << node.outputs().at(0) << " = ";
     stream << callee << "(";
     for (size_t i = 0; i < node.inputs().size(); i++) {
@@ -474,7 +473,13 @@ void CMathNodeDispatcher::dispatch_code(
             stream << ", ";
         }
     }
+    if (second) {
+        stream << ", " << this->language_extension_.address_of(second_local);
+    }
     stream << ");" << std::endl;
+    if (second) {
+        stream << this->language_extension_.assignment(second, second_local) << std::endl;
+    }
 
     stream.setIndent(stream.indent() - 4);
     stream << "}" << std::endl;

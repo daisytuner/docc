@@ -1,5 +1,6 @@
 #include "sdfg/data_flow/library_nodes/math/tensor/elementwise_ops/cmath_node.h"
 
+#include <algorithm>
 #include <cstddef>
 #include <gtest/gtest.h>
 #include <string>
@@ -40,6 +41,12 @@ void TestCMathNode(math::cmath::CMathFunction function, std::vector<size_t> shap
     types::Pointer out_desc_ptr(out_desc);
     types::Scalar desc(types::PrimitiveType::Float);
     types::Pointer desc_ptr(desc);
+    // The exponent of ldexp, scalbn and scalbln is an integer tensor.
+    types::PrimitiveType in2_primitive = math::cmath::cmath_function_input_is_integer(function, 1)
+                                             ? types::PrimitiveType::Int32
+                                             : types::PrimitiveType::Float;
+    types::Scalar in2_desc(in2_primitive);
+    types::Pointer in2_desc_ptr(in2_desc);
 
     size_t function_arity = math::cmath::cmath_function_to_arity(function);
     ASSERT_GE(function_arity, 1);
@@ -52,7 +59,7 @@ void TestCMathNode(math::cmath::CMathFunction function, std::vector<size_t> shap
             builder.add_container("d", desc_ptr, true);
             inputs.push_back("_in3");
         case 2:
-            builder.add_container("c", desc_ptr, true);
+            builder.add_container("c", in2_desc_ptr, true);
             inputs.push_back("_in2");
         case 1:
             builder.add_container("b", desc_ptr, true);
@@ -60,6 +67,8 @@ void TestCMathNode(math::cmath::CMathFunction function, std::vector<size_t> shap
             inputs.push_back("_in1");
             break;
     }
+    // Tensor input i feeds operand i of the scalar node.
+    std::reverse(inputs.begin(), inputs.end());
 
     auto& block = builder.add_block(root);
 
@@ -68,6 +77,7 @@ void TestCMathNode(math::cmath::CMathFunction function, std::vector<size_t> shap
         shape.push_back(symbolic::integer(d));
     }
     types::Tensor tensor_type(types::PrimitiveType::Float, shape);
+    types::Tensor in2_tensor_type(in2_primitive, shape);
     types::Tensor out_tensor_type(out_desc_primitive, shape);
 
     auto& tensor_node = static_cast<math::tensor::CMathTensorNode&>(
@@ -81,7 +91,7 @@ void TestCMathNode(math::cmath::CMathFunction function, std::vector<size_t> shap
         }
         case 2: {
             auto& c_node = builder.add_access(block, "c");
-            builder.add_computational_memlet(block, c_node, tensor_node, "_in2", {}, tensor_type);
+            builder.add_computational_memlet(block, c_node, tensor_node, "_in2", {}, in2_tensor_type);
         }
         case 1: {
             auto& b_node = builder.add_access(block, "b");
@@ -203,9 +213,7 @@ REGISTER_TEST(lrint);
 REGISTER_TEST(llrint);
 REGISTER_TEST(fmod);
 REGISTER_TEST(remainder);
-REGISTER_TEST(frexp);
 REGISTER_TEST(ldexp);
-REGISTER_TEST(modf);
 REGISTER_TEST(scalbn);
 REGISTER_TEST(scalbln);
 REGISTER_TEST(ilogb);
@@ -217,3 +225,22 @@ REGISTER_TEST(fmax);
 REGISTER_TEST(fmin);
 REGISTER_TEST(fdim);
 REGISTER_TEST(fma);
+
+// The tensor node writes a single target tensor, so it cannot hold the second result of frexp or modf.
+TEST(CMathTensorNodeTest, SecondResultFunctionsAreRejected) {
+    for (auto function : {math::cmath::CMathFunction::frexp, math::cmath::CMathFunction::modf}) {
+        builder::StructuredSDFGBuilder builder("sdfg", FunctionType_CPU);
+        types::Scalar desc(types::PrimitiveType::Float);
+        types::Pointer desc_ptr(desc);
+        builder.add_container("a", desc_ptr, true);
+        builder.add_container("b", desc_ptr, true);
+        auto& block = builder.add_block(builder.subject().root());
+        std::vector<symbolic::Expression> shape{symbolic::integer(32)};
+        types::Tensor tensor_type(types::PrimitiveType::Float, shape);
+        auto& tensor_node = builder.add_library_node<
+            math::tensor::CMathTensorNode>(block, DebugInfo(), function, "_dst", std::vector<std::string>{"_in1"}, shape);
+        builder.add_computational_memlet(block, builder.add_access(block, "b"), tensor_node, "_in1", {}, tensor_type);
+        builder.add_computational_memlet(block, builder.add_access(block, "a"), tensor_node, "_dst", {}, tensor_type);
+        EXPECT_THROW(builder.subject().validate(), InvalidSDFGException);
+    }
+}
