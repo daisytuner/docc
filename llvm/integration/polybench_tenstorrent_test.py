@@ -309,6 +309,8 @@ def test_gemver(datatype, compiler="clang-21", size="MEDIUM_DATASET"):
         partial(
             verify,
             dtype=np.float64 if datatype == "-DDATA_TYPE_IS_DOUBLE" else np.float32,
+            # The device matrix engine rounds its operands below float precision.
+            rtol=1e-2,
         ),
         sdfg_verification=verifier,
         docc_flags=[],
@@ -529,6 +531,8 @@ def test_syrk(datatype, compiler="clang-21", size="MEDIUM_DATASET"):
         partial(
             verify,
             dtype=np.float64 if datatype == "-DDATA_TYPE_IS_DOUBLE" else np.float32,
+            # The device matrix engine rounds its operands below float precision.
+            rtol=1e-2,
         ),
         sdfg_verification=verifier,
         docc_flags=[],
@@ -639,6 +643,8 @@ def test_2mm(datatype, compiler="clang-21", size="MEDIUM_DATASET"):
             verify,
             dtype=np.float64 if datatype == "-DDATA_TYPE_IS_DOUBLE" else np.float32,
             atol=1e0,
+            # The device matrix engine rounds its operands below float precision.
+            rtol=1e-2,
         ),
         sdfg_verification=verifier,
         docc_flags=[],
@@ -695,6 +701,8 @@ def test_3mm(datatype, compiler="clang-21", size="MEDIUM_DATASET"):
             verify,
             dtype=np.float64 if datatype == "-DDATA_TYPE_IS_DOUBLE" else np.float32,
             atol=1e0,
+            # The device matrix engine rounds its operands below float precision.
+            rtol=1e-2,
         ),
         sdfg_verification=verifier,
         docc_flags=[],
@@ -750,6 +758,8 @@ def test_atax(datatype, compiler="clang-21", size="MEDIUM_DATASET"):
         partial(
             verify,
             dtype=np.float64 if datatype == "-DDATA_TYPE_IS_DOUBLE" else np.float32,
+            # The device matrix engine rounds its operands below float precision.
+            rtol=1e-2,
         ),
         sdfg_verification=verifier,
         docc_flags=[],
@@ -860,6 +870,8 @@ def test_doitgen(datatype, compiler="clang-21", size="MEDIUM_DATASET"):
         partial(
             verify,
             dtype=np.float64 if datatype == "-DDATA_TYPE_IS_DOUBLE" else np.float32,
+            # The device matrix engine rounds its operands below float precision.
+            rtol=1e-2,
         ),
         sdfg_verification=verifier,
         docc_flags=[],
@@ -915,6 +927,8 @@ def test_mvt(datatype, compiler="clang-21", size="MEDIUM_DATASET"):
         partial(
             verify,
             dtype=np.float64 if datatype == "-DDATA_TYPE_IS_DOUBLE" else np.float32,
+            # The device matrix engine rounds its operands below float precision.
+            rtol=1e-2,
         ),
         sdfg_verification=verifier,
         docc_flags=[],
