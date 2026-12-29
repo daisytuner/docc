@@ -425,11 +425,11 @@ def test_std_1d():
 
     @native
     def std_1d_all(a) -> float:
-        return np.std(a)
+        return float(np.std(a))
 
     a = np.array([1.0, 2.0, 3.0, 4.0, 5.0], dtype=np.float64)
     result = std_1d_all(a)
-    expected = np.std(a)
+    expected = float(np.std(a))
     assert abs(result - expected) < 1e-10
 
 
@@ -462,11 +462,11 @@ def test_std_2d():
 
     @native
     def std_2d_all(a) -> float:
-        return np.std(a)
+        return float(np.std(a))
 
     a = np.array([[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]], dtype=np.float64)
     result = std_2d_all(a)
-    expected = np.std(a)
+    expected = float(np.std(a))
     assert abs(result - expected) < 1e-10
 
 

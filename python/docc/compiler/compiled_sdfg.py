@@ -812,7 +812,7 @@ class CompiledSDFG:
                                     "Compiled function returned a null pointer"
                                 )
                             arr = np.frombuffer(
-                                (ctypes.c_char * byte_size).from_address(address),
+                                ctypes.string_at(address, byte_size),
                                 dtype=dtype,
                             ).copy()
                         else:
@@ -857,9 +857,7 @@ class CompiledSDFG:
                                             "Compiled function returned a null pointer"
                                         )
                                     arr = np.frombuffer(
-                                        (ctypes.c_char * byte_size).from_address(
-                                            address
-                                        ),
+                                        ctypes.string_at(address, byte_size),
                                         dtype=dtype,
                                     ).copy()
                                 else:

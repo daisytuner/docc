@@ -1,0 +1,2 @@
+pyright[nodejs]>=1.1.411
+pybind11-stubgen==3.0.0

@@ -86,6 +86,6 @@ if __name__ == "__main__":
         import pybind11_stubgen
     except:
         print("Error: Could not find pybind11-stubgen package")
-        print("       Install it with: pip install pybind11-stubgen")
+        print("       Install it with: pip install pybind11-stubgen==3.0.0")
         exit(1)
     exit(main())

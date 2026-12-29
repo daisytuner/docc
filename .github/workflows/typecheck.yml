@@ -59,7 +59,7 @@ jobs:
         run: |
           # Job-local cache: /github/home persists across jobs on self-hosted runners
           export PYRIGHT_PYTHON_CACHE_DIR="$RUNNER_TEMP/pyright-python"
-          pip install pybind11-stubgen
+          pip install -r requirements-typecheck.txt
           ./scripts/generate-pybind-stubs.py
           pyright -p pytorch/
           pyright -p python/
