@@ -1106,3 +1106,39 @@ TEST(EinsumSerializerTest, Deserialize) {
 
     EXPECT_NO_THROW(sdfg.validate());
 }
+
+TEST(EinsumNodeTest, PointerAccessTypeIsReadOnly) {
+    builder::StructuredSDFGBuilder builder("sdfg_1", FunctionType_CPU);
+    auto& block = builder.add_block(builder.subject().root());
+
+    auto zero = symbolic::zero();
+    auto i = symbolic::symbol("i");
+    auto j = symbolic::symbol("j");
+    auto k = symbolic::symbol("k");
+    auto& libnode = builder.add_library_node<
+        einsum::EinsumNode,
+        const std::vector<std::string>&,
+        const std::vector<einsum::EinsumDimension>&,
+        const data_flow::Subset&,
+        const std::vector<data_flow::Subset>&>(
+        block,
+        DebugInfo(),
+        {"_in1", "_in2"},
+        {{i, zero, symbolic::symbol("l")}, {j, zero, symbolic::symbol("m")}, {k, zero, symbolic::symbol("n")}},
+        {i, j},
+        {{i, k}, {k, j}}
+    );
+
+    // _in1, _in2 and the previous result read through __einsum_out: read in place, extent not derived
+    ASSERT_EQ(libnode.inputs().size(), 3);
+    for (int idx = 0; idx < 3; ++idx) {
+        auto meta = libnode.pointer_access_type(idx);
+        ASSERT_NE(meta, nullptr) << idx;
+        EXPECT_TRUE(meta->may_contain_reads()) << idx;
+        EXPECT_FALSE(meta->may_contain_writes()) << idx;
+        EXPECT_TRUE(meta->no_capture()) << idx;
+        EXPECT_EQ(meta->access_read_pattern(), nullptr) << idx;
+    }
+
+    EXPECT_EQ(libnode.pointer_access_type(3), nullptr);
+}

@@ -121,6 +121,9 @@ public:
 
     symbolic::SymbolSet symbols() const override;
 
+    /// `_dst` is one element, atomically read and written; `_src` is the single value combined into it.
+    PointerAccessType pointer_access_type(int input_idx) const override;
+
     std::unique_ptr<DataFlowNode> clone(size_t element_id, const graph::Vertex vertex, DataFlowGraph& parent) const override;
 
     void replace(const symbolic::Expression old_expression, const symbolic::Expression new_expression) override;

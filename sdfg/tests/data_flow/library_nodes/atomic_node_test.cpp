@@ -287,3 +287,39 @@ TEST(AtomicScalarOpNodeTest, SwitchImplementationToUnsupportedThrowsAndKeepsStat
     EXPECT_NO_THROW(node.verify_impl_matches());
     EXPECT_NO_THROW(node.verify_impl_exits());
 }
+
+//
+// Pointer access description
+//
+
+TEST(AtomicScalarOpNodeTest, PointerAccessTypeIsOneElement) {
+    builder::StructuredSDFGBuilder builder("sdfg", FunctionType_CPU);
+    auto& node = make_node(builder, PrimitiveType::Double, AtomicOpType::Add, AtomicScalarOpCPUImpl::instance());
+    auto element = symbolic::integer(8);
+
+    // _dst: one element, read and written
+    auto dst = node.pointer_access_type(0);
+    ASSERT_NE(dst, nullptr);
+    EXPECT_TRUE(dst->may_contain_reads());
+    EXPECT_TRUE(dst->may_contain_writes());
+    EXPECT_TRUE(dst->no_capture());
+    for (const auto& pattern : {dst->access_read_pattern(), dst->access_write_pattern()}) {
+        auto* convex = dynamic_cast<const data_flow::ConvexAccessPattern*>(pattern.get());
+        ASSERT_NE(convex, nullptr);
+        EXPECT_TRUE(symbolic::eq(convex->size(), element));
+        EXPECT_TRUE(convex->every_element_accessed());
+    }
+
+    // _src: one element, only read
+    auto src = node.pointer_access_type(1);
+    ASSERT_NE(src, nullptr);
+    EXPECT_TRUE(src->may_contain_reads());
+    EXPECT_FALSE(src->may_contain_writes());
+    EXPECT_TRUE(src->no_capture());
+    auto src_read = src->access_read_pattern();
+    auto* src_pattern = dynamic_cast<const data_flow::ConvexAccessPattern*>(src_read.get());
+    ASSERT_NE(src_pattern, nullptr);
+    EXPECT_TRUE(symbolic::eq(src_pattern->size(), element));
+
+    EXPECT_EQ(node.pointer_access_type(2), nullptr);
+}

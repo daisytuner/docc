@@ -42,6 +42,16 @@ std::unique_ptr<data_flow::DataFlowNode> MemmoveNode::
     return std::make_unique<MemmoveNode>(element_id, debug_info_, vertex, parent, count_);
 }
 
+data_flow::PointerAccessType MemmoveNode::pointer_access_type(int input_idx) const {
+    // count is in bytes. The ranges may overlap, but each pointer's own access is the same as for memcpy.
+    if (input_idx == 0) {
+        return data_flow::PointerAccessMeta::create_full_write_only(count_, true);
+    } else if (input_idx == 1) {
+        return data_flow::PointerAccessMeta::create_read_only(count_, true, std::nullopt, true);
+    }
+    return StdlibNode::pointer_access_type(input_idx);
+}
+
 void MemmoveNode::replace(const symbolic::Expression old_expression, const symbolic::Expression new_expression) {
     this->count_ = symbolic::subs(this->count_, old_expression, new_expression);
 }

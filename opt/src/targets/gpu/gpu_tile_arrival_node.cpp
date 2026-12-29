@@ -65,6 +65,18 @@ void GpuTileArrivalNode::replace(const symbolic::ExpressionMapping& replacements
     expected_ = symbolic::subs(expected_, replacements);
 }
 
+data_flow::PointerAccessType GpuTileArrivalNode::pointer_access_type(int input_idx) const {
+    if (input_idx != COUNTER_INPUT_IDX) {
+        return LibraryNode::pointer_access_type(input_idx);
+    }
+    // Only counter[index] is read and written: bound by the span up to and including it.
+    auto bytes = operand_bytes(input_idx, symbolic::add(index_, symbolic::one()));
+    auto span = [&]() -> data_flow::MemoryAccessPatternType {
+        return bytes.is_null() ? nullptr : data_flow::ConvexAccessPattern::create(bytes, false);
+    };
+    return data_flow::PointerAccessMeta::create_generic(span(), span(), true);
+}
+
 std::unique_ptr<data_flow::DataFlowNode> GpuTileArrivalNode::
     clone(size_t element_id, const graph::Vertex vertex, data_flow::DataFlowGraph& parent) const {
     return std::unique_ptr<data_flow::DataFlowNode>(

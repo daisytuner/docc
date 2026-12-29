@@ -643,6 +643,15 @@ std::string EinsumNode::toStr() const {
     return stream.str();
 }
 
+data_flow::PointerAccessType EinsumNode::pointer_access_type(int input_idx) const {
+    if (input_idx < 0 || input_idx >= static_cast<int>(inputs_.size())) {
+        return MathNode::pointer_access_type(input_idx);
+    }
+    // The result is written through the output memlet. Which elements the indices select is not derived here, so
+    // the extent is unknown and not every element is necessarily read.
+    return data_flow::PointerAccessMeta::create_read_only(SymEngine::null, true);
+}
+
 symbolic::Expression EinsumNode::flop() const {
     symbolic::SymbolMap dim_map;
     symbolic::Expression result = symbolic::one();
