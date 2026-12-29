@@ -21,9 +21,8 @@
 // resolved by addr2line. The signal is then passed on to the previous handler (e.g. Python's faulthandler,
 // which prints the Python stack) or the default action.
 //
-// Every program built by docc links this library, so the handler is installed when the library is loaded
-// and DOCC_DEBUG is set: Python, MLIR and PyTorch frontends, binaries built by the docc compiler driver and
-// tuning harnesses alike.
+// The Python frontends install it when they load a compiled program with DOCC_DEBUG set. The compiler driver
+// and tuning harnesses report stack traces themselves.
 
 namespace {
 
@@ -315,8 +314,8 @@ void handle_fatal_signal(int sig, siginfo_t* info, void* context) {
     pid_t reporter = 0;
     if (!reporting_thread.compare_exchange_strong(reporter, self)) {
         if (reporter == self) {
-            // Reached again through a handler chained behind this one (e.g. faulthandler installed after the
-            // library was loaded): the report is done, terminate.
+            // Reached again through a handler chained behind this one (e.g. faulthandler enabled after this
+            // handler was installed): the report is done, terminate.
             signal(sig, SIG_DFL);
             raise(sig);
             return;
@@ -359,13 +358,5 @@ extern "C" void __daisy_install_crash_handler(void) {
             continue;
         }
         sigaction(kSignals[i], &action, &previous_actions[i]);
-    }
-}
-
-// Runs when the library is loaded.
-__attribute__((constructor)) static void install_crash_handler_if_debugging() {
-    const char* debug = getenv("DOCC_DEBUG");
-    if (debug != nullptr && *debug != '\0') {
-        __daisy_install_crash_handler();
     }
 }
