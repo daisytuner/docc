@@ -113,9 +113,9 @@ def test_correlation(datatype, compiler="clang-21", size="MEDIUM_DATASET"):
             "sdfgs": 8,
             "REDUCE": 6,
             "SEQUENTIAL": 7,
-            "CUDAOffloading": 15,
-            "MAP": 11,
-            "CUDA_Offload": 10,
+            "CUDAOffloading": 23,
+            "MAP": 21,
+            "CUDA_Offload": 20,
             "FOR": 0,
         },
     )
@@ -165,9 +165,9 @@ def test_covariance(datatype, compiler="clang-21", size="MEDIUM_DATASET"):
     verifier = SDFGVerification(
         verification={
             "sdfgs": 8,
-            "CUDAOffloading": 11,
-            "MAP": 9,
-            "CUDA_Offload": 9,
+            "CUDAOffloading": 14,
+            "MAP": 15,
+            "CUDA_Offload": 15,
             "FOR": 0,
             "SEQUENTIAL": 5,
             "REDUCE": 5,
@@ -224,11 +224,12 @@ def test_gemm(datatype, compiler="clang-21", size="MEDIUM_DATASET"):
     verifier = SDFGVerification(
         verification={
             "sdfgs": 8,
-            "FOR": 4,
-            "SEQUENTIAL": 6,
-            "CUDAOffloading": 11,
+            "FOR": 0,
+            "SEQUENTIAL": 3,
+            "CUDAOffloading": 18,
             "MAP": 11,
-            "CUDA_Offload": 9,
+            "CUDA_Offload": 11,
+            "GEMM": 1,
         },
     )
     test_case = benchmark_path / "gemm.c"
@@ -343,9 +344,9 @@ def test_gesummv(datatype, compiler="clang-21", size="MEDIUM_DATASET"):
         verification={
             "sdfgs": 8,
             "REDUCE": 4,
-            "CUDAOffloading": 15,
-            "MAP": 6,
-            "CUDA_Offload": 5,
+            "CUDAOffloading": 17,
+            "MAP": 8,
+            "CUDA_Offload": 7,
             "SEQUENTIAL": 5,
             "FOR": 0,
         },
@@ -401,12 +402,12 @@ def test_symm(datatype, compiler="clang-21", size="MEDIUM_DATASET"):
     verifier = SDFGVerification(
         verification={
             "sdfgs": 8,
-            "REDUCE": 4,
-            "CUDAOffloading": 8,
+            "REDUCE": 3,
+            "CUDAOffloading": 9,
             "MAP": 8,
-            "CUDA_Offload": 5,
-            "SEQUENTIAL": 8,
-            "FOR": 1,
+            "CUDA_Offload": 7,
+            "SEQUENTIAL": 6,
+            "FOR": 2,
         },
     )
     test_case = benchmark_path / "symm.c"
@@ -461,10 +462,10 @@ def test_syr2k(datatype, compiler="clang-21", size="MEDIUM_DATASET"):
         verification={
             "sdfgs": 8,
             "REDUCE": 3,
-            "CUDAOffloading": 11,
+            "CUDAOffloading": 12,
             "MAP": 9,
-            "CUDA_Offload": 7,
-            "SEQUENTIAL": 6,
+            "CUDA_Offload": 9,
+            "SEQUENTIAL": 4,
             "FOR": 1,
         },
     )
@@ -520,10 +521,10 @@ def test_syrk(datatype, compiler="clang-21", size="MEDIUM_DATASET"):
         verification={
             "sdfgs": 8,
             "REDUCE": 3,
-            "CUDAOffloading": 12,
-            "MAP": 10,
-            "CUDA_Offload": 5,
-            "SEQUENTIAL": 8,
+            "CUDAOffloading": 13,
+            "MAP": 11,
+            "CUDA_Offload": 7,
+            "SEQUENTIAL": 7,
             "FOR": 0,
             "GEMM": 1,
         },
@@ -642,11 +643,12 @@ def test_2mm(datatype, compiler="clang-21", size="MEDIUM_DATASET"):
     verifier = SDFGVerification(
         verification={
             "sdfgs": 8,
-            "FOR": 3,
-            "REDUCE": 2,
+            "FOR": 0,
+            "REDUCE": 3,
             "MAP": 13,
-            "SEQUENTIAL": 5,
+            "SEQUENTIAL": 3,
             "CUDA_Offload": 13,
+            "GEMM": 2,
         },
     )
     test_case = benchmark_path / "2mm.c"
@@ -700,10 +702,11 @@ def test_3mm(datatype, compiler="clang-21", size="MEDIUM_DATASET"):
     verifier = SDFGVerification(
         verification={
             "sdfgs": 8,
-            "FOR": 3,
-            "CUDAOffloading": 22,
-            "MAP": 15,
-            "CUDA_Offload": 15,
+            "FOR": 0,
+            "CUDAOffloading": 28,
+            "MAP": 9,
+            "CUDA_Offload": 9,
+            "GEMM": 3,
         },
     )
     test_case = benchmark_path / "3mm.c"
@@ -758,11 +761,12 @@ def test_atax(datatype, compiler="clang-21", size="MEDIUM_DATASET"):
         verification={
             "sdfgs": 8,
             "REDUCE": 3,
-            "CUDAOffloading": 17,
-            "MAP": 11,
-            "CUDA_Offload": 11,
-            "SEQUENTIAL": 5,
-            "FOR": 2,
+            "CUDAOffloading": 20,
+            "MAP": 7,
+            "CUDA_Offload": 7,
+            "SEQUENTIAL": 3,
+            "FOR": 0,
+            "GEMM": 2,
         },
     )
     test_case = benchmark_path / "atax.c"
@@ -878,12 +882,13 @@ def test_doitgen(datatype, compiler="clang-21", size="MEDIUM_DATASET"):
     verifier = SDFGVerification(
         verification={
             "sdfgs": 9,
-            "REDUCE": 5,
-            "SEQUENTIAL": 13,
+            "REDUCE": 3,
+            "SEQUENTIAL": 14,
             "CUDA_Offload": 6,
-            "FOR": 4,
-            "CUDAOffloading": 6,
-            "MAP": 10,
+            "FOR": 5,
+            "CUDAOffloading": 12,
+            "MAP": 12,
+            "GEMM": 1,
         },
     )
     test_case = benchmark_path / "doitgen.c"
@@ -998,10 +1003,10 @@ def test_cholesky(datatype, compiler="clang-21", size="MEDIUM_DATASET"):
         verification={
             "sdfgs": 8,
             "REDUCE": 5,
-            "SEQUENTIAL": 9,
-            "CUDAOffloading": 14,
-            "MAP": 7,
-            "CUDA_Offload": 5,
+            "SEQUENTIAL": 7,
+            "CUDAOffloading": 16,
+            "MAP": 9,
+            "CUDA_Offload": 9,
             "FOR": 2,
             "GEMM": 1,
         },
@@ -1173,10 +1178,10 @@ def test_lu(datatype, compiler="clang-21", size="MEDIUM_DATASET"):
         verification={
             "sdfgs": 8,
             "REDUCE": 5,
-            "SEQUENTIAL": 10,
-            "CUDAOffloading": 14,
-            "MAP": 8,
-            "CUDA_Offload": 5,
+            "SEQUENTIAL": 8,
+            "CUDAOffloading": 16,
+            "MAP": 10,
+            "CUDA_Offload": 9,
             "FOR": 2,
             "GEMM": 1,
         },
@@ -1232,13 +1237,13 @@ def test_ludcmp(datatype, compiler="clang-21", size="MEDIUM_DATASET"):
     verifier = SDFGVerification(
         verification={
             "sdfgs": 8,
-            "REDUCE": 6,
+            "REDUCE": 3,
             "Call": 13,
-            "SEQUENTIAL": 20,
-            "CUDAOffloading": 20,
-            "MAP": 16,
-            "CUDA_Offload": 7,
-            "FOR": 5,
+            "SEQUENTIAL": 18,
+            "CUDAOffloading": 22,
+            "MAP": 18,
+            "CUDA_Offload": 11,
+            "FOR": 8,
             "GEMM": 1,
         },
     )
@@ -1492,9 +1497,9 @@ def test_adi(datatype, compiler="clang-21", size="MEDIUM_DATASET"):
         verification={
             "sdfgs": 8,
             "FOR": 5,
-            "CUDAOffloading": 15,
-            "MAP": 7,
-            "CUDA_Offload": 7,
+            "CUDAOffloading": 37,
+            "MAP": 23,
+            "CUDA_Offload": 23,
             "SEQUENTIAL": 8,
             "REDUCE": 3,
         },

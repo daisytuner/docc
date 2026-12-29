@@ -368,8 +368,8 @@ def test_cfd(compiler="clang++-21"):
             "CUDAOffloading": 66,
             "MAP": 11,
             "CUDA_Offload": 10,
-            "FOR": 14,
-            "SEQUENTIAL": 15,
+            "FOR": 17,
+            "SEQUENTIAL": 18,
         },
     )
     runner = TestRunner(
@@ -1022,13 +1022,13 @@ def test_particlefilter(compiler="clang-21"):
     verifier = SDFGVerification(
         verification={
             "sdfgs": 17,
-            "CUDA_Offload": 23,
-            "REDUCE": 1,
+            "CUDA_Offload": 29,
+            "REDUCE": 2,
             "WHILE": 12,
-            "CUDAOffloading": 37,
-            "MAP": 29,
-            "FOR": 32,
-            "SEQUENTIAL": 39,
+            "CUDAOffloading": 43,
+            "MAP": 33,
+            "FOR": 31,
+            "SEQUENTIAL": 37,
         }
     )
     runner = TestRunner(
@@ -1154,8 +1154,8 @@ def test_srad(compiler="clang++-21"):
             "Malloc": 6,
             "CUDAOffloading": 32,
             "MAP": 10,
-            "FOR": 9,
-            "SEQUENTIAL": 9,
+            "FOR": 10,
+            "SEQUENTIAL": 10,
             "CUDA_Offload": 10,
             "Free": 6,
         },

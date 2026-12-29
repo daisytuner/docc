@@ -112,9 +112,9 @@ def test_correlation(datatype, compiler="clang-21", size="MEDIUM_DATASET"):
         verification={
             "sdfgs": 8,
             "REDUCE": 6,
-            "MAP": 11,
+            "MAP": 21,
             "SEQUENTIAL": 7,
-            "ROCM_Offload": 10,
+            "ROCM_Offload": 20,
         },
     )
     test_case = benchmark_path / "correlation.c"
@@ -165,9 +165,9 @@ def test_covariance(datatype, compiler="clang-21", size="MEDIUM_DATASET"):
             "sdfgs": 8,
             "FOR": 0,
             "REDUCE": 5,
-            "MAP": 9,
+            "MAP": 15,
             "SEQUENTIAL": 5,
-            "ROCM_Offload": 9,
+            "ROCM_Offload": 15,
         },
     )
     test_case = benchmark_path / "covariance.c"
@@ -221,10 +221,11 @@ def test_gemm(datatype, compiler="clang-21", size="MEDIUM_DATASET"):
     verifier = SDFGVerification(
         verification={
             "sdfgs": 8,
-            "FOR": 4,
-            "SEQUENTIAL": 6,
+            "FOR": 0,
+            "SEQUENTIAL": 3,
             "MAP": 11,
-            "ROCM_Offload": 9,
+            "ROCM_Offload": 11,
+            "GEMM": 1,
         },
     )
     test_case = benchmark_path / "gemm.c"
@@ -337,8 +338,8 @@ def test_gesummv(datatype, compiler="clang-21", size="MEDIUM_DATASET"):
         verification={
             "sdfgs": 8,
             "REDUCE": 4,
-            "MAP": 6,
-            "ROCM_Offload": 5,
+            "MAP": 8,
+            "ROCM_Offload": 7,
             "SEQUENTIAL": 5,
         },
     )
@@ -393,11 +394,11 @@ def test_symm(datatype, compiler="clang-21", size="MEDIUM_DATASET"):
     verifier = SDFGVerification(
         verification={
             "sdfgs": 8,
-            "FOR": 1,
-            "REDUCE": 4,
+            "FOR": 2,
+            "REDUCE": 3,
             "MAP": 8,
-            "SEQUENTIAL": 8,
-            "ROCM_Offload": 5,
+            "SEQUENTIAL": 6,
+            "ROCM_Offload": 7,
         },
     )
     test_case = benchmark_path / "symm.c"
@@ -452,10 +453,10 @@ def test_syr2k(datatype, compiler="clang-21", size="MEDIUM_DATASET"):
         verification={
             "sdfgs": 8,
             "REDUCE": 3,
-            "ROCMOffloading": 11,
+            "ROCMOffloading": 12,
             "MAP": 9,
-            "SEQUENTIAL": 6,
-            "ROCM_Offload": 7,
+            "SEQUENTIAL": 4,
+            "ROCM_Offload": 9,
         },
     )
     test_case = benchmark_path / "syr2k.c"
@@ -510,10 +511,10 @@ def test_syrk(datatype, compiler="clang-21", size="MEDIUM_DATASET"):
         verification={
             "sdfgs": 8,
             "REDUCE": 3,
-            "ROCMOffloading": 12,
-            "MAP": 10,
-            "SEQUENTIAL": 8,
-            "ROCM_Offload": 5,
+            "ROCMOffloading": 13,
+            "MAP": 11,
+            "SEQUENTIAL": 7,
+            "ROCM_Offload": 7,
             "GEMM": 1,
         },
     )
@@ -632,11 +633,12 @@ def test_2mm(datatype, compiler="clang-21", size="MEDIUM_DATASET"):
     verifier = SDFGVerification(
         verification={
             "sdfgs": 8,
-            "FOR": 3,
-            "REDUCE": 2,
+            "FOR": 0,
+            "REDUCE": 3,
             "MAP": 13,
-            "SEQUENTIAL": 5,
+            "SEQUENTIAL": 3,
             "ROCM_Offload": 13,
+            "GEMM": 2,
         },
     )
     test_case = benchmark_path / "2mm.c"
@@ -690,11 +692,12 @@ def test_3mm(datatype, compiler="clang-21", size="MEDIUM_DATASET"):
     verifier = SDFGVerification(
         verification={
             "sdfgs": 8,
-            "FOR": 3,
+            "FOR": 0,
             "REDUCE": 3,
-            "MAP": 15,
-            "SEQUENTIAL": 6,
-            "ROCM_Offload": 15,
+            "MAP": 9,
+            "SEQUENTIAL": 3,
+            "ROCM_Offload": 9,
+            "GEMM": 3,
         },
     )
     test_case = benchmark_path / "3mm.c"
@@ -749,9 +752,10 @@ def test_atax(datatype, compiler="clang-21", size="MEDIUM_DATASET"):
         verification={
             "sdfgs": 8,
             "REDUCE": 3,
-            "MAP": 11,
-            "SEQUENTIAL": 5,
-            "ROCM_Offload": 11,
+            "MAP": 7,
+            "SEQUENTIAL": 3,
+            "ROCM_Offload": 7,
+            "GEMM": 2,
         },
     )
     test_case = benchmark_path / "atax.c"
@@ -869,10 +873,11 @@ def test_doitgen(datatype, compiler="clang-21", size="MEDIUM_DATASET"):
     verifier = SDFGVerification(
         verification={
             "sdfgs": 9,
-            "REDUCE": 5,
-            "MAP": 10,
-            "SEQUENTIAL": 13,
+            "REDUCE": 3,
+            "MAP": 12,
+            "SEQUENTIAL": 14,
             "ROCM_Offload": 6,
+            "GEMM": 1,
         },
     )
     test_case = benchmark_path / "doitgen.c"
@@ -985,9 +990,9 @@ def test_cholesky(datatype, compiler="clang-21", size="MEDIUM_DATASET"):
         verification={
             "sdfgs": 8,
             "REDUCE": 5,
-            "MAP": 7,
-            "SEQUENTIAL": 9,
-            "ROCM_Offload": 5,
+            "MAP": 9,
+            "SEQUENTIAL": 7,
+            "ROCM_Offload": 9,
             "GEMM": 1,
         },
     )
@@ -1158,9 +1163,9 @@ def test_lu(datatype, compiler="clang-21", size="MEDIUM_DATASET"):
         verification={
             "sdfgs": 8,
             "REDUCE": 5,
-            "MAP": 8,
-            "SEQUENTIAL": 10,
-            "ROCM_Offload": 5,
+            "MAP": 10,
+            "SEQUENTIAL": 8,
+            "ROCM_Offload": 9,
             "GEMM": 1,
         },
     )
@@ -1215,10 +1220,10 @@ def test_ludcmp(datatype, compiler="clang-21", size="MEDIUM_DATASET"):
     verifier = SDFGVerification(
         verification={
             "sdfgs": 8,
-            "REDUCE": 6,
-            "MAP": 16,
-            "SEQUENTIAL": 20,
-            "ROCM_Offload": 7,
+            "REDUCE": 3,
+            "MAP": 18,
+            "SEQUENTIAL": 18,
+            "ROCM_Offload": 11,
             "GEMM": 1,
         },
     )
@@ -1466,8 +1471,8 @@ def test_adi(datatype, compiler="clang-21", size="MEDIUM_DATASET"):
             "sdfgs": 8,
             "FOR": 5,
             "REDUCE": 3,
-            "MAP": 7,
-            "ROCM_Offload": 7,
+            "MAP": 23,
+            "ROCM_Offload": 23,
         },
     )
     test_case = benchmark_path / "adi.c"
