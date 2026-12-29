@@ -13,6 +13,7 @@ set(TEST_FILES
     basics.cpp
     ml/attention.cpp
     ml/batchnorm.cpp
+    ml/conv2d.cpp
     ml/linear.cpp
     test.cpp
 )
@@ -24,6 +25,7 @@ target_link_libraries(docc_mlir_test
   gtest
   docc_mlir
   MLIRExecutionEngine
+  mlir_c_runner_utils
   MLIRArithToLLVM
   MLIRBufferizationPipelines
   MLIRBufferizationToMemRef

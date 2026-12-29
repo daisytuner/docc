@@ -16,8 +16,11 @@
 
 #include <gtest/gtest.h>
 
+#include <llvm/ExecutionEngine/Orc/Core.h>
+#include <llvm/ExecutionEngine/Orc/Mangling.h>
 #include <llvm/Support/Error.h>
 
+#include "mlir/Conversion/AffineToStandard/AffineToStandard.h"
 #include "mlir/Conversion/ArithToLLVM/ArithToLLVM.h"
 #include "mlir/Conversion/ControlFlowToLLVM/ControlFlowToLLVM.h"
 #include "mlir/Conversion/FuncToLLVM/ConvertFuncToLLVM.h"
@@ -31,6 +34,7 @@
 #include "mlir/Dialect/Bufferization/Transforms/Passes.h"
 #include "mlir/Dialect/Linalg/Passes.h"
 #include "mlir/Dialect/MemRef/Transforms/Passes.h"
+#include "mlir/ExecutionEngine/CRunnerUtils.h"
 #include "mlir/ExecutionEngine/ExecutionEngine.h"
 #include "mlir/IR/BuiltinOps.h"
 #include "mlir/IR/DialectRegistry.h"
@@ -266,6 +270,7 @@ void compute_ref_impl(const std::string& mlir_str, const std::string& func_name,
     mlir::bufferization::buildBufferDeallocationPipeline(pass_manager, {});
     pass_manager.addPass(mlir::createConvertBufferizationToMemRefPass());
     pass_manager.addPass(mlir::createConvertLinalgToLoopsPass());
+    pass_manager.addPass(mlir::createLowerAffinePass());
     pass_manager.addPass(mlir::createSCFToControlFlowPass());
     pass_manager.addPass(mlir::createConvertMathToLLVMPass());
     pass_manager.addPass(mlir::createArithToLLVMConversionPass());
@@ -283,6 +288,15 @@ void compute_ref_impl(const std::string& mlir_str, const std::string& func_name,
     auto engine = mlir::ExecutionEngine::create(*module);
     ASSERT_TRUE(static_cast<bool>(engine))
         << "Failed to create the LLVM execution engine: " << llvm::toString(engine.takeError());
+
+    // Non-contiguous memref.copy ops are lowered to a call into the MLIR C runner utils.
+    (*engine)->registerSymbols([](llvm::orc::MangleAndInterner interner) {
+        llvm::orc::SymbolMap symbols;
+        symbols[interner("memrefCopy")] = {
+            llvm::orc::ExecutorAddr::fromPtr(&memrefCopy), llvm::JITSymbolFlags::Exported
+        };
+        return symbols;
+    });
 
     std::vector<void*> packed_args;
     (append_packed_arg(packed_args, args), ...);
@@ -502,8 +516,14 @@ void compare(TensorBuffer<Base> res, TensorBuffer<Base> ref, double rtol, double
         size_t n = res.num_elements();                                                              \
         type* res_raw = reinterpret_cast<type*>(res.data.get());                                    \
         type* ref_raw = reinterpret_cast<type*>(ref.data.get());                                    \
-        for (size_t i = 0; i < n; i++) {                                                            \
+        for (size_t i = 0, errors = 0; i < n; i++) {                                                \
             EXPECT_EQ(res_raw[i], ref_raw[i]);                                                      \
+            if (res_raw[i] != ref_raw[i]) {                                                         \
+                errors++;                                                                           \
+            }                                                                                       \
+            if (errors >= 10) {                                                                     \
+                FAIL() << "Too many errors";                                                        \
+            }                                                                                       \
         }                                                                                           \
     }
 X(bool)
@@ -531,9 +551,15 @@ X(unsigned __int128)
         size_t n = res.num_elements();                                                                                 \
         type* res_raw = reinterpret_cast<type*>(res.data.get());                                                       \
         type* ref_raw = reinterpret_cast<type*>(ref.data.get());                                                       \
-        for (size_t i = 0; i < n; i++) {                                                                               \
+        for (size_t i = 0, errors = 0; i < n; i++) {                                                                   \
             EXPECT_LE(std::abs(cast_method(res_raw[i] - ref_raw[i])), atol + rtol * std::abs(cast_method(ref_raw[i]))) \
                 << "(" << i << ") Expected " << cast_method(ref_raw[i]) << ", but got " << cast_method(res_raw[i]);    \
+            if (std::abs(cast_method(res_raw[i] - ref_raw[i])) > atol + rtol * std::abs(cast_method(ref_raw[i]))) {    \
+                errors++;                                                                                              \
+            }                                                                                                          \
+            if (errors >= 10) {                                                                                        \
+                FAIL() << "Too many errors";                                                                           \
+            }                                                                                                          \
         }                                                                                                              \
     }
 X(_Float16, static_cast<float>)
