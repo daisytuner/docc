@@ -75,6 +75,10 @@ public:
     /// coordinates with these offsets added to them yields the same element address as this layout.
     std::optional<symbolic::MultiExpression> partition_offset_into_dimensions() const;
 
+    /// The same for any @p offset over @p strides.
+    static std::optional<symbolic::MultiExpression>
+    partition_offset_into_dimensions(const symbolic::Expression& offset, const symbolic::MultiExpression& strides);
+
     /// For memory access ranges, this should return the maximum offset from the pointer that is possible, in elements.
     /// This is used to determine the size of a pointer access
     symbolic::Expression max_accessed_byte_offset_from_ptr(types::PrimitiveType element_type) const;
