@@ -2,13 +2,15 @@
 #include "docc/target/tenstorrent/plugin.h"
 #include "sdfg/data_flow/library_nodes/math/math.h"
 #include "sdfg/targets/cuda/plugin.h"
+#include "sdfg/targets/rocm/rocm.h"
 
 namespace sdfg::auto_util {
 
 OffloadingTypeCollector::OffloadingTypeCollector(
     builder::StructuredSDFGBuilder& builder, analysis::AnalysisManager& analysis_manager, const ScheduleType& sched_type
 )
-    : StructuredSDFGVisitor(builder, analysis_manager), schedule_type_(sched_type) {}
+    : StructuredSDFGVisitor(builder, analysis_manager), schedule_type_(sched_type) {
+}
 
 void OffloadingTypeCollector::found_schedule_type(const ScheduleType& sched_type) {
     if (sched_type.value() != ScheduleType_Sequential::value()) { // not the base type
@@ -29,7 +31,9 @@ void OffloadingTypeCollector::found_schedule_type(const ScheduleType& sched_type
     }
 }
 
-const ScheduleType& OffloadingTypeCollector::schedule_type() const { return schedule_type_; }
+const ScheduleType& OffloadingTypeCollector::schedule_type() const {
+    return schedule_type_;
+}
 
 bool OffloadingTypeCollector::accept(Map& map) {
     auto& map_schedule_type = map.schedule_type();
@@ -50,6 +54,10 @@ bool OffloadingTypeCollector::accept(Block& node) {
             } else if (impl_type == sdfg::cuda::ImplementationType_CUDAWithTransfers ||
                        impl_type == sdfg::cuda::ImplementationType_CUDAWithoutTransfers) {
                 sdfg::structured_control_flow::ScheduleType schedule_type = sdfg::cuda::ScheduleType_CUDA::create();
+                found_schedule_type(schedule_type);
+            } else if (impl_type == sdfg::rocm::ImplementationType_ROCMWithTransfers ||
+                       impl_type == sdfg::rocm::ImplementationType_ROCMWithoutTransfers) {
+                sdfg::structured_control_flow::ScheduleType schedule_type = sdfg::rocm::ScheduleType_ROCM::create();
                 found_schedule_type(schedule_type);
             } else if (impl_type == sdfg::math::blas::ImplementationType_BLAS ||
                        impl_type == sdfg::data_flow::ImplementationType_NONE) {
