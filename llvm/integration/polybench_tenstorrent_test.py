@@ -222,9 +222,9 @@ def test_gemm(datatype, compiler="clang-21", size="MEDIUM_DATASET"):
         verification={
             "sdfgs": 8,
             "FOR": 0,
-            "MAP": 8,
-            "SEQUENTIAL": 11,
-            "GEMM": 1,
+            "MAP": 10,
+            "SEQUENTIAL": 13,
+            "ml::MatMul": 1,
             "TTOffloading": 6,
         },
     )
