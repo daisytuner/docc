@@ -334,7 +334,7 @@ std::pair<Expression, Expression> polynomial_div(const Expression& offset, const
     return {quotient_expr, remainder_expr};
 }
 
-AffineDecomposition affine_decomposition(const Expression& expr, const Symbol& symbol) {
+AffineDecomposition affine_decomposition(const Expression& expr, const Symbol& symbol, bool allow_zero) {
     SymbolVec syms = {symbol};
     auto poly = polynomial(expr, syms);
     if (poly.is_null()) {
@@ -368,7 +368,7 @@ AffineDecomposition affine_decomposition(const Expression& expr, const Symbol& s
         // Integer too large, decomposition failed
         return AffineDecomposition::failure();
     }
-    if (coeff_int == 0) {
+    if (coeff_int == 0 && !allow_zero) {
         return AffineDecomposition::failure();
     }
 
