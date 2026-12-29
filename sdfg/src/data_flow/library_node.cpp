@@ -52,6 +52,10 @@ symbolic::Expression LibraryNode::flop() const {
     return SymEngine::null;
 }
 
+PointerAccessType LibraryNode::pointer_access_type(int input_idx) const {
+    return nullptr;
+}
+
 PointerAccessType LibraryNode::pointer_access_type(const Memlet& edge) const {
     auto& conn = edge.dst_conn();
     auto idx = std::find(inputs_.begin(), inputs_.end(), conn) - inputs_.begin();

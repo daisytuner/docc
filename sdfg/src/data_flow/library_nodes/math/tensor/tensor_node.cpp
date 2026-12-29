@@ -145,6 +145,10 @@ void TensorNode::validate_shape_matches(
     }
 }
 
+data_flow::PointerAccessType TensorNode::pointer_access_type(int input_idx) const {
+    return nullptr;
+}
+
 data_flow::PointerAccessType TensorNode::
     read_input(int input_idx, const symbolic::Expression& num_elements, bool every_element_read) const {
     if (input_idx >= 0 && input_idx < static_cast<int>(inputs_.size())) {

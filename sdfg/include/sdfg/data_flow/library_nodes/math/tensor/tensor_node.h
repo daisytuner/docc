@@ -138,6 +138,12 @@ public:
      */
     virtual bool supports_integer_types() const = 0;
 
+    /**
+     * Every tensor node must describe how it accesses each pointer operand. The definition returns nullptr (invalid)
+     * and serves as the fallback for indices that are not operands.
+     */
+    data_flow::PointerAccessType pointer_access_type(int input_idx) const override = 0;
+
 protected:
     /**
      * @brief Get the appropriate tasklet code for min/max operations on integers

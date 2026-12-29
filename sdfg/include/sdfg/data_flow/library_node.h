@@ -200,13 +200,12 @@ public:
     virtual symbolic::Expression flop() const;
 
     /**
-     * Describes what a pointer is used for
+     * Describes what a pointer is used for. Every library node must state this explicitly; the definition returns
+     * nullptr and serves as the fallback for subclasses.
      * @param input_idx index of input that is a pointer.
      * @return Invalid if not asked about a pointer input
      */
-    virtual PointerAccessType pointer_access_type(int input_idx) const {
-        return nullptr;
-    }
+    virtual PointerAccessType pointer_access_type(int input_idx) const = 0;
 
     PointerAccessType pointer_access_type(const Memlet& edge) const;
 
