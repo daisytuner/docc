@@ -4,10 +4,15 @@
 #include <execinfo.h>
 #include <fcntl.h>
 #include <signal.h>
-#include <sys/syscall.h>
 #include <sys/wait.h>
-#include <ucontext.h>
 #include <unistd.h>
+
+#if defined(__linux__)
+#include <sys/syscall.h>
+#include <ucontext.h>
+#elif defined(__APPLE__)
+#include <pthread.h>
+#endif
 
 #include <atomic>
 #include <cerrno>
@@ -33,7 +38,27 @@ constexpr int kMaxFrames = 64;
 struct sigaction previous_actions[kNumSignals];
 std::atomic<bool> warmed_up{false};
 // The thread reporting a crash, 0 while there is none.
-std::atomic<pid_t> reporting_thread{0};
+std::atomic<uint64_t> reporting_thread{0};
+
+uint64_t current_thread_id() {
+#if defined(__APPLE__)
+    uint64_t id = 0;
+    pthread_threadid_np(nullptr, &id);
+    return id;
+#else
+    return static_cast<uint64_t>(syscall(SYS_gettid));
+#endif
+}
+
+// General protection faults (Linux only) carry no faulting address.
+bool is_general_protection_fault(const siginfo_t* info) {
+#ifdef SI_KERNEL
+    return info->si_code == SI_KERNEL;
+#else
+    (void) info;
+    return false;
+#endif
+}
 
 void write_all(const char* data, size_t size) {
     while (size > 0) {
@@ -80,7 +105,7 @@ const char* signal_name(int sig) {
 const char* signal_description(int sig, const siginfo_t* info) {
     switch (sig) {
         case SIGSEGV:
-            if (info->si_code == SI_KERNEL) {
+            if (is_general_protection_fault(info)) {
                 return "general protection fault (invalid address, out-of-bounds access?)";
             }
             return info->si_code == SEGV_ACCERR ? "invalid access to mapped memory"
@@ -110,6 +135,11 @@ void* faulting_instruction(void* context) {
     return reinterpret_cast<void*>(static_cast<ucontext_t*>(context)->uc_mcontext.gregs[REG_RIP]);
 #elif defined(__linux__) && defined(__aarch64__)
     return reinterpret_cast<void*>(static_cast<ucontext_t*>(context)->uc_mcontext.pc);
+#elif defined(__APPLE__) && defined(__aarch64__)
+    const auto& state = static_cast<ucontext_t*>(context)->uc_mcontext->__ss;
+    return reinterpret_cast<void*>(__darwin_arm_thread_state64_get_pc(state));
+#elif defined(__APPLE__) && defined(__x86_64__)
+    return reinterpret_cast<void*>(static_cast<ucontext_t*>(context)->uc_mcontext->__ss.__rip);
 #else
     (void) context;
     return nullptr;
@@ -253,7 +283,7 @@ bool print_source_location(const char* module, uintptr_t offset) {
 void report(int sig, siginfo_t* info, void* context) {
     print("\n[docc] Fatal %s: %s\n", signal_name(sig), signal_description(sig, info));
     // The kernel does not report the address of general protection faults.
-    if ((sig == SIGSEGV || sig == SIGBUS) && info->si_code != SI_KERNEL) {
+    if ((sig == SIGSEGV || sig == SIGBUS) && !is_general_protection_fault(info)) {
         print("[docc] Faulting address: %p\n", info->si_addr);
     }
 
@@ -310,8 +340,8 @@ void report(int sig, siginfo_t* info, void* context) {
 
 void handle_fatal_signal(int sig, siginfo_t* info, void* context) {
     int saved_errno = errno;
-    pid_t self = static_cast<pid_t>(syscall(SYS_gettid));
-    pid_t reporter = 0;
+    uint64_t self = current_thread_id();
+    uint64_t reporter = 0;
     if (!reporting_thread.compare_exchange_strong(reporter, self)) {
         if (reporter == self) {
             // Reached again through a handler chained behind this one (e.g. faulthandler enabled after this
