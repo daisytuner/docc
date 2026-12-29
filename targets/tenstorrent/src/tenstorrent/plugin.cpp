@@ -6,6 +6,7 @@
 #include "docc/target/tenstorrent/tenstorrent_scheduler.h"
 #include "docc/target/tenstorrent/ttnn/dispatcher.h"
 #include "docc/target/tenstorrent/ttnn/mapper.h"
+#include "sdfg/data_flow/library_nodes/math/blas/blas_node.h"
 #include "sdfg/data_flow/library_nodes/math/tensor/elementwise_ops/abs_node.h"
 #include "sdfg/data_flow/library_nodes/math/tensor/elementwise_ops/add_node.h"
 #include "sdfg/data_flow/library_nodes/math/tensor/elementwise_ops/div_node.h"
@@ -36,10 +37,51 @@
 #include "sdfg/plugins/target_mapping.h"
 #include "sdfg/plugins/targets.h"
 #include "sdfg/scheduling/sdfg/a_priori_loop_nest_normalization.h"
+#include "sdfg/visitor/for_each.h"
 
 namespace sdfg::tenstorrent {
 bool tt_emit_full_metrics = false;
 bool tt_force_close_devices_after_kernel = false;
+
+namespace {
+
+/// Expands the BLAS nodes the Metalium mapper left on the CPU into loops: CPU BLAS cannot share a module with the
+/// device runtime (both define bfloat16), and the loops remain for the device's loop scheduler.
+bool expand_unmapped_blas(builder::StructuredSDFGBuilder& builder, analysis::AnalysisManager& analysis_manager) {
+    bool changed = false;
+    for (;;) {
+        structured_control_flow::Block* block = nullptr;
+        data_flow::LibraryNode* rejected = nullptr;
+        visitor::for_each_block(
+            builder.subject().root(),
+            [&](structured_control_flow::Block& candidate) {
+                if (rejected) {
+                    return;
+                }
+                for (auto* node : candidate.dataflow().library_nodes()) {
+                    if (!dynamic_cast<math::blas::BLASNode*>(node) ||
+                        std::as_const(*node).implementation_type() != math::blas::ImplementationType_BLAS) {
+                        continue;
+                    }
+                    block = &candidate;
+                    rejected = node;
+                    return;
+                }
+            },
+            true
+        );
+        if (!rejected) {
+            return changed;
+        }
+        if (!passes::expansion::expand_single_math_node(builder, analysis_manager, *block, *rejected).expanded) {
+            throw std::runtime_error("Cannot expand " + rejected->toStr() + " for the device");
+        }
+        analysis_manager.invalidate_all();
+        changed = true;
+    }
+}
+
+} // namespace
 
 docc::target::DoccTarget tenstorrent_target = {
     .short_name = "tenstorrent",
@@ -85,6 +127,8 @@ docc::target::DoccTarget tenstorrent_target = {
         changed |= expansion.run(builder, analysis_manager);
         passes::TargetMappingPass metalium({std::make_shared<TTLibNodeMapper>()});
         changed |= metalium.run_pass(builder, analysis_manager);
+        analysis_manager.invalidate_all();
+        changed |= expand_unmapped_blas(builder, analysis_manager);
         return changed;
     },
     .apply_sched_time_mapping = [](sdfg::builder::StructuredSDFGBuilder& builder,
