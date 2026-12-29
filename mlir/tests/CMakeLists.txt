@@ -16,6 +16,7 @@ set(TEST_FILES
     ml/conv2d.cpp
     ml/linear.cpp
     test.cpp
+    types.cpp
 )
 
 # Link against gtest (not gtest_main) because test.cpp already provides a main method
