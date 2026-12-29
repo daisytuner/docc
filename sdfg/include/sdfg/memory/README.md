@@ -18,7 +18,7 @@ The facts underneath are the IR's own: the memlet predicates (`Memlet::is_src_ad
 
 `AccessAnalysis` takes aliasing from the pointer facts alone: a container whose pointer escapes or is captured is read and written anywhere, one whose pointer is overwritten is written anywhere. The Users analysis only adds the reads and writes of scalars and symbols, which have no pointer.
 
-Indices count elements of the memlet's own type. Memory the function accesses at different widths (`mixed_widths`, TypeAnalysis's `Heterogeneous` class) has indices in different units: `AccessAnalysis` takes it as accessed anywhere, detailed `ReachingDefinitions` neither separates nor covers its accesses, and loop-carried dependences on it have an unknown distance.
+Indices count elements of the memlet's own type. A container whose own memlets access its memory at different widths (`mixed_widths`) has indices in different units: `AccessAnalysis` takes it as accessed anywhere, detailed `ReachingDefinitions` neither separates nor covers its accesses, and loop-carried dependences on it have an unknown distance.
 
 `AccessAnalysis` caches the accesses of each subtree it is asked for. Any change invalidates all of them, since a removed node's address may come back as a new node's; debug builds compute every cached entry again on each query and throw if it went stale.
 
