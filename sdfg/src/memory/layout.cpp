@@ -10,6 +10,7 @@
 #include <symengine/integer.h>
 
 #include "sdfg/analysis/assumptions_analysis.h"
+#include "sdfg/analysis/type_analysis.h"
 #include "sdfg/data_flow/access_node.h"
 #include "sdfg/data_flow/library_node.h"
 #include "sdfg/data_flow/library_nodes/math/tensor/tensor_layout.h"
@@ -22,7 +23,6 @@
 #include "sdfg/symbolic/extreme_values.h"
 #include "sdfg/symbolic/options.h"
 #include "sdfg/symbolic/polynomials.h"
-#include "sdfg/types/pointer.h"
 #include "sdfg/types/tensor.h"
 #include "sdfg/types/utils.h"
 
@@ -1327,59 +1327,32 @@ std::vector<data_flow::Subset> indices(analysis::User& user, const LayoutAnalysi
     return result;
 }
 
-bool mixed_widths(analysis::AnalysisManager& analysis_manager, const std::string& container) {
+bool mixed_widths(const Function& function, analysis::AnalysisManager& analysis_manager, const std::string& container) {
     const types::IType* first = nullptr;
     for (auto* user : analysis_manager.get<analysis::Users>().uses(container)) {
-        auto* access = dynamic_cast<data_flow::AccessNode*>(user->element());
-        if (access == nullptr) {
+        auto* node = dynamic_cast<data_flow::AccessNode*>(user->element());
+        if (node == nullptr) {
             continue;
         }
-        auto& graph = access->get_parent();
-        std::vector<const data_flow::Memlet*> memlets;
-        for (auto& memlet : graph.in_edges(*access)) {
-            memlets.push_back(&memlet);
-        }
-        for (auto& memlet : graph.out_edges(*access)) {
-            memlets.push_back(&memlet);
-        }
-        for (auto* memlet : memlets) {
-            const data_flow::DataFlowNode* side = nullptr;
-            switch (memlet->type()) {
-                case data_flow::MemletType::Computational: {
-                    bool write = dynamic_cast<const data_flow::AccessNode*>(&memlet->src()) == nullptr;
-                    side = write ? &memlet->dst() : &memlet->src();
-                    auto* library =
-                        dynamic_cast<const data_flow::LibraryNode*>(write ? &memlet->src() : &memlet->dst());
-                    if (library ? library->is_type_agnostic() : memlet->subset().empty()) {
-                        // A tasklet using the pointer (or the whole value) addresses no element.
-                        side = nullptr;
-                    }
-                    break;
-                }
-                case data_flow::MemletType::Dereference_Src:
-                    side = &memlet->src();
-                    break;
-                case data_flow::MemletType::Dereference_Dst:
-                    side = &memlet->dst();
-                    break;
-                default:
-                    break;
-            }
-            if (side != access) {
-                continue;
-            }
-            auto& base_type = memlet->base_type();
-            if (auto* pointer = dynamic_cast<const types::Pointer*>(&base_type);
-                pointer && !pointer->has_pointee_type()) {
-                continue;
-            }
-            auto& leaf = types::peel_to_innermost_element(base_type);
-            if (leaf.type_id() == types::TypeID::Scalar && leaf.primitive_type() == types::PrimitiveType::Void) {
-                continue;
+        auto& graph = node->get_parent();
+        auto check = [&](const data_flow::Memlet& memlet) {
+            auto access = analysis::element_access(memlet, function);
+            if (!access || access->container != node) {
+                return false;
             }
             if (first == nullptr) {
-                first = &leaf;
-            } else if (!types::width_compatible(*first, leaf)) {
+                first = access->leaf;
+                return false;
+            }
+            return !types::width_compatible(*first, *access->leaf);
+        };
+        for (auto& memlet : graph.in_edges(*node)) {
+            if (check(memlet)) {
+                return true;
+            }
+        }
+        for (auto& memlet : graph.out_edges(*node)) {
+            if (check(memlet)) {
                 return true;
             }
         }

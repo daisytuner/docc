@@ -219,7 +219,7 @@ Accesses AccessAnalysis::compute(structured_control_flow::ControlFlowNode& node)
                 use.boxes = std::nullopt;
             }
         }
-        if (use.boxes && mixed_widths(*analysis_manager_, container)) {
+        if (use.boxes && mixed_widths(sdfg_, *analysis_manager_, container)) {
             use.boxes = std::nullopt;
         }
         if (use.boxes) {

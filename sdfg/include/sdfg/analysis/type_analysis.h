@@ -42,6 +42,24 @@ struct TypeInfo {
     const types::IType* declared_hint = nullptr;
 };
 
+/// @brief An access of a memlet to elements of the memory a container refers to.
+struct ElementAccess {
+    /// The access node of the container whose memory is accessed: the pointer slot for a dereference memlet.
+    const data_flow::AccessNode* container;
+    /// The type the memory is accessed as: the base type's pointee, or the base type.
+    const types::IType* access;
+    /// The accessed leaf element (types::peel_to_innermost_element of the base type).
+    const types::IType* leaf;
+    bool write;
+};
+
+/**
+ * @brief The elements @p memlet accesses, if any: the one rule for which memlets access memory and as what type,
+ * shared by TypeAnalysis (over alias classes) and memory::mixed_widths (per container). See TypeAnalysis for the
+ * rules.
+ */
+std::optional<ElementAccess> element_access(const data_flow::Memlet& memlet, const Function& function);
+
 /**
  * @brief Classifies the memory behind each container from how memlets access it.
  *

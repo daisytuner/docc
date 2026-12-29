@@ -1142,7 +1142,9 @@ bool ReachingDefinitions::is_scalar(const std::string& container) {
 bool ReachingDefinitions::mixed_widths(analysis::AnalysisManager& analysis_manager, const std::string& container) {
     auto it = this->mixed_width_containers_.find(container);
     if (it == this->mixed_width_containers_.end()) {
-        it = this->mixed_width_containers_.emplace(container, memory::mixed_widths(analysis_manager, container)).first;
+        it = this->mixed_width_containers_
+                 .emplace(container, memory::mixed_widths(this->sdfg_, analysis_manager, container))
+                 .first;
     }
     return it->second;
 }

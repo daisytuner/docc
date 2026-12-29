@@ -513,7 +513,7 @@ bool TileFusion::can_be_applied(builder::StructuredSDFGBuilder& builder, analysi
     for (auto* accesses : {&first_accesses, &second_accesses}) {
         for (auto& access : *accesses) {
             containers.insert(access.container);
-            if (access.write && memory::mixed_widths(analysis_manager, access.container)) {
+            if (access.write && memory::mixed_widths(builder.subject(), analysis_manager, access.container)) {
                 return false;
             }
         }

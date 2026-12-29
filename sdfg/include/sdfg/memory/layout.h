@@ -254,10 +254,10 @@ std::vector<data_flow::Subset> indices(analysis::User& user, const LayoutAnalysi
  * analyses that compare them must treat such a container as accessed anywhere.
  *
  * Only the container's own memlets count, the accesses those analyses compare; accesses through other containers
- * that alias it are the pointer facts' to judge. As in TypeAnalysis, address computations (reference memlets),
- * type-agnostic library nodes, uses of the pointer value and opaque or void element types access no element.
+ * that alias it are the pointer facts' to judge. Which memlets access elements, and as what, is TypeAnalysis's rule
+ * (analysis::element_access); TypeAnalysis applies it over alias classes instead, for the memory itself.
  */
-bool mixed_widths(analysis::AnalysisManager& analysis_manager, const std::string& container);
+bool mixed_widths(const Function& function, analysis::AnalysisManager& analysis_manager, const std::string& container);
 
 } // namespace memory
 } // namespace sdfg

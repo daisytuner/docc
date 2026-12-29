@@ -174,7 +174,7 @@ symbolic::maps::DependenceDeltas pair_deltas(
     }
 
     // Indices of memory accessed at different widths count different units: the distance is unknown.
-    if (memory::mixed_widths(analysis_manager, previous.container())) {
+    if (memory::mixed_widths(sdfg, analysis_manager, previous.container())) {
         return symbolic::maps::DependenceDeltas{false, "", {}};
     }
 
