@@ -1,17 +1,4 @@
-numpy>=1.19.0
-ml_dtypes>=0.5.4
-sympy>=1.14.0
-scikit-build-core>=0.10
-pybind11>=2.12
-build
-scipy
-
-pytest
-pytest-xdist
-pytest-cov
-coverage
--r ../requirements-formatter.txt
-pyright[nodejs]>=1.1.411
+-r ../python/requirements.txt
 requests
 jsonschema
 transformers

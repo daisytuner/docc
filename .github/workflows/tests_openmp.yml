@@ -45,7 +45,6 @@ jobs:
           python -m pip install --upgrade pip
           # Covers the python frontend's dependencies too
           pip install -r pytorch/requirements.txt
-          pip install pandas
 
       - name: Build
         run: |
@@ -163,7 +162,6 @@ jobs:
           python -m pip install --upgrade pip
           # Covers the python frontend's dependencies too
           pip install -r pytorch/requirements.txt
-          pip install pandas
 
       - name: Build
         run: |

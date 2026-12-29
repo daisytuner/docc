@@ -137,6 +137,19 @@ struct TensorBuffer : Buffer<Base[]> {
         return buffer;
     }
 
+    static TensorBuffer<Base> ones(const std::vector<size_t>& dims) {
+        size_t n = num_elements(dims);
+        auto data = std::make_shared<Base[]>(n);
+        Base* raw_data = data.get();
+        for (size_t i = 0; i < n; i++) {
+            raw_data[i] = 1;
+        }
+        TensorBuffer<Base> buffer;
+        buffer.data = data;
+        buffer.dims = dims;
+        return buffer;
+    }
+
     static TensorBuffer<Base> rand(const std::vector<size_t>& dims, Base low = 0, Base high = 1) {
         std::mt19937 rng(std::random_device{}());
         std::uniform_real_distribution<Base> dist(low, high);
