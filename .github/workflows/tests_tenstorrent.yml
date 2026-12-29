@@ -22,7 +22,7 @@ jobs:
       group: dahlia
       labels: Linux
     container:
-      image: daisytuner/docc-run-env-llvm21-ubuntu-24.04-ttnn:beta-0.85.0-amd64
+      image: daisytuner/docc-run-env-llvm21-ubuntu-24.04-ttnn:latest-0.85.0-amd64
 
     steps:
       - uses: actions/checkout@v7
