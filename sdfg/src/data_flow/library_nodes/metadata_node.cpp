@@ -31,6 +31,14 @@ symbolic::SymbolSet MetadataNode::symbols() const {
     return symbolic::SymbolSet();
 }
 
+PointerAccessType MetadataNode::pointer_access_type(int input_idx) const {
+    if (input_idx < 0 || input_idx >= static_cast<int>(inputs_.size())) {
+        return LibraryNode::pointer_access_type(input_idx);
+    }
+    // Unknown reads and writes of unknown extent, and the pointer may be kept.
+    return PointerAccessMeta::create_generic(nullptr, nullptr, false);
+}
+
 std::unique_ptr<DataFlowNode> MetadataNode::
     clone(size_t element_id, const graph::Vertex vertex, DataFlowGraph& parent) const {
     return std::make_unique<MetadataNode>(element_id, debug_info_, vertex, parent, outputs_, inputs_, metadata_);
