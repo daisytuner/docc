@@ -34,7 +34,7 @@ def check_pytorch_version(
         )
 
 
-check_pytorch_version((2, 8, 0), (2, 13, 0))
+check_pytorch_version((2, 8, 0), (2, 15, 0))
 
 
 from docc.pytorch.pytorch_program import PyTorchProgram, compile_pytorch
