@@ -13,6 +13,11 @@ set(SOURCE_FILES
     src/tenstorrent/tenstorrent_offloading_node.cpp
     src/tenstorrent/tenstorrent_scheduler.cpp
     src/tenstorrent/tenstorrent_transform.cpp
+    src/tenstorrent/ttnn/dispatcher.cpp
+    src/tenstorrent/ttnn/elementwise.cpp
+    src/tenstorrent/ttnn/mapper.cpp
+    src/tenstorrent/ttnn/matmul.cpp
+    src/tenstorrent/ttnn/reduce.cpp
 )
 
 add_library(docc-target-tenstorrent
