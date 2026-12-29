@@ -223,6 +223,21 @@ def test_dot_product_slicing_scalar():
     assert np.allclose(res, a[:5] @ b[:5])
 
 
+def test_dot_of_float32_slices_in_a_loop():
+    # Forward substitution, as polybench's trisolv: the dot of float32 rows computes in float32.
+    @native
+    def trisolv_f32(L, x, b):
+        for i in range(x.shape[0]):
+            x[i] = (b[i] - np.dot(L[i, :i], x[:i])) / L[i, i]
+
+    n = 12
+    L = (np.tril(np.random.rand(n, n)) + n * np.eye(n)).astype(np.float32)
+    b = np.random.rand(n).astype(np.float32)
+    x = np.zeros(n, dtype=np.float32)
+    trisolv_f32(L, x, b)
+    assert np.allclose(x, np.linalg.solve(L.astype(np.float64), b), rtol=1e-4)
+
+
 def test_numpy_outer():
     @native
     def np_outer(a, b):

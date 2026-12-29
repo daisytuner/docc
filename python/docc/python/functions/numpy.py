@@ -684,6 +684,15 @@ class NumPyHandler:
         if len(shape_a) != 1 or len(shape_b) != 1:
             return False
 
+        # The BLAS dot computes in its operands' precision, as NumPy does for two
+        # arrays of one float type; other operands take the generic lowering.
+        element = self._ev._element_type(name_a)
+        if (
+            element.primitive_type not in (PrimitiveType.Float, PrimitiveType.Double)
+            or self._ev._element_type(name_b).primitive_type != element.primitive_type
+        ):
+            return False
+
         n = shape_a[0]
 
         def get_stride(name, indices):
@@ -735,19 +744,21 @@ class NumPyHandler:
         flat_subset_b = add_view_offset(name_b, self.flatten_subset(name_b, subset_b))
 
         tmp_res = f"_dot_res_{self._get_unique_id()}"
-        self.builder.add_container(tmp_res, Scalar(PrimitiveType.Double), False)
+        self.builder.add_container(tmp_res, Scalar(element.primitive_type), False)
         block = self.builder.add_block()
-        constant = self.builder.add_constant(block, "0.0", Scalar(PrimitiveType.Double))
+        constant = self.builder.add_constant(
+            block, "0.0", Scalar(element.primitive_type)
+        )
         tasklet = self.builder.add_tasklet(block, TaskletCode.assign, ["_in"], ["_out"])
         self.builder.add_memlet(
-            block, constant, "", tasklet, "_in", "", Scalar(PrimitiveType.Double)
+            block, constant, "", tasklet, "_in", "", Scalar(element.primitive_type)
         )
         access = self.builder.add_access(block, tmp_res)
         self.builder.add_memlet(
-            block, tasklet, "_out", access, "", "", Scalar(PrimitiveType.Double)
+            block, tasklet, "_out", access, "", "", Scalar(element.primitive_type)
         )
 
-        self.container_table[tmp_res] = Scalar(PrimitiveType.Double)
+        self.container_table[tmp_res] = Scalar(element.primitive_type)
 
         self.builder.add_dot(
             name_a, name_b, tmp_res, n, incx, incy, flat_subset_a, flat_subset_b
@@ -756,8 +767,10 @@ class NumPyHandler:
         target_str = target if isinstance(target, str) else self._ev.visit(target)
 
         if not self.builder.exists(target_str):
-            self.builder.add_container(target_str, Scalar(PrimitiveType.Double), False)
-            self.container_table[target_str] = Scalar(PrimitiveType.Double)
+            self.builder.add_container(
+                target_str, Scalar(element.primitive_type), False
+            )
+            self.container_table[target_str] = Scalar(element.primitive_type)
 
         if is_accumulate:
             self.builder.add_assignment(target_str, f"{target_str} + {tmp_res}")
