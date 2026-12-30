@@ -217,13 +217,13 @@ bool simplify(
         // Fusion places producers inside their consumers' loops, and its clean-up removes the temporaries between them:
         // code that does not depend on a loop may move out of it now
         changed |= code_motion.run(builder, analysis_manager);
-
-        // Fuse multiplications feeding additions into FMAs, or split all FMAs, as the user or the target chooses
-        auto* target = context.get_target_handler(options.target);
-        changed |= sdfg::fp_math::fuse_fmas(builder, analysis_manager, options, target);
-        // Divide by reciprocals, as the user or the target chooses
-        changed |= sdfg::fp_math::reciprocal_math(builder, analysis_manager, options, target);
     }
+
+    // Fuse multiplications feeding additions into FMAs, or split all FMAs, as the user or the target chooses
+    auto* target = context.get_target_handler(options.target);
+    changed |= sdfg::fp_math::fuse_fmas(builder, analysis_manager, options, target);
+    // Divide by reciprocals, as the user or the target chooses
+    changed |= sdfg::fp_math::reciprocal_math(builder, analysis_manager, options, target);
 
     return changed;
 }
