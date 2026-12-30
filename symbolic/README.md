@@ -17,6 +17,8 @@ integer operations and fixed-width casts in `docc::symbolic::expressions`.
 `expressions/runtime.h` provides dynamic allocation-size expressions in
 `docc::symbolic::expressions::runtime`. The legacy `sdfg/symbolic/symbolic.h`
 re-exports these names and function classes; callers must rebuild existing binaries.
+`expressions/pieces.h` specializes decidable min/max operands at a given point,
+reporting whether any remain unresolved.
 
 `docc/symbolic/indexing/multi_index.h` defines `indexing::MultiIndex` for
 coordinate expressions. `indexing/delinearization.h` provides delinearization
@@ -32,3 +34,5 @@ types are available in both `docc::symbolic` and `sdfg::symbolic`.
 The same header provides `is_valid_strip_size` and `strip_mine_domain` for strip-mining
 a single domain. Callers supply a fresh outer variable and, when available, an
 exact trip count; graph-level legality and mutation remain the caller's responsibility.
+`loops/pieces.h` partitions a constant positive-stride loop lattice into runs of
+identically specialized expressions, subject to a caller-supplied iteration budget.

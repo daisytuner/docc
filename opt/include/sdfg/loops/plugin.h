@@ -8,6 +8,7 @@
 #include "sdfg/loops/transformations/loop_unroll.h"
 #include "sdfg/loops/transformations/map_collapse.h"
 #include "sdfg/loops/transformations/map_delinearize.h"
+#include "sdfg/loops/transformations/map_pieces.h"
 #include "sdfg/loops/transformations/multi_level_tiling.h"
 #include "sdfg/loops/transformations/trivial_loop_elimination.h"
 #include "sdfg/loops/transformations/unroll_transform.h"
@@ -26,6 +27,7 @@ inline void register_loops_plugin(plugins::Context& context) {
     registry.add<transformations::LoopSkewing>("LoopSkewing");
     registry.add<transformations::LoopShift>("LoopShift");
     registry.add<transformations::LoopSplit>("LoopSplit");
+    registry.add<transformations::MapPieces>("MapPieces");
     registry.add<transformations::LoopPeeling>("LoopPeeling");
     registry.add<transformations::TrivialLoopElimination>("TrivialLoopElimination");
     registry.add<transformations::VectorizeTransform>("VectorizeTransform");
