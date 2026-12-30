@@ -7,6 +7,7 @@
  *        of the machine's fast memories.
  */
 
+#include "sdfg/tiles/transformations/overlapped_tiling.h"
 #include <cstdint>
 #include <functional>
 #include <memory>
@@ -136,13 +137,22 @@ public:
     }
 
 protected:
-    /// Stages the tiles of the tile loops @p tags names in the memories the target stages (see realize).
+    /// A band's map over overlapping tiles (see OverlappedTiling) whose tiles the target stages: the rows each tile
+    /// owns, and per piece of the map (see MapPieces), in the order of its branches, its range of the map's counter.
+    struct BandedTiles {
+        std::vector<transformations::OverlappedTiling::Owned> owned;
+        std::vector<std::pair<int64_t, int64_t>> pieces;
+    };
+
+    /// Stages the tiles of the tile loops @p tags names in the memories the target stages (see realize); a tile of a
+    /// band in @p banded writes back only the rows it owns.
     bool stage(
         builder::StructuredSDFGBuilder& builder,
         analysis::AnalysisManager& analysis_manager,
         const SDFGSchedule& schedule,
         const std::unordered_map<size_t, std::string>& tags,
-        const std::unordered_map<const Subgraph*, std::vector<size_t>>& cut_levels
+        const std::unordered_map<const Subgraph*, std::vector<size_t>>& cut_levels,
+        const std::unordered_map<size_t, BandedTiles>& banded = {}
     ) const;
 
     /// Expands the library node @p node of @p block into loops on the planning copy.
@@ -184,8 +194,8 @@ protected:
     }
 
     /// Whether the target runs the iterations of a sequential loop in a processor's block as the same tasks, so that
-    /// a time loop's bands of overlapping tiles (the "time_tiling" of a plan) must run every step over the same rows.
-    /// False by default.
+    /// a time loop's bands of overlapping tiles (the "time_tiling" of a plan, see OverlappedTiling) must run every step
+    /// over the same rows. False by default.
     virtual bool replays_loops() const {
         return false;
     }

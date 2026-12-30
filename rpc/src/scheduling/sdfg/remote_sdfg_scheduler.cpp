@@ -17,6 +17,7 @@
 #include "sdfg/data_flow/library_nodes/stdlib/malloc.h"
 #include "sdfg/loops/transformations/loop_tiling.h"
 #include "sdfg/loops/transformations/map_collapse.h"
+#include "sdfg/loops/transformations/map_pieces.h"
 #include "sdfg/parallelization/transformations/loop_parallelization.h"
 #include "sdfg/passes/expansion/library_node_expansion_pass.h"
 #include "sdfg/reordering/transformations/loop_distribute.h"
@@ -29,6 +30,7 @@
 #include "sdfg/structured_control_flow/while.h"
 #include "sdfg/tiles/library_nodes/tile_copy_node.h"
 #include "sdfg/tiles/transformations/local_storage.h"
+#include "sdfg/tiles/transformations/overlapped_tiling.h"
 #include "sdfg/tiles/transformations/tile_forwarding.h"
 #include "sdfg/tiles/transformations/tile_fusion.h"
 #include "sdfg/util/utils_curl.h"
@@ -339,8 +341,85 @@ bool RemoteSDFGScheduler::realize(
     }
     // Per block or tile loop, by element id: its subgraph, level and variable. Loops alike fuse.
     std::unordered_map<size_t, std::string> tags;
+    // A time loop whose steps the plan runs in bands of overlapping tiles (see OverlappedTiling, the "time_tiling" of
+    // their subgraph): a band's tiles are the processors' blocks, each of which keeps its tile's rows in its memory
+    // for the band. Its steps need no further cuts.
+    std::set<size_t> banded;
+    std::unordered_map<size_t, BandedTiles> banded_tiles;
+    for (auto id : nodes) {
+        auto* step = dynamic_cast<structured_control_flow::ControlFlowNode*>(builder.find_element_by_id(id));
+        if (!step || banded.contains(id)) {
+            continue;
+        }
+        auto* subgraph = node_subgraph.at(id);
+        auto* planned = subgraph->at(*distributed);
+        nlohmann::json tiling = planned ? planned->properties.value("time_tiling", nlohmann::json()) : nlohmann::json();
+        if (tiling.is_null()) {
+            continue;
+        }
+        // The plan names the time loop, or the steps in its body.
+        auto* time = dynamic_cast<structured_control_flow::For*>(step);
+        if (!time || std::ranges::any_of(std::views::iota(size_t{0}, time->root().size()), [&](size_t k) {
+                return !dynamic_cast<structured_control_flow::StructuredLoop*>(&time->root().at(k));
+            })) {
+            auto* body = dynamic_cast<structured_control_flow::Sequence*>(step->get_parent());
+            time = body ? dynamic_cast<structured_control_flow::For*>(body->get_parent()) : nullptr;
+        }
+        if (!time) {
+            continue;
+        }
+        auto& body = time->root();
+        std::vector<size_t> steps{time->element_id()};
+        for (size_t k = 0; k < body.size(); ++k) {
+            steps.push_back(body.at(k).element_id());
+        }
+        // A tiling that does not apply leaves the subgraph to the target, as an unplanned one.
+        banded.insert(steps.begin(), steps.end());
+        banded.insert(id);
+        if (body.size() == 0) {
+            continue;
+        }
+        auto height = tiling.value("height", std::int64_t{0});
+        auto width = tiling.value("width", std::int64_t{0});
+        auto* first = dynamic_cast<structured_control_flow::StructuredLoop*>(&body.at(0));
+        if (width <= 0 && first) {
+            auto extent = constant_iterations(*first);
+            width = extent > 0 ? (extent + processors.processors - 1) / processors.processors : 0;
+        }
+        if (height <= 0 || width <= 0) {
+            continue;
+        }
+        // A target that replays loops stages the tiles itself, as it stages other blocks.
+        // Tiles from the origin the plan names, where their boundaries fall on whole aligned vectors.
+        std::optional<std::int64_t> origin;
+        if (auto found = tiling.find("origin"); found != tiling.end()) {
+            origin = found->get<std::int64_t>();
+        }
+        transformations::OverlappedTiling overlapped(*time, width, height, replays_loops(), replays_loops(), origin);
+        if (!overlapped.can_be_applied(builder, analysis_manager)) {
+            continue;
+        }
+        overlapped.apply(builder, analysis_manager);
+        analysis_manager.invalidate_all();
+        // A target that replays loops runs every tile's loops alike: edge tiles, which clip the rows, apart.
+        BandedTiles tiles{overlapped.owned(), {}};
+        if (replays_loops()) {
+            loops::transformations::MapPieces pieces(*overlapped.tile_map());
+            if (pieces.can_be_applied(builder, analysis_manager)) {
+                tiles.pieces = pieces.ranges();
+                pieces.apply(builder, analysis_manager);
+                analysis_manager.invalidate_all();
+            }
+            banded_tiles[overlapped.tile_map()->element_id()] = std::move(tiles);
+        }
+        tags[overlapped.tile_map()->element_id()] = std::to_string(subgraph - schedule.subgraphs.data()) + "/0/";
+        changed = true;
+    }
     {
         for (auto id : nodes) {
+            if (banded.contains(id)) {
+                continue;
+            }
             auto& cuts = node_cuts.at(id);
             auto* subgraph = node_subgraph.at(id);
             auto& variables = node_variables.at(id);
@@ -642,7 +721,7 @@ bool RemoteSDFGScheduler::realize(
         }
         parallelize(builder, *blocks, processors);
     }
-    changed |= stage(builder, analysis_manager, schedule, tags, cut_levels);
+    changed |= stage(builder, analysis_manager, schedule, tags, cut_levels, banded_tiles);
     return changed;
 }
 
@@ -651,7 +730,8 @@ bool RemoteSDFGScheduler::stage(
     analysis::AnalysisManager& analysis_manager,
     const SDFGSchedule& schedule,
     const std::unordered_map<size_t, std::string>& tags,
-    const std::unordered_map<const Subgraph*, std::vector<size_t>>& cut_levels
+    const std::unordered_map<const Subgraph*, std::vector<size_t>>& cut_levels,
+    const std::unordered_map<size_t, BandedTiles>& banded
 ) const {
     // The subgraph and cut of a block or tile loop, from its tag (see realize).
     auto tag_of = [&](structured_control_flow::ControlFlowNode& node) -> std::optional<std::pair<size_t, size_t>> {
@@ -964,6 +1044,65 @@ bool RemoteSDFGScheduler::stage(
                 deeper |= tag_of(tile.root().at(k)).has_value();
             }
             auto staging = staging_of(*tag);
+            // A band's overlapping tiles stage the rows of each container their band's steps access, and write back
+            // only those they own, into its shadow; per piece of the tiles, the owned rows the piece's tiles take.
+            if (auto found = banded.find(tile.element_id()); found != banded.end() && staging) {
+                // Per body, the counter value its bounds resolve at, and whether it runs at that value alone.
+                std::vector<std::tuple<structured_control_flow::Sequence*, std::optional<int64_t>, bool>> bodies;
+                auto* branches = tile.root().size() == 1
+                                     ? dynamic_cast<structured_control_flow::IfElse*>(&tile.root().at(0))
+                                     : nullptr;
+                if (branches && branches->size() == found->second.pieces.size()) {
+                    auto stride = tile.stride()->as_int();
+                    for (size_t b = 0; b < branches->size(); ++b) {
+                        auto [first, end] = found->second.pieces[b];
+                        bodies.push_back({&branches->at(b).first, first, end - first <= stride});
+                    }
+                } else {
+                    bodies.push_back({&tile.root(), std::nullopt, false});
+                }
+                auto counter = tile.indvar();
+                for (auto& [body, value, single] : bodies) {
+                    for (size_t k = 0; k < body->size(); ++k) {
+                        auto* point = dynamic_cast<structured_control_flow::StructuredLoop*>(&body->at(k));
+                        if (!point) {
+                            continue;
+                        }
+                        for (auto& owned : found->second.owned) {
+                            const data_flow::AccessNode* access = nullptr;
+                            visitor::for_each_block(*point, [&](structured_control_flow::Block& block) {
+                                for (auto* node : block.dataflow().data_nodes()) {
+                                    if (!access && node->data() == owned.container) {
+                                        access = node;
+                                    }
+                                }
+                            });
+                            if (!access) {
+                                continue;
+                            }
+                            auto at = [&](const symbolic::Expression& bound) {
+                                if (!value) {
+                                    return bound;
+                                }
+                                auto resolved = loops::transformations::MapPieces::resolve(bound, counter, *value);
+                                return single ? symbolic::subs(resolved, counter, symbolic::integer(*value)) : resolved;
+                            };
+                            transformations::LocalStorage local(*point, *access, false, false, false, staging->storage);
+                            local
+                                .write_back({owned.shadow, owned.dimension, at(owned.low), at(owned.high), owned.extent});
+                            if (!local.can_be_applied(builder, analysis_manager)) {
+                                continue;
+                            }
+                            local.apply(builder, analysis_manager);
+                            analysis_manager.invalidate_all();
+                            changed = true;
+                        }
+                        k = body->index(*point);
+                    }
+                }
+                i = sequence.index(tile);
+                continue;
+            }
             if (deeper) {
                 // The steps beside the deeper tile loops stage their tiles at this level, and so do the containers
                 // the innermost tile loop of a band accesses alike in every iteration, such as sums over a tiled
