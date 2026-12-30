@@ -9,8 +9,10 @@
 #include "sdfg/data_flow/tasklet.h"
 #include "sdfg/passes/dataflow/trivial_array_elimination.h"
 #include "sdfg/structured_control_flow/block.h"
+#include "sdfg/structured_control_flow/map.h"
 #include "sdfg/structured_control_flow/reduce.h"
 #include "sdfg/tiles/library_nodes/tile_copy_node.h"
+#include "sdfg/tiles/tile_target_registry.h"
 #include "sdfg/tiles/transformations/local_storage.h"
 #include "sdfg/types/pointer.h"
 #include "sdfg/visitor/for_each.h"
@@ -97,6 +99,18 @@ void copies_to_assignments(
     }
 }
 
+/// The storage of registers in @p loop: that of the target of the innermost scheduled map around it, else the stack.
+types::StorageType register_storage(structured_control_flow::StructuredLoop& loop) {
+    for (auto* node : structured_control_flow::ControlFlowNode::parent_chain(loop)) {
+        if (auto* map = dynamic_cast<structured_control_flow::Map*>(node)) {
+            if (auto* target = tiles::TileTargetRegistry::instance().get(map->schedule_type().value())) {
+                return target->storage_type(tiles::Space::Register);
+            }
+        }
+    }
+    return types::StorageType::CPU_Stack();
+}
+
 } // namespace
 
 bool ScalarPromotionPass::run_pass(builder::StructuredSDFGBuilder& builder, analysis::AnalysisManager& analysis_manager) {
@@ -114,7 +128,9 @@ bool ScalarPromotionPass::run_pass(builder::StructuredSDFGBuilder& builder, anal
         auto infos = reduce->reductions();
         for (auto& reduction : infos) {
             auto& container = reduction.container;
-            if (sdfg.kind(container) != types::TypeID::Pointer) {
+            // An element of a pointer or an array, such as a tile a target staged; a scalar is one already.
+            auto kind = sdfg.kind(container);
+            if (kind != types::TypeID::Pointer && kind != types::TypeID::Array) {
                 continue;
             }
             auto element = element_of(*reduce, container);
@@ -122,9 +138,10 @@ bool ScalarPromotionPass::run_pass(builder::StructuredSDFGBuilder& builder, anal
                 continue;
             }
             transformations::LocalStorage stage(*reduce, *element.access);
-            // Only a register holding the single accumulated element becomes a scalar.
+            // Only a register holding the single accumulated element becomes a scalar: the storage the target that
+            // schedules the reduction gives registers, else the stack.
             if (!stage.can_be_applied(builder, analysis_manager) || !stage.tile_info().varying_dims().empty() ||
-                !(stage.storage_type() == types::StorageType::CPU_Stack())) {
+                !(stage.storage_type() == register_storage(*reduce))) {
                 continue;
             }
             stage.apply(builder, analysis_manager);

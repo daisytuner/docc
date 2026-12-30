@@ -5,19 +5,26 @@
 #include "sdfg/builder/structured_sdfg_builder.h"
 #include "sdfg/structured_control_flow/map.h"
 #include "sdfg/structured_control_flow/reduce.h"
+#include "sdfg/types/array.h"
 #include "sdfg/types/pointer.h"
 
 using namespace sdfg;
 
 namespace {
 
-/// `for i < 128: for k < 256: c[i] += a[256 * i + k]`, the inner loop a Reduce into c, as frontends emit row sums.
-std::unique_ptr<StructuredSDFG> row_sum() {
+/// `for i < 128: for k < 256: c[i] += a[256 * i + k]`, the inner loop a Reduce into c, as frontends emit row sums;
+/// c is an argument, or with @p array a transient array, as a tile a target stages.
+std::unique_ptr<StructuredSDFG> row_sum(bool array = false) {
     builder::StructuredSDFGBuilder builder("row_sum", FunctionType_CPU);
     types::Scalar f32(types::PrimitiveType::Float);
     types::Pointer ptr(f32);
+    types::Array sums(f32, symbolic::integer(128));
     builder.add_container("a", ptr, true);
-    builder.add_container("c", ptr, true);
+    if (array) {
+        builder.add_container("c", sums);
+    } else {
+        builder.add_container("c", ptr, true);
+    }
     builder.add_container("i", types::Scalar(types::PrimitiveType::Int64));
     builder.add_container("k", types::Scalar(types::PrimitiveType::Int64));
     auto i = symbolic::symbol("i");
@@ -43,8 +50,9 @@ std::unique_ptr<StructuredSDFG> row_sum() {
     auto& add = builder.add_tasklet(block, data_flow::TaskletCode::fp_add, "_out", {"_in1", "_in2"});
     auto element = symbolic::add(symbolic::mul(i, symbolic::integer(256)), k);
     builder.add_computational_memlet(block, builder.add_access(block, "a"), add, "_in1", {element}, ptr);
-    builder.add_computational_memlet(block, builder.add_access(block, "c"), add, "_in2", {i}, ptr);
-    builder.add_computational_memlet(block, add, "_out", builder.add_access(block, "c"), {i}, ptr);
+    const types::IType& c_type = array ? static_cast<const types::IType&>(sums) : ptr;
+    builder.add_computational_memlet(block, builder.add_access(block, "c"), add, "_in2", {i}, c_type);
+    builder.add_computational_memlet(block, add, "_out", builder.add_access(block, "c"), {i}, c_type);
     return builder.move();
 }
 
@@ -126,4 +134,19 @@ TEST(ScalarPromotionPassTest, LeavesReductionsIntoScalars) {
 
     analysis::AnalysisManager analysis_manager(builder.subject());
     EXPECT_FALSE(passes::ScalarPromotionPass().run_pass(builder, analysis_manager));
+}
+
+TEST(ScalarPromotionPassTest, PromotesTheElementOfAnArray) {
+    auto sdfg = row_sum(true);
+    builder::StructuredSDFGBuilder builder(sdfg);
+    analysis::AnalysisManager analysis_manager(builder.subject());
+    EXPECT_TRUE(passes::ScalarPromotionPass().run_pass(builder, analysis_manager));
+    builder.subject().validate();
+
+    auto& rows = static_cast<structured_control_flow::Map&>(builder.subject().root().at(0));
+    ASSERT_EQ(rows.root().size(), 3);
+    auto& reduce = dynamic_cast<structured_control_flow::Reduce&>(rows.root().at(1));
+    EXPECT_EQ(builder.subject().kind(reduce.reductions().front().container), types::TypeID::Scalar);
+    EXPECT_EQ(assigned(static_cast<structured_control_flow::Block&>(rows.root().at(0)), true).first, "c");
+    EXPECT_EQ(assigned(static_cast<structured_control_flow::Block&>(rows.root().at(2)), false).first, "c");
 }
