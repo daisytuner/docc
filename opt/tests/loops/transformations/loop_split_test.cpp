@@ -257,7 +257,7 @@ TEST(LoopSplitTest, Deserialization) {
     });
 }
 
-TEST(LoopSplitTest, CannotApplyNonContiguous) {
+TEST(LoopSplitTest, CannotApplyOffTheGridOfAStridedLoop) {
     builder::StructuredSDFGBuilder builder("sdfg_test", FunctionType_CPU);
 
     auto& sdfg = builder.subject();
@@ -271,7 +271,7 @@ TEST(LoopSplitTest, CannotApplyNonContiguous) {
     auto indvar = symbolic::symbol("i");
     auto init = symbolic::integer(0);
     auto condition = symbolic::Lt(indvar, bound);
-    // Stride of 2 — not contiguous
+    // Stride of 2: 5 is not one of its iterations.
     auto update = symbolic::add(indvar, symbolic::integer(2));
 
     auto& loop = builder.add_for(root, indvar, condition, init, update);
@@ -283,6 +283,40 @@ TEST(LoopSplitTest, CannotApplyNonContiguous) {
     auto split_point = symbolic::integer(5);
     loops::transformations::LoopSplit transformation(loop, split_point);
     EXPECT_FALSE(transformation.can_be_applied(builder_opt, analysis_manager));
+}
+
+TEST(LoopSplitTest, SplitsAStridedLoopAtOneOfItsIterations) {
+    builder::StructuredSDFGBuilder builder("sdfg_test", FunctionType_CPU);
+    types::Scalar sym_desc(types::PrimitiveType::Int64);
+    builder.add_container("i", sym_desc);
+    auto indvar = symbolic::symbol("i");
+    // for (i = 1; i < 11; i += 3): 1, 4, 7, 10, split before 10.
+    auto& loop = builder.add_for(
+        builder.subject().root(),
+        indvar,
+        symbolic::Lt(indvar, symbolic::integer(11)),
+        symbolic::integer(1),
+        symbolic::add(indvar, symbolic::integer(3))
+    );
+    builder.add_block(loop.root());
+
+    auto structured_sdfg = builder.move();
+    builder::StructuredSDFGBuilder builder_opt(structured_sdfg);
+    analysis::AnalysisManager analysis_manager(builder_opt.subject());
+    loops::transformations::LoopSplit transformation(loop, symbolic::integer(10));
+    ASSERT_TRUE(transformation.can_be_applied(builder_opt, analysis_manager));
+    transformation.apply(builder_opt, analysis_manager);
+
+    auto& root = builder_opt.subject().root();
+    ASSERT_EQ(root.size(), 2);
+    auto* first = dyn_cast<structured_control_flow::For*>(&root.at(0));
+    auto* second = dyn_cast<structured_control_flow::For*>(&root.at(1));
+    ASSERT_TRUE(first != nullptr && second != nullptr);
+    EXPECT_TRUE(symbolic::eq(first->init(), symbolic::integer(1)));
+    EXPECT_TRUE(symbolic::eq(first->stride(), symbolic::integer(3)));
+    EXPECT_TRUE(symbolic::eq(symbolic::expand(first->num_iterations()), symbolic::integer(3)));
+    EXPECT_TRUE(symbolic::eq(second->init(), symbolic::integer(10)));
+    EXPECT_TRUE(symbolic::eq(symbolic::expand(second->num_iterations()), symbolic::integer(1)));
 }
 
 TEST(LoopSplitTest, SplitExpressionArithmetic) {
