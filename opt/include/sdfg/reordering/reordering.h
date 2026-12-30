@@ -20,6 +20,7 @@
 #include "sdfg/reordering/passes/stride_minimization.h"
 #include "sdfg/reordering/transformations/loop_distribute.h"
 #include "sdfg/reordering/transformations/loop_interchange.h"
+#include "sdfg/reordering/transformations/map_fission.h"
 #include "sdfg/reordering/transformations/scalar_expansion.h"
 
 namespace sdfg {
@@ -29,6 +30,7 @@ inline void register_reordering_plugin(plugins::Context& context) {
     auto& registry = context.transformation_registry();
     registry.add<transformations::LoopDistribute>("LoopDistribute");
     registry.add<transformations::LoopInterchange>("LoopInterchange");
+    registry.add<transformations::MapFission>("MapFission");
     registry.add<transformations::ScalarExpansion>("ScalarExpansion");
 }
 
