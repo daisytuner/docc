@@ -74,7 +74,7 @@ void GEMMNodeDispatcher_QANT::dispatch_code(
 
     // Check transpose requirements
     auto trans_a = gemm_node_.trans_a();
-    auto trans_b = gemm_node_.trans_b();
+    const bool transpose_b = gemm_node_.trans_b() == sdfg::math::blas::BLAS_Transpose::No;
     auto layout = gemm_node_.layout();
 
     if (layout == sdfg::math::blas::BLAS_Layout::ColMajor) {
@@ -93,7 +93,7 @@ void GEMMNodeDispatcher_QANT::dispatch_code(
     stream << std::endl;
 
     // Native bfloat16, use input directly
-    if (trans_b == sdfg::math::blas::BLAS_Transpose::No) {
+    if (transpose_b) {
         // Need to transpose B
         stream << "// Transpose B from (K, N) to (N, K) for linear_fprop" << std::endl;
         stream << "__bf16* __qant_B_transposed = (__bf16*)malloc((" << size_B << ") * sizeof(__bf16));" << std::endl;
@@ -144,7 +144,9 @@ void GEMMNodeDispatcher_QANT::dispatch_code(
     stream << "}" << std::endl;
     stream << std::endl;
 
-    stream << "free(__qant_B_transposed);" << std::endl;
+    if (transpose_b) {
+        stream << "free(__qant_B_transposed);" << std::endl;
+    }
 
     stream.setIndent(stream.indent() - 4);
     stream << "}" << std::endl;

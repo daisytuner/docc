@@ -386,7 +386,6 @@ void Einsum2QantMatmul::to_json(nlohmann::json& j) const {
 Einsum2QantMatmul Einsum2QantMatmul::from_json(builder::StructuredSDFGBuilder& builder, const nlohmann::json& j) {
     assert(j.contains("einsum_node_element_id"));
     assert(j["einsum_node_element_id"].is_number_unsigned());
-    assert(j.contains("impl_type"));
 
     size_t einsum_node_id = j["einsum_node_element_id"].get<size_t>();
     auto* einsum_node_element = builder.find_element_by_id(einsum_node_id);
