@@ -162,27 +162,26 @@ protected:
 
     /**
      * Input @p input_idx is only read: a single value if connected as a Scalar, else the first @p num_elements
-     * elements behind the pointer (unknown extent if null).
+     * elements behind the pointer (unknown extent if null). Only for operands accessed contiguously, as a
+     * ConvexAccessPattern; operands that may be strided are described by their layout instead.
      * @param every_element_read whether every one of those elements is read (false for gathers)
      */
     data_flow::PointerAccessType read_input(
         int input_idx, const symbolic::Expression& num_elements = SymEngine::null, bool every_element_read = true
     ) const;
 
-    /// Input @p input_idx is only written: all of the first @p num_elements elements (unknown extent if null).
+    /// Input @p input_idx is only written: all of the first @p num_elements contiguous elements (unknown extent if
+    /// null).
     data_flow::PointerAccessType
     write_input(int input_idx, const symbolic::Expression& num_elements = SymEngine::null) const;
 
     /**
-     * Input @p input_idx is only read, within the bytes spanned by @p layout. Every element counts as read only if
-     * @p every_element_read and @p layout is dense.
+     * Input @p input_idx is only read, at the elements of @p layout, as a TensorLayoutPattern.
+     * @param every_element_read whether every element of @p layout is read (false for gathers)
      */
     data_flow::PointerAccessType read_input(int input_idx, const TensorLayout& layout, bool every_element_read = true) const;
 
-    /**
-     * Input @p input_idx is written through @p layout, without being read. Unless @p layout is dense, the bytes it
-     * spans are not all overwritten.
-     */
+    /// Input @p input_idx is only written, at every element of @p layout, as a TensorLayoutPattern.
     data_flow::PointerAccessType write_input(int input_idx, const TensorLayout& layout) const;
 };
 

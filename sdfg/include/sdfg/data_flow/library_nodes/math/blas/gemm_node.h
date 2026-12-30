@@ -102,6 +102,14 @@ public:
         BLAS_Layout layout
     );
 
+    /// The elements of an @p outer x @p inner operand with leading dimension @p ld, row-major if @p row_major.
+    static math::tensor::TensorLayout operand_layout(
+        const symbolic::Expression& outer,
+        const symbolic::Expression& inner,
+        const symbolic::Expression& ld,
+        bool row_major
+    );
+
     data_flow::PointerAccessType pointer_access_type(int input_idx) const override;
 
     bool relocalize_operand(int input_idx, const math::tensor::TensorLayout& packed) override;

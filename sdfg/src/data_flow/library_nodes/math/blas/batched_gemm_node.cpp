@@ -209,28 +209,34 @@ std::string BatchedGEMMNode::toStr() const {
 }
 
 data_flow::PointerAccessType BatchedGEMMNode::pointer_access_type(int input_idx) const {
+    // Each operand holds batch_count matrices, laid out as for GEMM, the given stride (in elements) apart.
+    auto batched = [&](const symbolic::Expression& outer,
+                       const symbolic::Expression& inner,
+                       const symbolic::Expression& ld,
+                       bool row_major,
+                       const symbolic::Expression& stride) {
+        auto matrix = GEMMNode::operand_layout(outer, inner, ld, row_major);
+        return math::tensor::
+            TensorLayout({batch_count_, outer, inner}, {stride, matrix.get_stride(0), matrix.get_stride(1)});
+    };
+    const bool a_row_major = (trans_a_ == BLAS_Transpose::No) ^ (layout_ == BLAS_Layout::ColMajor);
+    const bool b_row_major = (trans_b_ == BLAS_Transpose::No) ^ (layout_ == BLAS_Layout::ColMajor);
+    const bool c_row_major = (layout_ == BLAS_Layout::RowMajor);
     if (input_idx == 0) { // A: batched m x k
-        auto per_batch_range = GEMMNode::calc_matrix_access_range(m_, k_, lda_, trans_a_, layout_);
-        return data_flow::PointerAccessMeta::create_read_only(
-            data_flow::bytes_of(symbolic::mul(batch_count_, per_batch_range), scalar_primitive()), true
-        );
+        return data_flow::PointerAccessMeta::
+            create_read_only(SymEngine::null, true, batched(m_, k_, lda_, a_row_major, stride_a_));
     } else if (input_idx == 1) { // B: batched k x n
-        auto per_batch_range = GEMMNode::calc_matrix_access_range(k_, n_, ldb_, trans_b_, layout_);
-        return data_flow::PointerAccessMeta::create_read_only(
-            data_flow::bytes_of(symbolic::mul(batch_count_, per_batch_range), scalar_primitive()), true
-        );
+        return data_flow::PointerAccessMeta::
+            create_read_only(SymEngine::null, true, batched(k_, n_, ldb_, b_row_major, stride_b_));
     } else if (input_idx == 2) {
-        auto per_batch_range = GEMMNode::calc_matrix_access_range(m_, n_, ldc_, BLAS_Transpose::No, layout_);
-        auto range = data_flow::bytes_of(symbolic::mul(batch_count_, per_batch_range), scalar_primitive());
-
-        const bool dense = symbolic::eq(ldc_, n_);
+        auto c = batched(m_, n_, ldc_, c_row_major, stride_c_);
         auto beta = constant_input("__beta");
-        if (beta && *beta == 0.0 && dense) {
-            return data_flow::PointerAccessMeta::create_full_write_only(range, true);
+        if (beta && *beta == 0.0) {
+            return data_flow::PointerAccessMeta::create_full_write_only(SymEngine::null, true, c);
         }
-        // C is read unless beta is 0; a strided C touches only some elements of the range.
+        // C is read unless beta is 0, and every element of it is written.
         return data_flow::PointerAccessMeta::create_generic(
-            data_flow::ConvexAccessPattern::create(range), data_flow::ConvexAccessPattern::create(range, dense), true
+            data_flow::TensorLayoutPattern::create(c, false), data_flow::TensorLayoutPattern::create(c, true), true
         );
     } else {
         return LibraryNode::pointer_access_type(input_idx);

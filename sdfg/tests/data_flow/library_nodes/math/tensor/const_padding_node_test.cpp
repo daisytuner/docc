@@ -151,10 +151,10 @@ TEST(ConstPaddingNodeTest, pointer_access_type) {
     auto y_write = y_pam->access_write_pattern();
     ASSERT_NE(y_write, nullptr);
     EXPECT_TRUE(y_write->every_element_accessed());
-    // The bytes of the dense layout: 4 x 3 x 9 x 9 floats.
-    auto* y_convex = dynamic_cast<data_flow::ConvexAccessPattern*>(y_write.get());
-    ASSERT_NE(y_convex, nullptr);
-    EXPECT_TRUE(symbolic::eq(y_convex->size(), symbolic::integer(4 * 3 * 9 * 9 * 4)));
+    // The elements of the y layout: 4 x 3 x 9 x 9 floats.
+    ASSERT_NE(dynamic_cast<data_flow::TensorLayoutPattern*>(y_write.get()), nullptr);
+    ASSERT_NE(y_write->layout(), nullptr);
+    EXPECT_EQ(*y_write->layout(), y_layout);
 
     auto x_pam = const_padding_node.pointer_access_type(math::tensor::ConstPaddingNode::X_INPUT_IDX);
     EXPECT_TRUE(x_pam->no_capture());
@@ -164,9 +164,9 @@ TEST(ConstPaddingNodeTest, pointer_access_type) {
     auto x_read = x_pam->access_read_pattern();
     ASSERT_NE(x_read, nullptr);
     EXPECT_TRUE(x_read->every_element_accessed());
-    auto* x_convex = dynamic_cast<data_flow::ConvexAccessPattern*>(x_read.get());
-    ASSERT_NE(x_convex, nullptr);
-    EXPECT_TRUE(symbolic::eq(x_convex->size(), symbolic::integer(4 * 3 * 8 * 8 * 4)));
+    ASSERT_NE(dynamic_cast<data_flow::TensorLayoutPattern*>(x_read.get()), nullptr);
+    ASSERT_NE(x_read->layout(), nullptr);
+    EXPECT_EQ(*x_read->layout(), x_layout);
 
     auto val_pam = const_padding_node.pointer_access_type(math::tensor::ConstPaddingNode::VAL_INPUT_IDX);
     ASSERT_NE(val_pam, nullptr);

@@ -139,12 +139,18 @@ void expect_layout_write(const data_flow::LibraryNode& node, int idx, const Tens
     expect_layout_pattern(meta->access_write_pattern(), expected, true);
 }
 
-// Reads (some of) the elements of `expected`, as described by the layout (in elements).
-void expect_layout_read(const data_flow::LibraryNode& node, int idx, const TensorLayout& expected, bool no_capture) {
+// Reads the elements of `expected`, as described by the layout (in elements); all of them if `every_element`.
+void expect_layout_read(
+    const data_flow::LibraryNode& node,
+    int idx,
+    const TensorLayout& expected,
+    bool no_capture,
+    bool every_element = false
+) {
     SCOPED_TRACE("layout read operand " + std::to_string(idx));
     auto meta = expect_read_meta(node, idx, no_capture);
     ASSERT_NE(meta, nullptr);
-    expect_layout_pattern(meta->access_read_pattern(), expected, false);
+    expect_layout_pattern(meta->access_read_pattern(), expected, every_element);
 }
 
 void expect_out_of_range(const data_flow::LibraryNode& node) {
@@ -547,11 +553,11 @@ TEST(TensorPointerAccessTypeTest, LayerNorm) {
         f.connect_ptr(node, math::tensor::LayerNormNode::RSTD_INPUT_IDX);
         f.connect_ptr(node, math::tensor::LayerNormNode::X_INPUT_IDX);
         f.connect(node, math::tensor::LayerNormNode::EPS_INPUT_IDX, f.elem);
-        // Y is strided and offset: its span is 4 + 16 + 7 + 1 = 28 floats, not all of which are written.
-        expect_write(node, math::tensor::LayerNormNode::Y_INPUT_IDX, 28 * 4, false);
-        expect_write(node, math::tensor::LayerNormNode::MEAN_INPUT_IDX, 2 * 4);
-        expect_write(node, math::tensor::LayerNormNode::RSTD_INPUT_IDX, 2 * 4);
-        expect_read(node, math::tensor::LayerNormNode::X_INPUT_IDX, 16 * 4);
+        // Y is strided and offset: its layout says exactly which elements are written.
+        expect_layout_write(node, math::tensor::LayerNormNode::Y_INPUT_IDX, y, true);
+        expect_layout_write(node, math::tensor::LayerNormNode::MEAN_INPUT_IDX, stats, true);
+        expect_layout_write(node, math::tensor::LayerNormNode::RSTD_INPUT_IDX, stats, true);
+        expect_layout_read(node, math::tensor::LayerNormNode::X_INPUT_IDX, x, true, true);
         expect_scalar_read(node, math::tensor::LayerNormNode::EPS_INPUT_IDX);
         EXPECT_EQ(node.pointer_access_type(math::tensor::LayerNormNode::GAMMA_INPUT_IDX), nullptr);
         EXPECT_EQ(node.pointer_access_type(math::tensor::LayerNormNode::BETA_INPUT_IDX), nullptr);
@@ -563,9 +569,9 @@ TEST(TensorPointerAccessTypeTest, LayerNorm) {
             f.block, DebugInfo(), symbolic::MultiExpression{d}, y, stats, stats, x, gamma, beta
         );
         f.connect_all_ptr(node);
-        expect_read(node, math::tensor::LayerNormNode::GAMMA_INPUT_IDX, 8 * 4);
-        // beta has stride 2: a span of 15 floats of which only every other one is read
-        expect_read(node, math::tensor::LayerNormNode::BETA_INPUT_IDX, 15 * 4, false);
+        expect_layout_read(node, math::tensor::LayerNormNode::GAMMA_INPUT_IDX, gamma, true, true);
+        // beta has stride 2: every element of its layout, i.e. every other float, is read
+        expect_layout_read(node, math::tensor::LayerNormNode::BETA_INPUT_IDX, beta, true, true);
         expect_out_of_range(node);
     }
 }
@@ -580,8 +586,8 @@ TEST(TensorPointerAccessTypeTest, ConstPadding) {
     f.connect_ptr(node, math::tensor::ConstPaddingNode::X_INPUT_IDX);
     f.connect(node, math::tensor::ConstPaddingNode::VAL_INPUT_IDX, f.elem);
 
-    expect_write(node, math::tensor::ConstPaddingNode::Y_INPUT_IDX, 6 * 4);
-    expect_read(node, math::tensor::ConstPaddingNode::X_INPUT_IDX, (2 + 3 * 3 + 1) * 4, false);
+    expect_layout_write(node, math::tensor::ConstPaddingNode::Y_INPUT_IDX, y, true);
+    expect_layout_read(node, math::tensor::ConstPaddingNode::X_INPUT_IDX, x, true, true);
     expect_scalar_read(node, math::tensor::ConstPaddingNode::VAL_INPUT_IDX);
     expect_out_of_range(node);
 }
@@ -593,9 +599,10 @@ TEST(TensorPointerAccessTypeTest, ConstPadding_Unconnected) {
     TensorLayout x({symbolic::integer(4)});
     auto& node = f.builder.add_library_node<math::tensor::ConstPaddingNode>(f.block, DebugInfo(), pads, y, x);
 
-    // Without a memlet the element size, and hence the number of bytes, is unknown.
-    expect_unknown_write(node, math::tensor::ConstPaddingNode::Y_INPUT_IDX);
-    expect_unknown_read(node, math::tensor::ConstPaddingNode::X_INPUT_IDX);
+    // Layouts are in elements, so they do not need the element size of a memlet.
+    expect_layout_write(node, math::tensor::ConstPaddingNode::Y_INPUT_IDX, y, true);
+    expect_layout_read(node, math::tensor::ConstPaddingNode::X_INPUT_IDX, x, true, true);
+    // Without a memlet the size of the scalar, in bytes, is unknown.
     expect_unknown_read(node, math::tensor::ConstPaddingNode::VAL_INPUT_IDX);
 }
 
@@ -612,10 +619,10 @@ TEST(TensorPointerAccessTypeTest, EmbeddingRenorm) {
     f.connect(node, math::tensor::EmbeddingRenormNode::MAX_NORM_INPUT_IDX, f.elem);
     f.connect(node, math::tensor::EmbeddingRenormNode::NORM_TYPE_INPUT_IDX, f.elem);
 
-    expect_write(node, math::tensor::EmbeddingRenormNode::Y_INPUT_IDX, 40 * 4);
-    // rows of 4 floats with a stride of 8: a span of 9 * 8 + 3 + 1 floats
-    expect_read(node, math::tensor::EmbeddingRenormNode::WEIGHT_INPUT_IDX, 76 * 4, false);
-    expect_read(node, math::tensor::EmbeddingRenormNode::INDICES_INPUT_IDX, 3 * 8);
+    expect_layout_write(node, math::tensor::EmbeddingRenormNode::Y_INPUT_IDX, y, true);
+    // rows of 4 floats with a stride of 8, all copied to Y
+    expect_layout_read(node, math::tensor::EmbeddingRenormNode::WEIGHT_INPUT_IDX, weight, true, true);
+    expect_layout_read(node, math::tensor::EmbeddingRenormNode::INDICES_INPUT_IDX, indices, true, true);
     expect_scalar_read(node, math::tensor::EmbeddingRenormNode::MAX_NORM_INPUT_IDX);
     expect_scalar_read(node, math::tensor::EmbeddingRenormNode::NORM_TYPE_INPUT_IDX);
     expect_out_of_range(node);
@@ -636,11 +643,11 @@ TEST(TensorPointerAccessTypeTest, Index) {
     f.connect_ptr(node, math::tensor::IndexNode::INDEX_INPUT_OFFSET, types::PrimitiveType::Int64);
     f.connect_ptr(node, math::tensor::IndexNode::INDEX_INPUT_OFFSET + 1, types::PrimitiveType::Int64);
 
-    expect_write(node, math::tensor::IndexNode::Y_INPUT_IDX, 8 * 4);
-    // Only the indexed elements of X are read, within a span of 3 * 32 + 3 * 8 + 3 + 1 floats.
-    expect_read(node, math::tensor::IndexNode::X_INPUT_IDX, 124 * 4, false);
-    expect_read(node, math::tensor::IndexNode::INDEX_INPUT_OFFSET, 2 * 8);
-    expect_read(node, math::tensor::IndexNode::INDEX_INPUT_OFFSET + 1, 1 * 8);
+    expect_layout_write(node, math::tensor::IndexNode::Y_INPUT_IDX, y, true);
+    // Only the indexed elements of X are read.
+    expect_layout_read(node, math::tensor::IndexNode::X_INPUT_IDX, x, true, false);
+    expect_layout_read(node, math::tensor::IndexNode::INDEX_INPUT_OFFSET, i1, true, true);
+    expect_layout_read(node, math::tensor::IndexNode::INDEX_INPUT_OFFSET + 1, i2, true, true);
     expect_out_of_range(node);
 }
 
@@ -683,12 +690,12 @@ TEST(TensorPointerAccessTypeTest, ConditionalCopy) {
     f.connect_ptr(node, math::tensor::ConditionalTensorCopyNode::X2_INPUT_IDX);
     f.connect_ptr(node, math::tensor::ConditionalTensorCopyNode::Y_INPUT_IDX);
 
-    expect_read(node, math::tensor::ConditionalTensorCopyNode::MASK_INPUT_IDX, 24 * 1);
+    expect_layout_read(node, math::tensor::ConditionalTensorCopyNode::MASK_INPUT_IDX, mask, true, true);
     // Each element is taken from only one of the two sources.
-    expect_read(node, math::tensor::ConditionalTensorCopyNode::X1_INPUT_IDX, 39 * 4, false);
-    // a broadcast row: 6 floats
-    expect_read(node, math::tensor::ConditionalTensorCopyNode::X2_INPUT_IDX, 6 * 4, false);
-    expect_write(node, math::tensor::ConditionalTensorCopyNode::Y_INPUT_IDX, 24 * 4);
+    expect_layout_read(node, math::tensor::ConditionalTensorCopyNode::X1_INPUT_IDX, x1, true, false);
+    // a broadcast row
+    expect_layout_read(node, math::tensor::ConditionalTensorCopyNode::X2_INPUT_IDX, x2, true, false);
+    expect_layout_write(node, math::tensor::ConditionalTensorCopyNode::Y_INPUT_IDX, y, true);
     expect_out_of_range(node);
 }
 
@@ -704,8 +711,8 @@ TEST(TensorPointerAccessTypeTest, Concat) {
     ASSERT_EQ(node.inputs().size(), 3);
     f.connect_all_ptr(node);
 
-    expect_read(node, 0, 6 * 4);
-    expect_read(node, 1, (1 + 3 * 5 + 2 + 1) * 4, false);
-    expect_write(node, 2, 18 * 4);
+    expect_layout_read(node, 0, t0, true, true);
+    expect_layout_read(node, 1, t1, true, true);
+    expect_layout_write(node, 2, y, true);
     expect_out_of_range(node);
 }

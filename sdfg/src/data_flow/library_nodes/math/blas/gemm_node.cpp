@@ -9,21 +9,14 @@ namespace sdfg {
 namespace math {
 namespace blas {
 
-namespace {
-
-math::tensor::TensorLayout build_operand_layout(
-    const symbolic::Expression& outer,
-    const symbolic::Expression& inner,
-    const symbolic::Expression& ld,
-    bool row_major_branch
+math::tensor::TensorLayout GEMMNode::operand_layout(
+    const symbolic::Expression& outer, const symbolic::Expression& inner, const symbolic::Expression& ld, bool row_major
 ) {
     symbolic::MultiExpression shape = {outer, inner};
-    symbolic::MultiExpression strides = row_major_branch ? symbolic::MultiExpression{ld, symbolic::integer(1)}
-                                                         : symbolic::MultiExpression{symbolic::integer(1), ld};
+    symbolic::MultiExpression strides = row_major ? symbolic::MultiExpression{ld, symbolic::integer(1)}
+                                                  : symbolic::MultiExpression{symbolic::integer(1), ld};
     return math::tensor::TensorLayout(shape, strides, symbolic::integer(0));
 }
-
-} // namespace
 
 GEMMNode::GEMMNode(
     size_t element_id,
@@ -418,18 +411,18 @@ data_flow::PointerAccessType GEMMNode::pointer_access_type(int input_idx) const 
         return data_flow::PointerAccessMeta::create_read_only(
             data_flow::bytes_of(calc_matrix_access_range(m_, k_, lda_, trans_a_, layout_), scalar_primitive()),
             true,
-            build_operand_layout(m_, k_, lda_, a_row_major),
+            operand_layout(m_, k_, lda_, a_row_major),
             products_read
         );
     } else if (input_idx == 1) { // B: k x n
         return data_flow::PointerAccessMeta::create_read_only(
             data_flow::bytes_of(calc_matrix_access_range(k_, n_, ldb_, trans_b_, layout_), scalar_primitive()),
             true,
-            build_operand_layout(k_, n_, ldb_, b_row_major),
+            operand_layout(k_, n_, ldb_, b_row_major),
             products_read
         );
     } else if (input_idx == 2) {
-        auto c_layout = build_operand_layout(m_, n_, ldc_, c_row_major);
+        auto c_layout = operand_layout(m_, n_, ldc_, c_row_major);
         if (beta && *beta == 0.0) {
             return data_flow::PointerAccessMeta::create_full_write_only(
                 data_flow::

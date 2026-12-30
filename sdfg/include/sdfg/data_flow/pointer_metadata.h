@@ -80,6 +80,10 @@ public:
 /**
  * The flat range [ptr, ptr + size) of bytes behind the pointer. The size is always in bytes, whatever the element
  * type of the operand; use bytes_of() to convert an element count.
+ *
+ * Only for operators that work on contiguous memory, such as memcpy, memset or a single element. An operator that may
+ * access its operand with strides (a tensor or BLAS operand with a layout, leading dimension or increment) must use a
+ * TensorLayoutPattern instead: a flat range would only bound such an access, losing which elements it touches.
  */
 class ConvexAccessPattern : public MemoryAccessPattern {
 private:
@@ -144,10 +148,13 @@ public:
 };
 
 /**
- * A structured access described by a full affine tensor layout (shape, strides and
- * offset in elements). Unlike ConvexAccessPattern, which only bounds a flat convex
- * span, this preserves the operand's real multi-dimensional shape so a consumer can
- * reconstruct exactly which elements are touched (e.g. a padded GEMM/MatMul operand).
+ * A structured access described by a full affine tensor layout (shape, strides and offset, in elements of the
+ * operand). Unlike ConvexAccessPattern, which only bounds a flat convex span, this preserves the operand's real
+ * multi-dimensional shape so a consumer can reconstruct exactly which elements are touched.
+ *
+ * For every operator that may access its operand with strides, e.g. a tensor operand with a layout, a GEMM operand
+ * with a leading dimension or a BLAS vector with an increment. Operators that only work on contiguous memory, such as
+ * memcpy, use a ConvexAccessPattern.
  */
 class TensorLayoutPattern : public MemoryAccessPattern {
 private:

@@ -168,25 +168,11 @@ data_flow::PointerAccessType TensorNode::write_input(int input_idx, const symbol
 
 data_flow::PointerAccessType TensorNode::
     read_input(int input_idx, const TensorLayout& layout, bool every_element_read) const {
-    return data_flow::PointerAccessMeta::create_read_only(
-        operand_bytes(input_idx, layout.memory_span()),
-        true,
-        std::nullopt,
-        every_element_read && layout.has_linear_accesses_no_padding()
-    );
+    return data_flow::PointerAccessMeta::create_read_only(SymEngine::null, true, layout, every_element_read);
 }
 
 data_flow::PointerAccessType TensorNode::write_input(int input_idx, const TensorLayout& layout) const {
-    auto bytes = operand_bytes(input_idx, layout.memory_span());
-    if (layout.has_linear_accesses_no_padding()) {
-        return data_flow::PointerAccessMeta::create_full_write_only(bytes, true);
-    }
-    // Strided or offset: the span bounds the writes, but not every byte in it is overwritten.
-    return data_flow::PointerAccessMeta::create_generic(
-        data_flow::NoAccessPattern::instance(),
-        bytes.is_null() ? nullptr : data_flow::ConvexAccessPattern::create(bytes, false),
-        true
-    );
+    return data_flow::PointerAccessMeta::create_full_write_only(SymEngine::null, true, layout);
 }
 
 } // namespace tensor
