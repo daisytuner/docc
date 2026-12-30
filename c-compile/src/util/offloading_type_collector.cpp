@@ -35,6 +35,10 @@ const ScheduleType& OffloadingTypeCollector::schedule_type() const {
     return schedule_type_;
 }
 
+bool OffloadingTypeCollector::uses_ttnn() const {
+    return uses_ttnn_;
+}
+
 bool OffloadingTypeCollector::accept(Map& map) {
     auto& map_schedule_type = map.schedule_type();
     found_schedule_type(map_schedule_type);
@@ -46,8 +50,11 @@ bool OffloadingTypeCollector::accept(Block& node) {
     for (auto& library_node : dataflow.nodes()) {
         if (auto math_node = dynamic_cast<sdfg::math::MathNode*>(&library_node)) {
             auto& impl_type = math_node->implementation_type();
-            if (impl_type == sdfg::tenstorrent::ImplementationType_Tenstorrent_WithTransfers ||
-                impl_type == sdfg::tenstorrent::ImplementationType_Tenstorrent_WithoutTransfers) {
+            if (impl_type == sdfg::tenstorrent::ImplementationType_TTNN) {
+                uses_ttnn_ = true;
+                found_schedule_type(sdfg::tenstorrent::ScheduleType_Tenstorrent_Kernel::create());
+            } else if (impl_type == sdfg::tenstorrent::ImplementationType_Tenstorrent_WithTransfers ||
+                       impl_type == sdfg::tenstorrent::ImplementationType_Tenstorrent_WithoutTransfers) {
                 sdfg::structured_control_flow::ScheduleType schedule_type =
                     sdfg::tenstorrent::ScheduleType_Tenstorrent_Kernel::create();
                 found_schedule_type(schedule_type);

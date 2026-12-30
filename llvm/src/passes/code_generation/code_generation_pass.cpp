@@ -180,6 +180,7 @@ static void add_cuda_arch_args(std::vector<std::string>& args) {
 
 void add_schedule_type_specific_compile_args(
     const ScheduleType& schedule_type,
+    bool uses_ttnn,
     llvm::dwarf::SourceLanguage& language,
     std::vector<std::string>& compile_args,
     const util::DoccPaths& docc_paths
@@ -223,6 +224,9 @@ void add_schedule_type_specific_compile_args(
         compile_args.emplace_back("-I" + tt_path + "/include/metalium-thirdparty");
         compile_args.emplace_back("-I" + tt_path + "/include/tracy");
         compile_args.emplace_back("-DSPDLOG_FMT_EXTERNAL");
+        if (uses_ttnn) {
+            compile_args.emplace_back("-DDISABLE_NAMESPACE_STATIC_ASSERT");
+        }
         compile_args.emplace_back("-std=c++20");
         language = llvm::dwarf::DW_LANG_C_plus_plus;
     } else {
@@ -357,7 +361,9 @@ bool CodeGenerationPass::generate_code(
         }
 
         add_schedule_type_specific_linker_args(special_schedule_type, link_2nd_args);
-        add_schedule_type_specific_compile_args(special_schedule_type, actual_language, add_compile_args, docc_paths);
+        add_schedule_type_specific_compile_args(
+            special_schedule_type, v.uses_ttnn(), actual_language, add_compile_args, docc_paths
+        );
         language = actual_language;
 
         if (!builder.subject().exists("free")) {
