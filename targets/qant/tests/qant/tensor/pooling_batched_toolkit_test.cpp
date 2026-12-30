@@ -1,14 +1,14 @@
 /**
  * @file pooling_batched_toolkit_test.cpp
  *
- * Minimal reproducer for batched pooling input bug in the QANT native
+ * Direct batched pooling checks for the QANT native
  * computing toolkit.  Calls maxpool2d_fprop and avgpool2d_fprop directly
  * with n_batches > 1.  Both API docs state that the features tensor is
  * 4D with shape (n_batches, n_channels, height, width), so batched input
  * should be supported.
  *
  * Expected: the toolkit processes all batches and returns correct results.
- * Actual:   "does not support batched input" error at runtime.
+ * Toolkit 2.5.1 supports this. Toolkit 2.3.1 rejects batched input.
  */
 
 #include <gtest/gtest.h>
@@ -69,7 +69,7 @@ DLManagedTensorVersioned make_tensor_4d(
 // maxpool2d_fprop with n_batches = 2
 // ---------------------------------------------------------------------------
 TEST(ToolkitPoolingBatchedBug, MaxPool2D_Batched) {
-    const int N = 1, C = 1, H = 4, W = 4;
+    const int N = 2, C = 1, H = 4, W = 4;
     const size_t kH = 2, kW = 2, stride = 2, padding = 0;
     const int H_out = (H + 2 * static_cast<int>(padding) - static_cast<int>(kH)) / static_cast<int>(stride) + 1;
     const int W_out = (W + 2 * static_cast<int>(padding) - static_cast<int>(kW)) / static_cast<int>(stride) + 1;
@@ -128,7 +128,7 @@ TEST(ToolkitPoolingBatchedBug, MaxPool2D_Batched) {
 // avgpool2d_fprop with n_batches = 2
 // ---------------------------------------------------------------------------
 TEST(ToolkitPoolingBatchedBug, AvgPool2D_Batched) {
-    const int N = 1, C = 1, H = 4, W = 4;
+    const int N = 2, C = 1, H = 4, W = 4;
     const size_t kH = 2, kW = 2, stride = 2, padding = 0;
     const bool count_include_pad = false;
     const int H_out = (H + 2 * static_cast<int>(padding) - static_cast<int>(kH)) / static_cast<int>(stride) + 1;
