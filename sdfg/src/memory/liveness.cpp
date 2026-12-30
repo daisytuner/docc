@@ -6,6 +6,7 @@
 #include "sdfg/data_flow/library_nodes/math/tensor/tensor_layout.h"
 #include "sdfg/memory/pointer.h"
 #include "sdfg/structured_control_flow/block.h"
+#include "sdfg/structured_control_flow/map.h"
 #include "sdfg/structured_control_flow/reduce.h"
 #include "sdfg/types/array.h"
 
@@ -63,6 +64,66 @@ bool writes_whole(
         }
     }
     return false;
+}
+
+/**
+ * The arrays the perfect nest of maps from @p map inwards writes at every element: in a block of the innermost body,
+ * each of their dimensions indexed by the counter of its own map, from that map's first iteration, which steps by one
+ * through as many iterations as the dimension has elements.
+ */
+std::unordered_set<std::string> nest_writes_whole(const StructuredSDFG& sdfg, structured_control_flow::Map& map) {
+    std::vector<structured_control_flow::Map*> nest{&map};
+    while (nest.back()->root().size() == 1) {
+        auto* inner = dyn_cast<structured_control_flow::Map*>(&nest.back()->root().at(0));
+        if (!inner) {
+            break;
+        }
+        nest.push_back(inner);
+    }
+    auto equal = [](const symbolic::Expression& a, const symbolic::Expression& b) {
+        return symbolic::eq(symbolic::expand(symbolic::sub(a, b)), symbolic::zero());
+    };
+    std::unordered_set<std::string> whole;
+    auto& body = nest.back()->root();
+    for (size_t k = 0; k < body.size(); ++k) {
+        auto* block = dyn_cast<structured_control_flow::Block*>(&body.at(k));
+        if (!block) {
+            continue;
+        }
+        for (auto& memlet : block->dataflow().edges()) {
+            auto* access = dynamic_cast<const data_flow::AccessNode*>(&memlet.dst());
+            if (!access || sdfg.kind(access->data()) != types::TypeID::Array) {
+                continue;
+            }
+            std::vector<symbolic::Expression> extents;
+            for (auto* type = &sdfg.value_type(access->data()); auto* array = dynamic_cast<const types::Array*>(type);
+                 type = &array->element_type()) {
+                extents.push_back(array->num_elements());
+            }
+            auto& subset = memlet.subset();
+            if (subset.size() != extents.size()) {
+                continue;
+            }
+            std::unordered_set<const structured_control_flow::Map*> used;
+            bool every = true;
+            for (size_t d = 0; d < subset.size() && every; ++d) {
+                auto found = std::ranges::find_if(nest, [&](structured_control_flow::Map* loop) {
+                    return !used.contains(loop) &&
+                           equal(loop->update(), symbolic::add(loop->indvar(), symbolic::one())) &&
+                           equal(subset[d], symbolic::sub(loop->indvar(), loop->init())) &&
+                           equal(loop->num_iterations(), extents[d]);
+                });
+                every = found != nest.end();
+                if (every) {
+                    used.insert(*found);
+                }
+            }
+            if (every) {
+                whole.insert(access->data());
+            }
+        }
+    }
+    return whole;
 }
 
 } // namespace
@@ -134,6 +195,20 @@ protected:
             read(*state, loop->init());
             read(*state, loop->condition());
             read(*state, loop->update());
+            // A nest that writes every element of an array kills it, unless it reads it: the loop's kills apply
+            // after its body's reads join in.
+            if (auto* map = dyn_cast<structured_control_flow::Map*>(&mutable_node)) {
+                analysis::UsersView nest(this->users_, *map);
+                for (auto& container : nest_writes_whole(this->sdfg_, *map)) {
+                    bool read = !nest.reads(container).empty();
+                    for (auto& [used, use] : memory::uses(this->sdfg_, *map)) {
+                        read |= used == container && (use.reads || use.escapes || use.captured);
+                    }
+                    if (!read) {
+                        state->kills.insert(container);
+                    }
+                }
+            }
             if (auto* reduce = dyn_cast<structured_control_flow::Reduce*>(&mutable_node)) {
                 for (auto& reduction : reduce->reductions()) {
                     state->gens.insert(reduction.container);

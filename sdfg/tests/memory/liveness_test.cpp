@@ -2,10 +2,13 @@
 
 #include <gtest/gtest.h>
 
+#include <tuple>
+
 #include "sdfg/analysis/analysis.h"
 #include "sdfg/builder/structured_sdfg_builder.h"
 #include "sdfg/data_flow/library_nodes/math/tensor/matmul_node.h"
 #include "sdfg/data_flow/tasklet.h"
+#include "sdfg/structured_control_flow/map.h"
 #include "sdfg/symbolic/symbolic.h"
 #include "sdfg/types/array.h"
 #include "sdfg/types/pointer.h"
@@ -129,6 +132,47 @@ TEST(LivenessTest, LoopCarriesALaterIterationsRead) {
     auto& liveness = analysis_manager.get<memory::Liveness>();
     EXPECT_TRUE(liveness.live_after(write, "T"));
     EXPECT_FALSE(liveness.live_after(loop, "T"));
+}
+
+TEST(LivenessTest, MapWritingEveryElementKills) {
+    // for i: { map j < n: T[j] = A[j] (+ T[j]); B[0] = T[0] }: a map writing all 4 elements of T without reading it
+    // leaves nothing of the previous iteration's T to read; one writing 3 or adding to T does not.
+    for (auto [extent, accumulates, kills] : {std::tuple{4, false, true}, {3, false, false}, {4, true, false}}) {
+        Program p;
+        p.builder.add_container("j", types::Scalar(types::PrimitiveType::Int64));
+        auto i = symbolic::symbol("i");
+        auto j = symbolic::symbol("j");
+        auto& loop = p.builder.add_for(
+            p.root(), i, symbolic::Lt(i, symbolic::integer(4)), symbolic::zero(), symbolic::add(i, symbolic::one())
+        );
+        auto& map = p.builder.add_map(
+            loop.root(),
+            j,
+            symbolic::Lt(j, symbolic::integer(extent)),
+            symbolic::zero(),
+            symbolic::add(j, symbolic::one()),
+            structured_control_flow::ScheduleType_Sequential::create()
+        );
+        auto& block = p.builder.add_block(map.root());
+        auto& tasklet = p.builder.add_tasklet(
+            block,
+            accumulates ? data_flow::TaskletCode::fp_add : data_flow::TaskletCode::assign,
+            "_out",
+            accumulates ? std::vector<std::string>{"_in1", "_in2"} : std::vector<std::string>{"_in"}
+        );
+        p.builder.add_computational_memlet(
+            block, p.builder.add_access(block, "A"), tasklet, accumulates ? "_in1" : "_in", {j}, POINTER
+        );
+        if (accumulates) {
+            p.builder.add_computational_memlet(block, p.builder.add_access(block, "T"), tasklet, "_in2", {j}, TILE);
+        }
+        p.builder.add_computational_memlet(block, tasklet, "_out", p.builder.add_access(block, "T"), {j}, TILE);
+        auto& read = p.assign(loop.root(), "T", 0, "B", 0);
+        analysis::AnalysisManager analysis_manager(p.builder.subject());
+        auto& liveness = analysis_manager.get<memory::Liveness>();
+        EXPECT_EQ(liveness.live_before(map, "T"), !kills) << extent << " " << accumulates;
+        EXPECT_EQ(liveness.live_after(read, "T"), !kills) << extent << " " << accumulates;
+    }
 }
 
 TEST(LivenessTest, ArgumentsAreLiveAtTheExit) {
