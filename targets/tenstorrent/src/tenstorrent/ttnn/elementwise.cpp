@@ -57,21 +57,18 @@ void ElementwiseDispatcher::dispatch_code_with_edges(
     std::vector<codegen::DispatchOutput>& outputs
 ) {
     auto& node = static_cast<const math::tensor::ElementWiseDataflowTensorNode&>(node_);
-    auto type = inputs.at(0).edge.base_type().primitive_type();
     require_runtime(out);
 
     // inputs.at(0) is the result Y, the others are the operands
     std::string args;
     for (size_t i = 1; i < inputs.size(); ++i) {
-        auto name = "__tt_in" + std::to_string(i);
-        upload(out, name, inputs.at(i).expr, node.shape(), type);
-        args += (i > 1 ? ", " : "") + name;
+        args += (i > 1 ? ", **" : "**") + device_handle(inputs.at(i));
     }
     if (auto* gelu = dynamic_cast<const math::tensor::GELUNode*>(&node)) {
         args += std::string(", ::ttnn::operations::unary::GeluVariant::") + (gelu->tanh_approx() ? "TANH" : "ACCURATE");
     }
-    out.stream << "auto __tt_out = " << elementwise_op(node) << "(" << args << ");" << std::endl;
-    download(out, "__tt_out", inputs.at(0).expr, type);
+    out.stream << "*" << device_handle(inputs.at(0)) << " = " << elementwise_op(node) << "(" << args << ");"
+               << std::endl;
 }
 
 } // namespace docc::target::tenstorrent::ttnn

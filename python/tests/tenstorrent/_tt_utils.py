@@ -7,6 +7,7 @@ simulator) and compare with NumPy.
 
 import json
 import os
+from collections import Counter
 from pathlib import Path
 
 import ml_dtypes
@@ -72,6 +73,31 @@ def library_nodes(sdfg):
     return found
 
 
+def transfer_nodes(sdfg):
+    return [n for n in library_nodes(sdfg) if n["code"] == "TTOffloading"]
+
+
+def assert_tiled_transfers(sdfg, inputs):
+    """Check a single operation before cleanup combines adjacent lifetimes."""
+    transfers = transfer_nodes(sdfg)
+    assert all(
+        n["layout"] == "tiled" and n["dtype"] and "shape" in n for n in transfers
+    )
+    # Each input is uploaded and freed. The result is allocated and downloaded.
+    assert Counter(
+        (n["transfer_direction"], n["buffer_lifecycle"]) for n in transfers
+    ) == {(1, 1): inputs, (0, -1): inputs, (0, 1): 1, (-1, -1): 1}
+
+
+def mapped_operations(sdfg):
+    """Record compute implementations independently of allocation and copy nodes."""
+    return Counter(
+        (n["code"], n.get("implementation_type"))
+        for n in library_nodes(sdfg)
+        if n.get("implementation_type") in {TTNN, "TENSTORRENT_WithoutTransfers"}
+    )
+
+
 def ttnn_nodes(sdfg):
     return [
         node for node in library_nodes(sdfg) if node.get("implementation_type") == TTNN
@@ -87,15 +113,13 @@ def expand(sdfg):
 
 
 def compile_for_tt(sdfg, output_dir: Path):
-    """Schedules and compiles an expanded SDFG for the tenstorrent target; the TT-NN nodes must survive."""
-    mapped = len(ttnn_nodes(sdfg))
+    """Schedules and compiles an expanded SDFG for the tenstorrent target; both device implementations must survive."""
+    mapped = mapped_operations(sdfg)
     options = TargetOptions(TARGET, "server")
     sdfg.simplify()
     sdfg.schedule(options)
     sdfg.validate()
-    assert (
-        len(ttnn_nodes(sdfg)) == mapped
-    ), "TT-NN nodes were lost between expand and codegen"
+    assert mapped_operations(sdfg) == mapped
 
     output_dir.mkdir(parents=True, exist_ok=True)
     return CompiledSDFG(sdfg._compile(str(output_dir), TARGET), sdfg)

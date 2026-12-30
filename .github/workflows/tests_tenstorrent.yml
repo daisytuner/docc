@@ -95,7 +95,7 @@ jobs:
           export CPLUS_INCLUDE_PATH=$(pwd)/rtl/include/daisy_rtl:$CPLUS_INCLUDE_PATH
 
           cd llvm/integration
-          pytest -v -rx polybench_tenstorrent_test.py
+          pytest -v -rx polybench_tenstorrent_test.py blas_tenstorrent_test.py apps_tenstorrent_test.py
 
       - name: LLVM Tests (Blackhole sim)
         env:
@@ -107,7 +107,7 @@ jobs:
           export CPLUS_INCLUDE_PATH=$(pwd)/rtl/include/daisy_rtl:$CPLUS_INCLUDE_PATH
 
           cd llvm/integration
-          pytest -v -rx polybench_tenstorrent_test.py
+          pytest -v -rx polybench_tenstorrent_test.py blas_tenstorrent_test.py apps_tenstorrent_test.py
 
       - name: Python Tests (Wormhole sim)
         env:

@@ -37,12 +37,11 @@ void ReduceDispatcher::dispatch_code_with_edges(
     using math::tensor::ReduceNode;
     auto& node = static_cast<const ReduceNode&>(node_);
     auto& x = inputs.at(ReduceNode::X_INPUT_IDX);
-    auto type = x.edge.base_type().primitive_type();
     auto axes = node.normalized_axes();
     require_runtime(out);
 
-    upload(out, "__tt_x", x.expr, node.shape(), type);
-    out.stream << "auto __tt_y = " << reduce_op(node) << "(__tt_x, ";
+    out.stream << "*" << device_handle(inputs.at(ReduceNode::RESULT_PTR_IDX)) << " = " << reduce_op(node) << "(**"
+               << device_handle(x) << ", ";
     if (node.code() == math::tensor::LibraryNodeType_Softmax) {
         out.stream << axes.at(0);
     } else {
@@ -58,7 +57,6 @@ void ReduceDispatcher::dispatch_code_with_edges(
         }
     }
     out.stream << ");" << std::endl;
-    download(out, "__tt_y", inputs.at(ReduceNode::RESULT_PTR_IDX).expr, type);
 }
 
 } // namespace docc::target::tenstorrent::ttnn

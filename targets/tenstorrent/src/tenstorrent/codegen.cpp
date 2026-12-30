@@ -266,30 +266,17 @@ static const std::string tt_h2d_transfer_helper_code = R"a(void __daisy_tt_h2d_t
     auto& cq = device->mesh_command_queue(cq_no);
     auto page_size = buffer->device_local_config().page_size;
 
-    auto write_region = [&](const void* data, size_t offset, size_t bytes, bool block) {
-        tt::tt_metal::distributed::ShardDataTransfer transfer{tt::tt_metal::distributed::MeshCoordinate(0, 0)};
-        transfer.host_data(const_cast<void*>(data)).region(tt::tt_metal::BufferRegion(offset, bytes));
-        cq.enqueue_write_shards(buffer, {transfer}, block);
-    };
-
-    auto safe_read_bytes = size - size % page_size;
-    auto left_bytes = size - safe_read_bytes;
-
-    if (safe_read_bytes > 0) {
-        write_region(src_ptr, 0, safe_read_bytes, blocking && left_bytes == 0);
+    const auto tail = size % page_size;
+    if (tail == 0) {
+        cq.enqueue_write_mesh_buffer(buffer, src_ptr, blocking);
+        return;
     }
 
-    if (left_bytes > 0) {
-        uint8_t* temp = new uint8_t[page_size]{};
-
-        const uint8_t* byte_src = reinterpret_cast<const uint8_t*>(src_ptr);
-
-        memcpy(temp, byte_src+safe_read_bytes, left_bytes);
-
-        write_region(temp, safe_read_bytes, page_size, true);
-
-        delete[] temp;
-    }
+    // Write the full interleaved buffer in one operation. Slow dispatch can
+    // place a separate partial-page shard write at the start of the buffer.
+    std::vector<uint8_t> padded(size + page_size - tail, 0);
+    std::memcpy(padded.data(), src_ptr, size);
+    cq.enqueue_write_mesh_buffer(buffer, padded.data(), true);
 }
 )a";
 
@@ -305,30 +292,17 @@ static const std::string tt_d2h_transfer_helper_code = R"a(void __daisy_tt_d2h_t
     auto& cq = device->mesh_command_queue(cq_no);
     auto page_size = buffer->device_local_config().page_size;
 
-    auto read_region = [&](void* data, size_t offset, size_t bytes, bool block) {
-        tt::tt_metal::distributed::ShardDataTransfer transfer{tt::tt_metal::distributed::MeshCoordinate(0, 0)};
-        transfer.host_data(data).region(tt::tt_metal::BufferRegion(offset, bytes));
-        cq.enqueue_read_shards({transfer}, buffer, block);
-    };
-
-    auto safe_write_bytes = size - size % page_size;
-    auto left_bytes = size - safe_write_bytes;
-
-    if (safe_write_bytes > 0) {
-        read_region(dst_ptr, 0, safe_write_bytes, left_bytes == 0);
+    const auto tail = size % page_size;
+    if (tail == 0) {
+        cq.enqueue_read_mesh_buffer(dst_ptr, buffer, true);
+        return;
     }
 
-    if (left_bytes > 0) {
-        uint8_t* temp = new uint8_t[page_size];
-
-        read_region(temp, safe_write_bytes, page_size, true);
-
-        uint8_t* byte_dst = reinterpret_cast<uint8_t*>(dst_ptr);
-
-        memcpy(byte_dst+safe_write_bytes, temp, left_bytes);
-
-        delete[] temp;
-    }
+    // Read all pages together for the same reason as the upload. Only copy
+    // the logical bytes back to the caller's unpadded allocation.
+    std::vector<uint8_t> padded(size + page_size - tail);
+    cq.enqueue_read_mesh_buffer(padded.data(), buffer, true);
+    std::memcpy(dst_ptr, padded.data(), size);
 }
 )a";
 

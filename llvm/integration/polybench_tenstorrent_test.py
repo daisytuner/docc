@@ -221,11 +221,11 @@ def test_gemm(datatype, compiler="clang-21", size="MEDIUM_DATASET"):
     verifier = SDFGVerification(
         verification={
             "sdfgs": 8,
-            "FOR": 1,
-            "MAP": 10,
-            "SEQUENTIAL": 14,
-            # "GEMM": 1,
-            # "TTOffloading": 8,
+            "FOR": 0,
+            "MAP": 8,
+            "SEQUENTIAL": 11,
+            "GEMM": 1,
+            "TTOffloading": 6,
         },
     )
     test_case = benchmark_path / "gemm.c"

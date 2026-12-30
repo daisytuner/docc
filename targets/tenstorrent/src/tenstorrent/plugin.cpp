@@ -30,6 +30,7 @@
 #include "sdfg/data_flow/library_nodes/math/tensor/reduce_ops/softmax_node.h"
 #include "sdfg/data_flow/library_nodes/math/tensor/reduce_ops/std_node.h"
 #include "sdfg/data_flow/library_nodes/math/tensor/reduce_ops/sum_node.h"
+#include "sdfg/passes/offloading/offloading_cleanup_pass.h"
 #include "sdfg/passes/targets/target_mapping_pass.h"
 #include "sdfg/plugins/target_mapping.h"
 #include "sdfg/plugins/targets.h"
@@ -74,7 +75,9 @@ docc::target::DoccTarget tenstorrent_target = {
     .apply_expand_time_mapping = [](sdfg::builder::StructuredSDFGBuilder& builder,
                                     sdfg::analysis::AnalysisManager& analysis_manager,
                                     const docc::target::TargetOptions&) -> bool {
-        passes::TargetMappingPass mapping({std::make_shared<docc::target::tenstorrent::ttnn::TTNNMapper>()});
+        passes::TargetMappingPass mapping(
+            {std::make_shared<docc::target::tenstorrent::ttnn::TTNNMapper>(), std::make_shared<TTLibNodeMapper>()}
+        );
         return mapping.run_pass(builder, analysis_manager);
     },
     .apply_sched_time_mapping = [](sdfg::builder::StructuredSDFGBuilder& builder,
@@ -82,7 +85,10 @@ docc::target::DoccTarget tenstorrent_target = {
                                    const docc::target::TargetOptions& options) -> bool {
         std::vector<std::shared_ptr<plugins::TargetMapper>> mappers{std::make_shared<TTLibNodeMapper>()};
         passes::TargetMappingPass mappingPass(mappers);
-        return mappingPass.run_pass(builder, analysis_manager);
+        bool changed = mappingPass.run_pass(builder, analysis_manager);
+        analysis_manager.invalidate_all();
+        passes::OffloadingCleanupPass cleanup;
+        return cleanup.run(builder, analysis_manager) || changed;
     },
     .scheduling =
         {.create_sdfg_scheduler =
@@ -181,43 +187,44 @@ void register_plugin(sdfg::plugins::Context& context) {
         });
 
     // blas dispatchers
+    for (const auto& impl :
+         {ImplementationType_Tenstorrent_WithTransfers, ImplementationType_Tenstorrent_WithoutTransfers}) {
+        context.library_node_dispatcher_registry.register_library_node_dispatcher(
+            math::blas::LibraryNodeType_GEMM,
+            impl,
+            [](codegen::LanguageExtension& language_extension,
+               const Function& function,
+               analysis::AnalysisManager& analysis_manager,
+               const data_flow::DataFlowGraph& data_flow_graph,
+               const data_flow::LibraryNode& node) {
+                return std::make_unique<blas::GEMMNodeDispatcher_Tenstorrent>(
+                    language_extension,
+                    function,
+                    analysis_manager,
+                    data_flow_graph,
+                    dynamic_cast<const math::blas::GEMMNode&>(node)
+                );
+            }
+        );
 
-    context.library_node_dispatcher_registry.register_library_node_dispatcher(
-        math::blas::LibraryNodeType_GEMM,
-        ImplementationType_Tenstorrent_WithTransfers,
-        [](codegen::LanguageExtension& language_extension,
-           const Function& function,
-           analysis::AnalysisManager& analysis_manager,
-           const data_flow::DataFlowGraph& data_flow_graph,
-           const data_flow::LibraryNode& node) {
-            return std::make_unique<blas::GEMMNodeDispatcher_Tenstorrent>(
-                language_extension,
-                function,
-                analysis_manager,
-                data_flow_graph,
-                dynamic_cast<const math::blas::GEMMNode&>(node)
-            );
-        }
-    );
-
-    context.library_node_dispatcher_registry.register_library_node_dispatcher(
-        math::blas::LibraryNodeType_DOT,
-        ImplementationType_Tenstorrent_WithTransfers,
-        [](codegen::LanguageExtension& language_extension,
-           const Function& function,
-           analysis::AnalysisManager& analysis_manager,
-           const data_flow::DataFlowGraph& data_flow_graph,
-           const data_flow::LibraryNode& node) {
-            return std::make_unique<blas::DotNodeDispatcher_Tenstorrent>(
-                language_extension,
-                function,
-                analysis_manager,
-                data_flow_graph,
-                dynamic_cast<const math::blas::DotNode&>(node)
-            );
-        }
-    );
-
+        context.library_node_dispatcher_registry.register_library_node_dispatcher(
+            math::blas::LibraryNodeType_DOT,
+            impl,
+            [](codegen::LanguageExtension& language_extension,
+               const Function& function,
+               analysis::AnalysisManager& analysis_manager,
+               const data_flow::DataFlowGraph& data_flow_graph,
+               const data_flow::LibraryNode& node) {
+                return std::make_unique<blas::DotNodeDispatcher_Tenstorrent>(
+                    language_extension,
+                    function,
+                    analysis_manager,
+                    data_flow_graph,
+                    dynamic_cast<const math::blas::DotNode&>(node)
+                );
+            }
+        );
+    }
     // TT-NN dispatchers
 
     for (auto* code :

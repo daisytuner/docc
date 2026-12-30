@@ -17,6 +17,7 @@ constexpr const char* RUNTIME_MARKER = "docc_tenstorrent_ttnn_runtime";
 constexpr const char* RUNTIME = R"(#include <ttnn/device.hpp>
 #include <ttnn/types.hpp>
 #include <ttnn/tensor/tensor.hpp>
+#include <ttnn/tensor/tensor_ops.hpp>
 #include <ttnn/operations/core/core.hpp>
 #include <ttnn/operations/eltwise/binary/binary.hpp>
 #include <ttnn/operations/eltwise/binary/binary_composite.hpp>
@@ -30,6 +31,8 @@ constexpr const char* RUNTIME = R"(#include <ttnn/device.hpp>
 #include <cstdint>
 #include <cstring>
 #include <span>
+#include <algorithm>
+#include <optional>
 #include <type_traits>
 #include <vector>
 
@@ -55,16 +58,20 @@ constexpr ::ttnn::DataType dtype() {
 }
 
 template <typename T>
+tt::tt_metal::TensorSpec tiled_spec(const tt::tt_metal::Shape& shape) {
+    return tt::tt_metal::TensorSpec(
+        shape,
+        tt::tt_metal::TensorLayout(dtype<T>(), tt::tt_metal::PageConfig(::ttnn::TILE_LAYOUT), ::ttnn::DRAM_MEMORY_CONFIG)
+    );
+}
+
+template <typename T>
 ::ttnn::Tensor upload(const void* data, const tt::tt_metal::Shape& shape) {
     std::size_t elements = 1;
     for (auto dim : shape) {
         elements *= dim;
     }
-    tt::tt_metal::TensorSpec spec(
-        shape,
-        tt::tt_metal::TensorLayout(dtype<T>(), tt::tt_metal::PageConfig(::ttnn::TILE_LAYOUT), ::ttnn::DRAM_MEMORY_CONFIG)
-    );
-    return ::ttnn::Tensor::from_span(std::span<const T>(static_cast<const T*>(data), elements), spec, device());
+    return ::ttnn::Tensor::from_span(std::span<const T>(static_cast<const T*>(data), elements), tiled_spec<T>(shape), device());
 }
 
 template <typename T>
@@ -86,6 +93,10 @@ void TTNNDispatcher::require_runtime(codegen::CodegenOutput& out) {
     }
     factory.require(RUNTIME_MARKER, "", false);
     out.globals_stream << RUNTIME << std::endl;
+}
+
+std::string TTNNDispatcher::device_handle(const codegen::DispatchInput& input) const {
+    return language_extension_.access_node(static_cast<const data_flow::AccessNode&>(input.edge.src()));
 }
 
 std::string TTNNDispatcher::host_type(types::PrimitiveType type) {
