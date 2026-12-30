@@ -2,6 +2,7 @@
 
 #include <memory>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 #include "sdfg/analysis/analysis.h"
@@ -37,10 +38,13 @@ private:
     analysis::AnalysisManager& analysis_manager_;
     structured_control_flow::Block& block_;
     DebugInfo debug_info_;
+    /// The declarations base_type_of restored, by container.
+    std::unordered_map<std::string, std::unique_ptr<types::IType>> declarations_;
 
     KernelValue result(types::PrimitiveType type);
     void connect(const KernelValue& value, data_flow::CodeNode& node, const std::string& connector);
-    /// The base type of a memlet accessing @p container by name: its value type, or its declaration for a pointer.
+    /// The base type of a memlet accessing @p container by name: its value type, or its declaration for a pointer, as
+    /// declared (FunctionBuilder::declared_type): no analysis runs on the block the builder is still changing.
     const types::IType& base_type_of(const std::string& container);
 
 public:
