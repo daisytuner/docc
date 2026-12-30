@@ -731,14 +731,15 @@ bool RemoteSDFGScheduler::realize(
                        (cut > 0 || extent % edge->second == 0);
             };
             // A nest no processor splits still runs as one block: its outermost loop, if a map, gets a block loop of
-            // one iteration, which the subgraph's program runs over.
+            // one iteration, which the subgraph's program runs over. So does one whose block covers it, as a plan's
+            // range padded to a unit's granule does.
             std::optional<size_t> whole_block;
             if (!nest.empty() && dynamic_cast<structured_control_flow::Map*>(nest.front()) &&
                 std::ranges::none_of(originals, [&](auto& original) {
                     return cuts_loop(0, *original);
                 })) {
                 if (auto edge = cuts[0].find(*points.front());
-                    edge != cuts[0].end() && edge->second == extents[*points.front()]) {
+                    edge != cuts[0].end() && edge->second >= extents[*points.front()]) {
                     whole_block = *points.front();
                 }
             }
@@ -752,15 +753,17 @@ bool RemoteSDFGScheduler::realize(
                         continue;
                     }
                     auto at = std::ranges::find(points, original) - points.begin();
+                    // A whole block covers the loop, however far a padded plan reaches past it.
+                    auto size = cut == 0 && whole_block == *original ? std::min(edge->second, extent) : edge->second;
                     // Tiles of one iteration of a loop around the next: the loop counts them itself. A loop around
                     // more, such as a reduction with its initialization, keeps a loop of one iteration around it.
                     bool perfect = nest[at]->root().size() == 1 &&
                                    dynamic_cast<structured_control_flow::StructuredLoop*>(&nest[at]->root().at(0));
-                    if (edge->second == 1 && perfect) {
+                    if (size == 1 && perfect) {
                         points[at] = std::nullopt;
                         levels[at] = cut;
                     } else {
-                        loops::transformations::LoopTiling tiling(*nest[at], static_cast<size_t>(edge->second));
+                        loops::transformations::LoopTiling tiling(*nest[at], static_cast<size_t>(size));
                         if (!tiling.can_be_applied(builder, analysis_manager)) {
                             stuck = true;
                             break;
@@ -776,7 +779,7 @@ bool RemoteSDFGScheduler::realize(
                         levels[at] = cut;
                         levels.insert(levels.begin() + at + 1, std::nullopt);
                     }
-                    extents[*original] = edge->second;
+                    extents[*original] = size;
                     // The tile loop moves out past the loops of this level's band.
                     for (auto t = static_cast<size_t>(at); t > band + placed && !stuck; --t) {
                         reordering::transformations::LoopInterchange interchange(*nest[t - 1], *nest[t]);
@@ -1023,6 +1026,56 @@ bool RemoteSDFGScheduler::stage(
             // the whole tile: the buffers hold whole tiles and the copies clip to the tile's elements, so what it
             // computes past them goes nowhere. Its steps then run alike in every tile.
             auto& tier_sdfg = builder.subject();
+            // The extent the tier's buffers that @p map accesses pad the dimension its counter indexes to, if it
+            // counts from zero, accesses only them, and each it indexes at its counter alone in one dimension of the
+            // same padded extent past its count. Buffers it reads without its counter, it reads alike in every
+            // iteration; it writes only those it indexes.
+            auto padded_extent = [&](structured_control_flow::Map& map) -> std::optional<std::int64_t> {
+                auto count = symbolic::constant(symbolic::expand(map.num_iterations()));
+                if (!count || !symbolic::eq(map.init(), symbolic::zero())) {
+                    return std::nullopt;
+                }
+                std::optional<std::int64_t> extent;
+                bool fits = true;
+                visitor::for_each_block(map.root(), [&](structured_control_flow::Block& block) {
+                    for (auto& memlet : block.dataflow().edges()) {
+                        for (auto* end : {&memlet.src(), &memlet.dst()}) {
+                            auto* access = dynamic_cast<const data_flow::AccessNode*>(end);
+                            if (!access || dynamic_cast<const data_flow::ConstantNode*>(access) ||
+                                !tier_sdfg.exists(access->data())) {
+                                continue;
+                            }
+                            auto& type = tier_sdfg.type(access->data());
+                            if (dynamic_cast<const types::Scalar*>(&type)) {
+                                continue;
+                            }
+                            if (!(type.storage_type() == staging.storage)) {
+                                fits = false;
+                                continue;
+                            }
+                            // The dimension the counter indexes, through the buffer's nested arrays.
+                            const types::IType* level = &type;
+                            bool indexed = false;
+                            for (auto& index : memlet.subset()) {
+                                auto* array = dynamic_cast<const types::Array*>(level);
+                                if (!array) {
+                                    break;
+                                }
+                                if (symbolic::uses(index, map.indvar())) {
+                                    auto dims = symbolic::constant(array->num_elements());
+                                    fits &= !indexed && symbolic::eq(index, map.indvar()) && dims && *dims > *count &&
+                                            (!extent || *extent == *dims);
+                                    extent = dims;
+                                    indexed = true;
+                                }
+                                level = &array->element_type();
+                            }
+                            fits &= indexed || end == &memlet.src();
+                        }
+                    }
+                });
+                return fits && extent ? extent : std::nullopt;
+            };
             std::function<void(structured_control_flow::ControlFlowNode&)> whole_tiles = [&](auto& node) {
                 if (auto* sequence = dynamic_cast<structured_control_flow::Sequence*>(&node)) {
                     for (size_t i = 0; i < sequence->size(); ++i) {
@@ -1037,6 +1090,23 @@ bool RemoteSDFGScheduler::stage(
                 whole_tiles(loop->root());
                 auto* map = dynamic_cast<structured_control_flow::Map*>(loop);
                 auto bound = map ? map->canonical_bound() : symbolic::Expression();
+                if (map && !bound.is_null() && !SymEngine::is_a<SymEngine::Min>(*bound) &&
+                    symbolic::eq(map->stride(), symbolic::one())) {
+                    // A map over fewer elements than the tier's buffers pad the dimension it indexes to, such as rows
+                    // that end in a partial vector, runs over the padding too: what it computes there goes nowhere.
+                    if (auto padded = padded_extent(*map)) {
+                        builder.update_loop(
+                            *map,
+                            map->indvar(),
+                            symbolic::Lt(map->indvar(), symbolic::integer(*padded)),
+                            map->init(),
+                            map->update()
+                        );
+                        analysis_manager.invalidate_all();
+                        changed = true;
+                    }
+                    return;
+                }
                 if (!map || bound.is_null() || !SymEngine::is_a<SymEngine::Min>(*bound) ||
                     !symbolic::eq(map->stride(), symbolic::one())) {
                     return;
