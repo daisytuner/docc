@@ -130,6 +130,27 @@ jobs:
           # Linux wheels build in a manylinux container, which doesn't inherit the job environment.
           CIBW_ENVIRONMENT_PASS_LINUX: DOCC_RELEASE_VERSION
 
+      # The CPU toolkit is distributed for Linux x86-64. Keep the plugin out of the base wheel.
+      - name: Pin Q.ANT to this compiler release
+        if: matrix.os == 'build-amd64-big'
+        run: |
+          sed -i 's/"docc-compiler"/"docc-compiler=='"$DOCC_RELEASE_VERSION"'"/' targets/qant/python/pyproject.toml
+          grep -Fq "docc-compiler==$DOCC_RELEASE_VERSION" targets/qant/python/pyproject.toml
+
+      - name: Build Q.ANT wheel
+        if: matrix.os == 'build-amd64-big'
+        uses: pypa/cibuildwheel@v3.3.1
+        with:
+          package-dir: targets/qant/python/
+          config-file: python/pyproject.toml
+          output-dir: wheelhouse
+        env:
+          CIBW_ARCHS: ${{ matrix.cibw_archs }}
+          CIBW_BUILD: "${{ matrix.python }}-*"
+          CIBW_ENVIRONMENT_PASS_LINUX: DOCC_RELEASE_VERSION
+          # The pinned compiler is still unpublished. Smoke-test the staged wheels together below.
+          CIBW_TEST_SKIP: "*"
+
       - uses: actions/upload-artifact@v4
         with:
           name: wheels-docc-compiler-${{ matrix.os }}-${{ matrix.python }}
@@ -174,8 +195,8 @@ jobs:
           /tmp/smoke/bin/pip install \
             --find-links compiler-wheels \
             --extra-index-url https://download.pytorch.org/whl/cpu \
-            pytorch/dist/*.whl
-          cd /tmp && /tmp/smoke/bin/python -c "import docc.pytorch; print('docc-pytorch imported successfully')"
+            pytorch/dist/*.whl compiler-wheels/docc_qant-*.whl
+          cd /tmp && /tmp/smoke/bin/python -c "import docc.pytorch, docc.qant; print(docc.qant.toolkit_version())"
 
       - uses: actions/upload-artifact@v4
         with:

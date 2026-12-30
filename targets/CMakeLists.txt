@@ -13,3 +13,8 @@ option(DOCC_BUILD_TARGET_TENSTORRENT "Build Tenstorrent backend" ON)
 if(DOCC_BUILD_TARGET_TENSTORRENT)
     add_subdirectory(tenstorrent)
 endif()
+
+option(DOCC_BUILD_TARGET_QANT "Build Q.ANT backend" OFF)
+if(DOCC_BUILD_TARGET_QANT)
+    add_subdirectory(qant)
+endif()

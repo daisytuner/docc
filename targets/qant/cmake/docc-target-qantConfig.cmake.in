@@ -1,0 +1,10 @@
+@PACKAGE_INIT@
+
+include(CMakeFindDependencyMacro)
+
+find_dependency(sdfgopt CONFIG REQUIRED)
+find_dependency(docc-c-compile CONFIG REQUIRED)
+
+include("${CMAKE_CURRENT_LIST_DIR}/docc-target-qantTargets.cmake")
+
+check_required_components(docc-target-qant)
