@@ -48,6 +48,7 @@ set(SOURCE_FILES
     src/loops/transformations/loop_shift.cpp
     src/loops/transformations/loop_skewing.cpp
     src/loops/transformations/loop_split.cpp
+    src/loops/transformations/map_pieces.cpp
     src/loops/transformations/loop_tiling.cpp
     src/loops/transformations/loop_unroll.cpp
     src/loops/transformations/loop_unit_stride.cpp
