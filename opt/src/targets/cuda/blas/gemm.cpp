@@ -176,11 +176,12 @@ void generate_kernel_gemm(
         second_dim = gemm_node.m();
         first_mat = "B";
         second_mat = "A";
-        ldc = gemm_node.n();
+        // The column-major view of a row-major matrix is its transpose, with the same leading dimension.
+        ldc = gemm_node.ldc();
         trans_first = gemm_node.trans_b();
         trans_second = gemm_node.trans_a();
-        ld_first = (trans_first == sdfg::math::blas::BLAS_Transpose::No) ? gemm_node.n() : gemm_node.k();
-        ld_second = (trans_second == sdfg::math::blas::BLAS_Transpose::No) ? gemm_node.k() : gemm_node.m();
+        ld_first = gemm_node.ldb();
+        ld_second = gemm_node.lda();
     }
 
     std::string trans_first_str = (trans_first == sdfg::math::blas::BLAS_Transpose::No) ? "CUBLAS_OP_N" : "CUBLAS_OP_T";

@@ -2,11 +2,14 @@
 
 #include "sdfg/analysis/analysis.h"
 #include "sdfg/builder/structured_sdfg_builder.h"
+#include "sdfg/codegen/language_extensions/c_language_extension.h"
 #include "sdfg/data_flow/library_nodes/math/blas/batched_gemm_node.h"
 #include "sdfg/data_flow/library_nodes/math/blas/dot_node.h"
 #include "sdfg/data_flow/library_nodes/math/blas/gemm_node.h"
 #include "sdfg/passes/expansion/library_node_expansion_pass.h"
+#include "sdfg/targets/cuda/blas/gemm.h"
 #include "sdfg/targets/cuda/cuda.h"
+#include "sdfg/types/pointer.h"
 
 using namespace sdfg;
 
@@ -506,4 +509,45 @@ TEST(CuBlasTest, BatchedGemmNodeWithoutDataTransfers) {
     auto block_flush = dyn_cast<structured_control_flow::Block*>(&map_j->root().at(2));
     EXPECT_NE(block_flush, nullptr);
     EXPECT_EQ(block_flush->dataflow().nodes().size(), 10);
+}
+
+TEST(CuBlasTest, RowMajorGemmKeepsTheLeadingDimensions) {
+    // C (4 x 6, rows 10 apart) = A (4 x 8, rows 16 apart) B^T (B: 6 x 8, rows 12 apart), as views on larger matrices.
+    builder::StructuredSDFGBuilder builder("strided_gemm", FunctionType_CPU);
+    types::Scalar desc(types::PrimitiveType::Float);
+    types::Pointer pointer(desc);
+    for (auto name : {"A", "B", "C"}) {
+        builder.add_container(name, pointer, true);
+    }
+    auto& block = builder.add_block(builder.subject().root());
+    auto& gemm = static_cast<math::blas::GEMMNode&>(builder.add_library_node<math::blas::GEMMNode>(
+        block,
+        DebugInfo(),
+        cuda::ImplementationType_CUDAWithoutTransfers,
+        math::blas::BLAS_Precision::s,
+        math::blas::BLAS_Layout::RowMajor,
+        math::blas::BLAS_Transpose::No,
+        math::blas::BLAS_Transpose::Trans,
+        symbolic::integer(4),
+        symbolic::integer(6),
+        symbolic::integer(8),
+        symbolic::integer(16),
+        symbolic::integer(12),
+        symbolic::integer(10)
+    ));
+    builder.add_computational_memlet(block, builder.add_access(block, "A"), gemm, "__A", {}, pointer);
+    builder.add_computational_memlet(block, builder.add_access(block, "B"), gemm, "__B", {}, pointer);
+    builder.add_computational_memlet(block, builder.add_access(block, "C"), gemm, "__C", {}, pointer);
+    builder.add_computational_memlet(block, builder.add_constant(block, "1.0", desc), gemm, "__alpha", {}, desc);
+    builder.add_computational_memlet(block, builder.add_constant(block, "0.0", desc), gemm, "__beta", {}, desc);
+
+    codegen::CLanguageExtension language_extension(builder.subject());
+    codegen::PrettyPrinter stream;
+    cuda::blas::generate_kernel_gemm(stream, language_extension, gemm);
+    // Column-major cuBLAS computes C^T = B A^T: B leads with its 12, A with its 16, C keeps its 10.
+    EXPECT_NE(stream.str().find("cublasSgemm(handle, CUBLAS_OP_T, CUBLAS_OP_N, 6, 4, 8,"), std::string::npos)
+        << stream.str();
+    EXPECT_NE(stream.str().find(", 12, "), std::string::npos) << stream.str();
+    EXPECT_NE(stream.str().find(", 16, "), std::string::npos) << stream.str();
+    EXPECT_NE(stream.str().find(", 10);"), std::string::npos) << stream.str();
 }
