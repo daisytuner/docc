@@ -1,15 +1,19 @@
 import ctypes
+import faulthandler
 import importlib.util
 import json
 import os
 import re
 import warnings
-from typing import Any, cast
+from typing import TYPE_CHECKING, Any, Optional, cast
 from docc.sdfg import Scalar, Array, Pointer, Structure, PrimitiveType
 from docc.compiler.artifacts import is_python_module, load_artifact
 
 import numpy as np
 import ml_dtypes
+
+if TYPE_CHECKING:
+    from docc.compiler.docc_program import DoccOptions
 
 
 class DoccPerformanceWarning(UserWarning):
@@ -411,6 +415,24 @@ def _reshape_output(arr, dims, compiled_strides, shape_symbol_values):
     return arr.reshape(dims)
 
 
+def _enable_crash_reporting(lib):
+    """Report crashes of native code: faulthandler prints the Python stack, and the
+    runtime library's handler the native stack with the source lines of code compiled
+    with debug info (DOCC_DEBUG=build).
+    """
+    if not faulthandler.is_enabled():
+        try:
+            faulthandler.enable(all_threads=True)
+        except (ValueError, OSError, RuntimeError):
+            pass  # stderr is not a file, e.g. in some notebooks
+    # getattr avoids Python name-mangling of the dunder-prefixed symbol.
+    install = getattr(lib, "__daisy_install_crash_handler", None)
+    if install is not None:
+        install.argtypes = []
+        install.restype = None
+        install()
+
+
 def _float32_like(array):
     """A float32 copy of ``array`` with its strides in elements, which a program specialized on them reads."""
     item = array.dtype.itemsize
@@ -438,10 +460,16 @@ class CompiledSDFG:
         output_shapes=None,
         output_strides=None,
         device_resident=False,
-        device_backend=None,
-        target=None,
         sort_output_args=True,
+        options: Optional["DoccOptions"] = None,
     ):
+        if options is None:
+            # Imported here: docc_program imports this module.
+            from docc.compiler.docc_program import DoccOptions
+
+            options = DoccOptions()
+        target = options.target
+
         self.lib_path = lib_path
         self.sdfg = sdfg
         self.shape_sources = shape_sources or []
@@ -458,6 +486,9 @@ class CompiledSDFG:
         else:
             self.lib = ctypes.CDLL(lib_path)
             self.func = getattr(self.lib, sdfg.name)
+
+        if options.debug_crash_report:
+            _enable_crash_reporting(self.lib)
 
         # Optional per-artifact stream setter, emitted only by GPU (CUDA/ROCm)
         # artifacts. When present, the device call path aims every kernel launch
@@ -489,9 +520,7 @@ class CompiledSDFG:
         # the boundary) and produces device-resident outputs. Communicated
         # explicitly via the constructor (pass return value), not via metadata.
         self.device_resident = bool(device_resident)
-        self.device_backend = device_backend or (
-            "cuda" if self.device_resident else None
-        )
+        self.device_backend = target if self.device_resident else None
         # Warn at most once per artifact when host inputs must be copied to device.
         self._warned_host_to_device = False
 

@@ -6,6 +6,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 add_library(daisy_rtl SHARED
     src/capture.cpp
+    src/crash_handler.cpp
     src/instrumentation.cpp
     src/tenstorrent_device_registry.cpp
 )

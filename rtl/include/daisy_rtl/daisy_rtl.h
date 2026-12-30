@@ -223,6 +223,11 @@ void __daisy_capture_3d(
     size_t element_id
 );
 
+// Report fatal signals (segmentation faults, aborts, ...) on stderr with the native stack and, for code
+// compiled with debug info, its source lines, then pass them on to the previously installed handler.
+// Calling it again puts the handler back on top of handlers installed since (e.g. Python's faulthandler).
+void __daisy_install_crash_handler(void);
+
 #ifdef __cplusplus
 }
 #endif
