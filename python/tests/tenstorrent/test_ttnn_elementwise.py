@@ -6,17 +6,18 @@ import ml_dtypes
 import numpy as np
 import pytest
 
-from docc.sdfg import StructuredSDFGBuilder
+from docc.sdfg import Pointer, StructuredSDFGBuilder, TargetOptions
 
 from _tt_utils import (
     add_arguments,
     assert_close,
+    assert_tiled_transfers,
     compile_for_tt,
     expand,
-    library_nodes,
     requires_tt,
+    scalar,
     tensor,
-    ttnn_nodes,
+    transfer_nodes,
 )
 
 erf = np.vectorize(math.erf, otypes=[np.float32])
@@ -135,7 +136,29 @@ def reference(op, *args):
 def test_is_mapped(op, dtype):
     sdfg = build(op, (64, 128), dtype)
     assert expand(sdfg) == 1
-    assert len(library_nodes(sdfg)) == 1
+    assert_tiled_transfers(sdfg, 2 if op in BINARY else 1)
+
+
+@pytest.mark.parametrize("reshaped", [False, True])
+def test_intermediate_transfer_elimination(reshaped):
+    builder = StructuredSDFGBuilder("ew_intermediate")
+    add_arguments(builder, np.float32, "A", "B", "C")
+    builder.add_container("T", Pointer(scalar(np.float32)))
+    builder.add_malloc_block("T", str(64 * 128 * 4))
+    t = tensor(np.float32, (64, 128))
+    view = tensor(np.float32, (128, 64)) if reshaped else t
+    builder.add_elementwise_op("mul", "A", t, "B", t, "T", t)
+    builder.add_elementwise_unary_op("exp", "T", view, "C", view)
+    builder.add_free_block("T")
+    sdfg = builder.move()
+    assert expand(sdfg) == 2
+    sdfg.simplify()
+    sdfg.schedule(TargetOptions("tenstorrent", "server"))
+    sdfg.validate()
+    directions = [n["transfer_direction"] for n in transfer_nodes(sdfg)]
+    # A flat host view can change shape, a tiled device tensor cannot.
+    assert directions.count(1) == (3 if reshaped else 2)
+    assert directions.count(-1) == (2 if reshaped else 1)
 
 
 @pytest.mark.parametrize("op", ["add", "exp", "relu"])
@@ -200,4 +223,5 @@ def test_two_nodes_in_one_sdfg(tmp_path):
     tmp, out = np.zeros_like(a), np.zeros_like(a)
     compiled(a, b, tmp, out)
 
+    assert_close(tmp, a * b, np.float32)
     assert_close(out, np.exp(a * b), np.float32)

@@ -20,8 +20,7 @@ const char* reduce_op(const sdfg::data_flow::LibraryNode& node);
 bool is_supported_type(sdfg::types::PrimitiveType type);
 
 /**
- * Base of the dispatchers running a library node as a TT-NN op: its tensor inputs are copied to device tensors, the
- * op runs on the device and its result is copied back into the host buffer of the node's result.
+ * TT-NN compute dispatchers operate on device handles. Transfer nodes own the host copies and handle lifetimes.
  *
  * The generated code runs on the device the Metalium kernels of the process use (daisy_get_tt_device), which it makes
  * the TT-NN default device.
@@ -33,6 +32,9 @@ public:
 protected:
     /// Emits, once per generated file, the TT-NN includes and the device and transfer helpers.
     static void require_runtime(sdfg::codegen::CodegenOutput& out);
+
+    /// Tensor lowering casts the handle to a pointer to its logical elements. Use the actual device container.
+    std::string device_handle(const sdfg::codegen::DispatchInput& input) const;
 
     /// Host type of the elements TT-NN reads and writes for elements of `type`.
     static std::string host_type(sdfg::types::PrimitiveType type);

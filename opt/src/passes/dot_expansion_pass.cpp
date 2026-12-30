@@ -26,6 +26,11 @@ bool DotExpansion::accept(structured_control_flow::Block& block) {
     for (auto lib_node : block.dataflow().library_nodes()) {
         if (lib_node->code() == math::blas::LibraryNodeType_DOT) {
             auto dot_node = static_cast<math::blas::DotNode*>(lib_node);
+            // A target dispatcher may already own the dot and its device buffers.
+            const auto& impl = std::as_const(*dot_node).implementation_type();
+            if (impl != math::blas::ImplementationType_BLAS && impl != data_flow::ImplementationType_NONE) {
+                continue;
+            }
             if (expansion::expand_single_math_node(builder_, analysis_manager_, block, *dot_node).expanded) {
                 return true;
             }

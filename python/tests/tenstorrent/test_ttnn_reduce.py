@@ -9,6 +9,7 @@ from docc.sdfg import StructuredSDFGBuilder
 from _tt_utils import (
     add_arguments,
     assert_close,
+    assert_tiled_transfers,
     compile_for_tt,
     expand,
     requires_tt,
@@ -99,7 +100,9 @@ def case_id(case):
 @pytest.mark.parametrize("dtype", [np.float32, ml_dtypes.bfloat16])
 @pytest.mark.parametrize("op", OPS)
 def test_is_mapped(op, dtype):
-    assert expand(build(op, (64, 128), [1], False, dtype)) == 1
+    sdfg = build(op, (64, 128), [1], False, dtype)
+    assert expand(sdfg) == 1
+    assert_tiled_transfers(sdfg, 1)
 
 
 @pytest.mark.parametrize("op", ["sum", "mean", "max", "min", "std"])

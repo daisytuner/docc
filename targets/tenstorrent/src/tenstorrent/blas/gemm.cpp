@@ -83,6 +83,7 @@ void kernel_main() {
     uint32_t num_output_tiles = get_arg_val<uint32_t>(10);
     uint32_t MtNt = get_arg_val<uint32_t>(11);
     uint32_t c_in_addr = get_arg_val<uint32_t>(12);
+    const uint32_t valid_k = get_arg_val<uint32_t>(13) % 32;
 
     constexpr bool src0_is_dram = get_compile_time_arg_val(0) == 1;
     constexpr bool src1_is_dram = get_compile_time_arg_val(1) == 1;
@@ -144,6 +145,23 @@ void kernel_main() {
             }
 
             noc_async_read_barrier();
+            // Resident TT-NN results can have nonzero or NaN padding. Clear both
+            // operands in L1 only, preserving the shared DRAM tensors for other users.
+            if (valid_k && kt + 1 == Kt) {
+                auto* a = reinterpret_cast<volatile uint32_t*>(get_write_ptr(cb_id_a));
+                auto* b = reinterpret_cast<volatile uint32_t*>(get_write_ptr(cb_id_b));
+                // A tile consists of four row-major 16x16 faces.
+                for (uint32_t k = valid_k; k < 32; ++k) {
+                    uint32_t col = (k / 16) * 256 + k % 16;
+                    uint32_t row = (k / 16) * 512 + (k % 16) * 16;
+                    for (uint32_t i = 0; i < 16; ++i) {
+                        a[col + i * 16] = 0;
+                        a[col + 512 + i * 16] = 0;
+                        b[row + i] = 0;
+                        b[row + 256 + i] = 0;
+                    }
+                }
+            }
             cb_push_back(cb_id_a, onetile);
             cb_push_back(cb_id_b, onetile);
 
@@ -312,126 +330,137 @@ void GEMMNodeDispatcher_Tenstorrent::dispatch(
     auto alpha_var = require_param_as_var_equivalent(stream, access_nodes[3], "alpha");
     auto beta_var = require_param_as_var_equivalent(stream, access_nodes[4], "beta");
 
-    bool beta_is_zero_static = false;
+    bool beta_is_zero_static = dflow.in_edge_for_connector(gemm_node, "__beta")->is_src_constant(0.0);
     std::string beta_is_zero_var;
-    if (auto const_node = dynamic_cast<const data_flow::ConstantNode*>(access_nodes[4])) {
-        if (const_node->data() == "0.0") { // beta is statically known 0
-            beta_is_zero_static = true;
-        }
-    }
     if (!beta_is_zero_static) {
         beta_is_zero_var = "beta_is_zero";
         stream << "bool " << beta_is_zero_var << " = " << beta_var << " == static_cast<"
                << language_extension_.declaration("", base_type) << ">(0.0);" << std::endl;
     }
 
-    types::Pointer ptr_type(base_type);
-
-    // TT requires different data layout (tilized, in 32x32 sub matrixes as to split tiles across memory banks with max.
-    // locality within each) we need to reorder data on the host, these are buffers where to store the reorganized data.
-    // We also 0-pad it to multiples of 32x32 in the same process
-    // TODO once we model data movement, we could use a global buffer of same or larger size, which is no longer used by
-    // an async/bg transfer these buffers are unused after the transfer into device memory completed.
-    auto A_elems = symbolic::mul(symbolic::symbol(M_tt_var), symbolic::symbol(K_tt_var));
-    stream << language_extension_.declaration("A_tt_tilized", ptr_type) << " = " << "new "
-           << language_extension_.declaration("", types::Array(base_type, A_elems)) << ";" << std::endl;
-    auto B_elems = symbolic::mul(symbolic::symbol(K_tt_var), symbolic::symbol(N_tt_var));
-    stream << language_extension_.declaration("B_tt_tilized", ptr_type) << " = " << "new "
-           << language_extension_.declaration("", types::Array(base_type, B_elems)) << ";" << std::endl;
-    auto C_elems = symbolic::mul(symbolic::symbol(M_tt_var), symbolic::symbol(N_tt_var));
-    stream << language_extension_.declaration("C_tt_tilized", ptr_type) << " = " << "new "
-           << language_extension_.declaration("", types::Array(base_type, C_elems)) << ";" << std::endl;
-    // shared between input and output as currently not exposed as only tempory for data conversion
-
-    emit_tilized_padded_copy_helper(language_extension_, globals_stream, library_snippet_factory);
-    emit_untilized_unpadded_copy_helper(language_extension_, globals_stream, library_snippet_factory);
-
-
     auto tile_dim = symbolic::integer(32);
     auto tile_elems = symbolic::mul(tile_dim, tile_dim);
+    bool resident = gemm_node.implementation_type() == ImplementationType_Tenstorrent_WithoutTransfers;
+    if (resident) {
+        // TT-NN tiled DRAM uses exactly the 32x32 interleaved pages consumed by these kernels.
+        stream << "auto* A_tt = &(**" << access_nodes[0]->data() << ").mesh_buffer();" << std::endl;
+        stream << "auto* B_tt = &(**" << access_nodes[1]->data() << ").mesh_buffer();" << std::endl;
+        if (!beta_is_zero_static) {
+            stream << "auto* C_in_tt = beta_is_zero ? nullptr : &(**" << access_nodes[2]->data() << ").mesh_buffer();"
+                   << std::endl;
+        }
+        stream << "auto result_tt = ::ttnn::create_device_tensor(__docc_tt::tiled_spec<float>(tt::tt_metal::Shape{"
+               << "static_cast<uint32_t>(" << language_extension_.expression(gemm_node.m()) << "), "
+               << "static_cast<uint32_t>(" << language_extension_.expression(gemm_node.n()) << ")}), tt_device);"
+               << std::endl;
+        stream << "auto* C_out_tt = &result_tt.mesh_buffer();" << std::endl;
+    } else {
+        types::Pointer ptr_type(base_type);
 
-    stream << "tilized_padded_copy<" << language_extension_.primitive_type(prim) << ">(" << access_nodes[0]->data()
-           << ", " << language_extension_.expression(gemm_node.m()) << ", "
-           << language_extension_.expression(gemm_node.k()) << ", " << language_extension_.expression(gemm_node.lda())
-           << ", " << "A_tt_tilized, " << M_tt_var << ", " << K_tt_var << ", 32, 32, 16, 16);" << std::endl;
+        // TT requires different data layout (tilized, in 32x32 sub matrixes as to split tiles across memory banks with
+        // max. locality within each) we need to reorder data on the host, these are buffers where to store the
+        // reorganized data. We also 0-pad it to multiples of 32x32 in the same process
+        // TODO once we model data movement, we could use a global buffer of same or larger size, which is no longer
+        // used by an async/bg transfer these buffers are unused after the transfer into device memory completed.
+        auto A_elems = symbolic::mul(symbolic::symbol(M_tt_var), symbolic::symbol(K_tt_var));
+        stream << language_extension_.declaration("A_tt_tilized", ptr_type) << " = " << "new "
+               << language_extension_.declaration("", types::Array(base_type, A_elems)) << ";" << std::endl;
+        auto B_elems = symbolic::mul(symbolic::symbol(K_tt_var), symbolic::symbol(N_tt_var));
+        stream << language_extension_.declaration("B_tt_tilized", ptr_type) << " = " << "new "
+               << language_extension_.declaration("", types::Array(base_type, B_elems)) << ";" << std::endl;
+        auto C_elems = symbolic::mul(symbolic::symbol(M_tt_var), symbolic::symbol(N_tt_var));
+        stream << language_extension_.declaration("C_tt_tilized", ptr_type) << " = " << "new "
+               << language_extension_.declaration("", types::Array(base_type, C_elems)) << ";" << std::endl;
+        // shared between input and output as currently not exposed as only tempory for data conversion
 
-    auto tile_size = symbolic::mul(tile_elems, prim_bytes);
+        emit_tilized_padded_copy_helper(language_extension_, globals_stream, library_snippet_factory);
+        emit_untilized_unpadded_copy_helper(language_extension_, globals_stream, library_snippet_factory);
 
-    stream << "std::shared_ptr<tt::tt_metal::distributed::MeshBuffer> " << "A_tt;" << std::endl;
-    TTDataOffloadingNodeDispatcher::dispatch_allocate(
-        stream,
-        globals_stream,
-        library_snippet_factory,
-        language_extension_,
-        "A_tt",
-        dev_handle_var,
-        symbolic::mul(A_elems, prim_bytes),
-        tile_size
-    );
-    TTDataOffloadingNodeDispatcher::dispatch_enqueue_write_full(
-        stream, globals_stream, library_snippet_factory, "A_tt_tilized", "A_tt", dev_handle_var, false
-    );
-    stream << "tilized_padded_copy<" << language_extension_.primitive_type(prim) << ">(" << access_nodes[1]->data()
-           << ", " << language_extension_.expression(gemm_node.k()) << ", "
-           << language_extension_.expression(gemm_node.n()) << ", " << language_extension_.expression(gemm_node.ldb())
-           << ", " << "B_tt_tilized, " << K_tt_var << ", " << N_tt_var << ", 32, 32, 16, 16);" << std::endl;
-    stream << "std::shared_ptr<tt::tt_metal::distributed::MeshBuffer> " << "B_tt;" << std::endl;
-    TTDataOffloadingNodeDispatcher::dispatch_allocate(
-        stream,
-        globals_stream,
-        library_snippet_factory,
-        language_extension_,
-        "B_tt",
-        dev_handle_var,
-        symbolic::mul(B_elems, prim_bytes),
-        tile_size
-    );
-    TTDataOffloadingNodeDispatcher::dispatch_enqueue_write_full(
-        stream, globals_stream, library_snippet_factory, "B_tt_tilized", "B_tt", dev_handle_var, false
-    );
 
-    stream << "std::shared_ptr<tt::tt_metal::distributed::MeshBuffer> " << "C_in_tt;" << std::endl;
-    if (!beta_is_zero_static) {
-        stream << "if (!" << beta_is_zero_var << ") {" << std::endl;
-        stream.setIndent(stream.indent() + 4);
-        // TODO combine in_C and out_C if the same to save memory. If we can pre-initialize DST from in_C, we can do
-        // this almost for free, as TT hardware always adds the matrix-mul sum to DST and HAS to zero DST first
-        // otherwise
-        stream << "tilized_padded_copy<" << language_extension_.primitive_type(prim) << ">(" << access_nodes[2]->data()
+        stream << "tilized_padded_copy<" << language_extension_.primitive_type(prim) << ">(" << access_nodes[0]->data()
                << ", " << language_extension_.expression(gemm_node.m()) << ", "
-               << language_extension_.expression(gemm_node.n()) << ", "
-               << language_extension_.expression(gemm_node.ldc()) << ", " << "C_tt_tilized, " << M_tt_var << ", "
-               << N_tt_var << ", 32, 32, 16, 16);" << std::endl;
+               << language_extension_.expression(gemm_node.k()) << ", "
+               << language_extension_.expression(gemm_node.lda()) << ", " << "A_tt_tilized, " << M_tt_var << ", "
+               << K_tt_var << ", 32, 32, 16, 16);" << std::endl;
+
+        auto tile_size = symbolic::mul(tile_elems, prim_bytes);
+
+        stream << "std::shared_ptr<tt::tt_metal::distributed::MeshBuffer> " << "A_tt;" << std::endl;
         TTDataOffloadingNodeDispatcher::dispatch_allocate(
             stream,
             globals_stream,
             library_snippet_factory,
             language_extension_,
-            "C_in_tt",
+            "A_tt",
+            dev_handle_var,
+            symbolic::mul(A_elems, prim_bytes),
+            tile_size
+        );
+        TTDataOffloadingNodeDispatcher::dispatch_enqueue_write_full(
+            stream, globals_stream, library_snippet_factory, "A_tt_tilized", "A_tt", dev_handle_var, false
+        );
+        stream << "tilized_padded_copy<" << language_extension_.primitive_type(prim) << ">(" << access_nodes[1]->data()
+               << ", " << language_extension_.expression(gemm_node.k()) << ", "
+               << language_extension_.expression(gemm_node.n()) << ", "
+               << language_extension_.expression(gemm_node.ldb()) << ", " << "B_tt_tilized, " << K_tt_var << ", "
+               << N_tt_var << ", 32, 32, 16, 16);" << std::endl;
+        stream << "std::shared_ptr<tt::tt_metal::distributed::MeshBuffer> " << "B_tt;" << std::endl;
+        TTDataOffloadingNodeDispatcher::dispatch_allocate(
+            stream,
+            globals_stream,
+            library_snippet_factory,
+            language_extension_,
+            "B_tt",
+            dev_handle_var,
+            symbolic::mul(B_elems, prim_bytes),
+            tile_size
+        );
+        TTDataOffloadingNodeDispatcher::dispatch_enqueue_write_full(
+            stream, globals_stream, library_snippet_factory, "B_tt_tilized", "B_tt", dev_handle_var, false
+        );
+
+        stream << "std::shared_ptr<tt::tt_metal::distributed::MeshBuffer> " << "C_in_tt;" << std::endl;
+        if (!beta_is_zero_static) {
+            stream << "if (!" << beta_is_zero_var << ") {" << std::endl;
+            stream.setIndent(stream.indent() + 4);
+            // TODO combine in_C and out_C if the same to save memory. If we can pre-initialize DST from in_C, we can do
+            // this almost for free, as TT hardware always adds the matrix-mul sum to DST and HAS to zero DST first
+            // otherwise
+            stream << "tilized_padded_copy<" << language_extension_.primitive_type(prim) << ">("
+                   << access_nodes[2]->data() << ", " << language_extension_.expression(gemm_node.m()) << ", "
+                   << language_extension_.expression(gemm_node.n()) << ", "
+                   << language_extension_.expression(gemm_node.ldc()) << ", " << "C_tt_tilized, " << M_tt_var << ", "
+                   << N_tt_var << ", 32, 32, 16, 16);" << std::endl;
+            TTDataOffloadingNodeDispatcher::dispatch_allocate(
+                stream,
+                globals_stream,
+                library_snippet_factory,
+                language_extension_,
+                "C_in_tt",
+                dev_handle_var,
+                symbolic::mul(C_elems, prim_bytes),
+                tile_size
+            );
+            TTDataOffloadingNodeDispatcher::dispatch_enqueue_write_full(
+                stream, globals_stream, library_snippet_factory, "C_tt_tilized", "C_in_tt", dev_handle_var, false
+            );
+
+            stream.setIndent(stream.indent() - 4);
+            stream << "}" << std::endl;
+        }
+
+        stream << "std::shared_ptr<tt::tt_metal::distributed::MeshBuffer> " << "C_out_tt;" << std::endl;
+        TTDataOffloadingNodeDispatcher::dispatch_allocate(
+            stream,
+            globals_stream,
+            library_snippet_factory,
+            language_extension_,
+            "C_out_tt",
             dev_handle_var,
             symbolic::mul(C_elems, prim_bytes),
             tile_size
         );
-        TTDataOffloadingNodeDispatcher::dispatch_enqueue_write_full(
-            stream, globals_stream, library_snippet_factory, "C_tt_tilized", "C_in_tt", dev_handle_var, false
-        );
-
-        stream.setIndent(stream.indent() - 4);
-        stream << "}" << std::endl;
     }
-
-    stream << "std::shared_ptr<tt::tt_metal::distributed::MeshBuffer> " << "C_out_tt;" << std::endl;
-    TTDataOffloadingNodeDispatcher::dispatch_allocate(
-        stream,
-        globals_stream,
-        library_snippet_factory,
-        language_extension_,
-        "C_out_tt",
-        dev_handle_var,
-        symbolic::mul(C_elems, prim_bytes),
-        tile_size
-    );
-
     auto Mt = symbolic::div(M_padded, tile_dim);
     auto Nt = symbolic::div(N_padded, tile_dim);
     auto Kt = symbolic::div(K_padded, tile_dim);
@@ -485,6 +514,7 @@ void GEMMNodeDispatcher_Tenstorrent::dispatch(
             LateArg{"tile_count"}, // tile count
             ExprArg{mt_nt_exp},
             LateArg{"c_in_addr"},
+            ExprArg{gemm_node.k()},
         }
     );
 
@@ -545,6 +575,10 @@ void GEMMNodeDispatcher_Tenstorrent::dispatch(
 
     codegen.emit_launch(false);
 
+    if (resident) {
+        stream << "*" << access_nodes[2]->data() << " = std::move(result_tt);" << std::endl;
+        return;
+    }
     TTDataOffloadingNodeDispatcher::dispatch_enqueue_read_full(
         stream, globals_stream, library_snippet_factory, "C_out_tt", "C_tt_tilized", dev_handle_var, true
     );

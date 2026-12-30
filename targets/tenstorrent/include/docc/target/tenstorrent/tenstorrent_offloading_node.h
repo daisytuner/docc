@@ -1,4 +1,5 @@
 #pragma once
+#include "docc/target/tenstorrent/ttnn/dispatcher.h"
 
 #include "sdfg/codegen/dispatchers/block_dispatcher.h"
 #include "sdfg/serializer/json_serializer.h"
@@ -35,6 +36,28 @@ public:
         int cq_no = 0
     );
 
+    enum class Layout { Flat, Tiled };
+    Layout layout = Layout::Flat;
+    symbolic::MultiExpression shape;
+    types::PrimitiveType dtype = types::PrimitiveType::UInt8;
+    symbolic::Expression row_stride = SymEngine::null;
+    symbolic::Expression beta = SymEngine::null;
+
+
+    TTDataOffloadingNode(
+        size_t id,
+        const sdfg::DebugInfo& info,
+        sdfg::graph::Vertex vertex,
+        sdfg::data_flow::DataFlowGraph& parent,
+        sdfg::offloading::DataTransferDirection direction,
+        sdfg::offloading::BufferLifecycle lifecycle,
+        sdfg::symbolic::Expression bytes,
+        sdfg::symbolic::MultiExpression shape,
+        sdfg::types::PrimitiveType dtype,
+        sdfg::symbolic::Expression row_stride = SymEngine::null,
+        sdfg::symbolic::Expression beta = SymEngine::null
+    );
+
     void validate(const Function& function) const override;
 
     virtual bool blocking() const override;
@@ -51,14 +74,18 @@ public:
 
     void replace(const symbolic::Expression old_expression, const symbolic::Expression new_expression) override;
 
-    virtual bool redundant_with(const offloading::DataOffloadingNode& other) const override;
-
-    virtual bool equal_with(const offloading::DataOffloadingNode& other) const override;
+    bool is_compatible_with(const offloading::DataOffloadingNode& other) const override;
 
     virtual bool is_same_target(const offloading::DataOffloadingNode& other) const override;
 };
 
-class TTDataOffloadingNodeDispatcher : public codegen::LibraryNodeDispatcher {
+class TTDataOffloadingNodeDispatcher : public docc::target::tenstorrent::ttnn::TTNNDispatcher {
+    void dispatch_tiled(
+        codegen::CodegenOutput& out,
+        std::vector<codegen::DispatchInput>& inputs,
+        std::vector<codegen::DispatchOutput>& outputs
+    );
+
 public:
     TTDataOffloadingNodeDispatcher(
         codegen::LanguageExtension& language_extension,

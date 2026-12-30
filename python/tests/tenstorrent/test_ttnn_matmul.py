@@ -4,15 +4,19 @@ import ml_dtypes
 import numpy as np
 import pytest
 
-from docc.sdfg import StructuredSDFGBuilder
+from docc.sdfg import Pointer, StructuredSDFGBuilder
 
 from _tt_utils import (
     add_arguments,
     assert_close,
+    assert_tiled_transfers,
     compile_for_tt,
     expand,
+    mapped_operations,
     requires_tt,
+    scalar,
     tensor,
+    transfer_nodes,
 )
 
 
@@ -75,6 +79,7 @@ def operand(rng, shape, is_transposed, dtype):
 def test_matmul_is_mapped(case, dtype):
     sdfg, _ = build_matmul(case, dtype)
     assert expand(sdfg) == 1
+    assert_tiled_transfers(sdfg, 2)
 
 
 def test_matmul_matrix_times_batched_is_not_mapped():
@@ -118,9 +123,45 @@ def test_matmul_on_device(case, dtype, tmp_path):
     assert_close(y, np.matmul(a.astype(np.float32), b.astype(np.float32)), dtype)
 
 
-def test_gemm_is_not_mapped():
+def test_gemm_uses_metalium_with_tiled_transfers():
     """BLAS GEMM stays with the target's Metalium kernels."""
     builder = StructuredSDFGBuilder("gemm_plain")
     add_arguments(builder, np.float32, "A", "B", "C")
     builder.add_gemm("A", "B", "C", "1.0", "0.0", "64", "128", "96", False, False)
-    assert expand(builder.move()) == 0
+    sdfg = builder.move()
+    assert expand(sdfg) == 0
+    assert mapped_operations(sdfg) == {("GEMM", "TENSTORRENT_WithoutTransfers"): 1}
+    assert_tiled_transfers(sdfg, 2)
+
+
+@pytest.mark.tenstorrent()
+@requires_tt
+def test_matmul_relu_stays_on_device(tmp_path):
+    builder = StructuredSDFGBuilder("matmul_relu")
+    add_arguments(builder, np.float32, "A", "B", "Y")
+    builder.add_container("T", Pointer(scalar(np.float32)))
+    builder.add_malloc_block("T", str(64 * 128 * 4))
+    out_type = tensor(np.float32, (64, 128))
+    builder.add_matmul_op(
+        "A",
+        tensor(np.float32, (64, 96)),
+        "B",
+        tensor(np.float32, (96, 128)),
+        "T",
+        out_type,
+    )
+    builder.add_relu("T", out_type, "Y", out_type)
+    builder.add_free_block("T")
+    sdfg = builder.move()
+    assert expand(sdfg) == 2
+    compiled = compile_for_tt(sdfg, tmp_path)
+    directions = [n["transfer_direction"] for n in transfer_nodes(sdfg)]
+    assert directions.count(1) == 2
+    assert directions.count(-1) == 1
+
+    rng = np.random.default_rng(0)
+    a = rng.uniform(-1, 1, (64, 96)).astype(np.float32)
+    b = rng.uniform(-1, 1, (96, 128)).astype(np.float32)
+    y = np.zeros((64, 128), dtype=np.float32)
+    compiled(a, b, y)
+    assert_close(y, np.maximum(a @ b, 0), np.float32)

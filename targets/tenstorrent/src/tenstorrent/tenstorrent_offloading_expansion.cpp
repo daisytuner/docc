@@ -43,6 +43,9 @@ void TenstorrentOffloadingExpansion::expand_blas(sdfg::math::blas::BLASNode& nod
             }
 
             auto* srcNode = dynamic_cast<data_flow::AccessNode*>(&iedge.src());
+            if (!transferred_args.empty() && transferred_args.front().name == srcNode->data()) {
+                continue;
+            }
             transferred_args.emplace_back(
                 srcNode->data(),
                 types::peel_to_innermost_element(iedge.base_type()),

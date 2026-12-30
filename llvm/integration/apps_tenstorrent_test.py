@@ -1,7 +1,5 @@
 import subprocess
 import numpy as np
-import pandas as pd
-import pytest
 
 from pathlib import Path
 from functools import partial
@@ -47,16 +45,15 @@ def evaluate_hpccg(reference_file: Path, test_file: Path, args) -> float:
     assert np.abs(test_final_residual - ref_final_residual) <= 1e-17
 
 
-@pytest.mark.skip("Dot expansion regression")
 def test_HPCCG():
     test_case = Path(__file__).parent / "tests" / "apps" / "HPCCG" / "main.cpp"
     verifier = SDFGVerification(
         verification={
-            "FOR": 22,
-            "MAP": 9,
+            "FOR": 14,
+            "MAP": 7,
             "WHILE": 6,
-            "SEQUENTIAL": 3,
-            "TTOffloading": 18,
+            "SEQUENTIAL": 16,
+            "TTOffloading": 22,
             "DOT": 1,
         },
     )

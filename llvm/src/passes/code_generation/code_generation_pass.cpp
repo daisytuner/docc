@@ -136,6 +136,7 @@ void add_schedule_type_specific_linker_args(const ScheduleType& schedule_type, s
         } else {
             throw std::runtime_error("Neither TT_METAL_INSTALL_DIR nor TT_METAL_HOME environment variable are set");
         }
+        linker_args.emplace("-l:_ttnncpp.so"); // Shared tiled tensor handles for Metalium GEMM and TT-NN
         linker_args.emplace("-ltt_metal");
         linker_args.emplace("-ltt_stl");
         linker_args.emplace("-lfmt");
