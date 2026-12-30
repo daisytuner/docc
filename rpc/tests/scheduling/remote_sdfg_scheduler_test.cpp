@@ -102,6 +102,48 @@ structured_control_flow::StructuredLoop& loop(
     );
 }
 
+/// S[o] = sum over e of A[e][o] for o < 256, e < 1024: `map o { acc = 0; reduce e: acc += A[256 e + o]; S[o] = acc }`,
+/// a reduction between its initialization and its store, the sum a scalar.
+std::unique_ptr<StructuredSDFG> column_sums() {
+    builder::StructuredSDFGBuilder builder("column_sums", FunctionType_CPU);
+    auto& root = builder.subject().root();
+    types::Scalar f32(types::PrimitiveType::Float);
+    types::Pointer desc{f32};
+    builder.add_container("A", desc, true);
+    builder.add_container("S", desc, true);
+    builder.add_container("acc", f32);
+    builder.add_container("o", types::Scalar(types::PrimitiveType::Int64));
+    builder.add_container("e", types::Scalar(types::PrimitiveType::Int64));
+    auto o = symbolic::symbol("o");
+    auto e = symbolic::symbol("e");
+    auto& columns = loop(builder, root, "o", 256);
+    auto& init = builder.add_block(columns.root());
+    auto& zero = builder.add_tasklet(init, data_flow::TaskletCode::assign, "_out", {"_in"});
+    builder.add_computational_memlet(init, builder.add_constant(init, "0.0", f32), zero, "_in", {}, f32);
+    builder.add_computational_memlet(init, zero, "_out", builder.add_access(init, "acc"), {}, f32);
+    auto& rows = builder.add_reduce(
+        columns.root(),
+        e,
+        symbolic::Lt(e, symbolic::integer(1024)),
+        symbolic::zero(),
+        symbolic::add(e, symbolic::one()),
+        {{.operation = ReductionOperation::Add, .container = "acc"}},
+        structured_control_flow::ScheduleType_Sequential::create()
+    );
+    auto& sum = builder.add_block(rows.root());
+    auto& add = builder.add_tasklet(sum, data_flow::TaskletCode::fp_add, "_out", {"_in1", "_in2"});
+    builder.add_computational_memlet(sum, builder.add_access(sum, "acc"), add, "_in1", {}, f32);
+    builder.add_computational_memlet(
+        sum, builder.add_access(sum, "A"), add, "_in2", {symbolic::add(symbolic::mul(symbolic::integer(256), e), o)}, desc
+    );
+    builder.add_computational_memlet(sum, add, "_out", builder.add_access(sum, "acc"), {}, f32);
+    auto& store = builder.add_block(columns.root());
+    auto& copy = builder.add_tasklet(store, data_flow::TaskletCode::assign, "_out", {"_in"});
+    builder.add_computational_memlet(store, builder.add_access(store, "acc"), copy, "_in", {}, f32);
+    builder.add_computational_memlet(store, copy, "_out", builder.add_access(store, "S"), {o}, desc);
+    return builder.move();
+}
+
 /// T = A @ B; C = T + D over N x N, T transient.
 std::unique_ptr<StructuredSDFG> matmul_add(int64_t n) {
     builder::StructuredSDFGBuilder builder("matmul_add", FunctionType_CPU);
@@ -599,4 +641,54 @@ TEST(RemoteSDFGSchedulerTest, SendsTheRequestAsJson) {
     auto newer = request.to_json();
     newer["version"] = scheduling::PlanningRequest::VERSION + 1;
     EXPECT_THROW(scheduling::PlanningRequest::from_json(newer), std::invalid_argument);
+}
+
+TEST(RemoteSDFGSchedulerTest, CutsAReductionBetweenItsInitializationAndStoreAsAPerfectNest) {
+    // The plan tiles the rows of the column sums, a loop in the middle of three children: realize gives the
+    // initialization and the store loops of their own, the sum an element per column, and cuts the rows.
+    auto sdfg = column_sums();
+    auto& columns = static_cast<structured_control_flow::Map&>(sdfg->root().at(0));
+    auto& rows = static_cast<structured_control_flow::Reduce&>(columns.root().at(1));
+    auto map_id = std::to_string(columns.element_id());
+    auto rows_id = std::to_string(rows.element_id());
+    auto plan = std::string(R"({"aliases":{},"bounds":[1049600],"bytes":1049600,"levels":[{"bytes":32768,"owner":"device",)") +
+                R"("processors":1,"tier":"l1"}],"placement":{},"processor":"cores","scheduler":"soap","subgraphs":[)" +
+                R"({"contractions":[],"levels":[{"bytes":1049600,"level":0,"properties":{"blocks":{")" + map_id +
+                R"(":256,")" + rows_id + R"(":1024},"loop_variables":{")" + map_id + R"(":"o",")" + rows_id +
+                R"(":"e"},"loops":{")" + map_id + R"(":256,")" + rows_id + R"(":128},"reuse":{},"variables":{}},)" +
+                R"("resident":["acc"],"splits":{"S":[1]},"tiles":{"A":[128,256],"S":[256]}}],"nodes":[)" + map_id +
+                R"(],"outputs":["S"]}],"version":1})";
+    builder::StructuredSDFGBuilder builder(sdfg);
+    analysis::AnalysisManager analysis_manager(builder.subject());
+    StagingScheduler scheduler;
+    EXPECT_TRUE(scheduler.realize(builder, analysis_manager, scheduling::SDFGSchedule::from_json(plan)));
+    EXPECT_NO_THROW(builder.subject().validate());
+
+    auto& sdfg_ = builder.subject();
+    // The sums, an element per column, staged in the tier: their copy is all that remains.
+    std::string expanded;
+    for (auto& container : sdfg_.containers()) {
+        if (container.find("acc_expanded") != std::string::npos) {
+            expanded = container;
+        }
+    }
+    ASSERT_FALSE(expanded.empty());
+    EXPECT_EQ(sdfg_.type(expanded).storage_type().value(), "STAGED_l1");
+    // The rows run in tiles of 128, a tile loop around the reduction, which sums into the element.
+    bool tiled = false;
+    std::function<void(structured_control_flow::ControlFlowNode&)> visit = [&](auto& node) {
+        if (auto* loop = dynamic_cast<structured_control_flow::StructuredLoop*>(&node)) {
+            tiled |= symbolic::eq(loop->stride(), symbolic::integer(128));
+            if (auto* reduce = dynamic_cast<structured_control_flow::Reduce*>(loop)) {
+                EXPECT_EQ(reduce->reductions().front().container, expanded);
+            }
+            visit(loop->root());
+        } else if (auto* sequence = dynamic_cast<structured_control_flow::Sequence*>(&node)) {
+            for (size_t k = 0; k < sequence->size(); ++k) {
+                visit(sequence->at(k));
+            }
+        }
+    };
+    visit(sdfg_.root());
+    EXPECT_TRUE(tiled);
 }

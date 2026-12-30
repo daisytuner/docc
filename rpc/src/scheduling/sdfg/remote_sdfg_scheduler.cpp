@@ -4,8 +4,10 @@
 #include <cstdlib>
 #include <functional>
 #include <map>
+#include <optional>
 #include <ranges>
 #include <set>
+#include <utility>
 
 #include <stdexcept>
 
@@ -21,6 +23,7 @@
 #include "sdfg/parallelization/transformations/loop_parallelization.h"
 #include "sdfg/passes/expansion/library_node_expansion_pass.h"
 #include "sdfg/reordering/transformations/loop_distribute.h"
+#include "sdfg/reordering/transformations/scalar_expansion.h"
 #include "sdfg/reordering/transformations/loop_interchange.h"
 #include "sdfg/serializer/json_serializer.h"
 #include "sdfg/structured_control_flow/for.h"
@@ -33,6 +36,7 @@
 #include "sdfg/tiles/transformations/overlapped_tiling.h"
 #include "sdfg/tiles/transformations/tile_forwarding.h"
 #include "sdfg/tiles/transformations/tile_fusion.h"
+#include "sdfg/users/users.h"
 #include "sdfg/util/utils_curl.h"
 #include "sdfg/visitor/for_each.h"
 
@@ -238,6 +242,68 @@ bool fuse(
     }
     return changed;
 }
+/**
+ * Expands every transient scalar that more than one piece of @p loop's body accesses, such as a reduction's
+ * accumulator from its initialization through the reduction to a store, into an element per iteration (see
+ * ScalarExpansion), so that LoopDistribute can split the body into the pieces. @p pieces holds the indices of the
+ * children that start a piece, the first child's implied; scalars the children of one piece hand each other stay
+ * scalars. Returns per scalar expanded the array it became; none, and @p loop unchanged, if a scalar cannot be.
+ */
+std::optional<std::vector<std::pair<std::string, std::string>>> expand_handed(
+    builder::StructuredSDFGBuilder& builder,
+    analysis::AnalysisManager& analysis_manager,
+    structured_control_flow::StructuredLoop& loop,
+    const std::set<size_t>& pieces
+) {
+    auto& sdfg = builder.subject();
+    // The transient scalars more than one piece accesses, with an access node of each.
+    std::map<std::string, std::set<size_t>> accessing;
+    std::map<std::string, const data_flow::AccessNode*> accesses;
+    auto& users = analysis_manager.get<users::Users>();
+    size_t piece = 0;
+    for (size_t i = 0; i < loop.root().size(); ++i) {
+        if (i > 0 && pieces.contains(i)) {
+            ++piece;
+        }
+        users::UsersView child(users, loop.root().at(i));
+        for (auto* use : child.uses()) {
+            auto& container = use->container();
+            if (!sdfg.is_transient(container) || !dynamic_cast<const types::Scalar*>(&sdfg.type(container))) {
+                continue;
+            }
+            accessing[container].insert(piece);
+            if (auto* access = dynamic_cast<const data_flow::AccessNode*>(use->element())) {
+                accesses.emplace(container, access);
+            }
+        }
+    }
+    std::vector<std::string> handed;
+    for (auto& [container, accessed_in] : accessing) {
+        if (accessed_in.size() > 1 && container != loop.indvar()->get_name()) {
+            if (!accesses.contains(container)) {
+                return std::nullopt;
+            }
+            handed.push_back(container);
+        }
+    }
+    for (auto& scalar : handed) {
+        reordering::transformations::ScalarExpansion expansion(loop, *accesses.at(scalar));
+        if (!expansion.can_be_applied(builder, analysis_manager)) {
+            return std::nullopt;
+        }
+    }
+    std::vector<std::pair<std::string, std::string>> expansions;
+    for (auto& scalar : handed) {
+        reordering::transformations::ScalarExpansion expansion(loop, *accesses.at(scalar));
+        if (!expansion.can_be_applied(builder, analysis_manager)) {
+            throw std::runtime_error("RemoteSDFGScheduler: expanding " + scalar + " no longer applies");
+        }
+        expansion.apply(builder, analysis_manager);
+        expansions.emplace_back(scalar, expansion.expanded_container());
+    }
+    return expansions;
+}
+
 } // namespace
 
 bool RemoteSDFGScheduler::realize(
@@ -312,6 +378,93 @@ bool RemoteSDFGScheduler::realize(
                     merged->second[cut].try_emplace(loop, edge);
                 }
             }
+        }
+    }
+    // Per array realize expands a scalar into, the scalar.
+    std::unordered_map<std::string, std::string> expanded;
+    // A step whose plan cuts a loop in one of several children of its body, such as a reduction between its
+    // initialization and its store, is cut only as a perfect nest: the child keeps the step's loop, and the children
+    // before and after it get loops of their own, steps of the same subgraph alike, once the scalars the children hand
+    // each other have an element per iteration (see expand_handed).
+    for (auto id : std::vector<size_t>(nodes)) {
+        auto* top = dynamic_cast<structured_control_flow::StructuredLoop*>(builder.find_element_by_id(id));
+        if (!top || top->root().size() < 2) {
+            continue;
+        }
+        auto& cuts = node_cuts.at(id);
+        auto cut_inside = [&](structured_control_flow::ControlFlowNode& child) {
+            bool found = false;
+            std::function<void(structured_control_flow::ControlFlowNode&)> visit = [&](auto& node) {
+                if (auto* loop = dynamic_cast<structured_control_flow::StructuredLoop*>(&node)) {
+                    for (auto& edges : cuts) {
+                        auto edge = edges.find(loop->element_id());
+                        found |= edge != edges.end() && edge->second < constant_iterations(*loop);
+                    }
+                    visit(loop->root());
+                } else if (auto* sequence = dynamic_cast<structured_control_flow::Sequence*>(&node)) {
+                    for (size_t k = 0; k < sequence->size(); ++k) {
+                        visit(sequence->at(k));
+                    }
+                }
+            };
+            visit(child);
+            return found;
+        };
+        std::optional<size_t> cut_child;
+        for (size_t k = 0; k < top->root().size(); ++k) {
+            if (cut_inside(top->root().at(k))) {
+                cut_child = cut_child ? std::optional<size_t>() : std::optional(k);
+                if (!cut_child) {
+                    break;
+                }
+            }
+        }
+        if (!cut_child) {
+            continue;
+        }
+        // The pieces LoopDistribute leaves: the children before the cut one, it, and those after it.
+        std::set<size_t> piece_starts{*cut_child, *cut_child + 1};
+        auto expansions = expand_handed(builder, analysis_manager, *top, piece_starts);
+        if (!expansions) {
+            continue;
+        }
+        for (auto& [scalar, array] : *expansions) {
+            expanded[array] = scalar;
+        }
+        analysis_manager.invalidate_all();
+        auto& parent = static_cast<structured_control_flow::Sequence&>(*top->get_parent());
+        bool prefix = *cut_child > 0;
+        bool suffix = *cut_child + 1 < top->root().size();
+        reordering::transformations::LoopDistribute distribute(*top, top->root().at(*cut_child));
+        if (!distribute.can_be_applied(builder, analysis_manager)) {
+            continue;
+        }
+        distribute.apply(builder, analysis_manager);
+        analysis_manager.invalidate_all();
+        changed = true;
+        auto at = parent.index(*top);
+        std::vector<size_t> pieces;
+        if (prefix) {
+            pieces.push_back(parent.at(at - 1).element_id());
+        }
+        if (suffix) {
+            pieces.push_back(parent.at(at + 1).element_id());
+        }
+        for (auto piece : pieces) {
+            nodes.push_back(piece);
+            node_subgraph[piece] = node_subgraph.at(id);
+            auto variables = node_variables.at(id);
+            if (auto found = variables.find(id); found != variables.end()) {
+                variables[piece] = found->second;
+            }
+            node_variables[piece] = std::move(variables);
+            auto piece_cuts = node_cuts.at(id);
+            for (auto& edges : piece_cuts) {
+                if (auto edge = edges.find(id); edge != edges.end()) {
+                    edges[piece] = edge->second;
+                }
+            }
+            node_cuts[piece] = std::move(piece_cuts);
         }
     }
     // The variables of each node: those of the loops of its nest that the plan names.
@@ -721,7 +874,7 @@ bool RemoteSDFGScheduler::realize(
         }
         parallelize(builder, *blocks, processors);
     }
-    changed |= stage(builder, analysis_manager, schedule, tags, cut_levels, banded_tiles);
+    changed |= stage(builder, analysis_manager, schedule, tags, cut_levels, banded_tiles, expanded);
     return changed;
 }
 
@@ -731,7 +884,8 @@ bool RemoteSDFGScheduler::stage(
     const SDFGSchedule& schedule,
     const std::unordered_map<size_t, std::string>& tags,
     const std::unordered_map<const Subgraph*, std::vector<size_t>>& cut_levels,
-    const std::unordered_map<size_t, BandedTiles>& banded
+    const std::unordered_map<size_t, BandedTiles>& banded,
+    const std::unordered_map<std::string, std::string>& expanded
 ) const {
     // The subgraph and cut of a block or tile loop, from its tag (see realize).
     auto tag_of = [&](structured_control_flow::ControlFlowNode& node) -> std::optional<std::pair<size_t, size_t>> {
@@ -820,6 +974,11 @@ bool RemoteSDFGScheduler::stage(
         for (auto& level : subgraph.levels) {
             if (level.level <= staging.part->level) {
                 staging.containers.insert(level.resident.begin(), level.resident.end());
+            }
+        }
+        for (auto& [array, scalar] : expanded) {
+            if (staging.containers.contains(scalar)) {
+                staging.containers.insert(array);
             }
         }
         return staging;

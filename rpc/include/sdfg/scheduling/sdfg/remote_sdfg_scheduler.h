@@ -145,14 +145,16 @@ protected:
     };
 
     /// Stages the tiles of the tile loops @p tags names in the memories the target stages (see realize); a tile of a
-    /// band in @p banded writes back only the rows it owns.
+    /// band in @p banded writes back only the rows it owns. Each array of @p expanded, which realize gave a scalar the
+    /// plan names an element per iteration (see ScalarExpansion), stays where the scalar does.
     bool stage(
         builder::StructuredSDFGBuilder& builder,
         analysis::AnalysisManager& analysis_manager,
         const SDFGSchedule& schedule,
         const std::unordered_map<size_t, std::string>& tags,
         const std::unordered_map<const Subgraph*, std::vector<size_t>>& cut_levels,
-        const std::unordered_map<size_t, BandedTiles>& banded = {}
+        const std::unordered_map<size_t, BandedTiles>& banded = {},
+        const std::unordered_map<std::string, std::string>& expanded = {}
     ) const;
 
     /// Expands the library node @p node of @p block into loops on the planning copy.
