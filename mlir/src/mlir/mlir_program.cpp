@@ -13,17 +13,16 @@
 
 #include <nlohmann/json_fwd.hpp>
 
-#include "docc/compile/codegen_build_pool.h"
-#include "docc/compile/src_file_compiler_builder.h"
-#include "docc/mlir/execution_engine.h"
 #include "mlir/IR/BuiltinOps.h"
 
+#include "docc/compile/codegen_build_pool.h"
 #include "docc/compile/src_file_compiler.h"
+#include "docc/compile/src_file_compiler_builder.h"
 #include "docc/lifting/module_to_sdfg.h"
+#include "docc/mlir/execution_engine.h"
 #include "docc/util/docc_paths.h"
 #include "sdfg/analysis/analysis.h"
 #include "sdfg/builder/structured_sdfg_builder.h"
-#include "sdfg/code_motion/code_motion.h"
 #include "sdfg/codegen/code_generators/cpp_code_generator.h"
 #include "sdfg/codegen/code_snippet_factory.h"
 #include "sdfg/codegen/instrumentation/arg_capture_plan.h"
@@ -31,33 +30,18 @@
 #include "sdfg/einsum/passes/einsum_passes.h"
 #include "sdfg/fp_math/passes/approximate_math.h"
 #include "sdfg/fp_math/passes/contraction_precision.h"
-#include "sdfg/fp_math/passes/fma_fusion.h"
-#include "sdfg/loops/passes/loop_normal_form.h"
 #include "sdfg/options.h"
-#include "sdfg/parallelization/passes/auto_parallelization.h"
-#include "sdfg/passes/dataflow/dead_data_elimination.h"
-#include "sdfg/passes/dataflow/tasklet_fusion.h"
 #include "sdfg/passes/dataflow/tensor_to_pointer_conversion.h"
 #include "sdfg/passes/dot_expansion_pass.h"
 #include "sdfg/passes/expansion/library_node_expansion_pass.h"
 #include "sdfg/passes/memory/buffer_forwarding_pass.h"
-#include "sdfg/passes/memory/scalar_replacement.h"
 #include "sdfg/passes/memory/tensor_allocation_size_inference.h"
 #include "sdfg/passes/pipeline.h"
-#include "sdfg/passes/redundant_load_elimination_pass.h"
 #include "sdfg/passes/statistics.h"
-#include "sdfg/passes/structured_control_flow/block_fusion.h"
-#include "sdfg/passes/structured_control_flow/common_assignment_elimination.h"
-#include "sdfg/passes/structured_control_flow/condition_elimination.h"
-#include "sdfg/passes/structured_control_flow/pointer_evolution.h"
-#include "sdfg/passes/structured_control_flow/while_to_for_conversion.h"
-#include "sdfg/passes/symbolic/symbol_promotion.h"
-#include "sdfg/passes/symbolic/symbol_propagation.h"
 #include "sdfg/plugins/plugins.h"
 #include "sdfg/plugins/targets.h"
-#include "sdfg/reordering/passes/loop_fusion/loop_fusion_pass.h"
-#include "sdfg/reordering/reordering.h"
 #include "sdfg/serializer/json_serializer.h"
+#include "sdfg/simplification/simplification.h"
 #include "sdfg/structured_sdfg.h"
 #include "sdfg/targets/gpu/passes/lanes_map_predication.h"
 #include "sdfg/targets/gpu/passes/reduction_shared_memory_delinearization.h"
@@ -127,118 +111,7 @@ void MLIRProgram::simplify(sdfg::StructuredSDFG& sdfg, const target::TargetOptio
     sdfg::builder::StructuredSDFGBuilder builder(sdfg);
     sdfg::analysis::AnalysisManager analysis_manager(sdfg, this->options_);
 
-    sdfg::passes::Pipeline dataflow_simplification = sdfg::passes::Pipeline::dataflow_simplification();
-    sdfg::passes::Pipeline symbolic_simplification = sdfg::passes::Pipeline::symbolic_simplification();
-    sdfg::passes::Pipeline dce = sdfg::passes::Pipeline::dead_code_elimination();
-    sdfg::passes::Pipeline memlet_combine = sdfg::passes::Pipeline::memlet_combine();
-    sdfg::passes::Pipeline ce = sdfg::passes::Pipeline::constant_elimination();
-    sdfg::passes::DeadDataElimination dde;
-    sdfg::passes::SymbolPropagation symbol_propagation_pass;
-
-    sdfg::passes::SymbolPromotion symbol_promotion_pass;
-    symbol_promotion_pass.run(builder, analysis_manager);
-
-    dataflow_simplification.run(builder, analysis_manager);
-    dde.run(builder, analysis_manager);
-    dce.run(builder, analysis_manager);
-    ce.run(builder, analysis_manager);
-
-    symbolic_simplification.run(builder, analysis_manager);
-    dde.run(builder, analysis_manager);
-    dce.run(builder, analysis_manager);
-    ce.run(builder, analysis_manager);
-
-    {
-        sdfg::passes::CommonAssignmentElimination common_assignment_elimination;
-        bool applies = false;
-        do {
-            applies = false;
-            applies |= common_assignment_elimination.run(builder, analysis_manager);
-        } while (applies);
-        dde.run(builder, analysis_manager);
-        dce.run(builder, analysis_manager);
-        ce.run(builder, analysis_manager);
-        symbolic_simplification.run(builder, analysis_manager);
-    }
-
-    sdfg::passes::WhileToForConversion for_conversion_pass;
-    for_conversion_pass.run(builder, analysis_manager);
-
-    symbol_propagation_pass.run(builder, analysis_manager);
-
-    {
-        bool applies = false;
-        sdfg::passes::ConditionEliminationPass condition_elimination_pass;
-        do {
-            applies = false;
-            applies |= condition_elimination_pass.run(builder, analysis_manager);
-        } while (applies);
-    }
-
-    sdfg::loops::LoopNormalFormPass loop_normalization_pass;
-    loop_normalization_pass.run(builder, analysis_manager);
-
-    symbol_propagation_pass.run(builder, analysis_manager);
-    dde.run(builder, analysis_manager);
-    dce.run(builder, analysis_manager);
-    ce.run(builder, analysis_manager);
-
-    memlet_combine.run(builder, analysis_manager);
-
-    sdfg::passes::ScalarReplacement scalar_replacement_pass;
-    if (scalar_replacement_pass.run(builder, analysis_manager)) {
-        symbol_promotion_pass.run(builder, analysis_manager);
-        symbol_propagation_pass.run(builder, analysis_manager);
-        dde.run(builder, analysis_manager);
-        dce.run(builder, analysis_manager);
-    }
-
-    auto code_motion = sdfg::code_motion::pipeline();
-    code_motion.run(builder, analysis_manager);
-
-    sdfg::passes::PointerEvolution pointer_evolution_pass;
-    pointer_evolution_pass.run(builder, analysis_manager);
-    loop_normalization_pass.run(builder, analysis_manager);
-
-    symbol_propagation_pass.run(builder, analysis_manager);
-    dce.run(builder, analysis_manager);
-    dde.run(builder, analysis_manager);
-    ce.run(builder, analysis_manager);
-
-    sdfg::parallelization::AutoParallelization map_conversion_pass;
-    map_conversion_pass.run(builder, analysis_manager);
-
-    code_motion.run(builder, analysis_manager);
-
-    dde.run(builder, analysis_manager);
-    dce.run(builder, analysis_manager);
-    ce.run(builder, analysis_manager);
-    dataflow_simplification.run(builder, analysis_manager);
-
-    if (target_options.use_new_fusion_in_simplify) {
-        sdfg::reordering::loop_fusion::LoopFusionPass map_fusion_by_domain_pass({.allow_init_hoist = false});
-        map_fusion_by_domain_pass.run(builder, analysis_manager);
-
-        dde.run(builder, analysis_manager);
-        dce.run(builder, analysis_manager);
-        ce.run(builder, analysis_manager);
-        sdfg::passes::Pipeline block_fusion("BlockFusion");
-        block_fusion.register_pass<sdfg::passes::BlockFusionPass>();
-        block_fusion.run(builder, analysis_manager);
-
-        sdfg::passes::RedundantLoadEliminationPass rle;
-        rle.run(builder, analysis_manager);
-        dde.run(builder, analysis_manager);
-        ce.run(builder, analysis_manager);
-        sdfg::passes::TaskletFusionPass task_fuse_pass;
-        task_fuse_pass.run(builder, analysis_manager);
-    }
-
-    auto map_fusion = sdfg::reordering::map_fusion(false, false);
-    map_fusion.run(builder, analysis_manager);
-
-    sdfg::fp_math::
-        fuse_fmas(builder, analysis_manager, target_options, docc_context_.get_target_handler(target_options.target));
+    sdfg::simplification::simplify(this->docc_context_, builder, analysis_manager, target_options);
 
     sdfg::passes::CompileStatistics::exit_stage_if_enabled();
 }

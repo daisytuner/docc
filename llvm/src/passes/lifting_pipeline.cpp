@@ -115,7 +115,7 @@ void add_lifting_passes(llvm::ModulePassManager& MPM, analysis::AnalysisManager&
     }
 
     // Lift SDFGs from functions
-    MPM.addPass(createDOCCPass(FunctionToSDFGPass(docc::plugin_registry), AM));
+    MPM.addPass(createDOCCPass(FunctionToSDFGPass(docc::docc_context(), docc::plugin_registry), AM));
 
     if (einsum) {
         MPM.addPass(createDOCCPass(EinsumPass(), AM));
