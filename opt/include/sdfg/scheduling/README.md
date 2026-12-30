@@ -58,9 +58,17 @@ It can still be captured as data — with a `transformations::Recorder` attached
 
 Every target (`docc::target::DoccTarget`) declares how it schedules an SDFG in its `scheduling`, and `sdfg::scheduling::schedule` ([target_scheduling.h](target_scheduling.h)) runs it, in this order:
 
-1. the target's `SDFGScheduler` brings the whole SDFG into the normal form its loop schedulers expect — a priori loop nest normalization ([a_priori_loop_nest_normalization.h](a_priori_loop_nest_normalization.h)) for CPU, Tenstorrent and ET targets, nothing ([passthrough_scheduler.h](passthrough_scheduler.h)) for GPU targets;
+1. the target's `SDFGScheduler` brings the whole SDFG into the normal form its loop schedulers expect — a priori loop nest normalization ([a_priori_loop_nest_normalization.h](a_priori_loop_nest_normalization.h)) for CPU, Tenstorrent and ET targets, nothing ([passthrough_scheduler.h](passthrough_scheduler.h)) for GPU targets, or a plan a planning service makes for the whole SDFG, which `RemoteSDFGScheduler` (in the rpc library, `sdfg/scheduling/sdfg/remote_sdfg_scheduler.h`) requests and realizes;
 2. the target's sched-time library node mapping;
 3. remote tuning, if requested;
 4. the target's loop schedulers, through the `LoopSchedulingPass`.
 
 The `SDFGScheduler` must be deterministic: the tuning server runs it as well.
+
+## Machine Models and Schedules
+
+A target describes the machine it schedules for as a `machine_model::MachineModel` ([machine_model/machine_model.h](machine_model/machine_model.h)): its concurrency tiers, memories and contraction units, read from a v2 machine-model file. Only what a machine *is* belongs here; how fast it is (peaks, bandwidths, overheads) is left to performance models built on top.
+
+An `SDFGSchedule` ([sdfg/sdfg_schedule.h](sdfg/sdfg_schedule.h)) plans the whole SDFG over the machine's memory hierarchy (`levels_of`): which top-level steps run together, and per level how each distributes and tiles the containers it writes. It is recorded as versioned JSON in the SDFG's metadata ([sdfg_schedule.schema.json](../../../schema/sdfg_schedule.schema.json)).
+
+`RemoteSDFGScheduler` sends a `PlanningRequest` to the planning endpoint (`plan_sdfg`, see `planning_rpc_context`): a copy of the SDFG with the library nodes the target lowers for planning expanded into loops, the machine model and the target's constraints, as JSON. The service answers with an `SDFGSchedule`, which the scheduler realizes with docc's transformations: it cuts each subgraph's loop nests into the processors' blocks and each level's tiles (`LoopTiling`, `LoopInterchange`), fuses the steps' tiles (`TileFusion`), runs the blocks as one map the target parallelizes (`MapCollapse`) and stages the tiles in the levels the target stages explicitly (`LocalStorage`, `TileForwarding`).
