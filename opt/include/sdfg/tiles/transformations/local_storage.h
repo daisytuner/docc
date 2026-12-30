@@ -88,6 +88,24 @@ private:
     bool transpose_layout_ = false; ///< Store the (no-slot) NV_Shared tile column-major (reversed tile axes)
                                     ///< global->LDS DMA, which writes lane-contiguous from a wave-uniform base.
     std::optional<types::StorageType> storage_; ///< Explicit storage type of the local buffer
+public:
+    /// A region of the tile the copy-out writes back, into a container of the same layout, instead of all of it.
+    struct WriteBack {
+        std::string target; ///< The container written back to, laid out as the staged one
+        size_t dimension; ///< The delinearized dimension the region bounds
+        symbolic::Expression low; ///< Its first index there
+        symbolic::Expression high; ///< Its end index there (exclusive)
+        symbolic::Expression extent; ///< A constant bound on high - low
+    };
+
+    /// Writes back only @p region of the tile (see WriteBack); set before apply.
+    void write_back(WriteBack region) {
+        write_back_ = std::move(region);
+    }
+
+private:
+    std::optional<WriteBack> write_back_;
+    bool restricting_ = false; ///< Whether build_tiled_copy builds the copy-out of write_back_
     std::unordered_set<const data_flow::Memlet*> group_memlets_; ///< Memlets in the selected tile group
     /// Element of the local buffer: the scalar the container's memory holds within the loop (set by prepare)
     types::PrimitiveType element_ = types::PrimitiveType::Void;
