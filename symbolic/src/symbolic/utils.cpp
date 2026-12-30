@@ -290,6 +290,38 @@ std::string expression_to_map_str(const MultiExpression& expr, const Assumptions
 
 namespace {
 
+// Adds the constraints registered on the symbols in `seen` (such as `i - j <= 0` from a branch condition coupling two
+// counters), closing over the symbols they mention.
+void add_coupled_constraints(ExpressionSet& constraints, SymbolSet& seen, const Assumptions& assums) {
+    SymbolSet done;
+    for (bool grew = true; grew;) {
+        grew = false;
+        SymbolSet pending;
+        for (auto& sym : seen) {
+            if (!done.insert(sym).second) {
+                continue;
+            }
+            auto it = assums.find(sym);
+            if (it == assums.end()) {
+                continue;
+            }
+            for (auto& c : it->second.constraints()) {
+                constraints.insert(symbolic::Le(c, symbolic::zero()));
+                for (auto& s : symbolic::atoms(c)) {
+                    if (!seen.count(s) && assums.count(s)) {
+                        pending.insert(s);
+                    }
+                }
+            }
+        }
+        if (!pending.empty()) {
+            auto more = generate_constraints(pending, assums, seen);
+            constraints.insert(more.begin(), more.end());
+            grew = true;
+        }
+    }
+}
+
 struct IntersectionSetup {
     std::vector<std::string> dimensions;
     SymbolSet dimensions_syms;
@@ -341,45 +373,50 @@ IntersectionSetup intersection_setup(
         }
     }
 
-    // Generate constraints
-    SymbolSet seen;
-    constraints_syms_1 = generate_constraints(syms, assums1, seen);
-    seen.clear();
-    constraints_syms_2 = generate_constraints(syms, assums2, seen);
+    auto varies = [&](const Symbol& sym) {
+        auto it1 = assums1.find(sym);
+        auto it2 = assums2.find(sym);
+        return (it1 != assums1.end() && !it1->second.constant()) || (it2 != assums2.end() && !it2->second.constant());
+    };
 
-    // Extend parameters with additional symbols from constraints
-    for (auto& con : constraints_syms_1) {
-        auto con_syms = symbolic::atoms(con);
-        for (auto& con_sym : con_syms) {
-            if (dimensions_syms.find(con_sym) == dimensions_syms.end()) {
-                if (parameters_syms.find(con_sym) != parameters_syms.end()) {
-                    continue;
-                }
-                // Check if this symbol is the indvar - if so, it should be a dimension, not a parameter
-                if (con_sym->get_name() == indvar->get_name()) {
-                    dimensions.push_back(con_sym->get_name());
-                    dimensions_syms.insert(con_sym);
-                } else {
-                    parameters.push_back(con_sym->get_name());
-                    parameters_syms.insert(con_sym);
-                }
-            }
-        }
+    // Generate the constraints of both accesses, over the symbols of either: a counter that only bounds one
+    // access's loop still varies for the other, which must not leave it unconstrained there.
+    SymbolSet seen_1;
+    SymbolSet seen_2;
+    SymbolSet pending = syms;
+    // The carrying counter relates the accesses even where their indices don't use it, e.g. through a branch
+    // condition that couples it to an inner counter.
+    if (!dimensions_syms.count(indvar) && (assums1.count(indvar) || assums2.count(indvar))) {
+        dimensions.push_back(indvar->get_name());
+        dimensions_syms.insert(indvar);
+        pending.insert(indvar);
     }
-    for (auto& con : constraints_syms_2) {
-        auto con_syms = symbolic::atoms(con);
-        for (auto& con_sym : con_syms) {
-            if (dimensions_syms.find(con_sym) == dimensions_syms.end()) {
-                if (parameters_syms.find(con_sym) != parameters_syms.end()) {
-                    continue;
-                }
-                // Check if this symbol is the indvar - if so, it should be a dimension, not a parameter
-                if (con_sym->get_name() == indvar->get_name()) {
-                    dimensions.push_back(con_sym->get_name());
-                    dimensions_syms.insert(con_sym);
-                } else {
-                    parameters.push_back(con_sym->get_name());
-                    parameters_syms.insert(con_sym);
+    while (!pending.empty()) {
+        auto more_1 = generate_constraints(pending, assums1, seen_1);
+        add_coupled_constraints(more_1, seen_1, assums1);
+        constraints_syms_1.insert(more_1.begin(), more_1.end());
+        auto more_2 = generate_constraints(pending, assums2, seen_2);
+        add_coupled_constraints(more_2, seen_2, assums2);
+        constraints_syms_2.insert(more_2.begin(), more_2.end());
+
+        // Extend dimensions and parameters with additional symbols from constraints
+        pending.clear();
+        for (auto* constraints : {&more_1, &more_2}) {
+            for (auto& con : *constraints) {
+                for (auto& con_sym : symbolic::atoms(con)) {
+                    if (dimensions_syms.count(con_sym) || parameters_syms.count(con_sym)) {
+                        continue;
+                    }
+                    // The indvar and counters that vary with it (such as a tile counter bounding an inner loop) are
+                    // dimensions: as parameters, both accesses would share their value.
+                    if (con_sym->get_name() == indvar->get_name() || varies(con_sym)) {
+                        dimensions.push_back(con_sym->get_name());
+                        dimensions_syms.insert(con_sym);
+                        pending.insert(con_sym);
+                    } else {
+                        parameters.push_back(con_sym->get_name());
+                        parameters_syms.insert(con_sym);
+                    }
                 }
             }
         }
@@ -1182,30 +1219,7 @@ IntersectionSetup single_setup(const MultiExpression& expr, const Assumptions& a
     SymbolSet seen;
     setup.constraints_syms_1 = generate_constraints(syms, assums, seen);
     if (coupled) {
-        // Close over the symbols the registered constraints mention.
-        SymbolSet done;
-        for (bool grew = true; grew;) {
-            grew = false;
-            SymbolSet pending;
-            for (auto& sym : seen) {
-                if (!done.insert(sym).second) {
-                    continue;
-                }
-                for (auto& c : assums.at(sym).constraints()) {
-                    setup.constraints_syms_1.insert(symbolic::Le(c, symbolic::zero()));
-                    for (auto& s : symbolic::atoms(c)) {
-                        if (!seen.count(s) && assums.count(s)) {
-                            pending.insert(s);
-                        }
-                    }
-                }
-            }
-            if (!pending.empty()) {
-                auto more = generate_constraints(pending, assums, seen);
-                setup.constraints_syms_1.insert(more.begin(), more.end());
-                grew = true;
-            }
-        }
+        add_coupled_constraints(setup.constraints_syms_1, seen, assums);
     }
     for (auto& con : setup.constraints_syms_1) {
         for (auto& s : symbolic::atoms(con)) {

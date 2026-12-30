@@ -141,7 +141,7 @@ def test_vadv(target):
         )
     elif target == "sequential":
         verifier = SDFGVerification(
-            verification={"MAP": 58, "SEQUENTIAL": 63, "FOR": 5}
+            verification={"MAP": 58, "SEQUENTIAL": 67, "FOR": 9}
         )
     elif target == "openmp":
         verifier = SDFGVerification(
