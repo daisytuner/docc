@@ -18,3 +18,8 @@ option(DOCC_BUILD_TARGET_QANT "Build Q.ANT backend" OFF)
 if(DOCC_BUILD_TARGET_QANT)
     add_subdirectory(qant)
 endif()
+
+option(DOCC_BUILD_TARGET_AXELERA "Build Axelera backend" ON)
+if(DOCC_BUILD_TARGET_AXELERA)
+    add_subdirectory(axelera)
+endif()
