@@ -215,7 +215,7 @@ data_flow::PointerAccessType BatchedGEMMNode::pointer_access_type(int input_idx)
                        const symbolic::Expression& ld,
                        bool row_major,
                        const symbolic::Expression& stride) {
-        auto matrix = GEMMNode::operand_layout(outer, inner, ld, row_major);
+        auto matrix = gemm_operand_layout(outer, inner, ld, row_major);
         return math::tensor::
             TensorLayout({batch_count_, outer, inner}, {stride, matrix.get_stride(0), matrix.get_stride(1)});
     };
