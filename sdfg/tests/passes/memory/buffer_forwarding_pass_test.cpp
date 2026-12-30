@@ -303,3 +303,18 @@ TEST(BufferForwardingPassTest, WritesElementsIntoAnOpaqueTransposedResult) {
     EXPECT_EQ(static_cast<const data_flow::AccessNode&>(write->dst()).data(), "y");
     EXPECT_EQ(write->base_type(), POINTER);
 }
+
+TEST(BufferForwardingPassTest, KeepsWritesBeyondWhatANarrowerCopyReads) {
+    // t = relu(x) writes 64 floats (256 bytes); the copy into y reads t as 64 int8s (64 bytes).
+    Program p;
+    p.allocate("t", 256);
+    p.relu("x", "t");
+    auto& block = p.builder.add_block(p.root());
+    auto layout = row_major({64});
+    auto& copy = p.builder.add_library_node<math::tensor::TensorCopyNode>(block, DebugInfo(), layout, layout);
+    types::Tensor bytes(types::Scalar(PrimitiveType::Int8), layout);
+    p.builder.add_computational_memlet(block, p.builder.add_access(block, "t"), copy, "X", {}, bytes);
+    p.builder.add_computational_memlet(block, p.builder.add_access(block, "y"), copy, "Y", {}, bytes);
+    p.free("t");
+    EXPECT_FALSE(p.forward());
+}

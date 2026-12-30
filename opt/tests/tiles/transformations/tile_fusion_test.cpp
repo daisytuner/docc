@@ -1150,7 +1150,9 @@ namespace {
 std::pair<structured_control_flow::Map*, structured_control_flow::Map*> producer_consumer(
     builder::StructuredSDFGBuilder& builder,
     const std::function<symbolic::Expression(const symbolic::Symbol&)>& write,
-    const std::function<symbolic::Expression(const symbolic::Symbol&)>& read
+    const std::function<symbolic::Expression(const symbolic::Symbol&)>& read,
+    types::PrimitiveType read_as = types::PrimitiveType::Double,
+    const std::string& source = "B"
 ) {
     types::Scalar sym_desc(types::PrimitiveType::Int64);
     for (auto name : {"t", "i", "u", "j"}) {
@@ -1198,10 +1200,12 @@ std::pair<structured_control_flow::Map*, structured_control_flow::Map*> producer
     auto [second, second_inner] = tiled("u", "j");
     {
         auto& block = builder.add_block(second_inner->root());
-        auto& b = builder.add_access(block, "B");
+        auto& b = builder.add_access(block, source);
         auto& c = builder.add_access(block, "C");
         auto& tasklet = builder.add_tasklet(block, data_flow::TaskletCode::assign, "_out", {"_in"});
-        builder.add_computational_memlet(block, b, tasklet, "_in", {read(symbolic::symbol("j"))}, desc);
+        builder.add_computational_memlet(
+            block, b, tasklet, "_in", {read(symbolic::symbol("j"))}, types::Pointer(types::Scalar(read_as))
+        );
         builder.add_computational_memlet(block, tasklet, "_out", c, {symbolic::symbol("j")}, desc);
     }
     return {first, second};
@@ -1229,6 +1233,46 @@ TEST(TileFusionTest, EarlierTilesProducingFuseSequentially) {
     tile_fusion.apply(builder, analysis_manager);
     ASSERT_EQ(builder.subject().root().size(), 1u);
     EXPECT_NE(dyn_cast<structured_control_flow::For*>(&builder.subject().root().at(0)), nullptr);
+}
+
+TEST(TileFusionTest, MixedWidthReadIsNotFusedInParallel) {
+    // B[i] = A[i] as doubles; C[j] = ((float*)B)[j]: float j lies in double j / 2, which another tile writes.
+    builder::StructuredSDFGBuilder builder("sdfg_test", FunctionType_CPU);
+    auto [first, second] = producer_consumer(
+        builder,
+        [](auto& i) {
+            return i;
+        },
+        [](auto& j) {
+            return j;
+        },
+        types::PrimitiveType::Float
+    );
+    analysis::AnalysisManager analysis_manager(builder.subject());
+    transformations::TileFusion tile_fusion(*first, *second);
+    if (tile_fusion.can_be_applied(builder, analysis_manager)) {
+        EXPECT_TRUE(tile_fusion.sequential());
+    }
+}
+
+TEST(TileFusionTest, MixedWidthReadsOnlyFuseInParallel) {
+    // B[i] = A[i] as doubles; C[j] = ((float*)A)[j]: A is only read, so its widths do not matter.
+    builder::StructuredSDFGBuilder builder("sdfg_test", FunctionType_CPU);
+    auto [first, second] = producer_consumer(
+        builder,
+        [](auto& i) {
+            return i;
+        },
+        [](auto& j) {
+            return j;
+        },
+        types::PrimitiveType::Float,
+        "A"
+    );
+    analysis::AnalysisManager analysis_manager(builder.subject());
+    transformations::TileFusion tile_fusion(*first, *second);
+    ASSERT_TRUE(tile_fusion.can_be_applied(builder, analysis_manager));
+    EXPECT_FALSE(tile_fusion.sequential());
 }
 
 TEST(TileFusionTest, LaterTilesProducingNeedAHalo) {

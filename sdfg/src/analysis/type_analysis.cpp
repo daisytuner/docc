@@ -47,7 +47,68 @@ std::optional<size_t> storage_bits(const types::IType& type) {
     return 8 * static_cast<size_t>(SymEngine::rcp_static_cast<const SymEngine::Integer>(size)->as_int());
 }
 
+/// Whether @p node is a container's access node (not a constant).
+bool is_container(const data_flow::DataFlowNode& node) {
+    return dynamic_cast<const data_flow::AccessNode*>(&node) != nullptr &&
+           dynamic_cast<const data_flow::ConstantNode*>(&node) == nullptr;
+}
+
 } // namespace
+
+std::optional<ElementAccess> element_access(const data_flow::Memlet& memlet, const Function& function) {
+    const data_flow::DataFlowNode* container_side = nullptr;
+    bool write = false;
+    switch (memlet.type()) {
+        case data_flow::MemletType::Computational: {
+            write = dynamic_cast<const data_flow::AccessNode*>(&memlet.src()) == nullptr;
+            container_side = write ? &memlet.dst() : &memlet.src();
+            auto& code_node = write ? memlet.src() : memlet.dst();
+            if (auto library_node = dynamic_cast<const data_flow::LibraryNode*>(&code_node)) {
+                if (library_node->is_type_agnostic()) {
+                    return std::nullopt;
+                }
+            } else if (memlet.subset().empty() && memlet.base_type().type_id() == types::TypeID::Pointer) {
+                // A tasklet using the pointer value, not the memory.
+                return std::nullopt;
+            }
+            break;
+        }
+        case data_flow::MemletType::Dereference_Src:
+        case data_flow::MemletType::Dereference_Dst: {
+            // The slot side's memory holds the pointer loaded or stored.
+            bool load = memlet.type() == data_flow::MemletType::Dereference_Src;
+            container_side = load ? &memlet.src() : &memlet.dst();
+            write = !load;
+            break;
+        }
+        default:
+            // A reference memlet only computes an address.
+            return std::nullopt;
+    }
+    if (!is_container(*container_side)) {
+        return std::nullopt;
+    }
+    auto& node = static_cast<const data_flow::AccessNode&>(*container_side);
+    // A pointer-like structure used as a whole (not as a pointer) tells nothing about its pointee.
+    if (memlet.base_type().type_id() == types::TypeID::Structure &&
+        function.kind(node.data()) == types::TypeID::Structure && refers_to_memory(function, node.data())) {
+        return std::nullopt;
+    }
+
+    auto& base_type = memlet.base_type();
+    const types::IType* accessed = &base_type;
+    if (auto pointer = dynamic_cast<const types::Pointer*>(&base_type)) {
+        if (!pointer->has_pointee_type()) {
+            return std::nullopt;
+        }
+        accessed = &pointer->pointee_type();
+    }
+    auto& leaf = types::peel_to_innermost_element(base_type);
+    if (leaf.type_id() == types::TypeID::Scalar && leaf.primitive_type() == types::PrimitiveType::Void) {
+        return std::nullopt;
+    }
+    return ElementAccess{&node, accessed, &leaf, write};
+}
 
 void TypeAnalysis::run(analysis::AnalysisManager& analysis_manager) {
     std::vector<std::string> containers;
@@ -406,81 +467,39 @@ void TypeAnalysis::build(structured_control_flow::ControlFlowNode& node) {
         declared_info_.insert({container, {TypeClass::Homogeneous, &leaf, storage_bits(leaf)}});
     }
 
-    auto is_container = [](const data_flow::DataFlowNode& node) {
-        return dynamic_cast<const data_flow::AccessNode*>(&node) != nullptr &&
-               dynamic_cast<const data_flow::ConstantNode*>(&node) == nullptr;
-    };
     visitor::for_each_block(
         node,
         [&](structured_control_flow::Block& block) {
             for (auto& memlet : block.dataflow().edges()) {
-                const data_flow::DataFlowNode* container_side = nullptr;
-                bool write = false;
-                switch (memlet.type()) {
-                    case data_flow::MemletType::Computational: {
-                        write = dynamic_cast<const data_flow::AccessNode*>(&memlet.src()) == nullptr;
-                        container_side = write ? &memlet.dst() : &memlet.src();
-                        auto& code_node = write ? memlet.src() : memlet.dst();
-                        if (auto library_node = dynamic_cast<const data_flow::LibraryNode*>(&code_node)) {
-                            if (library_node->is_type_agnostic()) {
-                                continue;
-                            }
-                        } else if (memlet.subset().empty() && memlet.base_type().type_id() == types::TypeID::Pointer) {
-                            continue;
-                        }
-                        break;
-                    }
-                    case data_flow::MemletType::Reference: {
-                        // dst = &src[subset]: an address computation, no evidence.
-                        if (!is_container(memlet.src())) {
-                            continue;
-                        }
-                        auto& src = static_cast<const data_flow::AccessNode&>(memlet.src()).data();
-                        auto& dst = static_cast<const data_flow::AccessNode&>(memlet.dst()).data();
-                        auto target = memlet.subset().empty() ? storage_.at(src) : memory_of(src);
-                        unite(pointee(storage_.at(dst)), target);
+                if (memlet.type() == data_flow::MemletType::Reference) {
+                    // dst = &src[subset]: an address computation, no evidence.
+                    if (!is_container(memlet.src())) {
                         continue;
                     }
-                    case data_flow::MemletType::Dereference_Src:
-                    case data_flow::MemletType::Dereference_Dst: {
-                        // The slot side's memory holds pointers; the other side holds one of them.
-                        bool load = memlet.type() == data_flow::MemletType::Dereference_Src;
-                        container_side = load ? &memlet.src() : &memlet.dst();
-                        write = !load;
-                        auto& value_side = load ? memlet.dst() : memlet.src();
-                        if (is_container(*container_side) && is_container(value_side)) {
-                            auto& slot = static_cast<const data_flow::AccessNode*>(container_side)->data();
-                            auto& value = static_cast<const data_flow::AccessNode&>(value_side).data();
-                            unite(pointee(storage_.at(value)), pointee(memory_of(slot)));
-                        }
-                        break;
+                    auto& src = static_cast<const data_flow::AccessNode&>(memlet.src()).data();
+                    auto& dst = static_cast<const data_flow::AccessNode&>(memlet.dst()).data();
+                    auto target = memlet.subset().empty() ? storage_.at(src) : memory_of(src);
+                    unite(pointee(storage_.at(dst)), target);
+                    continue;
+                }
+                if (memlet.type() == data_flow::MemletType::Dereference_Src ||
+                    memlet.type() == data_flow::MemletType::Dereference_Dst) {
+                    // The slot side's memory holds pointers; the other side holds one of them.
+                    bool load = memlet.type() == data_flow::MemletType::Dereference_Src;
+                    auto& slot_side = load ? memlet.src() : memlet.dst();
+                    auto& value_side = load ? memlet.dst() : memlet.src();
+                    if (is_container(slot_side) && is_container(value_side)) {
+                        auto& slot = static_cast<const data_flow::AccessNode&>(slot_side).data();
+                        auto& value = static_cast<const data_flow::AccessNode&>(value_side).data();
+                        unite(pointee(storage_.at(value)), pointee(memory_of(slot)));
                     }
-                    default:
-                        continue;
                 }
-                if (!is_container(*container_side)) {
-                    continue;
+                if (auto access = element_access(memlet, sdfg_)) {
+                    evidence.push_back(
+                        {memory_of(access->container->data()),
+                         {access->access, access->leaf, access->write, memlet.element_id(), &block}}
+                    );
                 }
-                auto& container = static_cast<const data_flow::AccessNode*>(container_side)->data();
-                // A pointer-like structure used as a whole (not as a pointer) tells nothing about its pointee.
-                if (memlet.base_type().type_id() == types::TypeID::Structure &&
-                    sdfg_.kind(container) == types::TypeID::Structure && refers_to_memory(sdfg_, container)) {
-                    continue;
-                }
-
-                auto& base_type = memlet.base_type();
-                const types::IType* accessed = &base_type;
-                if (auto pointer = dynamic_cast<const types::Pointer*>(&base_type)) {
-                    if (!pointer->has_pointee_type()) {
-                        continue;
-                    }
-                    accessed = &pointer->pointee_type();
-                }
-                auto& leaf = types::peel_to_innermost_element(base_type);
-                if (leaf.type_id() == types::TypeID::Scalar && leaf.primitive_type() == types::PrimitiveType::Void) {
-                    continue;
-                }
-                evidence.push_back({memory_of(container), {accessed, &leaf, write, memlet.element_id(), &block}});
             }
         },
         true

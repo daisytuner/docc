@@ -10,6 +10,7 @@
 #include <symengine/integer.h>
 
 #include "sdfg/analysis/assumptions_analysis.h"
+#include "sdfg/analysis/type_analysis.h"
 #include "sdfg/data_flow/access_node.h"
 #include "sdfg/data_flow/library_node.h"
 #include "sdfg/data_flow/library_nodes/math/tensor/tensor_layout.h"
@@ -23,6 +24,7 @@
 #include "sdfg/symbolic/options.h"
 #include "sdfg/symbolic/polynomials.h"
 #include "sdfg/types/tensor.h"
+#include "sdfg/types/utils.h"
 
 namespace sdfg {
 namespace memory {
@@ -1323,6 +1325,39 @@ std::vector<data_flow::Subset> indices(analysis::User& user, const LayoutAnalysi
         }
     }
     return result;
+}
+
+bool mixed_widths(const Function& function, analysis::AnalysisManager& analysis_manager, const std::string& container) {
+    const types::IType* first = nullptr;
+    for (auto* user : analysis_manager.get<analysis::Users>().uses(container)) {
+        auto* node = dynamic_cast<data_flow::AccessNode*>(user->element());
+        if (node == nullptr) {
+            continue;
+        }
+        auto& graph = node->get_parent();
+        auto check = [&](const data_flow::Memlet& memlet) {
+            auto access = analysis::element_access(memlet, function);
+            if (!access || access->container != node) {
+                return false;
+            }
+            if (first == nullptr) {
+                first = access->leaf;
+                return false;
+            }
+            return !types::width_compatible(*first, *access->leaf);
+        };
+        for (auto& memlet : graph.in_edges(*node)) {
+            if (check(memlet)) {
+                return true;
+            }
+        }
+        for (auto& memlet : graph.out_edges(*node)) {
+            if (check(memlet)) {
+                return true;
+            }
+        }
+    }
+    return false;
 }
 
 } // namespace memory

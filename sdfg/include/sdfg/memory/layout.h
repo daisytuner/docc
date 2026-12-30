@@ -248,5 +248,16 @@ public:
  */
 std::vector<data_flow::Subset> indices(analysis::User& user, const LayoutAnalysis& layouts);
 
+/**
+ * Whether the memlets on @p container access its memory as elements of different widths (types::width_compatible).
+ * Their indices count different units, so neither the subsets nor the accesses LayoutAnalysis records compare:
+ * analyses that compare them must treat such a container as accessed anywhere.
+ *
+ * Only the container's own memlets count, the accesses those analyses compare; accesses through other containers
+ * that alias it are the pointer facts' to judge. Which memlets access elements, and as what, is TypeAnalysis's rule
+ * (analysis::element_access); TypeAnalysis applies it over alias classes instead, for the memory itself.
+ */
+bool mixed_widths(const Function& function, analysis::AnalysisManager& analysis_manager, const std::string& container);
+
 } // namespace memory
 } // namespace sdfg

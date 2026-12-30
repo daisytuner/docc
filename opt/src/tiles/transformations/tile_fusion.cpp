@@ -507,11 +507,15 @@ bool TileFusion::can_be_applied(builder::StructuredSDFGBuilder& builder, analysi
         return false;
     }
     // Accesses through another name of a container's memory escape the comparison: its pointer must not escape, be
-    // overwritten or be captured in either map.
+    // overwritten or be captured in either map. Indices of memory accessed at different widths count different units,
+    // so such memory must only be read.
     std::set<std::string> containers;
     for (auto* accesses : {&first_accesses, &second_accesses}) {
         for (auto& access : *accesses) {
             containers.insert(access.container);
+            if (access.write && memory::mixed_widths(builder.subject(), analysis_manager, access.container)) {
+                return false;
+            }
         }
     }
     for (auto* loop : {&first_map_, &second_map_}) {

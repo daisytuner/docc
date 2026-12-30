@@ -3044,3 +3044,39 @@ TEST(LoopCarriedDependencyAnalysisTest, LazyResultsIndependentOfQueryOrder) {
     EXPECT_EQ(outer_first.pairs(loop_k).size(), cached_size);
 }
 } // namespace
+
+TEST(LoopCarriedDependencyAnalysisTest, MixedWidth_CarriedRaw) {
+    // for i in [1, 8): ((int32_t*)A)[i + 100] = ((uint8_t*)A)[4i + 396]. The read is byte 0 of element i + 99,
+    // which the previous iteration wrote; as element indices, the two never coincide.
+    builder::StructuredSDFGBuilder builder("sdfg_test", FunctionType_CPU);
+    auto& sdfg = builder.subject();
+    builder.add_container("A", types::Pointer(), true);
+    builder.add_container("i", types::Scalar(types::PrimitiveType::Int64));
+    auto i = symbolic::symbol("i");
+    auto& loop = builder.add_for(
+        sdfg.root(), i, symbolic::Lt(i, symbolic::integer(8)), symbolic::one(), symbolic::add(i, symbolic::one())
+    );
+    auto& block = builder.add_block(loop.root());
+    auto& tasklet = builder.add_tasklet(block, data_flow::TaskletCode::assign, "_out", {"_in"});
+    builder.add_computational_memlet(
+        block,
+        builder.add_access(block, "A"),
+        tasklet,
+        "_in",
+        {symbolic::add(symbolic::mul(symbolic::integer(4), i), symbolic::integer(396))},
+        types::Pointer(types::Scalar(types::PrimitiveType::UInt8))
+    );
+    builder.add_computational_memlet(
+        block,
+        tasklet,
+        "_out",
+        builder.add_access(block, "A"),
+        {symbolic::add(i, symbolic::integer(100))},
+        types::Pointer(types::Scalar(types::PrimitiveType::Int32))
+    );
+
+    analysis::AnalysisManager analysis_manager(sdfg);
+    auto& dependencies = analysis_manager.get<LoopCarriedDependencyAnalysis>().dependencies(loop);
+    ASSERT_TRUE(dependencies.contains("A"));
+    EXPECT_NE(dependencies.at("A").type, LoopCarriedDependency::LOOP_CARRIED_DEPENDENCY_WRITE_WRITE);
+}

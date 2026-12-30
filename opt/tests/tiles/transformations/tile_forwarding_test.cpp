@@ -246,3 +246,19 @@ TEST(TileForwardingTest, SerializationRoundTrip) {
     transformations::TileForwarding::from_json(p.builder, j).to_json(again);
     EXPECT_EQ(j, again);
 }
+
+TEST(TileForwardingTest, MixedWidthWriteOfTheTileBetweenKeepsTheCopy) {
+    // L1 = A[4:8]; ((uint8_t*)A)[20] = 0; L2 = A[4:8]: byte 20 lies in float A[5], so the tile changed.
+    Program p;
+    auto& earlier = p.copy("A", 4, "L1", tiles::CopyDirection::In);
+    types::Scalar byte(types::PrimitiveType::UInt8);
+    auto& block = p.builder.add_block(p.builder.subject().root());
+    auto& tasklet = p.builder.add_tasklet(block, data_flow::TaskletCode::assign, "_out", {"_in"});
+    p.builder.add_computational_memlet(block, p.builder.add_constant(block, "0", byte), tasklet, "_in", {}, byte);
+    p.builder.add_computational_memlet(
+        block, tasklet, "_out", p.builder.add_access(block, "A"), {at(20)}, types::Pointer(byte)
+    );
+    auto& later = p.copy("A", 4, "L2", tiles::CopyDirection::In);
+    analysis::AnalysisManager analysis_manager(p.builder.subject());
+    EXPECT_FALSE(transformations::TileForwarding(earlier, later).can_be_applied(p.builder, analysis_manager));
+}

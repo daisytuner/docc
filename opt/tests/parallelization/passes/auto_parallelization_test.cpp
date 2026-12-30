@@ -723,3 +723,39 @@ TEST(AutoParallelizationTest, RecurrenceIsNotReduction) {
     EXPECT_TRUE(dynamic_cast<const structured_control_flow::Map*>(&sdfg_res.root().at(0)) == nullptr);
     EXPECT_TRUE(dynamic_cast<const structured_control_flow::Reduce*>(&sdfg_res.root().at(0)) == nullptr);
 }
+
+TEST(AutoParallelizationTest, MixedWidthCarriedDependenceStaysSequential) {
+    // for i in [1, 8): ((int32_t*)A)[i + 100] = ((uint8_t*)A)[4i + 396]. The read is byte 0 of element i + 99,
+    // which the previous iteration wrote.
+    builder::StructuredSDFGBuilder builder("sdfg_test", FunctionType_CPU);
+    auto& root = builder.subject().root();
+    builder.add_container("A", types::Pointer(), true);
+    builder.add_container("i", types::Scalar(types::PrimitiveType::Int64));
+    auto i = symbolic::symbol("i");
+    auto& loop =
+        builder
+            .add_for(root, i, symbolic::Lt(i, symbolic::integer(8)), symbolic::one(), symbolic::add(i, symbolic::one()));
+    auto& block = builder.add_block(loop.root());
+    auto& tasklet = builder.add_tasklet(block, data_flow::TaskletCode::assign, "_out", {"_in"});
+    builder.add_computational_memlet(
+        block,
+        builder.add_access(block, "A"),
+        tasklet,
+        "_in",
+        {symbolic::add(symbolic::mul(symbolic::integer(4), i), symbolic::integer(396))},
+        types::Pointer(types::Scalar(types::PrimitiveType::UInt8))
+    );
+    builder.add_computational_memlet(
+        block,
+        tasklet,
+        "_out",
+        builder.add_access(block, "A"),
+        {symbolic::add(i, symbolic::integer(100))},
+        types::Pointer(types::Scalar(types::PrimitiveType::Int32))
+    );
+
+    analysis::AnalysisManager analysis_manager(builder.subject());
+    parallelization::AutoParallelization pass;
+    pass.run(builder, analysis_manager);
+    EXPECT_EQ(dynamic_cast<structured_control_flow::Map*>(&builder.subject().root().at(0)), nullptr);
+}

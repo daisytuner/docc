@@ -23,6 +23,9 @@ namespace memory {
  * - control-flow
  * - subsets (multi-dimensional containers)
  *
+ * The subsets of a container whose memory is accessed at different widths (memory::mixed_widths) count different
+ * units: the detailed checks take its accesses to overlap and never to cover one another.
+ *
  */
 class ReachingDefinitions : public analysis::Analysis {
     friend class analysis::AnalysisManager;
@@ -55,6 +58,12 @@ private:
     std::unordered_map<std::string, bool> scalar_containers_;
 
     bool is_scalar(const std::string& container);
+
+    // Per-run cache of memory::mixed_widths: the subsets of such a container count different units, so the detailed
+    // checks below neither separate nor cover its accesses.
+    std::unordered_map<std::string, bool> mixed_width_containers_;
+
+    bool mixed_widths(analysis::AnalysisManager& analysis_manager, const std::string& container);
 
     // When false (default), the symbolic-subset/disjointness helpers below
     // (`supersedes_restrictive`, `intersects`, `closes`, `depends`) take

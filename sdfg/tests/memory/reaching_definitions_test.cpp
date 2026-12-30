@@ -1432,3 +1432,115 @@ TEST(ReachingDefinitionsTest, For_Open_Array_Subsets_Trivial) {
     EXPECT_EQ(open_definitions.size(), 6);
     EXPECT_EQ(closed_definitions.size(), 0);
 }
+
+namespace {
+
+/// Writes `((as*)p)[index] = 0` in a new block of @p parent; the access node of p.
+data_flow::AccessNode& write_p_as(
+    builder::StructuredSDFGBuilder& builder,
+    structured_control_flow::Sequence& parent,
+    types::PrimitiveType as,
+    const symbolic::Expression& index
+) {
+    types::Scalar element(as);
+    auto& block = builder.add_block(parent);
+    auto& p = builder.add_access(block, "p");
+    auto& tasklet = builder.add_tasklet(block, data_flow::TaskletCode::assign, "_out", {"_in"});
+    builder.add_computational_memlet(block, builder.add_constant(block, "0", element), tasklet, "_in", {}, element);
+    builder.add_computational_memlet(block, tasklet, "_out", p, {index}, types::Pointer(element));
+    return p;
+}
+
+/// Reads `x = ((as*)p)[index]` in a new block of @p parent; the access node of p.
+data_flow::AccessNode& read_p_as(
+    builder::StructuredSDFGBuilder& builder,
+    structured_control_flow::Sequence& parent,
+    types::PrimitiveType as,
+    const symbolic::Expression& index
+) {
+    types::Scalar element(as);
+    auto& block = builder.add_block(parent);
+    auto& p = builder.add_access(block, "p");
+    auto& tasklet = builder.add_tasklet(block, data_flow::TaskletCode::assign, "_out", {"_in"});
+    builder.add_computational_memlet(block, p, tasklet, "_in", {index}, types::Pointer(element));
+    builder.add_computational_memlet(block, tasklet, "_out", builder.add_access(block, "x"), {}, element);
+    return p;
+}
+
+void mixed_width_containers(builder::StructuredSDFGBuilder& builder) {
+    builder.add_container("p", types::Pointer(), true);
+    builder.add_container("x", types::Scalar(types::PrimitiveType::Int32));
+}
+
+} // namespace
+
+TEST(ReachingDefinitionsTest, Detailed_MixedWidth_ReadSeesWiderWrite) {
+    // ((int32_t*)p)[1] = 0 writes bytes 4-7; x = ((uint8_t*)p)[4] reads byte 4.
+    builder::StructuredSDFGBuilder builder("sdfg_mixed_width", FunctionType_CPU);
+    mixed_width_containers(builder);
+    auto& root = builder.subject().root();
+    auto& written = write_p_as(builder, root, types::PrimitiveType::Int32, symbolic::integer(1));
+    auto& read = read_p_as(builder, root, types::PrimitiveType::UInt8, symbolic::integer(4));
+
+    analysis::AnalysisManager analysis_manager(builder.subject());
+    memory::ReachingDefinitions definitions(builder.subject());
+    definitions.set_detailed(true);
+    definitions.run(analysis_manager);
+    auto& users = analysis_manager.get<analysis::Users>();
+    auto* write_user = users.get_user("p", &written, analysis::Use::WRITE);
+    auto* read_user = users.get_user("p", &read, analysis::Use::READ);
+    ASSERT_NE(write_user, nullptr);
+    ASSERT_NE(read_user, nullptr);
+    EXPECT_TRUE(definitions.defined_by(*read_user).contains(write_user));
+}
+
+TEST(ReachingDefinitionsTest, Detailed_MixedWidth_NarrowWriteDoesNotClose) {
+    // ((int32_t*)p)[0] = 0; ((uint8_t*)p)[0] = 0; x = ((int32_t*)p)[0]: bytes 1-3 still come from the first write.
+    builder::StructuredSDFGBuilder builder("sdfg_mixed_width", FunctionType_CPU);
+    mixed_width_containers(builder);
+    auto& root = builder.subject().root();
+    auto& wide = write_p_as(builder, root, types::PrimitiveType::Int32, symbolic::zero());
+    auto& narrow = write_p_as(builder, root, types::PrimitiveType::UInt8, symbolic::zero());
+    auto& read = read_p_as(builder, root, types::PrimitiveType::Int32, symbolic::zero());
+
+    analysis::AnalysisManager analysis_manager(builder.subject());
+    memory::ReachingDefinitions definitions(builder.subject());
+    definitions.set_detailed(true);
+    definitions.run(analysis_manager);
+    auto& users = analysis_manager.get<analysis::Users>();
+    auto* wide_user = users.get_user("p", &wide, analysis::Use::WRITE);
+    auto* narrow_user = users.get_user("p", &narrow, analysis::Use::WRITE);
+    auto* read_user = users.get_user("p", &read, analysis::Use::READ);
+    ASSERT_NE(wide_user, nullptr);
+    ASSERT_NE(narrow_user, nullptr);
+    ASSERT_NE(read_user, nullptr);
+    auto reaching = definitions.defined_by(*read_user);
+    EXPECT_TRUE(reaching.contains(narrow_user));
+    EXPECT_TRUE(reaching.contains(wide_user));
+}
+
+TEST(ReachingDefinitionsTest, Detailed_MixedWidth_PartialCoverIsUpwardExposed) {
+    // for i < 8: ((uint8_t*)p)[0] = 0; x = ((int32_t*)p)[0]: bytes 1-3 come from before the body.
+    builder::StructuredSDFGBuilder builder("sdfg_mixed_width", FunctionType_CPU);
+    mixed_width_containers(builder);
+    builder.add_container("i", types::Scalar(types::PrimitiveType::Int64));
+    auto i = symbolic::symbol("i");
+    auto& loop = builder.add_for(
+        builder.subject().root(),
+        i,
+        symbolic::Lt(i, symbolic::integer(8)),
+        symbolic::zero(),
+        symbolic::add(i, symbolic::one())
+    );
+    write_p_as(builder, loop.root(), types::PrimitiveType::UInt8, symbolic::zero());
+    auto& read = read_p_as(builder, loop.root(), types::PrimitiveType::Int32, symbolic::zero());
+
+    analysis::AnalysisManager analysis_manager(builder.subject());
+    memory::ReachingDefinitions definitions(builder.subject());
+    definitions.set_detailed(true);
+    definitions.run(analysis_manager);
+    auto* read_user = analysis_manager.get<analysis::Users>().get_user("p", &read, analysis::Use::READ);
+    ASSERT_NE(read_user, nullptr);
+    ASSERT_TRUE(definitions.has_loop_boundary(loop));
+    EXPECT_TRUE(definitions.upward_exposed_reads(loop).contains(read_user));
+}

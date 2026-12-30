@@ -23,7 +23,7 @@ types::Pointer pointer() {
     return types::Pointer(types::Scalar(types::PrimitiveType::Double));
 }
 
-/// dst[c] = src[c] for c in [begin, end), as a map in @p parent counting with @p counter.
+/// dst[c] = src[c] for c in [begin, end), as a map in @p parent counting with @p counter; src is read as @p read_as.
 structured_control_flow::Map& copy(
     builder::StructuredSDFGBuilder& builder,
     structured_control_flow::Sequence& parent,
@@ -31,7 +31,8 @@ structured_control_flow::Map& copy(
     const std::string& src,
     const std::string& dst,
     const symbolic::Expression& begin,
-    const symbolic::Expression& end
+    const symbolic::Expression& end,
+    types::PrimitiveType read_as = types::PrimitiveType::Double
 ) {
     auto c = symbolic::symbol(counter);
     auto& map = builder.add_map(
@@ -44,7 +45,9 @@ structured_control_flow::Map& copy(
     );
     auto& block = builder.add_block(map.root());
     auto& tasklet = builder.add_tasklet(block, data_flow::TaskletCode::assign, "_out", {"_in"});
-    builder.add_computational_memlet(block, builder.add_access(block, src), tasklet, "_in", {c}, pointer());
+    builder.add_computational_memlet(
+        block, builder.add_access(block, src), tasklet, "_in", {c}, types::Pointer(types::Scalar(read_as))
+    );
     builder.add_computational_memlet(block, tasklet, "_out", builder.add_access(block, dst), {c}, pointer());
     return map;
 }
@@ -111,6 +114,19 @@ TEST(MoveChildTest, OverlappingPartsOfAContainerStay) {
     copy(builder, root, "i", "A", "B", symbolic::zero(), N);
     auto& second =
         copy(builder, root, "j", "B", "C", symbolic::sub(N, symbolic::one()), symbolic::mul(symbolic::integer(2), N));
+    analysis::AnalysisManager analysis_manager(builder.subject());
+    EXPECT_FALSE(MoveChild(second, 0).can_be_applied(builder, analysis_manager));
+}
+
+TEST(MoveChildTest, MixedWidthOverlapStays) {
+    // B[0:N] = A as doubles (bytes 0 to 8N); C = B[N:2N] read as bytes N to 2N: inside what the first writes.
+    builder::StructuredSDFGBuilder builder("sdfg", FunctionType_CPU);
+    containers(builder);
+    auto& root = builder.subject().root();
+    auto N = symbolic::symbol("N");
+    copy(builder, root, "i", "A", "B", symbolic::zero(), N);
+    auto& second =
+        copy(builder, root, "j", "B", "C", N, symbolic::mul(symbolic::integer(2), N), types::PrimitiveType::UInt8);
     analysis::AnalysisManager analysis_manager(builder.subject());
     EXPECT_FALSE(MoveChild(second, 0).can_be_applied(builder, analysis_manager));
 }
