@@ -44,7 +44,11 @@ BlockBuilder::BlockBuilder(
 const types::IType& BlockBuilder::base_type_of(const std::string& container) {
     auto& sdfg = builder_.subject();
     if (sdfg.kind(container) == types::TypeID::Pointer) {
-        return analysis_manager_.get<analysis::TypeAnalysis>().declaration(container);
+        auto& declared = declarations_[container];
+        if (!declared) {
+            declared = builder_.declared_type(container);
+        }
+        return *declared;
     }
     return sdfg.value_type(container);
 }
