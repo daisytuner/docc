@@ -30,3 +30,9 @@ JSON file (`SERVER`, `ENDPOINT`, `HEADERS`) that overrides either. Without a tok
 - `python/tests`: the card tests. They build every module with alto and run it on a card of the generation they
   compile for, and plan on the planning server; without either, pytest stops at the start. Run them from that folder,
   one test at a time on the card: `python -m pytest codegen ops dataflow models`.
+- `benchmarks`: docc's modules against the Voyager SDK's hand-written AxScript ops and npbench on the card (see its
+  [README](benchmarks/README.md)); `pytest benchmarks/test_npbench.py benchmarks/test_stencils.py` checks the harness
+  without a card.
+
+CI runs the C++ tests with docc's unit tests (`.github/workflows/unit_tests_linux.yml`), and the card tests, the
+harness's tests and npbench on a runner with a Metis card (`.daisy/benchmarks_axelera.yml`).

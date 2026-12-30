@@ -13,7 +13,8 @@ models.
 CMake compiles the model of every generation listed in `AXELERA_GENERATIONS` ([CMakeLists.txt](../CMakeLists.txt))
 into the target (`Arch::processor()` in
 [machine.h](../include/docc/target/axelera/machine.h)), which plans with their sizes: the cores (`device`), the
-64 lanes of a PWORD (`simd`), the L1 each core owns and the L2 the cores share, less what alto reserves (a memory's
+64 lanes of a PWORD (`simd`, `aligned`: datapaths stream whole PWORDs only, so a read at another lane offset reads
+a realigned copy), the L1 each core owns and the L2 the cores share, less what alto reserves (a memory's
 `size_bytes` is what software may use of it). Each core's
 MVM (`contraction_units`, einsum `mk,kn->mn`) multiplies int8 rows streamed from L1 with a panel of weights resident
 in its IMC, a tier dedicated to it (256 blocks of 64 × 64 on Metis), in whole PWORDs of the reduction
@@ -30,7 +31,7 @@ float type, so `fp32` is the peak of all float programs; matmuls run on the MVM 
 
 ## Metis
 
-Written by docc-axelera's `benchmark/calibrate.py` (`--arch metis`) on one card at 800 MHz, from the
+Written by [calibrate.py](../benchmarks/calibrate.py) (`--arch metis`) on one card at 800 MHz, from the
 AI cores' cycle counters (without the host or PCIe). The script needs only the Voyager SDK, not docc, so it can
 calibrate the model of another generation on its card too (see [Adding a generation](#adding-a-generation)).
 
