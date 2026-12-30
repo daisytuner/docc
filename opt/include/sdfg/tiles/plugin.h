@@ -5,6 +5,7 @@
 #include "sdfg/tiles/library_nodes/pipeline_node.h"
 #include "sdfg/tiles/library_nodes/tile_copy_node.h"
 #include "sdfg/tiles/transformations/local_storage.h"
+#include "sdfg/tiles/transformations/overlapped_tiling.h"
 #include "sdfg/tiles/transformations/software_pipelining.h"
 #include "sdfg/tiles/transformations/tile_forwarding.h"
 #include "sdfg/tiles/transformations/tile_fusion.h"
@@ -21,6 +22,7 @@ inline void register_tiles_plugin(plugins::Context& context) {
     registry.add<transformations::TileForwarding>("TileForwarding");
     registry.add<transformations::SubtileForwarding>("SubtileForwarding");
     registry.add<transformations::TileFusion>("TileFusion");
+    registry.add<transformations::OverlappedTiling>("OverlappedTiling");
     registry.add<transformations::TileVectorizer>("TileVectorizer");
     registry.add<transformations::TileStreamingCopy>("TileStreamingCopy");
     auto& libNodeSerRegistry = context.library_node_serializer_registry;

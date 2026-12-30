@@ -97,6 +97,7 @@ set(SOURCE_FILES
     src/tiles/transformations/software_pipelining.cpp
     src/tiles/transformations/tile_forwarding.cpp
     src/tiles/transformations/tile_fusion.cpp
+    src/tiles/transformations/overlapped_tiling.cpp
     src/tiles/transformations/tile_guard_normalization.cpp
     src/tiles/transformations/tile_streaming_copy.cpp
     src/tiles/transformations/tile_vectorizer.cpp
