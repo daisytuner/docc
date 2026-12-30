@@ -158,6 +158,11 @@ public:
     std::unique_ptr<DataFlowNode> clone(size_t element_id, const graph::Vertex vertex, DataFlowGraph& parent) const override;
 
     std::string toStr() const override;
+
+    /// Not described: nullptr (unknown)
+    PointerAccessType pointer_access_type(int input_idx) const override {
+        return nullptr;
+    }
 };
 
 class LoadConstNodeSerializer : public serializer::LibraryNodeSerializer {

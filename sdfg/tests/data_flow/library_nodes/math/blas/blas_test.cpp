@@ -955,6 +955,82 @@ TEST(BlasTest, GemmNode_ScalarsDecideWhichOperandsAreRead) {
     EXPECT_TRUE(c->access_write_pattern()->every_element_accessed());
 }
 
+// Dot reads both vectors at their increments, which a flat range would only bound.
+TEST(BlasTest, DotNode_StridedLayout) {
+    builder::StructuredSDFGBuilder builder("dot_layout", FunctionType_CPU);
+    auto& block = builder.add_block(builder.subject().root());
+    auto& dot = static_cast<math::blas::DotNode&>(builder.add_library_node<math::blas::DotNode>(
+        block,
+        DebugInfo(),
+        math::blas::ImplementationType_BLAS,
+        math::blas::BLAS_Precision::d,
+        symbolic::integer(10),
+        symbolic::integer(2),
+        symbolic::integer(3)
+    ));
+
+    for (auto [idx, inc] : {std::pair{0, 2}, std::pair{1, 3}}) {
+        auto meta = dot.pointer_access_type(idx);
+        ASSERT_NE(meta, nullptr);
+        EXPECT_FALSE(meta->may_contain_writes());
+        auto read = meta->access_read_pattern();
+        ASSERT_NE(dynamic_cast<const data_flow::TensorLayoutPattern*>(read.get()), nullptr);
+        EXPECT_TRUE(read->every_element_accessed());
+        EXPECT_EQ(*read->layout(), math::tensor::TensorLayout({symbolic::integer(10)}, {symbolic::integer(inc)}));
+    }
+}
+
+// BatchedGEMM operands are GEMM operands with the batch stride as the outermost dimension.
+TEST(BlasTest, BatchedGemmNode_StridedLayout) {
+    builder::StructuredSDFGBuilder builder("batched_gemm_layout", FunctionType_CPU);
+    auto& block = builder.add_block(builder.subject().root());
+    auto i = [](int v) {
+        return symbolic::integer(v);
+    };
+    // batch 3, m 4, n 6, k 8, lda 16, ldb 6, ldc 7, strides 100, 50, 30
+    auto& gemm = static_cast<math::blas::BatchedGEMMNode&>(builder.add_library_node<math::blas::BatchedGEMMNode>(
+        block,
+        DebugInfo(),
+        data_flow::ImplementationType_NONE,
+        math::blas::BLAS_Precision::s,
+        math::blas::BLAS_Layout::RowMajor,
+        math::blas::BLAS_Transpose::Trans,
+        math::blas::BLAS_Transpose::No,
+        i(3),
+        i(4),
+        i(6),
+        i(8),
+        i(16),
+        i(6),
+        i(7),
+        i(100),
+        i(50),
+        i(30)
+    ));
+
+    auto a = gemm.pointer_access_type(math::blas::BatchedGEMMNode::A_INPUT_IDX);
+    ASSERT_NE(a, nullptr);
+    auto a_read = a->access_read_pattern();
+    ASSERT_NE(dynamic_cast<const data_flow::TensorLayoutPattern*>(a_read.get()), nullptr);
+    // transposed A: m x k with unit stride along m
+    EXPECT_EQ(*a_read->layout(), math::tensor::TensorLayout({i(3), i(4), i(8)}, {i(100), i(1), i(16)}));
+
+    auto b = gemm.pointer_access_type(math::blas::BatchedGEMMNode::B_INPUT_IDX);
+    ASSERT_NE(b, nullptr);
+    EXPECT_EQ(*b->access_read_pattern()->layout(), math::tensor::TensorLayout({i(3), i(8), i(6)}, {i(50), i(6), i(1)}));
+
+    // beta is unknown: C is read and every element of it written.
+    math::tensor::TensorLayout c_layout({i(3), i(4), i(6)}, {i(30), i(7), i(1)});
+    auto c = gemm.pointer_access_type(math::blas::BatchedGEMMNode::C_INPUT_IDX);
+    ASSERT_NE(c, nullptr);
+    ASSERT_TRUE(c->may_contain_reads());
+    EXPECT_EQ(*c->access_read_pattern()->layout(), c_layout);
+    auto c_write = c->access_write_pattern();
+    ASSERT_NE(dynamic_cast<const data_flow::TensorLayoutPattern*>(c_write.get()), nullptr);
+    EXPECT_EQ(*c_write->layout(), c_layout);
+    EXPECT_TRUE(c_write->every_element_accessed());
+}
+
 } // namespace
 
 namespace {

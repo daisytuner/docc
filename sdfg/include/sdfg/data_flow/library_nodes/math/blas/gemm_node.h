@@ -13,6 +13,11 @@ namespace blas {
 
 inline data_flow::LibraryNodeCode LibraryNodeType_GEMM("GEMM");
 
+/// The elements of an @p outer x @p inner GEMM operand with leading dimension @p ld, row-major if @p row_major.
+math::tensor::TensorLayout gemm_operand_layout(
+    const symbolic::Expression& outer, const symbolic::Expression& inner, const symbolic::Expression& ld, bool row_major
+);
+
 class GEMMNode : public BLASNode {
 private:
     BLAS_Layout layout_;
@@ -93,14 +98,6 @@ public:
         symbolic::Condition beta_non_zero,
         symbolic::Condition beta_non_ident
     ) const;
-
-    static symbolic::Expression calc_matrix_access_range(
-        const symbolic::Expression& outer_dim,
-        const symbolic::Expression& inner_dim,
-        const symbolic::Expression& line_size,
-        BLAS_Transpose trans,
-        BLAS_Layout layout
-    );
 
     data_flow::PointerAccessType pointer_access_type(int input_idx) const override;
 

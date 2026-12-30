@@ -46,6 +46,11 @@ public:
 
     symbolic::SymbolSet symbols() const override;
 
+    /// Not described: nullptr (unknown)
+    data_flow::PointerAccessType pointer_access_type(int input_idx) const override {
+        return nullptr;
+    }
+
     std::unique_ptr<DataFlowNode>
     clone(size_t element_id, const graph::Vertex vertex, data_flow::DataFlowGraph& parent) const override;
 
@@ -85,6 +90,11 @@ public:
 
     symbolic::SymbolSet symbols() const override;
 
+    /// Not described: nullptr (unknown)
+    data_flow::PointerAccessType pointer_access_type(int input_idx) const override {
+        return nullptr;
+    }
+
     std::unique_ptr<DataFlowNode>
     clone(size_t element_id, const graph::Vertex vertex, data_flow::DataFlowGraph& parent) const override;
 
@@ -122,6 +132,11 @@ public:
     void validate(const Function& function) const override;
 
     symbolic::SymbolSet symbols() const override;
+
+    /// Not described: nullptr (unknown)
+    data_flow::PointerAccessType pointer_access_type(int input_idx) const override {
+        return nullptr;
+    }
 
     std::unique_ptr<DataFlowNode>
     clone(size_t element_id, const graph::Vertex vertex, data_flow::DataFlowGraph& parent) const override;

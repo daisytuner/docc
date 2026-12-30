@@ -92,6 +92,9 @@ public:
 
     virtual symbolic::Expression flop() const override;
 
+    /// Every input, including the previous result read through `__einsum_out`, is only read.
+    data_flow::PointerAccessType pointer_access_type(int input_idx) const override;
+
     virtual std::unique_ptr<data_flow::DataFlowNode>
     clone(size_t element_id, const graph::Vertex vertex, data_flow::DataFlowGraph& parent) const override;
 

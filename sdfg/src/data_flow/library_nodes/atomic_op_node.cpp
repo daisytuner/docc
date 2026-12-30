@@ -74,6 +74,20 @@ symbolic::SymbolSet AtomicScalarOpNode::symbols() const {
     return {};
 };
 
+PointerAccessType AtomicScalarOpNode::pointer_access_type(int input_idx) const {
+    auto element = bytes_of(symbolic::one(), data_type_);
+    if (input_idx == 0) {
+        // _dst: read-modify-write of the one element it points at
+        return PointerAccessMeta::create_generic(
+            ConvexAccessPattern::create(element, true), ConvexAccessPattern::create(element, true), true
+        );
+    } else if (input_idx == 1) {
+        // _src: the value combined into _dst
+        return PointerAccessMeta::create_read_only(element, true, true);
+    }
+    return LibraryNode::pointer_access_type(input_idx);
+}
+
 std::unique_ptr<DataFlowNode> AtomicScalarOpNode::
     clone(size_t element_id, const graph::Vertex vertex, DataFlowGraph& parent) const {
     return std::unique_ptr<AtomicScalarOpNode>(

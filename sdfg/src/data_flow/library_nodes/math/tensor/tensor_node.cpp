@@ -145,6 +145,34 @@ void TensorNode::validate_shape_matches(
     }
 }
 
+data_flow::PointerAccessType TensorNode::pointer_access_type(int input_idx) const {
+    return nullptr;
+}
+
+data_flow::PointerAccessType TensorNode::
+    read_input(int input_idx, const symbolic::Expression& num_elements, bool every_element_read) const {
+    if (input_idx >= 0 && input_idx < static_cast<int>(inputs_.size())) {
+        auto* edge = get_parent().in_edge_for_connector(*this, inputs_.at(input_idx));
+        if (edge && edge->base_type().type_id() == types::TypeID::Scalar) {
+            return data_flow::PointerAccessMeta::create_read_only(operand_bytes(input_idx, symbolic::one()), true, true);
+        }
+    }
+    return data_flow::PointerAccessMeta::create_read_only(operand_bytes(input_idx, num_elements), true, every_element_read);
+}
+
+data_flow::PointerAccessType TensorNode::write_input(int input_idx, const symbolic::Expression& num_elements) const {
+    return data_flow::PointerAccessMeta::create_full_write_only(operand_bytes(input_idx, num_elements), true);
+}
+
+data_flow::PointerAccessType TensorNode::
+    read_input(int input_idx, const TensorLayout& layout, bool every_element_read) const {
+    return data_flow::PointerAccessMeta::create_read_only(layout, true, every_element_read);
+}
+
+data_flow::PointerAccessType TensorNode::write_input(int input_idx, const TensorLayout& layout) const {
+    return data_flow::PointerAccessMeta::create_full_write_only(layout, true);
+}
+
 } // namespace tensor
 } // namespace math
 } // namespace sdfg

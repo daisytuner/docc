@@ -40,6 +40,9 @@ public:
     void replace(const symbolic::ExpressionMapping& replacements) override;
 
     std::unique_ptr<DataFlowNode> clone(size_t element_id, const graph::Vertex vertex, DataFlowGraph& parent) const override;
+
+    /// The callee is opaque: it may read and write anything behind a pointer argument and keep it.
+    PointerAccessType pointer_access_type(int input_idx) const override;
 };
 
 class InvokeNodeSerializer : public serializer::LibraryNodeSerializer {

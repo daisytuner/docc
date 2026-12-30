@@ -138,6 +138,12 @@ public:
      */
     virtual bool supports_integer_types() const = 0;
 
+    /**
+     * Every tensor node must describe how it accesses each pointer operand. The definition returns nullptr (invalid)
+     * and serves as the fallback for indices that are not operands.
+     */
+    data_flow::PointerAccessType pointer_access_type(int input_idx) const override = 0;
+
 protected:
     /**
      * @brief Get the appropriate tasklet code for min/max operations on integers
@@ -153,6 +159,30 @@ protected:
     void validate_shape_matches(
         const std::vector<symbolic::Expression>& required_shape, const TensorLayout& layout, const std::string& name
     ) const;
+
+    /**
+     * Input @p input_idx is only read: a single value if connected as a Scalar, else the first @p num_elements
+     * elements behind the pointer (unknown extent if null). Only for operands accessed contiguously, as a
+     * ConvexAccessPattern; operands that may be strided are described by their layout instead.
+     * @param every_element_read whether every one of those elements is read (false for gathers)
+     */
+    data_flow::PointerAccessType read_input(
+        int input_idx, const symbolic::Expression& num_elements = SymEngine::null, bool every_element_read = true
+    ) const;
+
+    /// Input @p input_idx is only written: all of the first @p num_elements contiguous elements (unknown extent if
+    /// null).
+    data_flow::PointerAccessType
+    write_input(int input_idx, const symbolic::Expression& num_elements = SymEngine::null) const;
+
+    /**
+     * Input @p input_idx is only read, at the elements of @p layout, as a TensorLayoutPattern.
+     * @param every_element_read whether every element of @p layout is read (false for gathers)
+     */
+    data_flow::PointerAccessType read_input(int input_idx, const TensorLayout& layout, bool every_element_read = true) const;
+
+    /// Input @p input_idx is only written, at every element of @p layout, as a TensorLayoutPattern.
+    data_flow::PointerAccessType write_input(int input_idx, const TensorLayout& layout) const;
 };
 
 } // namespace tensor

@@ -93,14 +93,16 @@ std::string GpuMmaFragmentStoreNode::toStr() const {
 
 data_flow::PointerAccessType GpuMmaFragmentStoreNode::pointer_access_type(int input_idx) const {
     if (input_idx == FRAG_INPUT_IDX) {
-        return data_flow::PointerAccessMeta::create_read_only(SymEngine::mul(block_size_.get_shape(fragment_type_)), true);
+        return data_flow::PointerAccessMeta::
+            create_read_only(operand_bytes(input_idx, SymEngine::mul(block_size_.get_shape(fragment_type_))), true);
     } else if (input_idx == PTR_INPUT_IDX) {
         auto t_layout = layout_.to_tensor_layout(block_size_, fragment_type_);
         data_flow::MemoryAccessPatternType pattern;
         if (t_layout) {
             pattern = data_flow::TensorLayoutPattern::create(t_layout.value(), true);
         } else {
-            pattern = data_flow::ConvexAccessPattern::create(symbolic::__nullptr__(), false);
+            // unknown extent
+            pattern = nullptr;
         }
         return data_flow::PointerAccessMeta::
             create_generic(data_flow::NoAccessPattern::instance(), std::move(pattern), true);

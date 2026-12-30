@@ -310,6 +310,16 @@ void ConcatNode::replace(const symbolic::ExpressionMapping& replacements) {
     }
 }
 
+data_flow::PointerAccessType ConcatNode::pointer_access_type(int input_idx) const {
+    // The inputs are the concatenated tensors, each copied completely, followed by the result, written completely.
+    if (input_idx >= 0 && input_idx < static_cast<int>(this->tensor_layouts_.size())) {
+        return read_input(input_idx, this->tensor_layouts_.at(input_idx));
+    } else if (input_idx == static_cast<int>(this->inputs_.size()) - 1) {
+        return write_input(input_idx, this->result_layout_);
+    }
+    return TensorNode::pointer_access_type(input_idx);
+}
+
 nlohmann::json ConcatNodeSerializer::serialize(const data_flow::LibraryNode& library_node) {
     const ConcatNode& concat_node = static_cast<const ConcatNode&>(library_node);
     nlohmann::json j;

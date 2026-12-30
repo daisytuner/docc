@@ -105,6 +105,11 @@ public:
      */
     virtual passes::LibNodeExpander::ExpandOutcome
     expand(passes::LibNodeExpander::ExpandContext& context, structured_control_flow::Block& block) = 0;
+
+    /// Unknown (nullptr) unless overridden. tensor::TensorNode makes this pure virtual again.
+    data_flow::PointerAccessType pointer_access_type(int input_idx) const override {
+        return nullptr;
+    }
 };
 
 } // namespace math

@@ -112,6 +112,7 @@ set(TEST_FILES
     targets/gpu/gpu_post_schedule_test.cpp
     targets/gpu/gpu_static_storage_test.cpp
     targets/gpu/gpu_stream_setter_link_test.cpp
+    targets/gpu/gpu_mma_pointer_access_test.cpp
     targets/gpu/gpu_tile_arrival_test.cpp
     targets/gpu/passes/gpu_control_flow_offload_pass_test.cpp
     targets/gpu/passes/gpu_embedding_expansion_test.cpp

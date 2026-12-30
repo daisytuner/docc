@@ -9,21 +9,14 @@ namespace sdfg {
 namespace math {
 namespace blas {
 
-namespace {
-
-math::tensor::TensorLayout build_operand_layout(
-    const symbolic::Expression& outer,
-    const symbolic::Expression& inner,
-    const symbolic::Expression& ld,
-    bool row_major_branch
+math::tensor::TensorLayout gemm_operand_layout(
+    const symbolic::Expression& outer, const symbolic::Expression& inner, const symbolic::Expression& ld, bool row_major
 ) {
     symbolic::MultiExpression shape = {outer, inner};
-    symbolic::MultiExpression strides = row_major_branch ? symbolic::MultiExpression{ld, symbolic::integer(1)}
-                                                         : symbolic::MultiExpression{symbolic::integer(1), ld};
+    symbolic::MultiExpression strides = row_major ? symbolic::MultiExpression{ld, symbolic::integer(1)}
+                                                  : symbolic::MultiExpression{symbolic::integer(1), ld};
     return math::tensor::TensorLayout(shape, strides, symbolic::integer(0));
 }
-
-} // namespace
 
 GEMMNode::GEMMNode(
     size_t element_id,
@@ -388,25 +381,10 @@ std::string GEMMNode::toStr() const {
            ", " + lda_->__str__() + ", " + ldb_->__str__() + ", " + ldc_->__str__() + ")";
 }
 
-symbolic::Expression GEMMNode::calc_matrix_access_range(
-    const symbolic::Expression& outer_dim,
-    const symbolic::Expression& inner_dim,
-    const symbolic::Expression& line_size,
-    BLAS_Transpose trans,
-    BLAS_Layout layout
-) {
-    if ((trans == BLAS_Transpose::No) ^ (layout == BLAS_Layout::ColMajor)) {
-        return symbolic::mul(outer_dim, line_size);
-    } else {
-        return symbolic::mul(inner_dim, line_size);
-    }
-}
-
-
 data_flow::PointerAccessType GEMMNode::pointer_access_type(int input_idx) const {
     // Whether operand X's consumed region is row-major (unit inner stride): the
     // physical contiguous axis flips with both the transpose flag and the global
-    // CBLAS layout. Mirrors calc_matrix_access_range's outer/inner span choice.
+    // CBLAS layout.
     const bool a_row_major = (trans_a_ == BLAS_Transpose::No) ^ (layout_ == BLAS_Layout::ColMajor);
     const bool b_row_major = (trans_b_ == BLAS_Transpose::No) ^ (layout_ == BLAS_Layout::ColMajor);
     const bool c_row_major = (layout_ == BLAS_Layout::RowMajor);
@@ -415,25 +393,15 @@ data_flow::PointerAccessType GEMMNode::pointer_access_type(int input_idx) const 
     auto beta = constant_input("__beta");
     const bool products_read = alpha && *alpha != 0.0;
     if (input_idx == 0) { // A: m x k
-        return data_flow::PointerAccessMeta::create_read_only(
-            calc_matrix_access_range(m_, k_, lda_, trans_a_, layout_),
-            true,
-            build_operand_layout(m_, k_, lda_, a_row_major),
-            products_read
-        );
+        return data_flow::PointerAccessMeta::
+            create_read_only(gemm_operand_layout(m_, k_, lda_, a_row_major), true, products_read);
     } else if (input_idx == 1) { // B: k x n
-        return data_flow::PointerAccessMeta::create_read_only(
-            calc_matrix_access_range(k_, n_, ldb_, trans_b_, layout_),
-            true,
-            build_operand_layout(k_, n_, ldb_, b_row_major),
-            products_read
-        );
+        return data_flow::PointerAccessMeta::
+            create_read_only(gemm_operand_layout(k_, n_, ldb_, b_row_major), true, products_read);
     } else if (input_idx == 2) {
-        auto c_layout = build_operand_layout(m_, n_, ldc_, c_row_major);
+        auto c_layout = gemm_operand_layout(m_, n_, ldc_, c_row_major);
         if (beta && *beta == 0.0) {
-            return data_flow::PointerAccessMeta::create_full_write_only(
-                calc_matrix_access_range(m_, n_, ldc_, BLAS_Transpose::No, layout_), true, std::move(c_layout)
-            );
+            return data_flow::PointerAccessMeta::create_full_write_only(std::move(c_layout), true);
         }
         return data_flow::PointerAccessMeta::create_generic(
             data_flow::TensorLayoutPattern::create(c_layout, beta.has_value()),

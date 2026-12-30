@@ -200,15 +200,21 @@ public:
     virtual symbolic::Expression flop() const;
 
     /**
-     * Describes what a pointer is used for
+     * Describes what a pointer is used for. Every library node must state this explicitly; the definition returns
+     * nullptr and serves as the fallback for subclasses.
      * @param input_idx index of input that is a pointer.
      * @return Invalid if not asked about a pointer input
      */
-    virtual PointerAccessType pointer_access_type(int input_idx) const {
-        return nullptr;
-    }
+    virtual PointerAccessType pointer_access_type(int input_idx) const = 0;
 
     PointerAccessType pointer_access_type(const Memlet& edge) const;
+
+    /**
+     * @p num_elements elements of the operand at @p input_idx, in bytes (the unit of access pattern sizes), using
+     * the element type its connected memlet points to. Null (unknown) if the input is not connected, that element
+     * type has no static size (e.g. an opaque pointer) or @p num_elements is null.
+     */
+    symbolic::Expression operand_bytes(int input_idx, const symbolic::Expression& num_elements) const;
 
     /**
      * Repoint the operand at @p input_idx to a locally staged buffer. @p packed is the

@@ -187,10 +187,11 @@ std::unique_ptr<data_flow::DataFlowNode> DotNode::
 }
 
 data_flow::PointerAccessType DotNode::pointer_access_type(int input_idx) const {
+    // Each vector is read at n elements, incx (incy) elements apart.
     if (input_idx == 0) {
-        return data_flow::PointerAccessMeta::create_read_only(symbolic::mul(n_, incx_), true);
+        return data_flow::PointerAccessMeta::create_read_only(math::tensor::TensorLayout({n_}, {incx_}), true, true);
     } else if (input_idx == 1) {
-        return data_flow::PointerAccessMeta::create_read_only(symbolic::mul(n_, incy_), true);
+        return data_flow::PointerAccessMeta::create_read_only(math::tensor::TensorLayout({n_}, {incy_}), true, true);
     } else {
         return BLASNode::pointer_access_type(input_idx);
     }

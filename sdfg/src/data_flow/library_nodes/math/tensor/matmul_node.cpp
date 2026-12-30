@@ -245,19 +245,21 @@ symbolic::SymbolSet MatMulNode::symbols() const {
 }
 
 data_flow::PointerAccessType MatMulNode::pointer_access_type(int input_idx) const {
+    // The layouts are kept as TensorLayoutPatterns (in elements), which relocalization relies on.
     if (input_idx == Y_INPUT_IDX) {
         if (!symbolic::is_false(accumulate_)) {
+            // Accumulating reads every element of Y before writing it back.
             return data_flow::PointerAccessMeta::create_generic(
                 data_flow::TensorLayoutPattern::create(layout_y_, true),
                 data_flow::TensorLayoutPattern::create(layout_y_, true),
                 true
             );
         }
-        return data_flow::PointerAccessMeta::create_full_write_only(layout_y_.total_elements(), true, layout_y_);
+        return data_flow::PointerAccessMeta::create_full_write_only(layout_y_, true);
     } else if (input_idx == A_INPUT_IDX) {
-        return data_flow::PointerAccessMeta::create_read_only(layout_a_.total_elements(), true, layout_a_);
+        return data_flow::PointerAccessMeta::create_read_only(layout_a_, true);
     } else if (input_idx == B_INPUT_IDX) {
-        return data_flow::PointerAccessMeta::create_read_only(layout_b_.total_elements(), true, layout_b_);
+        return data_flow::PointerAccessMeta::create_read_only(layout_b_, true);
     }
     return TensorNode::pointer_access_type(input_idx);
 }

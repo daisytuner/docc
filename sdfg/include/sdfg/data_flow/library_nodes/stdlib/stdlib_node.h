@@ -31,6 +31,11 @@ protected:
 
 public:
     [[nodiscard]] symbolic::Expression flop() const override;
+
+    /// Unknown (nullptr) unless overridden
+    data_flow::PointerAccessType pointer_access_type(int input_idx) const override {
+        return nullptr;
+    }
 };
 
 } // namespace sdfg::stdlib

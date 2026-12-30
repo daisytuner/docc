@@ -190,10 +190,13 @@ data_flow::PointerAccessType TileCopyNode::pointer_access_type(int input_idx) co
             return data_flow::PointerAccessMeta::
                 create_generic(data_flow::NoAccessPattern::instance(), std::move(written), /*no_capture=*/true);
         }
-        return data_flow::PointerAccessMeta::create_full_write_only(SymEngine::null, /*no_capture=*/true, layout);
+        // Without a layout the extent is unknown.
+        return layout ? data_flow::PointerAccessMeta::create_full_write_only(*layout, /*no_capture=*/true)
+                      : data_flow::PointerAccessMeta::create_full_write_only(SymEngine::null, /*no_capture=*/true);
     }
     if (input_idx == 1) { // _src
-        return data_flow::PointerAccessMeta::create_read_only(SymEngine::null, /*no_capture=*/true, layout);
+        return layout ? data_flow::PointerAccessMeta::create_read_only(*layout, /*no_capture=*/true)
+                      : data_flow::PointerAccessMeta::create_read_only(SymEngine::null, /*no_capture=*/true);
     }
     return data_flow::LibraryNode::pointer_access_type(input_idx);
 }

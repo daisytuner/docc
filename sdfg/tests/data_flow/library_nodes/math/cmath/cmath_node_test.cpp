@@ -208,12 +208,25 @@ TEST(CMathNodeTest, PointerAccessType_ReadOnlyNoCapture) {
 
     const int arity = static_cast<int>(math::cmath::cmath_function_to_arity(math::cmath::CMathFunction::fmax));
     ASSERT_EQ(arity, 2);
+    types::Scalar desc(types::PrimitiveType::Float);
+    for (int i = 1; i <= arity; i++) {
+        builder.add_container("I_" + std::to_string(i), desc);
+        auto& in_node = builder.add_access(block, "I_" + std::to_string(i));
+        builder.add_computational_memlet(block, in_node, node, "_in" + std::to_string(i), {}, desc);
+    }
     for (int i = 0; i < arity; i++) {
         auto access = node.pointer_access_type(i);
         ASSERT_NE(access, nullptr);
         EXPECT_TRUE(access->no_capture());
         EXPECT_TRUE(access->may_contain_reads());
         EXPECT_FALSE(access->may_contain_writes());
+        // Each input is a single scalar value: the 4 bytes of a float.
+        auto read = access->access_read_pattern();
+        ASSERT_NE(read, nullptr);
+        auto* convex = dynamic_cast<data_flow::ConvexAccessPattern*>(read.get());
+        ASSERT_NE(convex, nullptr);
+        EXPECT_TRUE(symbolic::eq(convex->size(), symbolic::integer(4)));
+        EXPECT_TRUE(read->every_element_accessed());
     }
     // Out-of-range indices fall back to the base (no metadata).
     EXPECT_EQ(node.pointer_access_type(arity), nullptr);

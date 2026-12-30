@@ -13,6 +13,15 @@ namespace sdfg::data_flow {
 class PointerAccessMeta;
 class MemoryAccessPattern;
 
+/**
+ * @p num_elements elements of @p element_size bytes each, in bytes: the unit of access pattern sizes.
+ * Null (unknown) if either is null.
+ */
+symbolic::Expression bytes_of(const symbolic::Expression& num_elements, const symbolic::Expression& element_size);
+
+/// @p num_elements elements of @p element_type, in bytes. Null (unknown) if @p num_elements is null.
+symbolic::Expression bytes_of(const symbolic::Expression& num_elements, types::PrimitiveType element_type);
+
 template<typename T>
 struct PtrMetaDeleter {
     bool should_delete_;
@@ -68,6 +77,14 @@ public:
     virtual void serialize_to_json(nlohmann::json& entry) = 0;
 };
 
+/**
+ * The flat range [ptr, ptr + size) of bytes behind the pointer. The size is always in bytes, whatever the element
+ * type of the operand; use bytes_of() to convert an element count.
+ *
+ * Only for operators that work on contiguous memory, such as memcpy, memset or a single element. An operator that may
+ * access its operand with strides (a tensor or BLAS operand with a layout, leading dimension or increment) must use a
+ * TensorLayoutPattern instead: a flat range would only bound such an access, losing which elements it touches.
+ */
 class ConvexAccessPattern : public MemoryAccessPattern {
 private:
     symbolic::Expression size_;
@@ -77,6 +94,7 @@ public:
     ConvexAccessPattern(symbolic::Expression size, bool not_sparse = false) : size_(size), not_sparse_(not_sparse) {
     }
 
+    /// The number of bytes in the range
     symbolic::Expression size() const {
         return size_;
     }
@@ -130,10 +148,13 @@ public:
 };
 
 /**
- * A structured access described by a full affine tensor layout (shape, strides and
- * offset in elements). Unlike ConvexAccessPattern, which only bounds a flat convex
- * span, this preserves the operand's real multi-dimensional shape so a consumer can
- * reconstruct exactly which elements are touched (e.g. a padded GEMM/MatMul operand).
+ * A structured access described by a full affine tensor layout (shape, strides and offset, in elements of the
+ * operand). Unlike ConvexAccessPattern, which only bounds a flat convex span, this preserves the operand's real
+ * multi-dimensional shape so a consumer can reconstruct exactly which elements are touched.
+ *
+ * For every operator that may access its operand with strides, e.g. a tensor operand with a layout, a GEMM operand
+ * with a leading dimension or a BLAS vector with an increment. Operators that only work on contiguous memory, such as
+ * memcpy, use a ConvexAccessPattern.
  */
 class TensorLayoutPattern : public MemoryAccessPattern {
 private:
@@ -200,8 +221,9 @@ public:
     /**
      * Describes which elements are accessed (for example a function may only access the range of [ptr, ptr+8] bytes and
      * not touch or care about what comes after) Pointer access metadata only applies to the elements that are part of
-     * the pattern. A structured operand carries its real shape/strides through a
-     * TensorLayoutPattern; a flat convex span through a ConvexAccessPattern.
+     * the pattern. A structured operand carries its real shape/strides (in elements) through a
+     * TensorLayoutPattern; a flat convex span (in bytes) through a ConvexAccessPattern. No pattern means the extent
+     * is unknown.
      */
     virtual MemoryAccessPatternType access_read_pattern() const = 0;
     virtual MemoryAccessPatternType access_write_pattern() const = 0;
@@ -215,18 +237,24 @@ public:
 
     virtual void serialize_to_json(nlohmann::json& entry) = 0;
 
-    static PointerAccessType create_read_only(
-        const symbolic::Expression& size,
-        bool no_capture,
-        std::optional<math::tensor::TensorLayout> layout = std::nullopt,
-        bool every_element_read = false
-    );
+    /**
+     * Reads (some of) the contiguous range of @p size_in_bytes bytes behind the pointer, as a ConvexAccessPattern.
+     * @param size_in_bytes null if unknown, then there is no pattern
+     * @param every_element_read whether every byte of the range is read
+     */
+    static PointerAccessType
+    create_read_only(const symbolic::Expression& size_in_bytes, bool no_capture, bool every_element_read = false);
+    /**
+     * Reads (some of) the elements of @p layout, which may be strided, as a TensorLayoutPattern.
+     * @param every_element_read whether every element of @p layout is read
+     */
+    static PointerAccessType
+    create_read_only(math::tensor::TensorLayout layout, bool no_capture, bool every_element_read = false);
     static PointerAccessType create_invalidate();
-    static PointerAccessType create_full_write_only(
-        const symbolic::Expression& size,
-        bool no_capture,
-        std::optional<math::tensor::TensorLayout> layout = std::nullopt
-    );
+    /// Overwrites the contiguous range of @p size_in_bytes bytes, as for create_read_only().
+    static PointerAccessType create_full_write_only(const symbolic::Expression& size_in_bytes, bool no_capture);
+    /// Overwrites every element of @p layout, as for create_read_only().
+    static PointerAccessType create_full_write_only(math::tensor::TensorLayout layout, bool no_capture);
     static PointerAccessType
     create_generic(MemoryAccessPatternType read_pattern, MemoryAccessPatternType write_pattern, bool no_capture);
 };

@@ -79,9 +79,9 @@ std::string GpuMmaFragmentEltwiseAddNode::toStr() const {
 data_flow::PointerAccessType GpuMmaFragmentEltwiseAddNode::pointer_access_type(int input_idx) const {
     auto frag_elems = SymEngine::mul(block_size_.get_shape(MmaFragmentType::C));
     if (input_idx == FRAG_D_INPUT_IDX) {
-        return data_flow::PointerAccessMeta::create_full_write_only(frag_elems, true);
+        return data_flow::PointerAccessMeta::create_full_write_only(operand_bytes(input_idx, frag_elems), true);
     } else if (input_idx == FRAG_C_INPUT_IDX || input_idx == FRAG_ACC_INPUT_IDX) {
-        return data_flow::PointerAccessMeta::create_read_only(frag_elems, true);
+        return data_flow::PointerAccessMeta::create_read_only(operand_bytes(input_idx, frag_elems), true);
     }
     return LibraryNode::pointer_access_type(input_idx);
 }

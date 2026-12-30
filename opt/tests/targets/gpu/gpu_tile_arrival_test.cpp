@@ -7,6 +7,7 @@
 #include "sdfg/analysis/analysis.h"
 #include "sdfg/builder/structured_sdfg_builder.h"
 #include "sdfg/codegen/code_generators/cpp_code_generator.h"
+#include "sdfg/data_flow/pointer_metadata.h"
 #include "sdfg/data_flow/tasklet.h"
 #include "sdfg/symbolic/symbolic.h"
 #include "sdfg/targets/gpu/gpu_offload_schedule_type.h"
@@ -238,6 +239,39 @@ TEST(GpuTileArrivalTest, PublicationSurvivesCloneAndSerialization) {
     j.erase("coherent_stores");
     auto& legacy = static_cast<GpuTileArrivalNode&>(arrival_serializer.deserialize(j, kernel.builder, block));
     EXPECT_EQ(legacy.synchronization_strategy(), SynchronizationStrategy::DeviceFence);
+}
+
+/// The counter is read and written up to and including `counter[index]`; nothing else is passed by pointer.
+TEST(GpuTileArrivalTest, PointerAccessTypeIsBoundedByIndex) {
+    ArrivalKernel kernel(1);
+    auto& node = *kernel.arrivals[0];
+
+    auto meta = node.pointer_access_type(GpuTileArrivalNode::COUNTER_INPUT_IDX);
+    ASSERT_NE(meta, nullptr);
+    EXPECT_TRUE(meta->may_contain_reads());
+    EXPECT_TRUE(meta->may_contain_writes());
+    EXPECT_TRUE(meta->no_capture());
+    // 4-byte counters, index b / 2
+    auto expected = symbolic::mul(symbolic::integer(4), symbolic::add(node.index(), symbolic::one()));
+    for (const auto& pattern : {meta->access_read_pattern(), meta->access_write_pattern()}) {
+        auto* convex = dynamic_cast<const data_flow::ConvexAccessPattern*>(pattern.get());
+        ASSERT_NE(convex, nullptr);
+        EXPECT_TRUE(symbolic::eq(convex->size(), expected)) << convex->size()->__str__();
+        EXPECT_FALSE(convex->every_element_accessed());
+    }
+
+    EXPECT_EQ(node.pointer_access_type(1), nullptr);
+
+    // Without a counter edge the element size is unknown: still read and written, but of unknown extent.
+    auto& block = kernel.builder.add_block(kernel.builder.subject().root());
+    auto& unconnected =
+        kernel.builder.add_library_node<GpuTileArrivalNode>(block, DebugInfo(), symbolic::zero(), symbolic::one());
+    auto unknown = unconnected.pointer_access_type(GpuTileArrivalNode::COUNTER_INPUT_IDX);
+    ASSERT_NE(unknown, nullptr);
+    EXPECT_TRUE(unknown->may_contain_reads());
+    EXPECT_TRUE(unknown->may_contain_writes());
+    EXPECT_EQ(unknown->access_read_pattern(), nullptr);
+    EXPECT_EQ(unknown->access_write_pattern(), nullptr);
 }
 
 } // namespace sdfg::gpu

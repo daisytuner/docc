@@ -73,6 +73,14 @@ symbolic::SymbolSet InvokeNode::symbols() const {
     return {symbolic::symbol(this->callee_name_)};
 }
 
+PointerAccessType InvokeNode::pointer_access_type(int input_idx) const {
+    if (input_idx < 0 || input_idx >= static_cast<int>(inputs_.size())) {
+        return LibraryNode::pointer_access_type(input_idx);
+    }
+    // Unknown reads and writes of unknown extent, and the pointer may be kept.
+    return PointerAccessMeta::create_generic(nullptr, nullptr, false);
+}
+
 std::unique_ptr<data_flow::DataFlowNode> InvokeNode::
     clone(size_t element_id, const graph::Vertex vertex, data_flow::DataFlowGraph& parent) const {
     return std::make_unique<InvokeNode>(element_id, debug_info_, vertex, parent, callee_name_, outputs_, inputs_);

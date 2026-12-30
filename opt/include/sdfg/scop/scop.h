@@ -408,8 +408,14 @@ private:
     void register_parameters(const symbolic::Expression& expr);
 
     /// The relation from the enclosing loop counters to the elements @p pattern covers; all elements, with @p exact
-    /// false, if @p pattern is null or not affine.
-    std::string footprint(const data_flow::MemoryAccessPattern* pattern, bool& exact);
+    /// false, if @p pattern is null or not affine. A flat ConvexAccessPattern spans bytes, which elements of
+    /// @p element_size bytes map to; without an element size it covers all elements too. @p exact is false if the
+    /// span ends within an element.
+    std::string footprint(
+        const data_flow::MemoryAccessPattern* pattern,
+        bool& exact,
+        const symbolic::Expression& element_size = SymEngine::null
+    );
 
     /// Adds the accesses the library node @p node makes through the pointer operand @p memlet.
     void add_footprints(
