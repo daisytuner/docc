@@ -47,7 +47,7 @@ data_flow::PointerAccessType MemmoveNode::pointer_access_type(int input_idx) con
     if (input_idx == 0) {
         return data_flow::PointerAccessMeta::create_full_write_only(count_, true);
     } else if (input_idx == 1) {
-        return data_flow::PointerAccessMeta::create_read_only(count_, true, std::nullopt, true);
+        return data_flow::PointerAccessMeta::create_read_only(count_, true, true);
     }
     return StdlibNode::pointer_access_type(input_idx);
 }

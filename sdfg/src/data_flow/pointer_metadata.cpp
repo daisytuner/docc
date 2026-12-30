@@ -19,15 +19,8 @@ symbolic::Expression bytes_of(const symbolic::Expression& num_elements, types::P
     return bytes_of(num_elements, types::get_type_size(types::Scalar(element_type), false));
 }
 
-// A size-only access is a flat convex span of bytes; a structured layout, when given, wins
-// and is preserved verbatim through a TensorLayoutPattern. A null size with no
-// layout means the access is unbounded (no pattern).
-static MemoryAccessPatternType build_pattern(
-    const symbolic::Expression& size_in_bytes, std::optional<math::tensor::TensorLayout> layout, bool not_sparse
-) {
-    if (layout) {
-        return TensorLayoutPattern::create(std::move(*layout), not_sparse);
-    }
+// A contiguous range of bytes; a null size means the extent is unknown (no pattern).
+static MemoryAccessPatternType convex_pattern(const symbolic::Expression& size_in_bytes, bool not_sparse) {
     if (size_in_bytes.is_null()) {
         return nullptr;
     }
@@ -90,14 +83,17 @@ PointerAccessType PointerAccessMeta::ref() const {
         PtrAccessDeleter>(const_cast<PointerAccessMeta*>(this), PtrAccessDeleter(false));
 }
 
-PointerAccessType PointerAccessMeta::create_read_only(
-    const symbolic::Expression& size_in_bytes,
-    bool no_capture,
-    std::optional<math::tensor::TensorLayout> layout,
-    bool every_element_read
-) {
+PointerAccessType PointerAccessMeta::
+    create_read_only(const symbolic::Expression& size_in_bytes, bool no_capture, bool every_element_read) {
+    return std::unique_ptr<
+        PointerAccessMeta,
+        PtrAccessDeleter>(new PointerReadOnly(convex_pattern(size_in_bytes, every_element_read), no_capture));
+}
+
+PointerAccessType PointerAccessMeta::
+    create_read_only(math::tensor::TensorLayout layout, bool no_capture, bool every_element_read) {
     return std::unique_ptr<PointerAccessMeta, PtrAccessDeleter>(
-        new PointerReadOnly(build_pattern(size_in_bytes, std::move(layout), every_element_read), no_capture)
+        new PointerReadOnly(TensorLayoutPattern::create(std::move(layout), every_element_read), no_capture)
     );
 }
 
@@ -105,11 +101,15 @@ PointerAccessType PointerAccessMeta::create_invalidate() {
     return std::unique_ptr<PointerAccessMeta, PtrAccessDeleter>(new PointerInvalidate());
 }
 
-PointerAccessType PointerAccessMeta::create_full_write_only(
-    const symbolic::Expression& size_in_bytes, bool no_capture, std::optional<math::tensor::TensorLayout> layout
-) {
+PointerAccessType PointerAccessMeta::create_full_write_only(const symbolic::Expression& size_in_bytes, bool no_capture) {
     return std::unique_ptr<PointerAccessMeta, PtrAccessDeleter>(
-        new PointerFullWriteOnly(build_pattern(size_in_bytes, std::move(layout), true), no_capture),
+        new PointerFullWriteOnly(convex_pattern(size_in_bytes, true), no_capture), PtrAccessDeleter(true)
+    );
+}
+
+PointerAccessType PointerAccessMeta::create_full_write_only(math::tensor::TensorLayout layout, bool no_capture) {
+    return std::unique_ptr<PointerAccessMeta, PtrAccessDeleter>(
+        new PointerFullWriteOnly(TensorLayoutPattern::create(std::move(layout), true), no_capture),
         PtrAccessDeleter(true)
     );
 }

@@ -202,12 +202,10 @@ std::string OzakiMatMulNode::toStr() const {
 
 data_flow::PointerAccessType OzakiMatMulNode::pointer_access_type(int input_idx) const {
     if (input_idx == Y_INPUT_IDX) {
-        return data_flow::PointerAccessMeta::
-            create_full_write_only(operand_bytes(input_idx, layout_y_.memory_span()), true, layout_y_);
+        return data_flow::PointerAccessMeta::create_full_write_only(layout_y_, true);
     }
     if (input_idx == A_INPUT_IDX) {
-        return data_flow::PointerAccessMeta::
-            create_read_only(operand_bytes(input_idx, layout_a_.memory_span()), true, layout_a_);
+        return data_flow::PointerAccessMeta::create_read_only(layout_a_, true);
     }
     detail::Batch batch{this->batch()};
     if (input_idx == SCALES_INPUT_IDX) {
@@ -363,8 +361,7 @@ std::string OzakiSliceNode::toStr() const {
 data_flow::PointerAccessType OzakiSliceNode::pointer_access_type(int input_idx) const {
     detail::Batch batch{this->batch()};
     if (input_idx == X_INPUT_IDX) {
-        return data_flow::PointerAccessMeta::
-            create_read_only(operand_bytes(input_idx, layout_x_.memory_span()), true, layout_x_);
+        return data_flow::PointerAccessMeta::create_read_only(layout_x_, true);
     }
     if (input_idx == SCALES_INPUT_IDX) {
         return data_flow::PointerAccessMeta::

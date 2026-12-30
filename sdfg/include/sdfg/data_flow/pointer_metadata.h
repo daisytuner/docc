@@ -238,22 +238,23 @@ public:
     virtual void serialize_to_json(nlohmann::json& entry) = 0;
 
     /**
-     * @param size_in_bytes the extent of a flat ConvexAccessPattern, in bytes; null if unknown. Unused if @p layout
-     * is given, which describes the access in elements instead.
+     * Reads (some of) the contiguous range of @p size_in_bytes bytes behind the pointer, as a ConvexAccessPattern.
+     * @param size_in_bytes null if unknown, then there is no pattern
+     * @param every_element_read whether every byte of the range is read
      */
-    static PointerAccessType create_read_only(
-        const symbolic::Expression& size_in_bytes,
-        bool no_capture,
-        std::optional<math::tensor::TensorLayout> layout = std::nullopt,
-        bool every_element_read = false
-    );
+    static PointerAccessType
+    create_read_only(const symbolic::Expression& size_in_bytes, bool no_capture, bool every_element_read = false);
+    /**
+     * Reads (some of) the elements of @p layout, which may be strided, as a TensorLayoutPattern.
+     * @param every_element_read whether every element of @p layout is read
+     */
+    static PointerAccessType
+    create_read_only(math::tensor::TensorLayout layout, bool no_capture, bool every_element_read = false);
     static PointerAccessType create_invalidate();
-    /// @param size_in_bytes as for create_read_only()
-    static PointerAccessType create_full_write_only(
-        const symbolic::Expression& size_in_bytes,
-        bool no_capture,
-        std::optional<math::tensor::TensorLayout> layout = std::nullopt
-    );
+    /// Overwrites the contiguous range of @p size_in_bytes bytes, as for create_read_only().
+    static PointerAccessType create_full_write_only(const symbolic::Expression& size_in_bytes, bool no_capture);
+    /// Overwrites every element of @p layout, as for create_read_only().
+    static PointerAccessType create_full_write_only(math::tensor::TensorLayout layout, bool no_capture);
     static PointerAccessType
     create_generic(MemoryAccessPatternType read_pattern, MemoryAccessPatternType write_pattern, bool no_capture);
 };

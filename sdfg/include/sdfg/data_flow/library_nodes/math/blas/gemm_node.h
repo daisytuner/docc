@@ -99,14 +99,6 @@ public:
         symbolic::Condition beta_non_ident
     ) const;
 
-    static symbolic::Expression calc_matrix_access_range(
-        const symbolic::Expression& outer_dim,
-        const symbolic::Expression& inner_dim,
-        const symbolic::Expression& line_size,
-        BLAS_Transpose trans,
-        BLAS_Layout layout
-    );
-
     data_flow::PointerAccessType pointer_access_type(int input_idx) const override;
 
     bool relocalize_operand(int input_idx, const math::tensor::TensorLayout& packed) override;

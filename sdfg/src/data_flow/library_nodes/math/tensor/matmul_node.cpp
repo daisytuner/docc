@@ -255,14 +255,11 @@ data_flow::PointerAccessType MatMulNode::pointer_access_type(int input_idx) cons
                 true
             );
         }
-        return data_flow::PointerAccessMeta::
-            create_full_write_only(operand_bytes(input_idx, layout_y_.memory_span()), true, layout_y_);
+        return data_flow::PointerAccessMeta::create_full_write_only(layout_y_, true);
     } else if (input_idx == A_INPUT_IDX) {
-        return data_flow::PointerAccessMeta::
-            create_read_only(operand_bytes(input_idx, layout_a_.memory_span()), true, layout_a_);
+        return data_flow::PointerAccessMeta::create_read_only(layout_a_, true);
     } else if (input_idx == B_INPUT_IDX) {
-        return data_flow::PointerAccessMeta::
-            create_read_only(operand_bytes(input_idx, layout_b_.memory_span()), true, layout_b_);
+        return data_flow::PointerAccessMeta::create_read_only(layout_b_, true);
     }
     return TensorNode::pointer_access_type(input_idx);
 }

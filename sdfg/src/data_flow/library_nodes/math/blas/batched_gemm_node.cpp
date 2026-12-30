@@ -223,16 +223,14 @@ data_flow::PointerAccessType BatchedGEMMNode::pointer_access_type(int input_idx)
     const bool b_row_major = (trans_b_ == BLAS_Transpose::No) ^ (layout_ == BLAS_Layout::ColMajor);
     const bool c_row_major = (layout_ == BLAS_Layout::RowMajor);
     if (input_idx == 0) { // A: batched m x k
-        return data_flow::PointerAccessMeta::
-            create_read_only(SymEngine::null, true, batched(m_, k_, lda_, a_row_major, stride_a_));
+        return data_flow::PointerAccessMeta::create_read_only(batched(m_, k_, lda_, a_row_major, stride_a_), true);
     } else if (input_idx == 1) { // B: batched k x n
-        return data_flow::PointerAccessMeta::
-            create_read_only(SymEngine::null, true, batched(k_, n_, ldb_, b_row_major, stride_b_));
+        return data_flow::PointerAccessMeta::create_read_only(batched(k_, n_, ldb_, b_row_major, stride_b_), true);
     } else if (input_idx == 2) {
         auto c = batched(m_, n_, ldc_, c_row_major, stride_c_);
         auto beta = constant_input("__beta");
         if (beta && *beta == 0.0) {
-            return data_flow::PointerAccessMeta::create_full_write_only(SymEngine::null, true, c);
+            return data_flow::PointerAccessMeta::create_full_write_only(c, true);
         }
         // C is read unless beta is 0, and every element of it is written.
         return data_flow::PointerAccessMeta::create_generic(

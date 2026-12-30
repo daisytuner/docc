@@ -83,7 +83,7 @@ PointerAccessType AtomicScalarOpNode::pointer_access_type(int input_idx) const {
         );
     } else if (input_idx == 1) {
         // _src: the value combined into _dst
-        return PointerAccessMeta::create_read_only(element, true, std::nullopt, true);
+        return PointerAccessMeta::create_read_only(element, true, true);
     }
     return LibraryNode::pointer_access_type(input_idx);
 }

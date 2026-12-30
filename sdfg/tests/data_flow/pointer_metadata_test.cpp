@@ -123,7 +123,7 @@ TEST(PointerMetadataTest, StructuredRegion) {
     symbolic::MultiExpression shape = {symbolic::integer(4), symbolic::integer(8)};
     math::tensor::TensorLayout layout(shape);
 
-    auto ro = data_flow::PointerAccessMeta::create_read_only(symbolic::integer(32), true, layout);
+    auto ro = data_flow::PointerAccessMeta::create_read_only(layout, true);
     const auto* l = pattern_layout(ro->access_read_pattern());
     ASSERT_NE(l, nullptr);
     EXPECT_EQ(l->dims(), 2);
@@ -132,7 +132,7 @@ TEST(PointerMetadataTest, StructuredRegion) {
     EXPECT_TRUE(symbolic::eq(l->get_stride(0), symbolic::integer(8)));
     EXPECT_TRUE(symbolic::eq(l->get_stride(1), symbolic::integer(1)));
 
-    auto wo = data_flow::PointerAccessMeta::create_full_write_only(symbolic::integer(32), true, layout);
+    auto wo = data_flow::PointerAccessMeta::create_full_write_only(layout, true);
     const auto* wl = pattern_layout(wo->access_write_pattern());
     ASSERT_NE(wl, nullptr);
     EXPECT_TRUE(wo->access_write_pattern()->every_element_accessed());
@@ -149,7 +149,7 @@ TEST(PointerMetadataTest, ReplaceSymbols) {
     auto M = symbolic::symbol("M");
     auto K = symbolic::symbol("K");
     math::tensor::TensorLayout layout(symbolic::MultiExpression{M, K});
-    auto ro = data_flow::PointerAccessMeta::create_read_only(symbolic::mul(M, K), true, layout);
+    auto ro = data_flow::PointerAccessMeta::create_read_only(layout, true);
 
     ro->replace(M, symbolic::integer(16));
     const auto* l = pattern_layout(ro->access_read_pattern());
@@ -167,8 +167,8 @@ TEST(PointerMetadataTest, RegionSurvivesSerialization) {
     math::tensor::TensorLayout layout(shape, strides, symbolic::integer(2));
 
     std::vector<data_flow::PointerAccessType> meta;
-    meta.push_back(data_flow::PointerAccessMeta::create_read_only(symbolic::integer(15), true, layout));
-    meta.push_back(data_flow::PointerAccessMeta::create_full_write_only(symbolic::integer(15), false, layout));
+    meta.push_back(data_flow::PointerAccessMeta::create_read_only(layout, true));
+    meta.push_back(data_flow::PointerAccessMeta::create_full_write_only(layout, false));
 
     auto j = data_flow::PointerAccessMetaSerializer::serialize(meta);
     auto deserialized = data_flow::PointerAccessMetaSerializer::deserialize_list(j);
