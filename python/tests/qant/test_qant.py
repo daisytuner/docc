@@ -26,8 +26,8 @@ def test_matmul_bf16():
 def test_matmul_scaled_bf16():
 
     M, K, N = 32, 48, 64
-    A = np.random.rand(M, K).astype(ml_dtypes.bfloat16) * 10
-    B = np.random.rand(K, N).astype(ml_dtypes.bfloat16) * 10
+    A = np.multiply(np.random.rand(M, K).astype(ml_dtypes.bfloat16), 10)
+    B = np.multiply(np.random.rand(K, N).astype(ml_dtypes.bfloat16), 10)
 
     C = matmul_bf16(A, B)
     C_ref = np.matmul(A, B).astype(ml_dtypes.bfloat16)

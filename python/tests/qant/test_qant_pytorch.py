@@ -4,7 +4,8 @@ from pathlib import Path
 
 import pytest
 
-torch = pytest.importorskip("torch")
+pytest.importorskip("torch")
+import torch
 import torch.nn as nn
 from torch.utils.data import Dataset, DataLoader
 
@@ -348,6 +349,7 @@ def test_batchnorm2d():
     with torch.no_grad():
         model.bn.weight.copy_(torch.tensor([2.0, 0.5]))  # per-channel scale
         model.bn.bias.copy_(torch.tensor([1.0, -1.0]))  # per-channel shift
+        assert model.bn.running_mean is not None and model.bn.running_var is not None
         model.bn.running_mean.copy_(torch.tensor([0.0, 4.0]))  # per-channel mean
         model.bn.running_var.copy_(torch.tensor([1.0, 4.0]))  # per-channel var
 
@@ -432,6 +434,7 @@ def test_batchnorm2d_bf16():
     with torch.no_grad():
         model.weight.uniform_(0.5, 2.0)
         model.bias.uniform_(-1.0, 1.0)
+        assert model.running_mean is not None and model.running_var is not None
         model.running_mean.uniform_(-1.0, 1.0)
         model.running_var.uniform_(0.5, 2.0)
     res, ref = _run_bf16(model, torch.randn(2, 8, 6, 6))
@@ -452,6 +455,7 @@ def test_batchnorm2d_noncontiguous(dtype, layout, tmp_path, monkeypatch):
     with torch.no_grad():
         model.weight.uniform_(0.5, 2.0)
         model.bias.uniform_(-1.0, 1.0)
+        assert model.running_mean is not None and model.running_var is not None
         model.running_mean.uniform_(-1.0, 1.0)
         model.running_var.uniform_(0.5, 2.0)
     model = model.to(dtype)

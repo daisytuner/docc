@@ -18,7 +18,6 @@ def test_resnet18():
     model.eval()
 
     model_ref = models.resnet18(weights="IMAGENET1K_V1")
-    model_ref
     model_ref.eval()
 
     print("\n--- Compile Times ---")

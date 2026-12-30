@@ -1,6 +1,7 @@
 import pytest
 
-torch = pytest.importorskip("torch")
+pytest.importorskip("torch")
+import torch
 import torch.nn as nn
 from torch.utils.data import Dataset, DataLoader
 
