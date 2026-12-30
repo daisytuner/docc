@@ -1171,7 +1171,9 @@ void LocalStorage::emit_private_copy(
         // Plain copy: the unified dense whole-block TileCopyNode (its reference
         // dispatcher emits a vectorizable per-mode loop). Copy-in stages before the
         // loop, copy-out writes back after it; no barriers on the private path.
+        restricting_ = writeback && write_back_.has_value();
         auto copy = build_tiled_copy(analysis_manager, parent, buffer, pointer_type, {}, {}, {}, {}, {});
+        restricting_ = false;
         emit_copy_node(
             builder,
             parent,
@@ -1426,6 +1428,33 @@ LocalStorage::BuiltCopy LocalStorage::build_tiled_copy(
         plan.dst = buffer.layout().layout;
         plan.dst_swizzle = buffer.layout().swizzle;
         out.guard = tile_boundary_guard(analysis_manager, guard_scope, vsizes);
+        if (restricting_) {
+            // Only the write-back region: the tile's axis over its dimension starts at the region's first index,
+            // spans its extent, and is guarded by its end.
+            auto vdims = tile_info_.varying_dims();
+            auto axis = std::find(vdims.begin(), vdims.end(), write_back_->dimension) - vdims.begin();
+            if (static_cast<size_t>(axis) < vdims.size()) {
+                auto shift = symbolic::sub(write_back_->low, tile_info_.bases.at(write_back_->dimension));
+                auto narrowed = [&](const tiles::Layout& layout) {
+                    auto shape = layout.shape();
+                    shape.at(axis) = write_back_->extent;
+                    return tiles::Layout(
+                        shape,
+                        layout.strides(),
+                        symbolic::add(layout.offset(), symbolic::mul(layout.strides().at(axis), shift))
+                    );
+                };
+                plan.src = narrowed(plan.src);
+                plan.dst = narrowed(plan.dst);
+                out.guard.tile_sizes.at(axis) = write_back_->extent;
+                std::erase_if(out.guard.dims, [&](auto& dim) {
+                    return dim.axis == static_cast<size_t>(axis);
+                });
+                out.guard.dims.push_back(
+                    {static_cast<size_t>(axis), write_back_->low, symbolic::sub(write_back_->high, symbolic::one())}
+                );
+            }
+        }
     }
     // The flat DMA placement fixes lane order to the buffer, so only the other placements reorder.
     if (buffer.placement != tiles::Placement::Flat) {
@@ -1497,8 +1526,9 @@ void LocalStorage::emit_copy_node(
 
     const bool copy_in = direction == tiles::CopyDirection::In;
     auto& copy_block = add_block();
-    // _dst is the write target (In: buffer, Out: global); _src the read source.
-    auto& dst_acc = builder.add_access(copy_block, copy_in ? local_name_ : container_);
+    // _dst is the write target (In: buffer, Out: global, or the write-back region's target); _src the read source.
+    auto global = !copy_in && write_back_ ? write_back_->target : container_;
+    auto& dst_acc = builder.add_access(copy_block, copy_in ? local_name_ : global);
     auto& src_acc = builder.add_access(copy_block, copy_in ? container_ : local_name_);
     const size_t bytes = types::bit_width(pointer_type.primitive_type()) / 8;
     auto& node = builder.add_library_node<tiles::TileCopyNode>(
