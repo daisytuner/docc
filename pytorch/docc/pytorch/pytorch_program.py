@@ -325,8 +325,6 @@ class PyTorchProgram(DoccProgram):
             # way; otherwise a device-resident binary would be fed host pointers
             # via the host path -> double free.
             self._device_resident = sdfg.metadata("device_resident") == "1"
-            backend = sdfg.metadata("device_backend")
-            self._device_backend = backend or None
         elif docc_reuse_sources:
 
             sdfg_path = f"{output_folder_path}/__docc_{self.name}.py5.post_sched.json"
@@ -451,9 +449,8 @@ class PyTorchProgram(DoccProgram):
             output_args=output_args,
             output_shapes=output_shapes,
             device_resident=self._device_resident,
-            device_backend=self._device_backend,
-            target=self.options.target,
             sort_output_args=False,
+            options=self.options,
         )
 
         # Cache

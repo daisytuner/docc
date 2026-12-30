@@ -5,12 +5,15 @@ import json
 import os
 import re
 import warnings
-from typing import Any, cast
+from typing import TYPE_CHECKING, Any, Optional, cast
 from docc.sdfg import Scalar, Array, Pointer, Structure, PrimitiveType
 from docc.compiler.artifacts import is_python_module, load_artifact
 
 import numpy as np
 import ml_dtypes
+
+if TYPE_CHECKING:
+    from docc.compiler.docc_program import DoccOptions
 
 
 class DoccPerformanceWarning(UserWarning):
@@ -457,10 +460,16 @@ class CompiledSDFG:
         output_shapes=None,
         output_strides=None,
         device_resident=False,
-        device_backend=None,
-        target=None,
         sort_output_args=True,
+        options: Optional["DoccOptions"] = None,
     ):
+        if options is None:
+            # Imported here: docc_program imports this module.
+            from docc.compiler.docc_program import DoccOptions
+
+            options = DoccOptions()
+        target = options.target
+
         self.lib_path = lib_path
         self.sdfg = sdfg
         self.shape_sources = shape_sources or []
@@ -478,7 +487,7 @@ class CompiledSDFG:
             self.lib = ctypes.CDLL(lib_path)
             self.func = getattr(self.lib, sdfg.name)
 
-        if os.environ.get("DOCC_DEBUG"):
+        if options.debug_crash_report:
             _enable_crash_reporting(self.lib)
 
         # Optional per-artifact stream setter, emitted only by GPU (CUDA/ROCm)
@@ -511,9 +520,7 @@ class CompiledSDFG:
         # the boundary) and produces device-resident outputs. Communicated
         # explicitly via the constructor (pass return value), not via metadata.
         self.device_resident = bool(device_resident)
-        self.device_backend = device_backend or (
-            "cuda" if self.device_resident else None
-        )
+        self.device_backend = target if self.device_resident else None
         # Warn at most once per artifact when host inputs must be copied to device.
         self._warned_host_to_device = False
 

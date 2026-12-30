@@ -36,6 +36,7 @@ To see what PyTorch hands to docc, use PyTorch's own logging, for example `TORCH
 | ----------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
 | `DOCC_DEBUG=build` / `debug_build=True`               | Compile the generated code with debug information (`-g`).                                                |
 | `DOCC_DEBUG=build_threads=N` / `build_thread_count=N` | Number of threads to compile the generated code with.                                                    |
+| any `DOCC_DEBUG` value / `debug_crash_report=True`    | Report crashes of the generated code with the Python and native stacks, and with `DOCC_DEBUG=build` the source lines. |
 | `DOCC_CUDA_DEBUG=1`, `DOCC_ROCM_DEBUG=1`              | Check every CUDA/HIP call and kernel launch in the generated code and report errors with their location. |
 | `target="none"`                                       | Compile without parallelization to check whether a problem is caused by the target.                      |
 | `approximate_math=False`                              | Use exact math functions to rule out precision differences from fast GPU math.                           |

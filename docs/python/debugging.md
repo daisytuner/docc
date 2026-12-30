@@ -48,6 +48,7 @@ sdfg = waxpby.last_sdfg       # docc.sdfg.StructuredSDFG
 | --------------------------------------- | ------------------------------------------------------------------------------------------------- |
 | `DOCC_DEBUG=build` / `debug_build=True` | Compile the generated code with debug information (`-g`), so you can step through it with `gdb`.  |
 | `DOCC_DEBUG=build_threads=N` / `build_thread_count=N` | Number of threads to compile the generated code with.                                 |
+| any `DOCC_DEBUG` value / `debug_crash_report=True` | Report crashes of the generated code with the Python and native stacks, and with `DOCC_DEBUG=build` the source lines. |
 | `DOCC_CUDA_DEBUG=1`, `DOCC_ROCM_DEBUG=1` | Check every CUDA/HIP call and kernel launch in the generated code and report errors with their location. |
 | `target="none"`                         | Compile without parallelization to check whether a problem is caused by the target.               |
 | `capture_args=True`                     | Save the inputs and outputs of each optimized region to compare them with a reference run.        |

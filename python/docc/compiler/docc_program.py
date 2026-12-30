@@ -64,6 +64,7 @@ class _ResolvedDoccOptions(Protocol):
     remote_tuning: bool
     debug_dump: bool
     debug_build: bool
+    debug_crash_report: bool
     build_thread_count: int
     instrumentation_mode: str
     capture_args: bool
@@ -108,6 +109,9 @@ class DoccOptions:
     # Debug (settable via DOCC_DEBUG)
     debug_dump: Optional[bool] = None
     debug_build: Optional[bool] = None
+    # Report crashes of the compiled program with the Python and native stacks (and, with debug_build, the
+    # source lines). Set by any DOCC_DEBUG value.
+    debug_crash_report: Optional[bool] = None
     build_thread_count: Optional[int] = None
 
     # Instrumentation (settable via DOCC_CI)
@@ -192,6 +196,8 @@ class DoccOptions:
             self.debug_dump = False
         if self.debug_build is None:
             self.debug_build = False
+        if self.debug_crash_report is None:
+            self.debug_crash_report = False
         if self.build_thread_count is None:
             self.build_thread_count = 0
 
@@ -360,6 +366,9 @@ class DoccOptions:
         if not debug_env:
             return
 
+        if self.debug_crash_report is None:
+            self.debug_crash_report = True
+
         debug_flags = {}
         for entry in re.split(r"[;:]", debug_env):
             if not entry:
@@ -408,7 +417,6 @@ class DoccProgram(ABC):
         self.cache: dict = {}
 
         self._device_resident: bool = False
-        self._device_backend: Optional[str] = None
 
     @abstractmethod
     def __call__(self, *args: Any) -> Any:
@@ -510,7 +518,6 @@ class DoccProgram(ABC):
             # data on device. Communicated explicitly via the pass return value (bool),
             # not through SDFG metadata.
             self._device_resident = False
-            self._device_backend = None
             if options.device_residency:
                 self._device_resident = sdfg.promote_device_residency(
                     options.target == "rocm"
@@ -527,7 +534,6 @@ class DoccProgram(ABC):
 
             sdfg.add_metadata("device_resident", "1" if self._device_resident else "0")
             if self._device_resident:
-                self._device_backend = options.target
                 sdfg.add_metadata("device_backend", options.target)
 
             if (
@@ -544,8 +550,6 @@ class DoccProgram(ABC):
                 )
         else:
             self._device_resident = sdfg.metadata("device_resident") == "1"
-            backend = sdfg.metadata("device_backend")
-            self._device_backend = backend or None
 
         self.last_sdfg = sdfg
 

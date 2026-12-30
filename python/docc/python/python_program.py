@@ -306,8 +306,7 @@ class PythonProgram(DoccProgram):
             out_shapes,
             out_strides,
             device_resident=self._device_resident,
-            device_backend=self._device_backend,
-            target=self.options.target,
+            options=self.options,
         )
 
         # Cache if using default output folder
@@ -402,8 +401,6 @@ class PythonProgram(DoccProgram):
         # Restore the device-residency calling convention chosen at compile time;
         # otherwise a device-resident binary would be fed host pointers.
         self._device_resident = sdfg.metadata("device_resident") == "1"
-        backend = sdfg.metadata("device_backend")
-        self._device_backend = backend or None
 
         return CompiledSDFG(
             lib_path,
@@ -414,8 +411,7 @@ class PythonProgram(DoccProgram):
             out_shapes,
             out_strides,
             device_resident=self._device_resident,
-            device_backend=self._device_backend,
-            target=self.options.target,
+            options=self.options,
         )
 
     def to_sdfg(self, *args: Any) -> StructuredSDFG:
