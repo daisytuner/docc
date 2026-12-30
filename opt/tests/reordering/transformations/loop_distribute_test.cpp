@@ -264,6 +264,57 @@ TEST(LoopDistributeTest, StagedArrayMustRemainWithItsReaders) {
     }
 }
 
+TEST(LoopDistributeTest, PiecesMayEachUseATemporaryOfTheirOwn) {
+    // for i < 3: { map j < 4: s = in[4i + j]; a[4i + j] = s;  map k < 4: (s = in[4i + k];) b[4i + k] = s }: a piece
+    // that writes s before reading it reads its own value, so the pieces distribute; one that only reads s reads the
+    // other piece's, which distribution would leave at its last iteration's.
+    for (bool own : {true, false}) {
+        builder::StructuredSDFGBuilder builder("sdfg_test", FunctionType_CPU);
+        auto& root = builder.subject().root();
+        types::Scalar element(types::PrimitiveType::Float);
+        types::Pointer pointer(element);
+        types::Scalar index(types::PrimitiveType::UInt64);
+        for (auto* name : {"in", "a", "b"}) {
+            builder.add_container(name, pointer, true);
+        }
+        builder.add_container("s", element);
+        for (auto* name : {"i", "j", "k"}) {
+            builder.add_container(name, index);
+        }
+        auto i = symbolic::symbol("i");
+        auto& loop = builder.add_for(
+            root, i, symbolic::Lt(i, symbolic::integer(3)), symbolic::zero(), symbolic::add(i, symbolic::one())
+        );
+        auto piece = [&](const char* counter, bool writes, const char* out) {
+            auto v = symbolic::symbol(counter);
+            auto& map = builder.add_map(
+                loop.root(),
+                v,
+                symbolic::Lt(v, symbolic::integer(4)),
+                symbolic::zero(),
+                symbolic::add(v, symbolic::one()),
+                structured_control_flow::ScheduleType_Sequential::create()
+            );
+            auto at = symbolic::add(symbolic::mul(i, symbolic::integer(4)), v);
+            auto& block = builder.add_block(map.root());
+            if (writes) {
+                auto& load = builder.add_tasklet(block, data_flow::TaskletCode::assign, "_out", {"_in"});
+                builder.add_computational_memlet(block, builder.add_access(block, "in"), load, "_in", {at}, pointer);
+                builder.add_computational_memlet(block, load, "_out", builder.add_access(block, "s"), {}, element);
+            }
+            auto& store = builder.add_tasklet(block, data_flow::TaskletCode::assign, "_out", {"_in"});
+            builder.add_computational_memlet(block, builder.add_access(block, "s"), store, "_in", {}, element);
+            builder.add_computational_memlet(block, store, "_out", builder.add_access(block, out), {at}, pointer);
+        };
+        piece("j", true, "a");
+        piece("k", own, "b");
+
+        analysis::AnalysisManager analysis_manager(builder.subject());
+        reordering::transformations::LoopDistribute transformation(loop);
+        EXPECT_EQ(transformation.can_be_applied(builder, analysis_manager), own) << own;
+    }
+}
+
 TEST(LoopDistributeTest, MapPiecesKeepSchedule) {
     builder::StructuredSDFGBuilder builder("sdfg_test", FunctionType_CPU);
     auto& root = builder.subject().root();
