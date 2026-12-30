@@ -27,7 +27,8 @@ namespace transformations {
  * If split_point <= init, the first loop is empty (zero iterations).
  * If split_point >= bound, the second loop is empty (zero iterations).
  *
- * @note The loop must be contiguous (stride == 1)
+ * @note The loop must be contiguous (stride == 1), or have a positive constant stride and a split point that is one of
+ *       its iterations (a constant multiple of the stride past init)
  * @note The loop condition must be a simple strict-less-than (indvar < bound)
  * @note The split_point must be a valid symbolic expression in scope
  *

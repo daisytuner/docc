@@ -19,8 +19,8 @@ std::string LoopSplit::name() const {
 };
 
 bool LoopSplit::can_be_applied(builder::StructuredSDFGBuilder& builder, analysis::AnalysisManager& analysis_manager) {
-    // Loop must be contiguous (unit stride)
-    if (!loop_.is_contiguous()) {
+    // split_point must not be null
+    if (split_point_ == SymEngine::null) {
         return false;
     }
 
@@ -30,9 +30,18 @@ bool LoopSplit::can_be_applied(builder::StructuredSDFGBuilder& builder, analysis
         return false;
     }
 
-    // split_point must not be null
-    if (split_point_ == SymEngine::null) {
-        return false;
+    // A strided loop splits on its grid only: the second loop starts at an iteration of the original.
+    if (!loop_.is_contiguous()) {
+        auto stride = loop_.stride();
+        auto offset = symbolic::expand(symbolic::sub(split_point_, loop_.init()));
+        if (stride == SymEngine::null || !SymEngine::is_a<SymEngine::Integer>(*offset)) {
+            return false;
+        }
+        auto step = stride->as_int();
+        auto distance = SymEngine::down_cast<const SymEngine::Integer&>(*offset).as_int();
+        if (step <= 0 || distance % step != 0) {
+            return false;
+        }
     }
 
     return true;
