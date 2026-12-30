@@ -3,7 +3,7 @@
 #include <llvm/Analysis/LoopInfo.h>
 #include <llvm/Analysis/RegionInfo.h>
 
-#include "docc/utils.h"
+#include "sdfg/plugins/plugins.h"
 
 #include <sdfg/builder/sdfg_builder.h>
 #include <sdfg/builder/structured_sdfg_builder.h>
@@ -14,6 +14,8 @@ namespace lifting {
 
 class FunctionToSDFG {
 private:
+    const sdfg::plugins::Context& context_;
+
     llvm::Function& function_;
     llvm::FunctionAnalysisManager& FAM_;
 
@@ -44,7 +46,12 @@ private:
     void dump_structured_sdfg(const sdfg::StructuredSDFG& sdfg, const std::string& step) const;
 
 public:
-    FunctionToSDFG(llvm::Function& function, llvm::FunctionAnalysisManager& FAM, bool apply_on_linkonce_odr);
+    FunctionToSDFG(
+        const sdfg::plugins::Context& context,
+        llvm::Function& function,
+        llvm::FunctionAnalysisManager& FAM,
+        bool apply_on_linkonce_odr
+    );
 
     std::vector<std::unique_ptr<sdfg::StructuredSDFG>> run();
 

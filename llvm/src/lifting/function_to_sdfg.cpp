@@ -33,6 +33,10 @@
 #include "docc/lifting/lift_report.h"
 #include "docc/lifting/lifting.h"
 #include "docc/utils.h"
+#include "sdfg/plugins/plugins.h"
+#include "sdfg/plugins/targets.h"
+#include "sdfg/simplification/simplification.h"
+#include "sdfg/structured_sdfg.h"
 #include "sdfg/visualizer/dot_visualizer.h"
 
 llvm::cl::opt<std::string> DOCC_expand(
@@ -120,8 +124,14 @@ bool FunctionToSDFG::is_blacklisted(llvm::Function& F, bool apply_on_linkonce_od
     return false;
 }
 
-FunctionToSDFG::FunctionToSDFG(llvm::Function& function, llvm::FunctionAnalysisManager& FAM, bool apply_on_linkonce_odr)
-    : function_(function), FAM_(FAM), sdfg_counter(0), apply_on_linkonce_odr_(apply_on_linkonce_odr) {
+FunctionToSDFG::FunctionToSDFG(
+    const sdfg::plugins::Context& context,
+    llvm::Function& function,
+    llvm::FunctionAnalysisManager& FAM,
+    bool apply_on_linkonce_odr
+)
+    : context_(context), function_(function), FAM_(FAM), sdfg_counter(0),
+      apply_on_linkonce_odr_(apply_on_linkonce_odr) {
 }
 
 std::vector<std::unique_ptr<sdfg::StructuredSDFG>> FunctionToSDFG::run() {
@@ -691,14 +701,6 @@ std::unique_ptr<sdfg::StructuredSDFG> FunctionToSDFG::simplify(std::unique_ptr<s
 
     dump_structured_sdfg(builder_opt.subject(), "0.init");
 
-    // Optimization Pipelines
-    sdfg::passes::Pipeline dataflow_simplification = sdfg::passes::Pipeline::dataflow_simplification();
-    sdfg::passes::Pipeline symbolic_simplification = sdfg::passes::Pipeline::symbolic_simplification();
-    sdfg::passes::Pipeline dce = sdfg::passes::Pipeline::dead_code_elimination();
-    sdfg::passes::Pipeline memlet_combine = sdfg::passes::Pipeline::memlet_combine();
-    sdfg::passes::DeadDataElimination dde;
-    sdfg::passes::SymbolPropagation symbol_propagation_pass;
-
     // Promote tasklets into symbolic assignments
     sdfg::passes::SymbolPromotion symbol_promotion_pass;
     symbol_promotion_pass.run(builder_opt, analysis_manager);
@@ -714,134 +716,21 @@ std::unique_ptr<sdfg::StructuredSDFG> FunctionToSDFG::simplify(std::unique_ptr<s
         bool expanded = expansion_pass.run(builder_opt, analysis_manager);
     }
 
-    /***** SDFG Minimization *****/
+    dump_structured_sdfg(builder_opt.subject(), "1.expanded");
 
-    // Minimize SDFG by fusing blocks, tasklets and sequences
-    dataflow_simplification.run(builder_opt, analysis_manager);
-    dde.run(builder_opt, analysis_manager);
-    dce.run(builder_opt, analysis_manager);
+    docc::target::TargetOptions options{
+        .target = docc::DOCC_TUNE.getValue(),
+        .category = docc::DOCC_TRANSFERTUNE_CATEGORY.getValue(),
+        .remote_tuning = docc::DOCC_TRANSFERTUNE.getValue(),
+        .use_new_fusion_in_simplify = false
+    };
+    sdfg::simplification::SimplifyConfig config;
+    config.use_const_elimination = false;
+    config.run_symbol_evolution = true;
+    config.run_old_map_fusion = false;
+    sdfg::simplification::simplify(this->context_, builder_opt, analysis_manager, options, config);
 
-    // Minimize SDFG by fusing symbolic expressions
-    symbolic_simplification.run(builder_opt, analysis_manager);
-    dde.run(builder_opt, analysis_manager);
-    dce.run(builder_opt, analysis_manager);
-
-    dump_structured_sdfg(builder_opt.subject(), "1.dde");
-
-    /***** Structured Loops *****/
-
-    // Unify continue/break inside branches
-    {
-        sdfg::passes::CommonAssignmentElimination common_assignment_elimination;
-        bool applies = false;
-        do {
-            applies = false;
-            applies |= common_assignment_elimination.run(builder_opt, analysis_manager);
-        } while (applies);
-        dde.run(builder_opt, analysis_manager);
-        dce.run(builder_opt, analysis_manager);
-        symbolic_simplification.run(builder_opt, analysis_manager);
-    }
-
-    dump_structured_sdfg(builder_opt.subject(), "2.cae");
-
-    // Convert loops into structured loops
-    sdfg::passes::WhileToForConversion for_conversion_pass;
-    for_conversion_pass.run(builder_opt, analysis_manager);
-
-    // Propagate for simpler indvar usage
-    symbol_propagation_pass.run(builder_opt, analysis_manager);
-
-    dump_structured_sdfg(builder_opt.subject(), "4.symprop");
-
-    // Eliminate redundant branches
-    {
-        bool applies = false;
-        sdfg::passes::ConditionEliminationPass condition_elimination_pass;
-        do {
-            applies = false;
-            applies |= condition_elimination_pass.run(builder_opt, analysis_manager);
-        } while (applies);
-    }
-
-    dump_structured_sdfg(builder_opt.subject(), "5.condelim");
-
-    // Normalize loop condition and update (run twice)
-    sdfg::loops::LoopNormalFormPass loop_normalization_pass;
-    loop_normalization_pass.run(builder_opt, analysis_manager);
-    symbol_propagation_pass.run(builder_opt, analysis_manager);
-    dde.run(builder_opt, analysis_manager);
-    dce.run(builder_opt, analysis_manager);
-
-    dump_structured_sdfg(builder_opt.subject(), "6.loopnorm");
-
-    // Eliminate symbols correlated to loop iterators
-    sdfg::passes::SymbolEvolution symbol_evolution_pass;
-    symbol_evolution_pass.run(builder_opt, analysis_manager);
-
-    dump_structured_sdfg(builder_opt.subject(), "7.symbevo");
-
-    // Dead code elimination
-    symbol_propagation_pass.run(builder_opt, analysis_manager);
-    dde.run(builder_opt, analysis_manager);
-    dce.run(builder_opt, analysis_manager);
-
-    dump_structured_sdfg(builder_opt.subject(), "8.dde");
-
-    /***** Data Parallelism *****/
-
-    // Combine address calculations in memlets
-    memlet_combine.run(builder_opt, analysis_manager);
-
-    // Replace small heap allocations with scalars, now that views of them are folded into their memlets, and fold the
-    // copies of the new scalars, such as a selector loaded through one, into the symbols they are
-    sdfg::passes::ScalarReplacement scalar_replacement_pass;
-    if (scalar_replacement_pass.run(builder_opt, analysis_manager)) {
-        symbol_promotion_pass.run(builder_opt, analysis_manager);
-        symbol_propagation_pass.run(builder_opt, analysis_manager);
-        dde.run(builder_opt, analysis_manager);
-        dce.run(builder_opt, analysis_manager);
-    }
-
-    dump_structured_sdfg(builder_opt.subject(), "9.memletcomb");
-
-    // Move code out of loops where possible
-    sdfg::passes::Pipeline code_motion = sdfg::code_motion::pipeline();
-    code_motion.run(builder_opt, analysis_manager);
-
-    dump_structured_sdfg(builder_opt.subject(), "10.codemotion");
-
-    // Convert pointer-based iterators to indvar usage
-    sdfg::passes::PointerEvolution pointer_evolution_pass;
-    pointer_evolution_pass.run(builder_opt, analysis_manager);
-    loop_normalization_pass.run(builder_opt, analysis_manager);
-
-    dump_structured_sdfg(builder_opt.subject(), "11.pointerevo");
-
-    // Dead code elimination
-    symbol_propagation_pass.run(builder_opt, analysis_manager);
-    dce.run(builder_opt, analysis_manager);
-    dde.run(builder_opt, analysis_manager);
-
-    dump_structured_sdfg(builder_opt.subject(), "12.dde");
-
-    // Convert for loops into maps and reductions
-    sdfg::parallelization::AutoParallelization map_conversion_pass;
-    map_conversion_pass.run(builder_opt, analysis_manager);
-
-    dump_structured_sdfg(builder_opt.subject(), "13.auto_parallelization");
-
-    // Move code out of maps where possible
-    code_motion.run(builder_opt, analysis_manager);
-
-    dump_structured_sdfg(builder_opt.subject(), "14.codemotion");
-
-    // Dead code elimination
-    dde.run(builder_opt, analysis_manager);
-    dce.run(builder_opt, analysis_manager);
-    dataflow_simplification.run(builder_opt, analysis_manager);
-
-    dump_structured_sdfg(builder_opt.subject(), "15.dde");
+    dump_structured_sdfg(builder_opt.subject(), "2.opt");
 
     return builder_opt.move();
 }

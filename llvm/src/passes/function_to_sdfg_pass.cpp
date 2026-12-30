@@ -59,7 +59,7 @@ llvm::PreservedAnalyses FunctionToSDFGPass::
                 continue;
             }
 
-            lifting::FunctionToSDFG converter(func, FAM, true);
+            lifting::FunctionToSDFG converter(this->context_, func, FAM, true);
             auto res = converter.run();
             if (res.empty()) {
                 continue;
@@ -101,7 +101,7 @@ llvm::PreservedAnalyses FunctionToSDFGPass::
             if (found) {
                 // Prevent globals from disappearing
                 // TODO: Write an own function for this without lifting LLVM IR to SDFGs
-                lifting::FunctionToSDFG converter(func, FAM, false);
+                lifting::FunctionToSDFG converter(this->context_, func, FAM, false);
                 converter.run();
                 continue;
             }
@@ -111,7 +111,7 @@ llvm::PreservedAnalyses FunctionToSDFGPass::
             continue;
         }
 
-        lifting::FunctionToSDFG converter(func, FAM, false);
+        lifting::FunctionToSDFG converter(this->context_, func, FAM, false);
         auto res = converter.run();
         if (res.empty()) {
             continue;
@@ -169,7 +169,8 @@ bool FunctionToSDFGPass::is_blacklisted(llvm::Function& function, bool apply_on_
     return false;
 }
 
-FunctionToSDFGPass::FunctionToSDFGPass(const PluginRegistry& plugin_registry) : plugin_registry_(plugin_registry) {
+FunctionToSDFGPass::FunctionToSDFGPass(const sdfg::plugins::Context& context, const PluginRegistry& plugin_registry)
+    : context_(context), plugin_registry_(plugin_registry) {
     if (!DOCC_FUNC_BLACKLIST.empty()) {
         func_blacklist_ = std::regex(DOCC_FUNC_BLACKLIST);
     }

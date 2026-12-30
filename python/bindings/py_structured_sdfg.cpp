@@ -8,7 +8,6 @@
 #include <optional>
 #include <set>
 #include <sstream>
-#include <unordered_set>
 
 #include <dlfcn.h>
 #if defined(__linux__)
@@ -62,24 +61,15 @@
 #include <sdfg/passes/statistics.h>
 #include <sdfg/visualizer/dot_visualizer.h>
 
-#include <chrono>
 #include <docc/target/docc_target.h>
 
 #include "docc/compile/src_file_compiler.h"
 #include "docc/compile/src_file_compiler_builder.h"
 #include "docc/util/docc_paths.h"
-#include "sdfg/passes/dataflow/tasklet_fusion.h"
+#include "sdfg/passes/expansion/library_node_expansion_pass.h"
 #include "sdfg/passes/memory/tensor_allocation_size_inference.h"
-#include "sdfg/passes/offloading/data_transfer_minimization_pass.h"
-#include "sdfg/passes/redundant_load_elimination_pass.h"
-#include "sdfg/passes/redundant_zero_init_elimination_pass.h"
 #include "sdfg/passes/rpc/daisytuner_rpc_context.h"
-#include "sdfg/passes/rpc/rpc_context.h"
-#include "sdfg/passes/schedules/expansion_pass.h"
-#include "sdfg/passes/targets/target_mapping_pass.h"
-#include "sdfg/reordering/passes/loop_fusion/loop_fusion_pass.h"
-#include "sdfg/targets/cuda/passes/cuda_library_node_expansion_pass.h"
-#include "sdfg/targets/rocm/passes/rocm_library_node_expansion_pass.h"
+#include "sdfg/simplification/simplification.h"
 #include "sdfg/util/offloading_instrumentation_plan.h"
 
 #ifdef DOCC_HAS_TARGET_ET
@@ -316,163 +306,15 @@ void PyStructuredSDFG::simplify(const docc::target::TargetOptions& options) {
     sdfg::builder::StructuredSDFGBuilder builder_opt(*sdfg_);
     sdfg::analysis::AnalysisManager analysis_manager(*sdfg_, options_);
 
-    // Optimization Pipelines
-    sdfg::passes::Pipeline dataflow_simplification = sdfg::passes::Pipeline::dataflow_simplification();
-    sdfg::passes::Pipeline symbolic_simplification = sdfg::passes::Pipeline::symbolic_simplification();
-    sdfg::passes::Pipeline dce = sdfg::passes::Pipeline::dead_code_elimination();
-    sdfg::passes::Pipeline memlet_combine = sdfg::passes::Pipeline::memlet_combine();
-    sdfg::passes::Pipeline ce = sdfg::passes::Pipeline::constant_elimination();
-    sdfg::passes::DeadDataElimination dde;
-    sdfg::passes::SymbolPropagation symbol_propagation_pass;
-
-    // Promote tasklets into symbolic assignments
-    sdfg::passes::SymbolPromotion symbol_promotion_pass;
-    symbol_promotion_pass.run(builder_opt, analysis_manager);
-
-    // Minimize SDFG by fusing blocks, tasklets and sequences
-    dataflow_simplification.run(builder_opt, analysis_manager);
-    dde.run(builder_opt, analysis_manager);
-    dce.run(builder_opt, analysis_manager);
-    ce.run(builder_opt, analysis_manager);
-
-    // Minimize SDFG by fusing symbolic expressions
-    symbolic_simplification.run(builder_opt, analysis_manager);
-    dde.run(builder_opt, analysis_manager);
-    dce.run(builder_opt, analysis_manager);
-    ce.run(builder_opt, analysis_manager);
-
-    /***** Structured Loops *****/
-
-    // Unify continue/break inside branches
-    {
-        sdfg::passes::CommonAssignmentElimination common_assignment_elimination;
-        bool applies = false;
-        do {
-            applies = false;
-            applies |= common_assignment_elimination.run(builder_opt, analysis_manager);
-        } while (applies);
-        dde.run(builder_opt, analysis_manager);
-        dce.run(builder_opt, analysis_manager);
-        ce.run(builder_opt, analysis_manager);
-        symbolic_simplification.run(builder_opt, analysis_manager);
-    }
-
-    // Convert loops into structured loops
-    sdfg::passes::WhileToForConversion for_conversion_pass;
-    for_conversion_pass.run(builder_opt, analysis_manager);
-
-    // Propagate for simpler indvar usage
-    symbol_propagation_pass.run(builder_opt, analysis_manager);
-
-    // Eliminate redundant branches
-    {
-        bool applies = false;
-        sdfg::passes::ConditionEliminationPass condition_elimination_pass;
-        do {
-            applies = false;
-            applies |= condition_elimination_pass.run(builder_opt, analysis_manager);
-        } while (applies);
-    }
-
-    // Normalize loop condition and update (run twice)
-    sdfg::loops::LoopNormalFormPass loop_normalization_pass;
-    loop_normalization_pass.run(builder_opt, analysis_manager);
-
-    // Dead code elimination
-    symbol_propagation_pass.run(builder_opt, analysis_manager);
-    dde.run(builder_opt, analysis_manager);
-    dce.run(builder_opt, analysis_manager);
-    ce.run(builder_opt, analysis_manager);
-
-    // Eliminate symbols correlated to loop iterators
-    // sdfg::passes::SymbolEvolution symbol_evolution_pass;
-    // symbol_evolution_pass.run(builder_opt, analysis_manager);
-    // symbol_propagation_pass.run(builder_opt, analysis_manager);
-    // dde.run(builder_opt, analysis_manager);
-    // dce.run(builder_opt, analysis_manager);
-
-
-    /***** Data Parallelism *****/
-
-    // Combine address calculations in memlets
-    memlet_combine.run(builder_opt, analysis_manager);
-
-    // Replace small heap allocations with scalars, now that views of them are folded into their memlets, and fold the
-    // copies of the new scalars, such as a selector loaded through one, into the symbols they are
-    sdfg::passes::ScalarReplacement scalar_replacement_pass;
-    if (scalar_replacement_pass.run(builder_opt, analysis_manager)) {
-        symbol_promotion_pass.run(builder_opt, analysis_manager);
-        symbol_propagation_pass.run(builder_opt, analysis_manager);
-        dde.run(builder_opt, analysis_manager);
-        dce.run(builder_opt, analysis_manager);
-    }
-
-    // Move code out of loops where possible
-    auto code_motion = sdfg::code_motion::pipeline();
-    code_motion.run(builder_opt, analysis_manager);
-
-    // Convert pointer-based iterators to indvar usage
-    sdfg::passes::PointerEvolution pointer_evolution_pass;
-    pointer_evolution_pass.run(builder_opt, analysis_manager);
-    loop_normalization_pass.run(builder_opt, analysis_manager);
-
-    // Dead code elimination
-    symbol_propagation_pass.run(builder_opt, analysis_manager);
-    dce.run(builder_opt, analysis_manager);
-    dde.run(builder_opt, analysis_manager);
-    ce.run(builder_opt, analysis_manager);
-
-    // Convert for loops into maps and reductions
-    sdfg::parallelization::AutoParallelization map_conversion_pass;
-    map_conversion_pass.run(builder_opt, analysis_manager);
-
-    // Move code out of maps where possible
-    code_motion.run(builder_opt, analysis_manager);
-
-    // Dead code elimination
-    dde.run(builder_opt, analysis_manager);
-    dce.run(builder_opt, analysis_manager);
-    ce.run(builder_opt, analysis_manager);
-    dataflow_simplification.run(builder_opt, analysis_manager);
-
-    if (options.use_new_fusion_in_simplify) {
+    sdfg::simplification::SimplifyConfig config;
+    config.on_pre_new_fusion = [this](const sdfg::StructuredSDFG&) {
         dump_debug("py3.1.pre-fusion");
-
-        // New Map Fusion, simpler than previous, but what it can do should be cheaper to do
-        sdfg::reordering::loop_fusion::LoopFusionPass map_fusion_by_domain_pass({.allow_init_hoist = false});
-        map_fusion_by_domain_pass.run(builder_opt, analysis_manager);
-
+    };
+    config.on_post_new_fusion = [this](const sdfg::StructuredSDFG&) {
         dump_debug("py3.2.post-fusion");
+    };
 
-        // Cleanup of artifacts of MapFusion
-        dde.run(builder_opt, analysis_manager);
-        dce.run(builder_opt, analysis_manager);
-        ce.run(builder_opt, analysis_manager);
-        sdfg::passes::Pipeline block_fusion("BlockFusion");
-        block_fusion.register_pass<sdfg::passes::BlockFusionPass>();
-        block_fusion.run(builder_opt, analysis_manager);
-
-        sdfg::passes::RedundantLoadEliminationPass rle;
-        rle.run(builder_opt, analysis_manager);
-        dde.run(builder_opt, analysis_manager);
-        ce.run(builder_opt, analysis_manager);
-        sdfg::passes::TaskletFusionPass task_fuse_pass;
-        task_fuse_pass.run(builder_opt, analysis_manager);
-    }
-
-    // Fuse maps (no init-into-reduction hoisting in simplify)
-    auto map_fusion = sdfg::reordering::map_fusion(false, false);
-    map_fusion.run(builder_opt, analysis_manager);
-
-    // Fusion places producers inside their consumers' loops, and its clean-up removes the temporaries between them:
-    // code that does not depend on a loop may move out of it now
-    code_motion.run(builder_opt, analysis_manager);
-
-    // Fuse multiplications feeding additions into FMAs, or split all FMAs, as the user or the target chooses
-    auto* target = docc_context_.get_target_handler(options.target);
-    sdfg::fp_math::fuse_fmas(builder_opt, analysis_manager, options, target);
-    // Divide by reciprocals, as the user or the target chooses
-    sdfg::fp_math::reciprocal_math(builder_opt, analysis_manager, options, target);
+    sdfg::simplification::simplify(docc_context_, builder_opt, analysis_manager, options, config);
 
     sdfg::passes::CompileStatistics::exit_stage_if_enabled();
 }
