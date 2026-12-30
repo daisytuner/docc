@@ -1,0 +1,38 @@
+[build-system]
+requires = ["scikit-build-core>=0.10", "pybind11>=2.12"]
+build-backend = "scikit_build_core.build"
+
+[project]
+name = "docc-qant"
+dynamic = ["version"]
+description = "Q.ANT target extension for DoCC"
+readme = "../README.md"
+license = { text = "BSD-3-Clause" }
+authors = [{ name = "Daisytuner", email = "hello@daisytuner.com" }]
+requires-python = ">=3.11"
+dependencies = ["docc-compiler"]
+
+[project.optional-dependencies]
+pytorch = ["docc-pytorch"]
+
+[project.urls]
+Repository = "https://github.com/daisytuner/docc"
+
+[tool.scikit-build]
+experimental = true
+wheel.packages = ["docc"]
+cmake.source-dir = "../../.."
+build.targets = ["_qant"]
+install.components = ["docc_qant"]
+cmake.define.PARENT_PROJECT_INSTALL_PREFIX = "docc/"
+cmake.define.DOCC_BUILD_TARGET_QANT = "ON"
+cmake.define.QANT_BUILD_PYTHON_BINDINGS = "ON"
+cmake.define.SDFG_BUILD_TESTS = "OFF"
+cmake.define.BUILD_TESTS = "OFF"
+cmake.define.BUILD_BENCHMARKS = "OFF"
+cmake.define.BUILD_BENCHMARKS_GOOGLE = "OFF"
+
+[tool.scikit-build.metadata.version]
+provider = "docc_version"
+provider-path = "../../../scripts"
+input = "../../../VERSION_BASE"

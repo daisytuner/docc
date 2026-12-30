@@ -4,6 +4,7 @@ markers = [
     "slow",
     "etsoc",
     "tenstorrent",
+    "qant",
     "cuda",
     "rocm"
 ]

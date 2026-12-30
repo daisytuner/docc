@@ -521,7 +521,7 @@ jobs:
       - name: Build frontends
         run: |
           pip install --no-build-isolation \
-            -Ccmake.build-type=Debug \
+            -Cbuild-dir="$PWD/build-python" -Ccmake.build-type=Debug \
             -v -e python/
           pip install --no-build-isolation \
             -v -e pytorch/
@@ -534,6 +534,32 @@ jobs:
           # xdist worker subprocesses and combined.
           pytest -v -n auto --dist=worksteal --cov=pytorch/docc --cov-report=xml pytorch/tests
           pytest -v -n auto --dist=worksteal pytorch/tests --target=sequential
+
+      - name: Q.ANT native, Python and PyTorch tests
+        shell: bash
+        run: |
+          sdk=$(mktemp -d)
+          curl -fsSL --retry 3 -o "$sdk/toolkit.zip" \
+            https://github.com/Q-ANT-GmbH/qant_native_computing_toolkit/releases/download/v2.5.1/qant-native-computing-toolkit-deb-cpu-backend-v2.5.1.zip
+          echo "dc22483849c54c30881122d4863ffc0ec908b6feaf5c3a66ef761f5d3ddb3520  $sdk/toolkit.zip" | sha256sum -c -
+          python -m zipfile -e "$sdk/toolkit.zip" "$sdk"
+          dpkg-deb -x "$(find "$sdk" -name '*amd64.deb' -print -quit)" "$sdk"
+          lib="$sdk/usr/lib/x86_64-linux-gnu"
+          ln -sf libqant_native_computing_toolkit.so.2.5.1 "$lib/libqant_native_computing_toolkit.so"
+          curl -fsSL --retry 3 https://github.com/dmlc/dlpack/archive/refs/tags/v1.4.tar.gz | tar -xz -C "$sdk"
+          export CPLUS_INCLUDE_PATH="$sdk/usr/include/x86_64-linux-gnu:$sdk/dlpack-1.4/include${CPLUS_INCLUDE_PATH:+:$CPLUS_INCLUDE_PATH}"
+          export LIBRARY_PATH="$lib${LIBRARY_PATH:+:$LIBRARY_PATH}"
+          export LD_LIBRARY_PATH="$lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+
+          # Reuse the installed frontends and the compiler's CMake objects.
+          pip install --no-build-isolation --no-deps \
+            -Cbuild-dir="$PWD/build-python" -Ccmake.build-type=Debug \
+            -Ccmake.define.SDFG_BUILD_TESTS=ON \
+            -Ccmake.define.QANT_INCLUDE_DIR="$sdk/usr/include/x86_64-linux-gnu" targets/qant/python/
+          cmake --build build-python --target docc-qant-version_test docc-target-qant_test
+          ctest --test-dir build-python/targets/qant/tests --output-on-failure --no-tests=error
+          python -c "import docc.qant, docc.pytorch; assert docc.qant.toolkit_version() == (2, 5)"
+          python -m pytest -v python/tests/qant
 
       - name: Coveralls
         if: matrix.python-version == '3.14'
