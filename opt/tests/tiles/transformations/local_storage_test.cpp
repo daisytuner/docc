@@ -34,6 +34,7 @@
 #include "sdfg/tiles/analysis/tile_analysis.h"
 #include "sdfg/tiles/library_nodes/tile_copy_node.h"
 #include "sdfg/tiles/locality.h"
+#include "sdfg/tiles/tile_target_registry.h"
 #include "sdfg/types/array.h"
 #include "sdfg/types/pointer.h"
 #include "sdfg/types/scalar.h"
@@ -4392,4 +4393,135 @@ TEST(LocalStorageTest, StagesInTheStorageTheTargetChooses) {
     nlohmann::json description;
     stage.to_json(description);
     EXPECT_EQ(description["parameters"]["storage"]["value"], "Scratch");
+}
+
+namespace {
+
+const std::string PADDED_SCHEDULE = "LS_PADDED";
+const types::StorageType PADDED_LOCAL("LS_PADDED_LOCAL");
+
+/// Stages tiles privately in rows of whole vectors of 4 elements that start writes at a vector boundary, with a row
+/// of slack.
+class PaddingTarget : public tiles::TileTarget {
+public:
+    std::optional<tiles::AxisSchedule> classify(const structured_control_flow::ScheduleType&) const override {
+        return std::nullopt;
+    }
+    tiles::Space space(tiles::Level) const override {
+        return tiles::Space::Global;
+    }
+    bool supports_cooperative_staging(const structured_control_flow::ScheduleType&) const override {
+        return false;
+    }
+    types::StorageType storage_type(tiles::Space) const override {
+        return PADDED_LOCAL;
+    }
+    unsigned lane_width() const override {
+        return 1;
+    }
+    data_flow::ImplementationType implementation_type() const override {
+        return data_flow::ImplementationType{"LS_PADDED"};
+    }
+    Padding padding(
+        const types::StorageType& storage,
+        const std::vector<int64_t>& extents,
+        const std::vector<symbolic::Expression>& origin,
+        const std::optional<std::vector<int64_t>>& first_write,
+        bool neighbors
+    ) const override {
+        if (storage != PADDED_LOCAL || extents.size() != 2 || !first_write || !neighbors) {
+            return {};
+        }
+        int64_t before = (4 - (*first_write)[1] % 4) % 4;
+        return {{0, before}, {1, (before + extents[1] + 3) / 4 * 4 - before - extents[1]}};
+    }
+};
+
+} // namespace
+
+TEST(LocalStorageTest, PadsATileAsItsTargetAsks) {
+    // map(LS_PADDED) { for t < 4: for i < 6: for j < 6: A[i + 1][j + 1] = A[i + 1][j] } over rows of 8: staged around
+    // the time loop, A's tile (rows 1..6, columns 0..6) starts its writes at column 1, which the target aligns to 4.
+    tiles::TileTargetRegistry::instance().register_target(PADDED_SCHEDULE, std::make_shared<PaddingTarget>());
+    builder::StructuredSDFGBuilder builder("padded", FunctionType_CPU);
+    types::Scalar f(types::PrimitiveType::Float);
+    types::Pointer pointer(f);
+    builder.add_container("A", pointer, true);
+    for (auto name : {"b", "t", "i", "j"}) {
+        builder.add_container(name, types::Scalar(types::PrimitiveType::Int64));
+    }
+    auto add_loop = [&](structured_control_flow::Sequence& parent, const char* name, int64_t extent, bool map) {
+        auto v = symbolic::symbol(name);
+        auto condition = symbolic::Lt(v, symbolic::integer(extent));
+        auto update = symbolic::add(v, symbolic::one());
+        if (map) {
+            return static_cast<structured_control_flow::StructuredLoop*>(&builder.add_map(
+                parent,
+                v,
+                condition,
+                symbolic::zero(),
+                update,
+                structured_control_flow::
+                    ScheduleType(PADDED_SCHEDULE, structured_control_flow::ScheduleTypeCategory::Offloader)
+            ));
+        }
+        return static_cast<
+            structured_control_flow::StructuredLoop*>(&builder.add_for(parent, v, condition, symbolic::zero(), update));
+    };
+    auto* block_loop = add_loop(builder.subject().root(), "b", 1, true);
+    auto* time = add_loop(block_loop->root(), "t", 4, false);
+    auto* rows = add_loop(time->root(), "i", 6, false);
+    auto* columns = add_loop(rows->root(), "j", 6, false);
+    auto i = symbolic::symbol("i");
+    auto j = symbolic::symbol("j");
+    auto at = [&](const symbolic::Expression& column) {
+        return symbolic::add(symbolic::mul(symbolic::integer(8), symbolic::add(i, symbolic::one())), column);
+    };
+    auto& block = builder.add_block(columns->root());
+    auto& read = builder.add_access(block, "A");
+    auto& write = builder.add_access(block, "A");
+    auto& assign = builder.add_tasklet(block, data_flow::TaskletCode::assign, "_out", {"_in"});
+    builder.add_computational_memlet(block, read, assign, "_in", {at(j)}, pointer);
+    auto& stored =
+        builder.add_computational_memlet(block, assign, "_out", write, {at(symbolic::add(j, symbolic::one()))}, pointer);
+
+    analysis::AnalysisManager analysis_manager(builder.subject());
+    transformations::LocalStorage local(*time, read, false, false, false, PADDED_LOCAL);
+    ASSERT_TRUE(local.can_be_applied(builder, analysis_manager));
+    local.apply(builder, analysis_manager);
+
+    // Rows of 4 + 7 + 1 = 12 elements, column 1 at element 4, and a row of slack.
+    std::string buffer;
+    for (auto& name : builder.subject().containers()) {
+        if (name.starts_with("__daisy_local_storage_A")) {
+            buffer = name;
+        }
+    }
+    ASSERT_FALSE(buffer.empty());
+    auto* outer = dynamic_cast<const types::Array*>(&builder.subject().type(buffer));
+    ASSERT_NE(outer, nullptr);
+    auto* inner = dynamic_cast<const types::Array*>(&outer->element_type());
+    ASSERT_NE(inner, nullptr);
+    EXPECT_TRUE(symbolic::eq(outer->num_elements(), symbolic::integer(7)));
+    EXPECT_TRUE(symbolic::eq(inner->num_elements(), symbolic::integer(12)));
+    EXPECT_EQ(write.data(), buffer);
+    ASSERT_EQ(stored.subset().size(), 2u);
+    EXPECT_TRUE(symbolic::eq(stored.subset()[0], i));
+    EXPECT_TRUE(
+        symbolic::eq(symbolic::expand(stored.subset()[1]), symbolic::expand(symbolic::add(j, symbolic::integer(4))))
+    );
+    // The copies place the tile at the same elements.
+    bool copied = false;
+    for (size_t k = 0; k < block_loop->root().size(); ++k) {
+        auto* copy_block = dynamic_cast<structured_control_flow::Block*>(&block_loop->root().at(k));
+        for (auto* node :
+             copy_block ? copy_block->dataflow().library_nodes() : std::unordered_set<data_flow::LibraryNode*>{}) {
+            if (auto* copy = dynamic_cast<tiles::TileCopyNode*>(node)) {
+                copied = true;
+                EXPECT_TRUE(symbolic::eq(copy->plan().dst.offset(), symbolic::integer(3)));
+                EXPECT_TRUE(symbolic::eq(copy->plan().dst.get_stride(0), symbolic::integer(12)));
+            }
+        }
+    }
+    EXPECT_TRUE(copied);
 }
