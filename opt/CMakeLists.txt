@@ -62,6 +62,7 @@ set(SOURCE_FILES
     src/code_motion/passes/common_branch_code_motion.cpp
     src/code_motion/passes/loop_invariant_code_motion.cpp
     src/code_motion/transformations/block_fission.cpp
+    src/code_motion/transformations/block_split.cpp
     src/code_motion/transformations/hoist_allocation.cpp
     src/code_motion/transformations/hoist_child.cpp
     src/code_motion/transformations/move_child.cpp
