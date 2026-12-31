@@ -395,7 +395,8 @@ int TTKernelManagementCodegen::add_kernel(
     TTKernelTarget type,
     const std::vector<ArgDesc>& compile_args,
     const std::vector<ArgDesc>& run_args,
-    bool force_32bit_fpu
+    bool force_32bit_fpu,
+    const std::string& math_fidelity_expr
 ) {
     int idx = kernels_.size();
 
@@ -408,6 +409,7 @@ int TTKernelManagementCodegen::add_kernel(
 
     auto& ref = kernels_.emplace_back(idx, snippet.is_as_file(), kernel_str, type, compile_args, run_args);
 
+    ref.math_fidelity_expr = math_fidelity_expr;
     if (type == TTKernelTarget::Compute && force_32bit_fpu) {
         ref.force_32bit_fpu = true;
     }
@@ -529,6 +531,9 @@ int TTKernelManagementCodegen::emit_kernel_load(
                 stream_ << "tt::tt_metal::ComputeConfig";
                 stream_ << " { " << std::endl;
                 stream_.changeIndent(+4);
+                if (!kernel.math_fidelity_expr.empty()) {
+                    stream_ << ".math_fidelity = " << kernel.math_fidelity_expr << "," << std::endl;
+                }
                 stream_ << ".fp32_dest_acc_en = " << kernel.force_32bit_fpu << "," << std::endl;
                 stream_ << ".compile_args = ";
                 break;
