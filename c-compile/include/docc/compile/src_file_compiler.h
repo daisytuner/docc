@@ -48,8 +48,12 @@ public:
 
     bool compile() override;
 
-    int codegen_order() const override { return codegen_order_; }
-    int compile_min_order() const override { return compile_min_order_; }
+    int codegen_order() const override {
+        return codegen_order_;
+    }
+    int compile_min_order() const override {
+        return compile_min_order_;
+    }
 
     const std::filesystem::path& out_path() const;
 
@@ -149,8 +153,7 @@ protected:
 
     void add_link_args(std::stringstream& cmd) const;
 
-    bool run_link(const sdfg::StructuredSDFG& sdfg, CompileExecutor& executor, const std::filesystem::path& bin_file)
-        const;
+    bool run_link(const sdfg::StructuredSDFG& sdfg, CompileExecutor& executor, const std::filesystem::path& bin_file) const;
     bool run_compile_and_link_single(const std::filesystem::path& src, const std::filesystem::path& bin) const;
     std::filesystem::path emit_header(const sdfg::StructuredSDFG& sdfg, sdfg::codegen::CodeGenerator& generator);
     void for_each_file_snippet(
