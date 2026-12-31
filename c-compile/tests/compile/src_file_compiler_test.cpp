@@ -23,7 +23,7 @@ TEST(SrcFileCompiler, ExposesResolvedCommandFragments) {
     auto compiler = builder.build();
     EXPECT_EQ(compiler->compile_command_prefix(), "clang++ -O3 -Wall ");
     EXPECT_EQ(compiler->compile_command_prefix("rocm.cpp"), "clang++ -O3 -Wall -x hip ");
-    EXPECT_EQ(compiler->link_command_suffix(), "-L /runtime/lib -Wl,-rpath,/runtime/lib -lruntime ");
+    EXPECT_EQ(compiler->link_command_suffix(), "-L \"/runtime/lib\" -Wl,-rpath,\"/runtime/lib\" -lruntime ");
 }
 
 } // namespace
