@@ -165,3 +165,33 @@ def test_matmul_relu_stays_on_device(tmp_path):
     y = np.zeros((64, 128), dtype=np.float32)
     compiled(a, b, y)
     assert_close(y, np.maximum(a @ b, 0), np.float32)
+
+
+@pytest.mark.tenstorrent()
+@requires_tt
+def test_metalium_gemm_matches_ttnn_fp32_fidelity(tmp_path):
+    """Match TT-NN's Wormhole HiFi3 workaround and Blackhole HiFi4 default."""
+    builder = StructuredSDFGBuilder("gemm_fidelity")
+    add_arguments(builder, np.float32, "A", "B", "Y")
+    builder.add_gemm("A", "B", "Y", "1.0", "0.0", "64", "128", "96", False, False)
+    gemm = builder.move()
+    assert expand(gemm) == 0
+    assert mapped_operations(gemm) == {("GEMM", "TENSTORRENT_WithoutTransfers"): 1}
+    metalium = compile_for_tt(gemm, tmp_path / "metalium")
+
+    matmul, shape = build_matmul("matrices", np.float32)
+    assert expand(matmul) == 1
+    ttnn = compile_for_tt(matmul, tmp_path / "ttnn")
+
+    # One nonzero product per output removes differences in reduction order.
+    # Vary low mantissa bits so omitting the fourth multiply phase is observable.
+    a = np.zeros((64, 96), dtype=np.float32)
+    b = np.zeros((96, 128), dtype=np.float32)
+    a[:, 0] = 1 + np.arange(64) / 1024
+    b[0, :] = 1 + np.arange(128) / 1024
+    actual = np.empty(shape, dtype=np.float32)
+    expected = np.empty_like(actual)
+    metalium(a, b, actual)
+    ttnn(a, b, expected)
+    assert_close(expected, a @ b, np.float32)
+    np.testing.assert_array_equal(actual, expected)

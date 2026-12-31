@@ -492,7 +492,12 @@ void GEMMNodeDispatcher_Tenstorrent::dispatch(
          ExprArg{Kt},
          LateArg{"work_units"},
          LiteralArg{"*reinterpret_cast<uint32_t*>(&" + alpha_var + ")"},
-         LiteralArg{"*reinterpret_cast<uint32_t*>(&" + beta_var + ")"}}
+         LiteralArg{"*reinterpret_cast<uint32_t*>(&" + beta_var + ")"}},
+        true,
+        // Match TT-NN's FP32 matmul workaround for Wormhole B0 erratum #38306.
+        // HiFi4 with FP32 destination accumulation can lose a power of two.
+        "tt_device->arch() == tt::ARCH::WORMHOLE_B0 ? tt::tt_metal::MathFidelity::HiFi3 "
+        ": tt::tt_metal::MathFidelity::HiFi4"
     );
 
     auto& reader_snippet = codegen.emit_predefined_kernel("tt_reader_gemm_simple", reader_kernel);

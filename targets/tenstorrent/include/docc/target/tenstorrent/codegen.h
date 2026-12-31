@@ -108,6 +108,7 @@ struct KernelConfig {
     std::string rt_common_args_vector_var;
     bool mem_addr_in_rt_common = false;
     bool force_32bit_fpu = false;
+    std::string math_fidelity_expr;
 
     KernelConfig(
         int id,
@@ -167,7 +168,8 @@ public:
         TTKernelTarget type,
         const std::vector<ArgDesc>& compile_args,
         const std::vector<ArgDesc>& run_args,
-        bool force_32bit_fpu = true
+        bool force_32bit_fpu = true,
+        const std::string& math_fidelity_expr = {}
     );
 
     void emit_default_size_distribution(symbolic::Expression work_units);
