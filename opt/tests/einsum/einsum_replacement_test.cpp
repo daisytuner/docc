@@ -421,6 +421,25 @@ TEST(Einsum2MatMulTest, MatrixVectorProductHasNoN) {
     expect_layout(*analysis.layout_y, {M, one}, {one, one});
 }
 
+TEST(Einsum2MatMulTest, MatrixVectorProductsReadTheMatrixRowMajor) {
+    // y[j] += A[i][j] * x[i], in either operand order, is x^T A: A row-major as B, not A^T x with A transposed.
+    for (bool matrix_first : {true, false}) {
+        builder::StructuredSDFGBuilder builder("gevm", FunctionType_CPU);
+        add_pointers(builder);
+        symbolic::Expression i = symbolic::symbol("i"), j = symbolic::symbol("j"), K = symbolic::integer(32),
+                             N = symbolic::integer(16);
+        data_flow::Subset matrix = {symbolic::add(symbolic::mul(i, N), j)}, vector = {i};
+        einsum::Einsum2MatMul::MatMulAnalysis analysis;
+        ASSERT_TRUE(analyze_contraction(
+            builder, {{"i", K}, {"j", N}}, matrix_first ? matrix : vector, matrix_first ? vector : matrix, {j}, analysis
+        ));
+        EXPECT_TRUE(analysis.indvar_outer_1.is_null()) << matrix_first;
+        auto one = symbolic::one();
+        expect_layout(*analysis.layout_a, {one, K}, {K, one});
+        expect_layout(*analysis.layout_b, {K, N}, {N, one});
+    }
+}
+
 TEST(Einsum2MatMulTest, VectorMatrixProductHasNoM) {
     builder::StructuredSDFGBuilder builder("gevm", FunctionType_CPU);
     add_pointers(builder);

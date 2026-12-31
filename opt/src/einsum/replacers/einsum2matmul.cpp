@@ -59,8 +59,23 @@ bool Einsum2MatMul::analyze(const EinsumCluster& cluster, MatMulAnalysis& analys
         return false;
     }
     // Y = A B is Y^T = B^T A^T: keep Y row-major where possible.
-    if (role_dims[M] != -1 && role_dims[N] != -1 && !symbolic::eq(y->strides.at(role_dims[N]), symbolic::one()) &&
-        symbolic::eq(y->strides.at(role_dims[M]), symbolic::one())) {
+    auto unit = [](const LinearAccess& access, int dim) {
+        return symbolic::eq(access.strides.at(dim), symbolic::one());
+    };
+    bool swap = false;
+    if (role_dims[M] != -1 && role_dims[N] != -1) {
+        swap = !unit(*y, role_dims[N]) && unit(*y, role_dims[M]);
+    } else {
+        // A matrix-vector product multiplies from either side, whichever order detection found the operands in: read
+        // the matrix row-major, as A with K or as B with N contiguous.
+        bool matrix_is_a = role_dims[M] != -1;
+        auto& matrix = inputs[matrix_is_a ? 0 : 1];
+        int other = role_dims[matrix_is_a ? M : N];
+        int contiguous = matrix_is_a ? role_dims[K] : other;
+        int strided = matrix_is_a ? other : role_dims[K];
+        swap = !unit(matrix, contiguous) && unit(matrix, strided);
+    }
+    if (swap) {
         std::swap(operands[0], operands[1]);
         std::swap(inputs[0], inputs[1]);
         std::swap(role_dims[M], role_dims[N]);
