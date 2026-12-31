@@ -194,6 +194,25 @@ std::shared_ptr<sdfg::codegen::CodeSnippetFactory> SrcFileCompiler::create_snipp
     return std::make_shared<sdfg::codegen::CodeSnippetFactory>(&lib_config);
 }
 
+std::string SrcFileCompiler::compile_command_prefix(const std::string& source_extension) const {
+    if (!source_extension.empty()) {
+        auto redirect = redirects_.find(source_extension);
+        if (redirect != redirects_.end()) {
+            return redirect->second->compile_command_prefix();
+        }
+    }
+    if (!compiler_) {
+        throw std::runtime_error("No compiler configured for source extension '" + source_extension + "'");
+    }
+    return *compiler_ + " " + common_args_ + compile_args_;
+}
+
+std::string SrcFileCompiler::link_command_suffix() const {
+    std::stringstream command;
+    add_link_args(command);
+    return command.str();
+}
+
 /**
  * this is to hide library snippet handling. In the future we want this to support asynchronously delivering finished
  * snippets, so we can compile them as soon as possible. But right now, they are all available after the main code

@@ -133,6 +133,14 @@ public:
 
     std::shared_ptr<sdfg::codegen::CodeSnippetFactory> create_snippet_factory(const sdfg::StructuredSDFG& sdfg) const;
 
+    /// Compiler executable and flags for a source extension. Target-specific
+    /// redirected extensions such as cu and rocm.cpp use their redirected
+    /// compiler configuration.
+    std::string compile_command_prefix(const std::string& source_extension = "") const;
+
+    /// Library search paths, rpaths, and libraries configured for the final link.
+    std::string link_command_suffix() const;
+
     const std::vector<std::string>* get_contributed_link_options() const override;
 
 protected:
