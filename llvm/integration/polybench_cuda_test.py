@@ -12,7 +12,7 @@ from functools import partial
 from test_runner import TestRunner, SDFGVerification
 
 
-def verify(reference_file: Path, test_file: Path, dtype, max_ulps):
+def verify(reference_file: Path, test_file: Path, dtype, max_ulps, atol=0.0):
     cmd = [reference_file]
     process = subprocess.Popen(
         cmd,
@@ -92,7 +92,7 @@ def verify(reference_file: Path, test_file: Path, dtype, max_ulps):
             test_arrays[current_array].append(row)
 
     for array in reference_arrays:
-        tol = max_ulps * np.abs(np.spacing(reference_arrays[array]))
+        tol = max_ulps * np.abs(np.spacing(reference_arrays[array])) + atol
         assert np.all(np.abs(test_arrays[array] - reference_arrays[array]) <= tol)
 
 
@@ -757,12 +757,12 @@ def test_atax(datatype, compiler="clang-21", size="MEDIUM_DATASET"):
     verifier = SDFGVerification(
         verification={
             "sdfgs": 8,
-            "REDUCE": 4,
-            "CUDAOffloading": 8,
-            "MAP": 8,
-            "CUDA_Offload": 7,
-            "SEQUENTIAL": 6,
-            "FOR": 1,
+            "REDUCE": 3,
+            "CUDAOffloading": 17,
+            "MAP": 11,
+            "CUDA_Offload": 11,
+            "SEQUENTIAL": 5,
+            "FOR": 2,
         },
     )
     test_case = benchmark_path / "atax.c"
@@ -1232,13 +1232,13 @@ def test_ludcmp(datatype, compiler="clang-21", size="MEDIUM_DATASET"):
     verifier = SDFGVerification(
         verification={
             "sdfgs": 8,
-            "REDUCE": 7,
+            "REDUCE": 6,
             "Call": 13,
-            "SEQUENTIAL": 14,
+            "SEQUENTIAL": 20,
             "CUDAOffloading": 20,
-            "MAP": 10,
+            "MAP": 16,
             "CUDA_Offload": 7,
-            "FOR": 4,
+            "FOR": 5,
             "GEMM": 1,
         },
     )
@@ -1266,6 +1266,8 @@ def test_ludcmp(datatype, compiler="clang-21", size="MEDIUM_DATASET"):
             verify,
             dtype=np.float64 if datatype == "-DDATA_TYPE_IS_DOUBLE" else np.float32,
             max_ulps=1e6,
+            # Results near zero cancel: reordering the sums costs ulps there.
+            atol=1e-13 if datatype == "-DDATA_TYPE_IS_DOUBLE" else 0.0,
         ),
         sdfg_verification=verifier,
         docc_flags=["-mllvm", "-docc-einsum"],

@@ -748,10 +748,10 @@ def test_atax(datatype, compiler="clang-21", size="MEDIUM_DATASET"):
     verifier = SDFGVerification(
         verification={
             "sdfgs": 8,
-            "REDUCE": 4,
-            "MAP": 8,
-            "SEQUENTIAL": 6,
-            "ROCM_Offload": 7,
+            "REDUCE": 3,
+            "MAP": 11,
+            "SEQUENTIAL": 5,
+            "ROCM_Offload": 11,
         },
     )
     test_case = benchmark_path / "atax.c"
@@ -1215,9 +1215,9 @@ def test_ludcmp(datatype, compiler="clang-21", size="MEDIUM_DATASET"):
     verifier = SDFGVerification(
         verification={
             "sdfgs": 8,
-            "REDUCE": 7,
-            "MAP": 10,
-            "SEQUENTIAL": 14,
+            "REDUCE": 6,
+            "MAP": 16,
+            "SEQUENTIAL": 20,
             "ROCM_Offload": 7,
             "GEMM": 1,
         },

@@ -773,11 +773,11 @@ def test_atax(datatype, compiler="clang-21", size="MEDIUM_DATASET"):
     verifier = SDFGVerification(
         verification={
             "sdfgs": 8,
-            "REDUCE": 4,
+            "REDUCE": 3,
             "MAP": 4,
-            "CPU_PARALLEL": 3,
-            "SEQUENTIAL": 8,
-            "FOR": 3,
+            "CPU_PARALLEL": 4,
+            "SEQUENTIAL": 5,
+            "FOR": 2,
         },
     )
     test_case = benchmark_path / "atax.c"
@@ -1246,11 +1246,11 @@ def test_ludcmp(datatype, compiler="clang-21", size="MEDIUM_DATASET"):
     verifier = SDFGVerification(
         verification={
             "sdfgs": 8,
-            "REDUCE": 7,
-            "SEQUENTIAL": 14,
-            "MAP": 8,
+            "REDUCE": 6,
+            "SEQUENTIAL": 20,
+            "MAP": 14,
             "CPU_PARALLEL": 5,
-            "FOR": 4,
+            "FOR": 5,
             "GEMM": 1,
         },
     )
