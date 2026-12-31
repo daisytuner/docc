@@ -307,7 +307,7 @@ std::pair<bool, llvm::Value*> FunctionToSDFG::can_be_applied(llvm::Region& regio
 
             // Constant expressions
             for (const llvm::Use& U : inst.operands()) {
-                if (llvm::isa<llvm::ConstantExpr>(U.get())) {
+                if (llvm::isa<llvm::ConstantExpr>(U.get()) && !FunctionLifting::mpi_pointer_literal(U)) {
                     return {false, &inst};
                 }
             }
@@ -437,7 +437,7 @@ std::pair<bool, llvm::Value*> FunctionToSDFG::can_be_applied() {
 
             // Constant expressions
             for (const llvm::Use& U : inst.operands()) {
-                if (llvm::isa<llvm::ConstantExpr>(U.get())) {
+                if (llvm::isa<llvm::ConstantExpr>(U.get()) && !FunctionLifting::mpi_pointer_literal(U)) {
                     return {false, &inst};
                 }
             }

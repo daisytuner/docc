@@ -1,4 +1,5 @@
 #include "sdfg/codegen/dispatchers/node_dispatcher_registry.h"
+#include "sdfg/data_flow/library_nodes/mpi_node.h"
 
 #include <sdfg/data_flow/library_nodes/load_const_node.h>
 
@@ -442,40 +443,44 @@ void register_default_dispatchers() {
     );
 
     // CallNode
-    LibraryNodeDispatcherRegistry::instance().register_library_node_dispatcher(
-        data_flow::LibraryNodeType_Call,
-        data_flow::ImplementationType_NONE,
-        [](LanguageExtension& language_extension,
-           const Function& function,
-           analysis::AnalysisManager& analysis_manager,
-           const data_flow::DataFlowGraph& data_flow_graph,
-           const data_flow::LibraryNode& node) {
-            return std::make_unique<data_flow::CallNodeDispatcher>(
-                language_extension,
-                function,
-                analysis_manager,
-                data_flow_graph,
-                dynamic_cast<const data_flow::CallNode&>(node)
-            );
-        }
-    );
-    LibraryNodeDispatcherRegistry::instance().register_library_node_dispatcher(
-        data_flow::LibraryNodeType_Invoke,
-        data_flow::ImplementationType_NONE,
-        [](LanguageExtension& language_extension,
-           const Function& function,
-           analysis::AnalysisManager& analysis_manager,
-           const data_flow::DataFlowGraph& data_flow_graph,
-           const data_flow::LibraryNode& node) {
-            return std::make_unique<data_flow::InvokeNodeDispatcher>(
-                language_extension,
-                function,
-                analysis_manager,
-                data_flow_graph,
-                dynamic_cast<const data_flow::InvokeNode&>(node)
-            );
-        }
-    );
+    for (const auto& code : {data_flow::LibraryNodeType_Call, data_flow::MPINode::Code}) {
+        LibraryNodeDispatcherRegistry::instance().register_library_node_dispatcher(
+            code,
+            data_flow::ImplementationType_NONE,
+            [](LanguageExtension& language_extension,
+               const Function& function,
+               analysis::AnalysisManager& analysis_manager,
+               const data_flow::DataFlowGraph& data_flow_graph,
+               const data_flow::LibraryNode& node) {
+                return std::make_unique<data_flow::CallNodeDispatcher>(
+                    language_extension,
+                    function,
+                    analysis_manager,
+                    data_flow_graph,
+                    dynamic_cast<const data_flow::CallNode&>(node)
+                );
+            }
+        );
+    }
+    for (const auto& code : {data_flow::LibraryNodeType_Invoke, data_flow::MPIInvokeNode::Code}) {
+        LibraryNodeDispatcherRegistry::instance().register_library_node_dispatcher(
+            code,
+            data_flow::ImplementationType_NONE,
+            [](LanguageExtension& language_extension,
+               const Function& function,
+               analysis::AnalysisManager& analysis_manager,
+               const data_flow::DataFlowGraph& data_flow_graph,
+               const data_flow::LibraryNode& node) {
+                return std::make_unique<data_flow::InvokeNodeDispatcher>(
+                    language_extension,
+                    function,
+                    analysis_manager,
+                    data_flow_graph,
+                    dynamic_cast<const data_flow::InvokeNode&>(node)
+                );
+            }
+        );
+    }
 
 
     auto& libNodeRegistry = LibraryNodeDispatcherRegistry::instance();

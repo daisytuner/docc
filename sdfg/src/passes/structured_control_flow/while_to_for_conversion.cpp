@@ -1,4 +1,5 @@
 #include "sdfg/passes/structured_control_flow/while_to_for_conversion.h"
+#include "sdfg/data_flow/library_nodes/mpi_node.h"
 
 #include "sdfg/memory/reaching_definitions.h"
 #include "sdfg/structured_control_flow/structured_loop.h"
@@ -232,7 +233,8 @@ bool WhileToForConversion::run_pass(builder::StructuredSDFGBuilder& builder, ana
         if (auto sequence_stmt = dyn_cast<structured_control_flow::Sequence*>(current)) {
             for (size_t i = 0; i < sequence_stmt->size(); i++) {
                 if (auto match = dyn_cast<structured_control_flow::While*>(&sequence_stmt->at(i))) {
-                    if (this->can_be_applied(builder, analysis_manager, *match)) {
+                    if (!data_flow::contains_blocking_mpi(*match) &&
+                        this->can_be_applied(builder, analysis_manager, *match)) {
                         this->apply(builder, analysis_manager, *sequence_stmt, *match);
                         applied = true;
                     }

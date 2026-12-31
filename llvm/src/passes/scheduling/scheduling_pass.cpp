@@ -3,6 +3,7 @@
 #include "docc/analysis/sdfg_registry.h"
 #include "docc/cmd_args.h"
 #include "docc/passes/dumps/dump_sdfg_pass.h"
+#include "sdfg/data_flow/library_nodes/mpi_node.h"
 #include "sdfg/fp_math/passes/contraction_precision.h"
 #include "sdfg/fp_math/passes/fma_fusion.h"
 #include "sdfg/fp_math/passes/reciprocal_math.h"
@@ -73,8 +74,10 @@ llvm::PreservedAnalyses SchedulingPass::
             };
         }
 
-        sdfg::fp_math::fuse_fmas(builder, analysis_manager, options, target);
-        sdfg::fp_math::reciprocal_math(builder, analysis_manager, options, target);
+        if (!sdfg::data_flow::contains_blocking_mpi(sdfg)) {
+            sdfg::fp_math::fuse_fmas(builder, analysis_manager, options, target);
+            sdfg::fp_math::reciprocal_math(builder, analysis_manager, options, target);
+        }
         sdfg::scheduling::schedule(context_, builder, analysis_manager, options, config);
     });
 

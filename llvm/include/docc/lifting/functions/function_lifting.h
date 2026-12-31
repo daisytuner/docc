@@ -58,6 +58,10 @@ public:
     virtual sdfg::control_flow::State&
     visit(const llvm::BasicBlock* block, const llvm::CallBase* instruction, sdfg::control_flow::State& current_state);
 
+    // Some MPI implementations encode special buffers and ignored statuses
+    // as integer-to-pointer constant expressions rather than global symbols.
+    static const llvm::ConstantInt* mpi_pointer_literal(const llvm::Use& operand);
+
     static bool is_supported(llvm::TargetLibraryInfo& TLI, const llvm::CallBase* instruction);
 };
 

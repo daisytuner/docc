@@ -1,4 +1,5 @@
 #include "sdfg/data_flow/library_nodes/invoke_node.h"
+#include "sdfg/data_flow/library_nodes/mpi_node.h"
 
 namespace sdfg {
 namespace data_flow {
@@ -114,7 +115,7 @@ data_flow::LibraryNode& InvokeNodeSerializer::deserialize(
     assert(j.contains("debug_info"));
 
     auto code = j["code"].get<std::string>();
-    if (code != LibraryNodeType_Invoke.value()) {
+    if (code != LibraryNodeType_Invoke.value() && code != MPIInvokeNode::Code.value()) {
         throw InvalidSDFGException("Invalid library node code");
     }
 
@@ -124,6 +125,13 @@ data_flow::LibraryNode& InvokeNodeSerializer::deserialize(
     std::string callee_name = j["callee_name"].get<std::string>();
     auto outputs = j["outputs"].get<std::vector<std::string>>();
     auto inputs = j["inputs"].get<std::vector<std::string>>();
+    if (code == MPIInvokeNode::Code.value()) {
+        if (outputs.empty() || outputs.back() != "_unwind") {
+            throw InvalidSDFGException("Missing MPI invoke unwind output");
+        }
+        outputs.pop_back();
+        return builder.add_library_node<MPIInvokeNode>(parent, debug_info, callee_name, outputs, inputs);
+    }
 
     return builder.add_library_node<InvokeNode>(parent, debug_info, callee_name, outputs, inputs);
 }

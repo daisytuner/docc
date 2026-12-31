@@ -2,7 +2,9 @@
 
 #include <gtest/gtest.h>
 
+#include "sdfg/data_flow/library_nodes/mpi_node.h"
 #include "sdfg/structured_control_flow/for.h"
+#include "sdfg/types/function.h"
 #include "sdfg/types/scalar.h"
 
 #include <optional>
@@ -174,4 +176,48 @@ TEST(TargetSchedulingTest, TargetWithoutSchedulingIsRejected) {
 
     EXPECT_THROW(context.add_target(&target), std::invalid_argument);
     EXPECT_EQ(context.get_target_handler("incomplete"), nullptr);
+}
+
+TEST(TargetSchedulingTest, UnrollsOnlyTheComputeLoopsAroundMPI) {
+    auto context = plugins::Context::global_context();
+    auto target = step_target;
+    target.short_name = "mpi_unrolling";
+    target.scheduling.unroll = [](auto&, auto&, auto&) {
+        return true;
+    };
+    target.scheduling.max_unroll = 4;
+    context.add_target(&target);
+    builder::StructuredSDFGBuilder builder("mpi_caller", FunctionType_CPU);
+    types::Scalar integer(types::PrimitiveType::Int32);
+    types::Function barrier(integer);
+    barrier.add_param(integer);
+    builder.add_external("MPI_Barrier", barrier, LinkageType_External);
+    builder.add_container("comm", integer, true, false);
+    builder.add_container("rc", integer);
+    auto& root = builder.subject().root();
+    for (std::string counter : {"i", "j", "k"}) {
+        builder.add_container(counter, types::Scalar(types::PrimitiveType::Int64));
+        auto iv = symbolic::symbol(counter);
+        auto& loop = builder.add_for(
+            root, iv, symbolic::Lt(iv, symbolic::integer(2)), symbolic::zero(), symbolic::add(iv, symbolic::one())
+        );
+        auto& block = builder.add_block(loop.root());
+        if (counter == "j") {
+            auto& comm = builder.add_access(block, "comm");
+            auto& rc = builder.add_access(block, "rc");
+            auto& node = builder.add_library_node<data_flow::MPINode>(
+                block, {}, "MPI_Barrier", std::vector<std::string>{"out"}, std::vector<std::string>{"in"}
+            );
+            builder.add_computational_memlet(block, comm, node, "in", {}, integer);
+            builder.add_computational_memlet(block, node, "out", rc, {}, integer);
+        }
+    }
+    analysis::AnalysisManager analyses(builder.subject());
+    EXPECT_TRUE(scheduling::schedule(context, builder, analyses, {.target = "mpi_unrolling"}));
+    builder.subject().validate();
+    ASSERT_EQ(root.size(), 5u);
+    auto* middle = dynamic_cast<structured_control_flow::For*>(&root.at(2));
+    ASSERT_NE(middle, nullptr);
+    EXPECT_TRUE(data_flow::contains_blocking_mpi(*middle));
+    EXPECT_EQ(middle->indvar()->get_name(), "j");
 }
