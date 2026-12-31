@@ -123,7 +123,7 @@ docc::target::DoccTarget tenstorrent_target = {
         bool changed = ttnn.run_pass(builder, analysis_manager);
         // The MatMuls left, as accumulating ones, become GEMM and DOT nodes for the Metalium kernels.
         sdfg::passes::LibraryNodeExpansionPass
-            expansion(std::make_shared<sdfg::math::tensor::MatMulBlasExpander>(), *options.options);
+            expansion(std::make_shared<sdfg::math::tensor::MatMulBlasExpander>(false, false, true), *options.options);
         changed |= expansion.run(builder, analysis_manager);
         passes::TargetMappingPass metalium({std::make_shared<TTLibNodeMapper>()});
         changed |= metalium.run_pass(builder, analysis_manager);

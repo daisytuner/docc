@@ -456,16 +456,16 @@ TEST(Einsum2MatMulTest, VectorMatrixProductHasNoM) {
     expect_layout(*analysis.layout_y, {one, N}, {N, one});
 }
 
-TEST(Einsum2MatMulTest, DotProductsStayLoops) {
-    // y[3] += a[k] * b[k] has neither M nor N: a call per dot product is worth less than the loop.
+TEST(Einsum2MatMulTest, DotProductsAreMatMuls) {
+    // y[3] += a[k] * b[k] has neither M nor N: a 1 x K by K x 1 MatMul, which targets lower as they see fit.
     builder::StructuredSDFGBuilder builder("dot", FunctionType_CPU);
     add_pointers(builder);
     symbolic::Expression k = symbolic::symbol("k");
     einsum::Einsum2MatMul::MatMulAnalysis analysis;
-    EXPECT_FALSE(analyze_contraction(builder, {{"k", symbolic::integer(32)}}, {k}, {k}, {symbolic::integer(3)}, analysis));
-    analysis::AnalysisManager analysis_manager(builder.subject());
-    einsum::EinsumClusterDetectionPass pass;
-    EXPECT_FALSE(pass.run(builder, analysis_manager));
+    ASSERT_TRUE(analyze_contraction(builder, {{"k", symbolic::integer(32)}}, {k}, {k}, {symbolic::integer(3)}, analysis));
+    EXPECT_TRUE(analysis.indvar_outer_1.is_null());
+    EXPECT_TRUE(analysis.indvar_outer_2.is_null());
+    EXPECT_TRUE(symbolic::eq(analysis.k, symbolic::integer(32)));
 }
 
 TEST(Einsum2MatMulTest, BatchedMatMulLeadsWithTheBatch) {

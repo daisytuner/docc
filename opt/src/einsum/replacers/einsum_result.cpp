@@ -160,13 +160,9 @@ EinsumResult::EinsumResult(
         builder_.add_container(buffer_, scalar);
         return;
     }
+    // A single element, as the sum of a dot product, too: ScalarReplacement turns it into a scalar once its node is
+    // expanded to loops.
     auto elements = layout_y_.total_elements();
-    // A single element lives on the stack, as the sum of a dot product.
-    if (symbolic::eq(elements, symbolic::one())) {
-        local_buffer_ = true;
-        builder_.add_container(buffer_, types::Array(scalar, symbolic::one()));
-        return;
-    }
     types::Pointer pointer(scalar);
     builder_.add_container(buffer_, pointer);
     stdlib::add_malloc_block(
@@ -197,7 +193,6 @@ void EinsumResult::finish() {
         // for each element of Y: Y (+)= f_1 * ... * f_n * buffer
         types::Scalar element(element_);
         types::Pointer pointer(element);
-        types::Array local(element, symbolic::one());
         const bool fp = types::is_floating_point(element_);
         const auto& result = cluster_.output_node->data();
         const bool scalar_y = scalar_result(builder_, cluster_);
@@ -239,13 +234,11 @@ void EinsumResult::finish() {
         };
 
         Value value = scalar_buffer_ ? Value{&builder_.add_access(block, buffer_, debug_info), {}, element.clone()}
-                      : local_buffer_
-                          ? Value{&builder_.add_access(block, buffer_, debug_info), {symbolic::zero()}, local.clone()}
-                          : Value{
-                                &builder_.add_access(block, buffer_, debug_info),
-                                {math::tensor::TensorLayout(layout_y_.shape()).resolve_element(index)},
-                                pointer.clone()
-                            };
+                                     : Value{
+                                           &builder_.add_access(block, buffer_, debug_info),
+                                           {math::tensor::TensorLayout(layout_y_.shape()).resolve_element(index)},
+                                           pointer.clone()
+                                       };
         for (int factor : factors_) {
             auto* source = cluster_.input_nodes.at(cluster_.inputs.at(factor));
             Value scale;
@@ -280,7 +273,7 @@ void EinsumResult::finish() {
             block, store, "_out", builder_.add_access(block, result, debug_info), y_subset, y_type, debug_info
         );
 
-        if (!local_buffer_ && !scalar_buffer_) {
+        if (!scalar_buffer_) {
             stdlib::add_free_block(builder_, sequence_, buffer_, pointer, debug_info);
         }
     }

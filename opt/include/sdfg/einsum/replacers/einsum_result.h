@@ -85,7 +85,6 @@ class EinsumResult {
     structured_control_flow::StructuredLoop* zero_fill_;
     bool direct_;
     std::string buffer_;
-    bool local_buffer_ = false;
     /// A result without dims, as a total, is buffered in a scalar, which tensors of no dims address.
     bool scalar_buffer_ = false;
 

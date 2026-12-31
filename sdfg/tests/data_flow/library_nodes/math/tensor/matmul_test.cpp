@@ -984,13 +984,16 @@ TEST(MatMulTest, MatMul_Accumulate_WiderAccumulatorStartsFromY) {
 
 namespace {
 
-/// A double MatMul of a, b into y with the given layouts, expanded for BLAS; the library nodes the expansion made.
+/// A double MatMul of a, b into y with the given layouts, expanded for BLAS, lowering dot products if @p lower_dots;
+/// the library nodes left, which @p expands tells whether the expander replaced.
 std::vector<data_flow::LibraryNode*> expand_for_blas(
     builder::StructuredSDFGBuilder& builder,
     const math::tensor::TensorLayout& a,
     const math::tensor::TensorLayout& b,
     const math::tensor::TensorLayout& y,
-    bool accumulate = false
+    bool accumulate = false,
+    bool lower_dots = false,
+    bool expands = true
 ) {
     auto& sdfg = builder.subject();
     types::Pointer pointer{types::Scalar(types::PrimitiveType::Double)};
@@ -1009,10 +1012,8 @@ std::vector<data_flow::LibraryNode*> expand_for_blas(
     builder.add_computational_memlet(block, builder.add_access(block, "y"), matmul, "Y", {}, pointer);
 
     analysis::AnalysisManager analysis_manager(sdfg);
-    EXPECT_TRUE(
-        passes::expansion::expand_single_node(builder, analysis_manager, block, matmul, math::tensor::MatMulBlasExpander())
-            .expanded
-    );
+    math::tensor::MatMulBlasExpander expander(false, false, lower_dots);
+    EXPECT_EQ(passes::expansion::expand_single_node(builder, analysis_manager, block, matmul, expander).expanded, expands);
     EXPECT_NO_THROW(sdfg.validate());
 
     std::vector<data_flow::LibraryNode*> nodes;
@@ -1116,6 +1117,7 @@ TEST(MatMulTest, MatMulBlas_RowTimesColumnIsADotAddedToY) {
         math::tensor::TensorLayout({one, c8}, {symbolic::integer(16), symbolic::integer(2)}),
         math::tensor::TensorLayout({c8, one}, {symbolic::integer(3), one}),
         math::tensor::TensorLayout({one, one}, {one, one}, symbolic::integer(4)),
+        true,
         true
     );
     ASSERT_EQ(nodes.size(), 1);
@@ -1128,4 +1130,21 @@ TEST(MatMulTest, MatMulBlas_RowTimesColumnIsADotAddedToY) {
     auto y_view = view_of(builder, "y");
     ASSERT_EQ(y_view.size(), 1);
     EXPECT_TRUE(symbolic::eq(y_view[0], symbolic::integer(4)));
+}
+
+TEST(MatMulTest, MatMulBlas_DotProductsStayMatMulsUnlessLowered) {
+    // A call per dot product rarely beats the loop: only targets that ask for it get DOT nodes.
+    builder::StructuredSDFGBuilder builder("sdfg_matmul_blas_no_dot", FunctionType_CPU);
+    auto c8 = symbolic::integer(8), one = symbolic::one();
+    auto nodes = expand_for_blas(
+        builder,
+        math::tensor::TensorLayout({one, c8}, {c8, one}),
+        math::tensor::TensorLayout({c8, one}, {one, one}),
+        math::tensor::TensorLayout({one, one}, {one, one}),
+        false,
+        false,
+        false
+    );
+    ASSERT_EQ(nodes.size(), 1);
+    EXPECT_TRUE(dynamic_cast<math::tensor::MatMulNode*>(nodes[0]));
 }

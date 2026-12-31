@@ -1012,6 +1012,9 @@ passes::LibNodeExpander::ExpandOutcome MatMulBlasExpander::handle_expand(
     const bool accumulate = symbolic::is_true(node.accumulate());
     // A single row times a single column is a dot product.
     const bool dot = symbolic::eq(node.m(), symbolic::one()) && symbolic::eq(node.n(), symbolic::one());
+    if (dot && !lower_dots_) {
+        return context.unable();
+    }
 
     auto standalone =
         context.replacement_requires_access_nodes({Dir::IndirectReadWrite, Dir::IndirectRead, Dir::IndirectRead});
