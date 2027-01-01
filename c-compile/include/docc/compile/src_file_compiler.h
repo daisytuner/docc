@@ -48,8 +48,12 @@ public:
 
     bool compile() override;
 
-    int codegen_order() const override { return codegen_order_; }
-    int compile_min_order() const override { return compile_min_order_; }
+    int codegen_order() const override {
+        return codegen_order_;
+    }
+    int compile_min_order() const override {
+        return compile_min_order_;
+    }
 
     const std::filesystem::path& out_path() const;
 
@@ -133,6 +137,14 @@ public:
 
     std::shared_ptr<sdfg::codegen::CodeSnippetFactory> create_snippet_factory(const sdfg::StructuredSDFG& sdfg) const;
 
+    /// Compiler executable and flags for a source extension. Target-specific
+    /// redirected extensions such as cu and rocm.cpp use their redirected
+    /// compiler configuration.
+    std::string compile_command_prefix(const std::string& source_extension = "") const;
+
+    /// Library search paths, rpaths, and libraries configured for the final link.
+    std::string link_command_suffix() const;
+
     const std::vector<std::string>* get_contributed_link_options() const override;
 
 protected:
@@ -141,8 +153,7 @@ protected:
 
     void add_link_args(std::stringstream& cmd) const;
 
-    bool run_link(const sdfg::StructuredSDFG& sdfg, CompileExecutor& executor, const std::filesystem::path& bin_file)
-        const;
+    bool run_link(const sdfg::StructuredSDFG& sdfg, CompileExecutor& executor, const std::filesystem::path& bin_file) const;
     bool run_compile_and_link_single(const std::filesystem::path& src, const std::filesystem::path& bin) const;
     std::filesystem::path emit_header(const sdfg::StructuredSDFG& sdfg, sdfg::codegen::CodeGenerator& generator);
     void for_each_file_snippet(

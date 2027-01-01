@@ -28,9 +28,10 @@ static DoccTarget cuda_target = {
     .short_name = "cuda",
     .apply_additional_compile_options = [](compile::SrcFileCompilerBuilder& builder) -> bool {
         builder.add_compile_option("-x cuda");
+        builder.add_library_path("/usr/local/cuda/lib64", true);
         builder.add_link_option("-lcuda");
-        builder.add_link_option("/usr/local/cuda/lib64/libcudart.so");
-        builder.add_link_option("/usr/local/cuda/lib64/libcublas.so");
+        builder.add_link_option("-lcudart");
+        builder.add_link_option("-lcublas");
 
         compile::SrcFileCompilerBuilder b;
         b.inherit(builder, true);
@@ -121,9 +122,10 @@ static DoccTarget rocm_target = {
         builder.add_include_path(rocm_path / "include");
 
         auto lib_path = rocm_path / "lib";
-        builder.add_link_option(lib_path / "libamdhip64.so");
-        builder.add_link_option(lib_path / "libhiprtc.so");
-        builder.add_link_option(lib_path / "libhipblas.so");
+        builder.add_library_path(lib_path, true);
+        builder.add_link_option("-lamdhip64");
+        builder.add_link_option("-lhiprtc");
+        builder.add_link_option("-lhipblas");
 
         compile::SrcFileCompilerBuilder b;
         b.inherit(builder, true);
@@ -192,6 +194,19 @@ static DoccTarget sequential_target = {
         }
     }
 };
+
+DoccTarget* get_target_handler(const std::string& target) {
+    if (target == cuda_target.short_name) {
+        return &cuda_target;
+    }
+    if (target == rocm_target.short_name) {
+        return &rocm_target;
+    }
+    if (target == sequential_target.short_name || target == "none") {
+        return &sequential_target;
+    }
+    return nullptr;
+}
 
 /**
  * Temporary workaround. Ideally, these should live with the plugins themselves.

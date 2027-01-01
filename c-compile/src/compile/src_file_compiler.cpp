@@ -20,9 +20,12 @@ FileCompileState::FileCompileState(
 )
     : CompileState(), compiler_(compiler), snippet_(snippet), src_path_(src_path), out_path_(out_path),
       output_type_(output_type), codegen_order_(codegen_order), compile_min_order_(compile_min_order),
-      generator_(generator), src_done_(generator == nullptr) {}
+      generator_(generator), src_done_(generator == nullptr) {
+}
 
-CodegenCompiler& FileCompileState::creator() const { return compiler_; }
+CodegenCompiler& FileCompileState::creator() const {
+    return compiler_;
+}
 
 bool FileCompileState::codegen() {
     if (generator_) {
@@ -50,7 +53,9 @@ bool FileCompileState::codegen() {
     return true;
 }
 
-bool FileCompileState::has_compile_action() { return output_type_ != FileCompileOutputType::SrcOnly; }
+bool FileCompileState::has_compile_action() {
+    return output_type_ != FileCompileOutputType::SrcOnly;
+}
 
 bool FileCompileState::compile() {
     std::chrono::high_resolution_clock::time_point start = std::chrono::high_resolution_clock::now();
@@ -74,9 +79,13 @@ bool FileCompileState::compile() {
     return success;
 }
 
-const std::filesystem::path& FileCompileState::out_path() const { return out_path_; }
+const std::filesystem::path& FileCompileState::out_path() const {
+    return out_path_;
+}
 
-bool FileCompileState::has_obj_to_link() const { return output_type_ == FileCompileOutputType::ObjectFile; }
+bool FileCompileState::has_obj_to_link() const {
+    return output_type_ == FileCompileOutputType::ObjectFile;
+}
 
 void FileCompileState::record_stats(const sdfg::StructuredSDFG& sdfg, sdfg::passes::CodegenStatistics& stats) {
     auto name = snippet_ ? sdfg.name() + ":" + snippet_->name() + "." + snippet_->extension() : sdfg.name();
@@ -187,11 +196,30 @@ std::filesystem::path SrcFileCompiler::generate_header_path(const sdfg::Structur
     return header_path;
 }
 
-std::shared_ptr<sdfg::codegen::CodeSnippetFactory> SrcFileCompiler::create_snippet_factory(const sdfg::StructuredSDFG&
-                                                                                               sdfg) const {
+std::shared_ptr<sdfg::codegen::CodeSnippetFactory> SrcFileCompiler::
+    create_snippet_factory(const sdfg::StructuredSDFG& sdfg) const {
     auto header_path = generate_header_path(sdfg);
     std::pair<std::filesystem::path, std::filesystem::path> lib_config = std::make_pair(output_dir_, header_path);
     return std::make_shared<sdfg::codegen::CodeSnippetFactory>(&lib_config);
+}
+
+std::string SrcFileCompiler::compile_command_prefix(const std::string& source_extension) const {
+    if (!source_extension.empty()) {
+        auto redirect = redirects_.find(source_extension);
+        if (redirect != redirects_.end()) {
+            return redirect->second->compile_command_prefix();
+        }
+    }
+    if (!compiler_) {
+        throw std::runtime_error("No compiler configured for source extension '" + source_extension + "'");
+    }
+    return *compiler_ + " " + common_args_ + compile_args_;
+}
+
+std::string SrcFileCompiler::link_command_suffix() const {
+    std::stringstream command;
+    add_link_args(command);
+    return command.str();
 }
 
 /**
@@ -294,8 +322,7 @@ bool SrcFileCompiler::run_compiler(const std::filesystem::path& src, const std::
     return true;
 }
 
-bool SrcFileCompiler::run_compile_and_link_single(const std::filesystem::path& src, const std::filesystem::path& bin)
-    const {
+bool SrcFileCompiler::run_compile_and_link_single(const std::filesystem::path& src, const std::filesystem::path& bin) const {
     std::stringstream cmd;
 
     cmd << compiler_.value() << " " << common_args_ << " " << compile_args_ << " ";
