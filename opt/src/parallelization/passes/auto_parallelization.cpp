@@ -1,9 +1,11 @@
 #include "sdfg/parallelization/passes/auto_parallelization.h"
 
+#include <algorithm>
 #include <set>
 #include <vector>
 
 #include "sdfg/analysis/loop_analysis.h"
+#include "sdfg/memory/pointer.h"
 #include "sdfg/passes/pipeline.h"
 #include "sdfg/reordering/analysis/loop_carried_dependency_analysis.h"
 #include "sdfg/users/users.h"
@@ -149,7 +151,54 @@ AutoParallelization::Classification AutoParallelization::classify(
         return Classification::None;
     }
 
-    // c. indvar not used after for
+    // c. A Map gives every iteration its own loop-local containers, so none may carry a value into an iteration,
+    //    such as one an earlier execution of the loop wrote under an enclosing loop. A private pointer holds only an
+    //    address: each use must see an assignment of the same iteration, while what it points to stays shared, unless
+    //    it may be a private container whose address the body takes, which its reads do not name.
+    auto read_before_written = lcd.read_before_written(for_stmt);
+    if (!read_before_written) {
+        return Classification::None;
+    }
+    auto& sdfg = builder.subject();
+    auto indvar = for_stmt.indvar()->get_name();
+    bool private_addressed = false;
+    for (auto& container : locals) {
+        if (container != indvar && sdfg.kind(container) != types::TypeID::Pointer &&
+            !body_users.views(container).empty()) {
+            private_addressed = true;
+        }
+    }
+    for (auto& container : locals) {
+        if (container == indvar) {
+            continue;
+        }
+        if (sdfg.kind(container) != types::TypeID::Pointer || private_addressed) {
+            if (read_before_written->count(container)) {
+                return Classification::None;
+            }
+        }
+        if (sdfg.kind(container) != types::TypeID::Pointer) {
+            continue;
+        }
+        std::vector<users::User*> assignments;
+        for (auto* assignment : memory::assignments(users, container)) {
+            if (body_users.contains(*assignment)) {
+                assignments.push_back(assignment);
+            }
+        }
+        for (auto* use : body_users.uses(container)) {
+            if (std::ranges::find(assignments, use) != assignments.end()) {
+                continue;
+            }
+            if (std::ranges::none_of(assignments, [&](auto* assignment) {
+                    return users.dominates(*assignment, *use);
+                })) {
+                return Classification::None;
+            }
+        }
+    }
+
+    // d. indvar not used after for
     if (locals.find(for_stmt.indvar()->get_name()) != locals.end()) {
         return Classification::None;
     }
