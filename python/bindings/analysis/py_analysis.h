@@ -327,6 +327,6 @@ inline void register_analysis(py::module& m) {
     py::class_<PyUsers>(m, "Users")
         .def_property_readonly("_ptr", &PyUsers::ptr, "Get native pointer to Users analysis for external plugin use")
         .def("__repr__", [](const PyUsers&) {
-            return "<Users>";
+            return "<users::Users>";
         });
 }

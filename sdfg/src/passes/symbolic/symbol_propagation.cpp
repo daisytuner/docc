@@ -447,7 +447,7 @@ bool SymbolPropagation::run_pass(builder::StructuredSDFGBuilder& builder, analys
                         }
                     }
                 } else if (auto for_loop = dyn_cast<structured_control_flow::StructuredLoop*>(read->element())) {
-                    auto for_user = dynamic_cast<analysis::ForUser*>(read);
+                    auto for_user = dynamic_cast<users::ForUser*>(read);
                     if (for_user->is_init() && symbolic::uses(for_loop->init(), lhs)) {
                         auto new_init = symbolic::subs(for_loop->init(), lhs, rhs_modified);
                         new_init = symbolic::simplify(new_init);

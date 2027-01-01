@@ -168,8 +168,8 @@ Accesses AccessAnalysis::compute(structured_control_flow::ControlFlowNode& node)
         // A symbol, in a subset, condition, header or assignment, is one element: the whole container. Views and
         // moves of pointers are the pointer facts' to judge, below.
         bool element = dynamic_cast<data_flow::AccessNode*>(user->element()) != nullptr;
-        use.reads |= user->use() == analysis::READ;
-        use.writes |= user->use() == analysis::WRITE;
+        use.reads |= user->use() == users::Use::READ;
+        use.writes |= user->use() == users::Use::WRITE;
         if (added) {
             use.boxes = std::vector<Box>{};
         }

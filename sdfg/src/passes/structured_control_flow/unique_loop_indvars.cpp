@@ -47,7 +47,7 @@ private:
                 continue;
             }
             // Skip reads that are the init/condition/update of another loop.
-            if (auto* for_user = dynamic_cast<analysis::ForUser*>(user)) {
+            if (auto* for_user = dynamic_cast<users::ForUser*>(user)) {
                 if (for_user->element() != &loop) {
                     continue;
                 }
@@ -84,7 +84,7 @@ private:
                 continue;
             }
             // Loop-control reads (init/condition/update) are not data escapes.
-            if (dynamic_cast<analysis::ForUser*>(user) != nullptr) {
+            if (dynamic_cast<users::ForUser*>(user) != nullptr) {
                 continue;
             }
             // A read still inside the loop is just the body using the variable.

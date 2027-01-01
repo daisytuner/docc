@@ -17,7 +17,7 @@ namespace memory {
 
 using analysis::AnalysisManager;
 using analysis::AssumptionsAnalysis;
-using analysis::ForUser;
+using users::ForUser;
 using users::User;
 using users::Users;
 using users::UsersView;
@@ -35,7 +35,7 @@ void PointerDefinitions::run(analysis::AnalysisManager& analysis_manager) {
     std::unordered_map<User*, std::unordered_set<User*>> open_definitions;
     std::unordered_map<User*, std::unordered_set<User*>> closed_definitions;
 
-    auto& users = analysis_manager.get<Users>();
+    auto& users = analysis_manager.get<users::Users>();
     visit_sequence(users, node_, undefined, open_definitions, closed_definitions);
 
     for (auto& entry : open_definitions) {

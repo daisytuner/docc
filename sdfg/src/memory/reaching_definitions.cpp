@@ -26,7 +26,7 @@ namespace memory {
 
 using analysis::AnalysisManager;
 using analysis::AssumptionsAnalysis;
-using analysis::ForUser;
+using users::ForUser;
 
 namespace {
 

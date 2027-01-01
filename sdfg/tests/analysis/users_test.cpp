@@ -302,10 +302,10 @@ TEST(UsersTest, For_Definition) {
     EXPECT_EQ(reads.size(), 2);
     EXPECT_EQ(writes.size(), 2);
 
-    auto read1 = dynamic_cast<analysis::ForUser*>(*reads.begin());
-    auto read2 = dynamic_cast<analysis::ForUser*>(*(++reads.begin()));
-    auto write1 = dynamic_cast<analysis::ForUser*>(*writes.begin());
-    auto write2 = dynamic_cast<analysis::ForUser*>(*(++writes.begin()));
+    auto read1 = dynamic_cast<users::ForUser*>(*reads.begin());
+    auto read2 = dynamic_cast<users::ForUser*>(*(++reads.begin()));
+    auto write1 = dynamic_cast<users::ForUser*>(*writes.begin());
+    auto write2 = dynamic_cast<users::ForUser*>(*(++writes.begin()));
 
     if (read1->is_update()) {
         std::swap(read1, read2);

@@ -129,12 +129,12 @@ void TypeAnalysis::run(analysis::AnalysisManager& analysis_manager) {
         }
     }
 
-    auto& users = analysis_manager.get<Users>();
+    auto& users = analysis_manager.get<::sdfg::users::Users>();
     structured_control_flow::ControlFlowNode* node = &sdfg_.root();
     if (node_) {
         node = node_;
     }
-    UsersView users_view(users, *node);
+    ::sdfg::users::UsersView users_view(users, *node);
 
     for (auto container : containers) {
         // iterate over writes
