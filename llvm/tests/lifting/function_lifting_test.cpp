@@ -3,6 +3,7 @@
 #include <sdfg/data_flow/library_nodes/mpi_node.h>
 #include <sdfg/passes/pass.h>
 #include <sdfg/visitor/for_each.h>
+#include <set>
 #include "docc/docc.h"
 
 #include "docc/lifting/functions/function_lifting.h"
@@ -564,4 +565,44 @@ define void @caller(ptr %map, ptr %entry, ptr %comm) {
     EXPECT_FALSE(lifting::FunctionLifting::is_supported(tli, llvm::cast<llvm::CallBase>(&*inst)));
     ++inst;
     EXPECT_TRUE(lifting::FunctionLifting::is_supported(tli, llvm::cast<llvm::CallBase>(&*inst)));
+}
+
+TEST(FunctionLiftingTest, AggregateLiteralsInCallAndInvoke) {
+    llvm::LLVMContext context;
+    auto module = loadModuleFromIR(
+        R"(
+target datalayout = "e-m:e-i64:64-f80:128-n8:16:32:64-S128"
+target triple = "x86_64-unknown-linux-gnu"
+%Pair = type { i32, i32 }
+declare void @consume(%Pair)
+declare i32 @__gxx_personality_v0(...)
+define void @foo() personality ptr @__gxx_personality_v0 {
+entry:
+  call void @consume(%Pair { i32 1, i32 2 })
+  invoke void @consume(%Pair { i32 3, i32 4 })
+          to label %normal unwind label %exception
+normal:
+  ret void
+exception:
+  ret void
+}
+)",
+        context
+    );
+    ASSERT_NE(module, nullptr);
+    llvm::TargetLibraryInfoImpl impl(llvm::Triple(module->getTargetTriple()));
+    llvm::TargetLibraryInfo tli(impl);
+    lifting::Lifting lifting(tli, *module->getFunction("foo"), sdfg::FunctionType_CPU);
+    auto graph = lifting.run();
+    ASSERT_NE(graph, nullptr);
+    std::set<std::string> constants;
+    for (auto& state : graph->states()) {
+        for (auto& node : state.dataflow().nodes()) {
+            if (auto* literal = dynamic_cast<const sdfg::data_flow::ConstantNode*>(&node)) {
+                constants.insert(literal->data());
+            }
+        }
+    }
+    EXPECT_TRUE(constants.contains("{1, 2}"));
+    EXPECT_TRUE(constants.contains("{3, 4}"));
 }

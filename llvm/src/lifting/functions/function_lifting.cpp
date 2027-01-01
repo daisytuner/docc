@@ -246,7 +246,7 @@ sdfg::control_flow::State& FunctionLifting::visit_call(
         auto* sentinel = mpi_pointer_literal(op);
         if (sentinel || utils::is_literal(op)) {
             std::string value = sentinel ? "((void*)" + std::to_string(sentinel->getZExtValue()) + "ULL)"
-                                         : utils::as_initializer(llvm::cast<const llvm::ConstantData>(op));
+                                         : utils::as_initializer(llvm::cast<const llvm::Constant>(op));
             auto& const_node = this->builder_.add_constant(current_state, value, *op_type, dbg_info);
 
             inputs.push_back(conn);
@@ -385,7 +385,7 @@ sdfg::control_flow::State& FunctionLifting::visit_invoke(
         auto* sentinel = mpi_pointer_literal(op);
         if (sentinel || utils::is_literal(op)) {
             std::string value = sentinel ? "((void*)" + std::to_string(sentinel->getZExtValue()) + "ULL)"
-                                         : utils::as_initializer(llvm::cast<const llvm::ConstantData>(op));
+                                         : utils::as_initializer(llvm::cast<const llvm::Constant>(op));
             auto& const_node = this->builder_.add_constant(current_state, value, *op_type, dbg_info);
 
             inputs.push_back(conn);
