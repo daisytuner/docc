@@ -1,8 +1,10 @@
 #pragma once
 
 #include <memory>
+#include <optional>
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 #include "sdfg/analysis/analysis.h"
@@ -127,6 +129,11 @@ public:
      * @brief Per-pair list of loop-carried dependencies for a loop.
      */
     const std::vector<LoopCarriedDependencyPair>& pairs(structured_control_flow::StructuredLoop& loop);
+
+    /// Containers an iteration of the loop may read before writing them, so that a private copy per iteration would
+    /// miss values from earlier iterations or from earlier executions of the loop; nullopt if the loop isn't
+    /// analyzable.
+    std::optional<std::unordered_set<std::string>> read_before_written(structured_control_flow::StructuredLoop& loop);
 
     /// Whether two users may access the same element in different iterations, in the given order.
     bool may_overlap_across_iterations(

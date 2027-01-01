@@ -588,6 +588,18 @@ bool LoopCarriedDependencyAnalysis::available(structured_control_flow::Structure
     return result(loop).available;
 }
 
+std::optional<std::unordered_set<std::string>> LoopCarriedDependencyAnalysis::
+    read_before_written(structured_control_flow::StructuredLoop& loop) {
+    if (!available(loop)) {
+        return std::nullopt;
+    }
+    std::unordered_set<std::string> containers;
+    for (auto* read : nest_dda(loop).upward_exposed_reads(loop)) {
+        containers.insert(read->container());
+    }
+    return containers;
+}
+
 const std::unordered_map<std::string, LoopCarriedDependencyInfo>& LoopCarriedDependencyAnalysis::
     dependencies(structured_control_flow::StructuredLoop& loop) {
     auto& r = result(loop);
