@@ -65,9 +65,9 @@ bool WhileToForConversion::can_be_applied(
     }
 
     // Criterion: Exactly one moving iterator, which is written once
-    auto& all_users = analysis_manager.get<analysis::Users>();
-    analysis::UsersView body_users(all_users, body);
-    analysis::User* update_write = nullptr;
+    auto& all_users = analysis_manager.get<users::Users>();
+    users::UsersView body_users(all_users, body);
+    users::User* update_write = nullptr;
     for (auto& atom : symbolic::atoms(first_condition)) {
         auto sym = SymEngine::rcp_static_cast<const SymEngine::Symbol>(atom);
         if (symbolic::is_pointer(sym)) {
@@ -109,7 +109,7 @@ bool WhileToForConversion::can_be_applied(
     // Check that we can replace all post-usages of iterator (after increment)
     auto users_after = body_users.all_uses_after(*update_write);
     for (auto use : users_after) {
-        if (use->use() == analysis::Use::WRITE && update_symbols.find(use->container()) != update_symbols.end()) {
+        if (use->use() == users::Use::WRITE && update_symbols.find(use->container()) != update_symbols.end()) {
             return false;
         }
     }
@@ -166,9 +166,9 @@ void WhileToForConversion::apply(
     if (dyn_cast<structured_control_flow::Break*>(&second_branch.at(0))) {
         second_is_break = true;
     }
-    auto& all_users = analysis_manager.get<analysis::Users>();
-    analysis::UsersView body_users(all_users, body);
-    analysis::User* write_to_indvar = nullptr;
+    auto& all_users = analysis_manager.get<users::Users>();
+    users::UsersView body_users(all_users, body);
+    users::User* write_to_indvar = nullptr;
     for (auto& atom : symbolic::atoms(first_condition)) {
         auto sym = SymEngine::rcp_static_cast<const SymEngine::Symbol>(atom);
         auto writes = body_users.writes(sym->get_name());

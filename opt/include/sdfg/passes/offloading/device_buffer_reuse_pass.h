@@ -92,7 +92,7 @@ struct AllocRec {
 class BufferReuseMarker : public visitor::StructuredSDFGVisitor {
 public:
     BufferReuseMarker(
-        builder::StructuredSDFGBuilder& builder, analysis::AnalysisManager& analysis_manager, analysis::Users& users
+        builder::StructuredSDFGBuilder& builder, analysis::AnalysisManager& analysis_manager, users::Users& users
     );
 
     std::vector<Candidate> candidates;
@@ -102,7 +102,7 @@ protected:
     bool visit_internal(structured_control_flow::Sequence& parent) override;
 
 private:
-    analysis::Users& users_;
+    users::Users& users_;
     StructuredSDFG& sdfg_;
     std::unordered_map<std::string, AllocRec> unassigned_;
     std::unordered_set<std::string> disqualified_;

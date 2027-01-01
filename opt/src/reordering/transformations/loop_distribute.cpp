@@ -24,11 +24,11 @@ namespace {
 
 // Walk parent_scope chain from `user`'s scope up; return true if `subtree` is
 // reached. Mirrors LoopCarriedDependencyAnalysis::pairs_between's containment.
-bool user_in_subtree(analysis::User* user, const structured_control_flow::ControlFlowNode& subtree) {
+bool user_in_subtree(users::User* user, const structured_control_flow::ControlFlowNode& subtree) {
     if (user->element() == nullptr) {
         return false;
     }
-    auto* scope = analysis::Users::scope(user);
+    auto* scope = users::Users::scope(user);
     while (scope != nullptr) {
         if (scope == &subtree) {
             return true;
@@ -92,7 +92,7 @@ bool LoopDistribute::can_be_applied(builder::StructuredSDFGBuilder& builder, ana
 
     // Classify a user into its piece (direct child index in body) and from
     // there into its destination group: 0 = prefix, 1 = center, 2 = suffix.
-    auto piece_of = [&](analysis::User* u) -> size_t {
+    auto piece_of = [&](users::User* u) -> size_t {
         for (size_t i = 0; i < body.size(); i++) {
             if (user_in_subtree(u, body.at(i))) {
                 return i;
@@ -116,8 +116,8 @@ bool LoopDistribute::can_be_applied(builder::StructuredSDFGBuilder& builder, ana
     // (0) Pointers the body reassigns (moves), such as buffers swapped every iteration: which memory every later
     // use addresses depends on the iteration's value, which neither LCDA nor DDA track through views. All uses of
     // such a pointer must stay in one destination group.
-    auto& users = analysis_manager.get<analysis::Users>();
-    analysis::UsersView body_view(users, this->loop_.root());
+    auto& users = analysis_manager.get<users::Users>();
+    users::UsersView body_view(users, this->loop_.root());
     for (auto* move : body_view.moves()) {
         auto& container = move->container();
         int group = group_of(piece_of(move));

@@ -137,7 +137,7 @@ void Liveness::State::transfer(ExposedType& exposed) const {
 
 class Liveness::Solver : public analysis::BackwardStructuredDataFlowAnalysis<Liveness::State> {
     StructuredSDFG& sdfg_;
-    analysis::Users& users_;
+    users::Users& users_;
 
     void read(State& state, const symbolic::Expression& expression) const {
         for (auto& atom : symbolic::atoms(expression)) {
@@ -149,7 +149,7 @@ class Liveness::Solver : public analysis::BackwardStructuredDataFlowAnalysis<Liv
 
     /// The reads and whole writes of a block or an assignment block.
     void leaf(State& state, structured_control_flow::ControlFlowNode& node) const {
-        analysis::UsersView view(this->users_, node);
+        users::UsersView view(this->users_, node);
         for (auto* user : view.reads()) {
             state.gens.insert(user->container());
         }
@@ -198,7 +198,7 @@ protected:
             // A nest that writes every element of an array kills it, unless it reads it: the loop's kills apply
             // after its body's reads join in.
             if (auto* map = dyn_cast<structured_control_flow::Map*>(&mutable_node)) {
-                analysis::UsersView nest(this->users_, *map);
+                users::UsersView nest(this->users_, *map);
                 for (auto& container : nest_writes_whole(this->sdfg_, *map)) {
                     bool read = !nest.reads(container).empty();
                     for (auto& [used, use] : memory::uses(this->sdfg_, *map)) {
@@ -232,7 +232,7 @@ protected:
     }
 
 public:
-    Solver(StructuredSDFG& sdfg, analysis::Users& users) : sdfg_(sdfg), users_(users) {
+    Solver(StructuredSDFG& sdfg, users::Users& users) : sdfg_(sdfg), users_(users) {
     }
 };
 
@@ -249,7 +249,7 @@ void Liveness::run(analysis::AnalysisManager& analysis_manager) {
             this->aliased_.insert(container);
         }
     }
-    this->solver_ = std::make_unique<Solver>(sdfg, analysis_manager.get<analysis::Users>());
+    this->solver_ = std::make_unique<Solver>(sdfg, analysis_manager.get<users::Users>());
     this->solver_->run_backward(sdfg.root());
 }
 

@@ -79,7 +79,7 @@ bool HoistChild::can_be_applied(builder::StructuredSDFGBuilder& builder, analysi
     }
 
     // Every iteration runs the child alike, and running it again changes nothing.
-    analysis::UsersView child_users(analysis_manager.get<analysis::Users>(), child_);
+    users::UsersView child_users(analysis_manager.get<users::Users>(), child_);
     if (!child_users.uses(loop_.indvar()->get_name()).empty()) {
         return false;
     }

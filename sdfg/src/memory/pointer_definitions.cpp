@@ -18,9 +18,9 @@ namespace memory {
 using analysis::AnalysisManager;
 using analysis::AssumptionsAnalysis;
 using analysis::ForUser;
-using analysis::User;
-using analysis::Users;
-using analysis::UsersView;
+using users::User;
+using users::Users;
+using users::UsersView;
 
 
 PointerDefinitions::PointerDefinitions(StructuredSDFG& sdfg)
@@ -53,7 +53,7 @@ void PointerDefinitions::run(analysis::AnalysisManager& analysis_manager) {
 /****** Visitor API ******/
 
 void PointerDefinitions::visit_block(
-    analysis::Users& users,
+    users::Users& users,
     structured_control_flow::Block& block,
     std::unordered_set<User*>& undefined,
     std::unordered_map<User*, std::unordered_set<User*>>& open_definitions,
@@ -71,8 +71,8 @@ void PointerDefinitions::visit_block(
         }
 
         // New definition (Move)
-        if (users.has_user(access_node->data(), access_node, analysis::Use::MOVE)) {
-            auto move_user = users.get_user(access_node->data(), access_node, analysis::Use::MOVE);
+        if (users.has_user(access_node->data(), access_node, users::Use::MOVE)) {
+            auto move_user = users.get_user(access_node->data(), access_node, users::Use::MOVE);
 
             // Close all definitions that we dominate
             std::unordered_map<User*, std::unordered_set<User*>> to_close;
@@ -92,16 +92,16 @@ void PointerDefinitions::visit_block(
         }
 
         User* read_user = nullptr;
-        if (users.has_user(access_node->data(), access_node, analysis::Use::READ)) {
-            read_user = users.get_user(access_node->data(), access_node, analysis::Use::READ);
+        if (users.has_user(access_node->data(), access_node, users::Use::READ)) {
+            read_user = users.get_user(access_node->data(), access_node, users::Use::READ);
         }
         User* write_user = nullptr;
-        if (users.has_user(access_node->data(), access_node, analysis::Use::WRITE)) {
-            write_user = users.get_user(access_node->data(), access_node, analysis::Use::WRITE);
+        if (users.has_user(access_node->data(), access_node, users::Use::WRITE)) {
+            write_user = users.get_user(access_node->data(), access_node, users::Use::WRITE);
         }
         User* view_user = nullptr;
-        if (users.has_user(access_node->data(), access_node, analysis::Use::VIEW)) {
-            view_user = users.get_user(access_node->data(), access_node, analysis::Use::VIEW);
+        if (users.has_user(access_node->data(), access_node, users::Use::VIEW)) {
+            view_user = users.get_user(access_node->data(), access_node, users::Use::VIEW);
         }
         if (!read_user && !write_user && !view_user) {
             continue;
@@ -141,7 +141,7 @@ void PointerDefinitions::visit_block(
 }
 
 void PointerDefinitions::visit_if_else(
-    analysis::Users& users,
+    users::Users& users,
     structured_control_flow::IfElse& if_else,
     std::unordered_set<User*>& undefined,
     std::unordered_map<User*, std::unordered_set<User*>>& open_definitions,
@@ -158,7 +158,7 @@ void PointerDefinitions::visit_if_else(
                 continue;
             }
 
-            auto current_user = users.get_user(sym->get_name(), &if_else, analysis::Use::READ);
+            auto current_user = users.get_user(sym->get_name(), &if_else, users::Use::READ);
             bool found = false;
             for (auto& entry : open_definitions) {
                 if (entry.first->container() == sym->get_name()) {
@@ -211,7 +211,7 @@ void PointerDefinitions::visit_if_else(
 }
 
 void PointerDefinitions::visit_for(
-    analysis::Users& users,
+    users::Users& users,
     structured_control_flow::StructuredLoop& for_loop,
     std::unordered_set<User*>& undefined,
     std::unordered_map<User*, std::unordered_set<User*>>& open_definitions,
@@ -256,7 +256,7 @@ void PointerDefinitions::visit_for(
 }
 
 void PointerDefinitions::visit_while(
-    analysis::Users& users,
+    users::Users& users,
     structured_control_flow::While& while_loop,
     std::unordered_set<User*>& undefined,
     std::unordered_map<User*, std::unordered_set<User*>>& open_definitions,
@@ -301,7 +301,7 @@ void PointerDefinitions::visit_while(
 }
 
 void PointerDefinitions::visit_return(
-    analysis::Users& users,
+    users::Users& users,
     structured_control_flow::Return& return_statement,
     std::unordered_set<User*>& undefined,
     std::unordered_map<User*, std::unordered_set<User*>>& open_definitions,
@@ -314,7 +314,7 @@ void PointerDefinitions::visit_return(
 }
 
 void PointerDefinitions::visit_sequence(
-    analysis::Users& users,
+    users::Users& users,
     structured_control_flow::Sequence& sequence,
     std::unordered_set<User*>& undefined,
     std::unordered_map<User*, std::unordered_set<User*>>& open_definitions,
@@ -339,7 +339,7 @@ void PointerDefinitions::visit_sequence(
 }
 
 std::unordered_set<User*> PointerDefinitions::defines(User& move) {
-    assert(move.use() == analysis::Use::MOVE);
+    assert(move.use() == users::Use::MOVE);
     if (results_.find(move.container()) == results_.end()) {
         return {};
     }

@@ -177,8 +177,8 @@ bool is_defined_at_body_entry(
     if (expr.is_null()) {
         return false;
     }
-    auto& users = analysis_manager.get<analysis::Users>();
-    analysis::UsersView body_users(users, loop.root());
+    auto& users = analysis_manager.get<users::Users>();
+    users::UsersView body_users(users, loop.root());
     for (const auto& symbol : symbolic::atoms(expr)) {
         if (!body_users.writes(symbol->get_name()).empty()) {
             return false;

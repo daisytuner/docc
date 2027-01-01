@@ -41,8 +41,8 @@ nlohmann::json CutoutSerializer::serialize(
         j["structures"].push_back(structure_json);
     }
 
-    auto& users_analysis = analysis_manager->get<analysis::Users>();
-    sdfg::analysis::UsersView node_users(users_analysis, *cutout_root);
+    auto& users_analysis = analysis_manager->get<users::Users>();
+    sdfg::users::UsersView node_users(users_analysis, *cutout_root);
 
     // Get region arguments
     auto& arguments_analysis = analysis_manager->get<analysis::ArgumentsAnalysis>();

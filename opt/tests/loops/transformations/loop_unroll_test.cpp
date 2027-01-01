@@ -95,7 +95,7 @@ TEST(LoopUnrollTest, SubstitutesTheCounterInEveryCopy) {
             }
         }
     }
-    EXPECT_TRUE(am.get<analysis::Users>().uses("i").empty());
+    EXPECT_TRUE(am.get<users::Users>().uses("i").empty());
 }
 
 TEST(LoopUnrollTest, PrivatizesValuesEachIterationDefines) {
@@ -220,5 +220,5 @@ TEST(LoopUnrollPassTest, PropagatesTheCountersAsConstants) {
     analysis::AnalysisManager am(p.builder.subject());
     EXPECT_TRUE(loops::LoopUnrollPass(8).run(p.builder, am));
 
-    EXPECT_TRUE(am.get<analysis::Users>().reads("v").empty());
+    EXPECT_TRUE(am.get<users::Users>().reads("v").empty());
 }

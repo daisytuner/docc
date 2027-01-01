@@ -101,14 +101,14 @@ void GPUConditionPropagation::apply(builder::StructuredSDFGBuilder& builder, ana
     nodes_to_visit.push_back(&map_.root());
     BarrierFinder barrier_finder(builder, analysis_manager);
 
-    auto& users = analysis_manager.get<analysis::Users>();
+    auto& users = analysis_manager.get<users::Users>();
 
     while (!nodes_to_visit.empty()) {
         auto current_node = nodes_to_visit.back();
         nodes_to_visit.pop_back();
         auto parent_scope = current_node->get_parent();
         auto parent_sequence = dyn_cast<structured_control_flow::Sequence*>(parent_scope);
-        analysis::UsersView current_users(users, *current_node);
+        users::UsersView current_users(users, *current_node);
         auto uses = current_users.uses(map_.indvar()->get_name());
         if (uses.empty()) {
             // Node does not use the map indvar, skip

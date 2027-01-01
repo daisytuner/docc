@@ -1297,7 +1297,7 @@ std::pair<symbolic::Expression, symbolic::Expression> Access::contiguous_range()
     return {first, last};
 }
 
-std::vector<data_flow::Subset> indices(analysis::User& user, const LayoutAnalysis& mla) {
+std::vector<data_flow::Subset> indices(users::User& user, const LayoutAnalysis& mla) {
     std::vector<data_flow::Subset> result;
     auto* access_node = dynamic_cast<data_flow::AccessNode*>(user.element());
     if (access_node == nullptr) {
@@ -1329,7 +1329,7 @@ std::vector<data_flow::Subset> indices(analysis::User& user, const LayoutAnalysi
 
 bool mixed_widths(const Function& function, analysis::AnalysisManager& analysis_manager, const std::string& container) {
     const types::IType* first = nullptr;
-    for (auto* user : analysis_manager.get<analysis::Users>().uses(container)) {
+    for (auto* user : analysis_manager.get<users::Users>().uses(container)) {
         auto* node = dynamic_cast<data_flow::AccessNode*>(user->element());
         if (node == nullptr) {
             continue;

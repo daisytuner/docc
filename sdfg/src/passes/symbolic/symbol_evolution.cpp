@@ -191,11 +191,11 @@ symbolic::Expression solve_closed_form(
 // -----------------------------------------------------------------------------
 struct Candidate {
     std::string name;
-    analysis::User* update_use = nullptr;
+    users::User* update_use = nullptr;
     structured_control_flow::AssignmentBlock* update_transition = nullptr;
     symbolic::Expression update_expr;
 
-    analysis::User* init_use = nullptr;
+    users::User* init_use = nullptr;
     structured_control_flow::AssignmentBlock* init_transition = nullptr;
     symbolic::Expression init_expr;
 };
@@ -204,8 +204,8 @@ struct Candidate {
 // in the descriptor accordingly. Does not perform dominance / use-after checks.
 bool collect_candidate_cheap(
     builder::StructuredSDFGBuilder& builder,
-    analysis::Users& users,
-    analysis::UsersView& body_users,
+    users::Users& users,
+    users::UsersView& body_users,
     structured_control_flow::StructuredLoop& loop,
     structured_control_flow::AssignmentBlock* exit_transition,
     const std::string& name,
@@ -257,7 +257,7 @@ bool collect_candidate_cheap(
         return false;
     }
 
-    analysis::User* init_use = nullptr;
+    users::User* init_use = nullptr;
     for (auto* w : all_writes) {
         if (w != update_use) {
             init_use = w;
@@ -289,7 +289,7 @@ bool collect_candidate_cheap(
 }
 
 // Expensive checks: dominance and "no read of `sym` after the body update".
-bool passes_expensive_checks(analysis::UsersView& body_users, analysis::Users& users, const Candidate& cand) {
+bool passes_expensive_checks(users::UsersView& body_users, users::Users& users, const Candidate& cand) {
     if (!users.dominates(*cand.init_use, *cand.update_use)) {
         return false;
     }
@@ -394,8 +394,8 @@ bool SymbolEvolution::eliminate_symbols(
     auto indvar_init = loop.init();
     auto stride = loop.stride();
 
-    auto& users = analysis_manager.get<analysis::Users>();
-    analysis::UsersView body_users(users, loop.root());
+    auto& users = analysis_manager.get<users::Users>();
+    users::UsersView body_users(users, loop.root());
 
     // Build the candidate name set first (one cheap scan).
     std::unordered_set<std::string> moving;

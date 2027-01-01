@@ -246,7 +246,7 @@ public:
  * where it does, so that `A[i*N + j]` compares as `A[i, j]`, else the memlet's subset. A use that is no access node,
  * as a symbol in a header, gives its own subsets.
  */
-std::vector<data_flow::Subset> indices(analysis::User& user, const LayoutAnalysis& layouts);
+std::vector<data_flow::Subset> indices(users::User& user, const LayoutAnalysis& layouts);
 
 /**
  * Whether the memlets on @p container access its memory as elements of different widths (types::width_compatible).

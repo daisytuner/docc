@@ -104,7 +104,7 @@ bool ReferencePropagation::run_pass(builder::StructuredSDFGBuilder& builder, ana
     auto& sdfg = builder.subject();
 
     // Replaces all views
-    auto& users_analysis = analysis_manager.get<analysis::Users>();
+    auto& users_analysis = analysis_manager.get<users::Users>();
     auto& reference_analysis = analysis_manager.get<memory::PointerDefinitions>();
 
     std::unordered_set<data_flow::AccessNode*> replaced_nodes;
@@ -167,7 +167,7 @@ bool ReferencePropagation::run_pass(builder::StructuredSDFGBuilder& builder, ana
             // `p = &A[1]; A = p`, reads the view before it changes A.
             auto viewed_assignments = memory::assignments(users_analysis, viewed_container);
             auto* use_node = static_cast<data_flow::AccessNode*>(user->element());
-            if (std::any_of(viewed_assignments.begin(), viewed_assignments.end(), [&](analysis::User* assignment) {
+            if (std::any_of(viewed_assignments.begin(), viewed_assignments.end(), [&](users::User* assignment) {
                     auto* assigned = dynamic_cast<data_flow::AccessNode*>(assignment->element());
                     if (assigned && &assigned->get_parent() == &use_node->get_parent()) {
                         for (auto& memlet : assigned->get_parent().in_edges(*assigned)) {

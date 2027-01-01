@@ -47,7 +47,7 @@ std::map<std::string, PointerUse> uses(const StructuredSDFG& sdfg, structured_co
  * The uses at which @p container's pointer itself is assigned, rather than an element through it: a reference or
  * dereference that moves it, a memlet writing the pointer (as an allocation's result), or a symbol assignment.
  */
-std::vector<analysis::User*> assignments(analysis::Users& users, const std::string& container);
+std::vector<users::User*> assignments(users::Users& users, const std::string& container);
 
 /// How the body of @p loop, without the loop's header, uses @p container.
 PointerUse

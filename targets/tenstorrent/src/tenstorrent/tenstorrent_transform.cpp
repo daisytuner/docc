@@ -157,8 +157,8 @@ std::unique_ptr<TransformPlan> TenstorrentTransform::
     std::unordered_map<std::string, symbolic::Expression> argument_sizes =
         arguments_analysis.argument_sizes(analysis_manager, this->loop_, allow_dynamic_sizes_);
 
-    auto& users = analysis_manager.get<analysis::Users>();
-    analysis::UsersView scope_users(users, loop_);
+    auto& users = analysis_manager.get<users::Users>();
+    users::UsersView scope_users(users, loop_);
 
     std::optional<symbolic::Expression> input_ratio;
     std::optional<symbolic::Expression> output_ratio;

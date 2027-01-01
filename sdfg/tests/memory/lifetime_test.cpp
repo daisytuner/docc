@@ -53,7 +53,7 @@ struct Program {
     }
 
     memory::Lifetime
-    lifetime(analysis::Users& users, const data_flow::AccessNode& allocation, const data_flow::AccessNode& release) {
+    lifetime(users::Users& users, const data_flow::AccessNode& allocation, const data_flow::AccessNode& release) {
         auto result = memory::lifetime(users, allocation, release);
         EXPECT_TRUE(result.has_value());
         return *result;
@@ -96,7 +96,7 @@ TEST(LifetimeTest, OrdersLifetimesOneAfterAnother) {
     auto& b_release = p.free(p.root(), "b");
 
     analysis::AnalysisManager analysis_manager(p.builder.subject());
-    auto& users = analysis_manager.get<analysis::Users>();
+    auto& users = analysis_manager.get<users::Users>();
     auto a = p.lifetime(users, a_allocation, a_release);
     auto b = p.lifetime(users, b_allocation, b_release);
     EXPECT_TRUE(memory::before(a, b, users));
@@ -117,7 +117,7 @@ TEST(LifetimeTest, OverlappingLifetimesInterfere) {
     auto& b_release = p.free(p.root(), "b");
 
     analysis::AnalysisManager analysis_manager(p.builder.subject());
-    auto& users = analysis_manager.get<analysis::Users>();
+    auto& users = analysis_manager.get<users::Users>();
     EXPECT_TRUE(
         memory::interferes(p.lifetime(users, a_allocation, a_release), p.lifetime(users, b_allocation, b_release), users)
     );
@@ -136,7 +136,7 @@ TEST(LifetimeTest, ConfinedDespiteBreak) {
     auto& release = p.free(loop.root(), "a");
 
     analysis::AnalysisManager analysis_manager(p.builder.subject());
-    auto& users = analysis_manager.get<analysis::Users>();
+    auto& users = analysis_manager.get<users::Users>();
     EXPECT_TRUE(memory::confined(p.lifetime(users, allocation, release), users, loop.root()));
 }
 
@@ -152,7 +152,7 @@ TEST(LifetimeTest, UsesBeforeTheAllocationOrAfterTheReleaseAreNotConfined) {
             p.write(p.root(), "a");
         }
         analysis::AnalysisManager analysis_manager(p.builder.subject());
-        auto& users = analysis_manager.get<analysis::Users>();
+        auto& users = analysis_manager.get<users::Users>();
         EXPECT_FALSE(memory::confined(p.lifetime(users, allocation, release), users, p.root())) << after;
     }
 }

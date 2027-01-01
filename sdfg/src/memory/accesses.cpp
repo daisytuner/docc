@@ -158,9 +158,9 @@ const Accesses& AccessAnalysis::accesses(structured_control_flow::ControlFlowNod
 
 Accesses AccessAnalysis::compute(structured_control_flow::ControlFlowNode& node) const {
     auto& sdfg = static_cast<StructuredSDFG&>(sdfg_);
-    auto& users = analysis_manager_->get<analysis::Users>();
+    auto& users = analysis_manager_->get<users::Users>();
     auto& layouts = analysis_manager_->get<LayoutAnalysis>();
-    analysis::UsersView view(users, node);
+    users::UsersView view(users, node);
     Accesses uses;
     for (auto* user : view.uses()) {
         auto [entry, added] = uses.try_emplace(user->container());

@@ -16,7 +16,7 @@ class PointerDefinitions : public analysis::Analysis {
 
 private:
     structured_control_flow::Sequence& node_;
-    std::unordered_map<std::string, std::unordered_map<analysis::User*, std::unordered_set<analysis::User*>>> results_;
+    std::unordered_map<std::string, std::unordered_map<users::User*, std::unordered_set<users::User*>>> results_;
 
 public:
     PointerDefinitions(StructuredSDFG& sdfg);
@@ -30,61 +30,61 @@ public:
     /****** Visitor API ******/
 
     void visit_block(
-        analysis::Users& users,
+        users::Users& users,
         structured_control_flow::Block& block,
-        std::unordered_set<analysis::User*>& undefined,
-        std::unordered_map<analysis::User*, std::unordered_set<analysis::User*>>& open_definitions,
-        std::unordered_map<analysis::User*, std::unordered_set<analysis::User*>>& closed_definitions
+        std::unordered_set<users::User*>& undefined,
+        std::unordered_map<users::User*, std::unordered_set<users::User*>>& open_definitions,
+        std::unordered_map<users::User*, std::unordered_set<users::User*>>& closed_definitions
     );
 
 
     void visit_sequence(
-        analysis::Users& users,
+        users::Users& users,
         structured_control_flow::Sequence& sequence,
-        std::unordered_set<analysis::User*>& undefined,
-        std::unordered_map<analysis::User*, std::unordered_set<analysis::User*>>& open_definitions,
-        std::unordered_map<analysis::User*, std::unordered_set<analysis::User*>>& closed_definitions
+        std::unordered_set<users::User*>& undefined,
+        std::unordered_map<users::User*, std::unordered_set<users::User*>>& open_definitions,
+        std::unordered_map<users::User*, std::unordered_set<users::User*>>& closed_definitions
     );
 
     void visit_if_else(
-        analysis::Users& users,
+        users::Users& users,
         structured_control_flow::IfElse& if_loop,
-        std::unordered_set<analysis::User*>& undefined,
-        std::unordered_map<analysis::User*, std::unordered_set<analysis::User*>>& open_definitions,
-        std::unordered_map<analysis::User*, std::unordered_set<analysis::User*>>& closed_definitions
+        std::unordered_set<users::User*>& undefined,
+        std::unordered_map<users::User*, std::unordered_set<users::User*>>& open_definitions,
+        std::unordered_map<users::User*, std::unordered_set<users::User*>>& closed_definitions
     );
 
     void visit_for(
-        analysis::Users& users,
+        users::Users& users,
         structured_control_flow::StructuredLoop& for_loop,
-        std::unordered_set<analysis::User*>& undefined,
-        std::unordered_map<analysis::User*, std::unordered_set<analysis::User*>>& open_definitions,
-        std::unordered_map<analysis::User*, std::unordered_set<analysis::User*>>& closed_definitions
+        std::unordered_set<users::User*>& undefined,
+        std::unordered_map<users::User*, std::unordered_set<users::User*>>& open_definitions,
+        std::unordered_map<users::User*, std::unordered_set<users::User*>>& closed_definitions
     );
 
     void visit_while(
-        analysis::Users& users,
+        users::Users& users,
         structured_control_flow::While& while_loop,
-        std::unordered_set<analysis::User*>& undefined,
-        std::unordered_map<analysis::User*, std::unordered_set<analysis::User*>>& open_definitions,
-        std::unordered_map<analysis::User*, std::unordered_set<analysis::User*>>& closed_definitions
+        std::unordered_set<users::User*>& undefined,
+        std::unordered_map<users::User*, std::unordered_set<users::User*>>& open_definitions,
+        std::unordered_map<users::User*, std::unordered_set<users::User*>>& closed_definitions
     );
 
     void visit_return(
-        analysis::Users& users,
+        users::Users& users,
         structured_control_flow::Return& return_statement,
-        std::unordered_set<analysis::User*>& undefined,
-        std::unordered_map<analysis::User*, std::unordered_set<analysis::User*>>& open_definitions,
-        std::unordered_map<analysis::User*, std::unordered_set<analysis::User*>>& closed_definitions
+        std::unordered_set<users::User*>& undefined,
+        std::unordered_map<users::User*, std::unordered_set<users::User*>>& open_definitions,
+        std::unordered_map<users::User*, std::unordered_set<users::User*>>& closed_definitions
     );
 
-    std::unordered_set<analysis::User*> defines(analysis::User& move);
+    std::unordered_set<users::User*> defines(users::User& move);
 
-    std::unordered_map<analysis::User*, std::unordered_set<analysis::User*>> definitions(const std::string& container);
+    std::unordered_map<users::User*, std::unordered_set<users::User*>> definitions(const std::string& container);
 
-    std::unordered_map<analysis::User*, std::unordered_set<analysis::User*>> defined_by(const std::string& container);
+    std::unordered_map<users::User*, std::unordered_set<users::User*>> defined_by(const std::string& container);
 
-    std::unordered_set<analysis::User*> defined_by(analysis::User& user);
+    std::unordered_set<users::User*> defined_by(users::User& user);
 };
 
 } // namespace memory

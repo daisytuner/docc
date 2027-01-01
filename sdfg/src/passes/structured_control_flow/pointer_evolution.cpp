@@ -19,8 +19,8 @@ bool IteratorToIndvar::accept(structured_control_flow::For& loop) {
     // a = &a[1]
 
     // Criterion: Find iterator
-    auto& users_analysis = analysis_manager_.get<analysis::Users>();
-    analysis::UsersView body_users(users_analysis, loop.root());
+    auto& users_analysis = analysis_manager_.get<users::Users>();
+    users::UsersView body_users(users_analysis, loop.root());
     if (body_users.moves().size() != 1) {
         return false;
     }
@@ -73,7 +73,7 @@ bool IteratorToIndvar::accept(structured_control_flow::For& loop) {
             continue;
         }
         // Ignore view of move
-        if (use->element() == &move_src && use->use() == analysis::Use::VIEW) {
+        if (use->element() == &move_src && use->use() == users::Use::VIEW) {
             continue;
         }
         if (!dynamic_cast<data_flow::AccessNode*>(use->element())) {
@@ -83,7 +83,7 @@ bool IteratorToIndvar::accept(structured_control_flow::For& loop) {
         auto& use_dfg = use_node.get_parent();
 
         // No second view
-        if (use->use() == analysis::Use::VIEW) {
+        if (use->use() == users::Use::VIEW) {
             return false;
         }
         // Happens before
@@ -91,7 +91,7 @@ bool IteratorToIndvar::accept(structured_control_flow::For& loop) {
             return false;
         }
 
-        if (use->use() == analysis::Use::READ) {
+        if (use->use() == users::Use::READ) {
             for (auto& edge : use_dfg.out_edges(use_node)) {
                 auto& subset = edge.subset();
                 if (subset.size() != 1) {
@@ -115,7 +115,7 @@ bool IteratorToIndvar::accept(structured_control_flow::For& loop) {
                 }
                 edges.insert(&edge);
             }
-        } else if (use->use() == analysis::Use::WRITE) {
+        } else if (use->use() == users::Use::WRITE) {
             for (auto& edge : use_dfg.in_edges(use_node)) {
                 auto& subset = edge.subset();
                 if (subset.size() != 1) {

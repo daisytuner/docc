@@ -43,8 +43,8 @@ struct LoopCarriedDependencyInfo {
  * later write in program order, respectively).
  */
 struct LoopCarriedDependencyPair {
-    analysis::User* writer;
-    analysis::User* reader;
+    users::User* writer;
+    users::User* reader;
     LoopCarriedDependency type;
     symbolic::maps::DependenceDeltas deltas;
 };
@@ -130,7 +130,7 @@ public:
 
     /// Whether two users may access the same element in different iterations, in the given order.
     bool may_overlap_across_iterations(
-        structured_control_flow::StructuredLoop& loop, analysis::User& first, analysis::User& second
+        structured_control_flow::StructuredLoop& loop, users::User& first, users::User& second
     );
 
     /**

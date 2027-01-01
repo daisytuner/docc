@@ -118,14 +118,14 @@ bool TileForwarding::can_be_applied(builder::StructuredSDFGBuilder& builder, ana
     }
 
     // The later buffer lives in the sequence from the later copy on.
-    auto& users = analysis_manager.get<analysis::Users>();
-    analysis::UsersView in_sequence(users, *sequence);
+    auto& users = analysis_manager.get<users::Users>();
+    users::UsersView in_sequence(users, *sequence);
     for (auto* user : users.uses(later->local)) {
         if (!in_sequence.contains(*user)) {
             return false;
         }
         for (size_t k = 0; k < last; ++k) {
-            if (analysis::UsersView(users, sequence->at(k)).contains(*user)) {
+            if (users::UsersView(users, sequence->at(k)).contains(*user)) {
                 return false;
             }
         }

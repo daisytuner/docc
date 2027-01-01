@@ -15,7 +15,7 @@ namespace passes {
 
 class TaskletFusion : public visitor::NonStoppingStructuredSDFGVisitor {
 private:
-    analysis::Users& users_analysis_;
+    users::Users& users_analysis_;
 
     bool container_allowed_accesses(const std::string& container, const Element* allowed_read_and_writes);
 

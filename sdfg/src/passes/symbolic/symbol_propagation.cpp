@@ -103,7 +103,7 @@ bool SymbolPropagation::run_pass(builder::StructuredSDFGBuilder& builder, analys
     bool applied = false;
 
     auto& sdfg = builder.subject();
-    auto& users = analysis_manager.get<analysis::Users>();
+    auto& users = analysis_manager.get<users::Users>();
     auto& data_dependency_analysis = analysis_manager.get<memory::ReachingDefinitions>();
     std::unordered_set<data_flow::AccessNode*> replaced_nodes;
     std::unordered_set<std::string> skip;
@@ -131,7 +131,7 @@ bool SymbolPropagation::run_pass(builder::StructuredSDFGBuilder& builder, analys
         // Collect all reads of the symbol w.r.t to their writes
         auto raw_groups = data_dependency_analysis.defined_by(name);
         for (auto& entry : raw_groups) {
-            if (entry.first->use() != analysis::Use::READ) {
+            if (entry.first->use() != users::Use::READ) {
                 continue;
             }
             auto read = entry.first;
@@ -241,7 +241,7 @@ bool SymbolPropagation::run_pass(builder::StructuredSDFGBuilder& builder, analys
                 auto rhs_modified = rhs;
 
                 // Find dangerous users between write and read
-                auto is_dangerous = [&](analysis::User* user) {
+                auto is_dangerous = [&](users::User* user) {
                     if (user == write || user == read) {
                         return false;
                     }
@@ -280,7 +280,7 @@ bool SymbolPropagation::run_pass(builder::StructuredSDFGBuilder& builder, analys
                     std::unordered_set<std::string> modified_symbols;
                     auto middle_users = users.all_uses_between(*write, *read);
                     for (auto& user : middle_users) {
-                        if (user->use() != analysis::Use::WRITE && user->use() != analysis::Use::MOVE) {
+                        if (user->use() != users::Use::WRITE && user->use() != users::Use::MOVE) {
                             continue;
                         }
                         if (rhs_symbols.find(user->container()) == rhs_symbols.end()) {

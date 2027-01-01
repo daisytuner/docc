@@ -25,8 +25,8 @@ symbolic::Expression element_size(
 void ArgumentsAnalysis::find_arguments_and_locals(
     analysis::AnalysisManager& analysis_manager, structured_control_flow::ControlFlowNode& node
 ) {
-    auto& users = analysis_manager.get<analysis::Users>();
-    analysis::UsersView scope_users(users, node);
+    auto& users = analysis_manager.get<users::Users>();
+    users::UsersView scope_users(users, node);
 
     auto& type_analysis = analysis_manager.get<TypeAnalysis>();
 
@@ -114,7 +114,7 @@ void ArgumentsAnalysis::collect_arg_sizes(
     argument_element_sizes_.insert({&node, {}});
 
     auto& memory_layout_analysis = analysis_manager.get<memory::LayoutAnalysis>();
-    auto& users = analysis_manager.get<analysis::Users>();
+    auto& users = analysis_manager.get<users::Users>();
 
     auto arguments = this->arguments(analysis_manager, node);
     auto locals = this->locals(analysis_manager, node);

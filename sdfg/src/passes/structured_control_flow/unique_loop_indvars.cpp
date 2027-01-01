@@ -35,15 +35,15 @@ private:
      * the loop-control use of another loop (i.e. an actual data read).
      */
     bool indvar_is_read(structured_control_flow::StructuredLoop& loop, const std::string& name) {
-        auto& users = analysis_manager_.get<analysis::Users>();
+        auto& users = analysis_manager_.get<users::Users>();
 
-        auto* update_user = users.get_user(name, &loop, analysis::Use::WRITE, false, false, true);
+        auto* update_user = users.get_user(name, &loop, users::Use::WRITE, false, false, true);
         if (update_user == nullptr) {
             return false;
         }
 
         for (auto* user : users.all_uses_after(*update_user)) {
-            if (user->use() != analysis::Use::READ || user->container() != name) {
+            if (user->use() != users::Use::READ || user->container() != name) {
                 continue;
             }
             // Skip reads that are the init/condition/update of another loop.
@@ -67,20 +67,20 @@ private:
      * be renamed.
      */
     bool indvar_escapes(structured_control_flow::StructuredLoop& loop, const std::string& name) {
-        auto& users = analysis_manager_.get<analysis::Users>();
+        auto& users = analysis_manager_.get<users::Users>();
 
-        auto* update_user = users.get_user(name, &loop, analysis::Use::WRITE, false, false, true);
+        auto* update_user = users.get_user(name, &loop, users::Use::WRITE, false, false, true);
         if (update_user == nullptr) {
             return false;
         }
 
         // Reads of the induction variable that live inside the loop subtree.
-        analysis::UsersView loop_view(users, loop);
+        users::UsersView loop_view(users, loop);
         auto inner_reads = loop_view.reads(name);
-        std::unordered_set<analysis::User*> inner(inner_reads.begin(), inner_reads.end());
+        std::unordered_set<users::User*> inner(inner_reads.begin(), inner_reads.end());
 
         for (auto* user : users.all_uses_after(*update_user)) {
-            if (user->use() != analysis::Use::READ || user->container() != name) {
+            if (user->use() != users::Use::READ || user->container() != name) {
                 continue;
             }
             // Loop-control reads (init/condition/update) are not data escapes.

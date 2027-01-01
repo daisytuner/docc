@@ -88,9 +88,9 @@ bool HoistAllocation::can_be_applied(builder::StructuredSDFGBuilder& builder, an
     if (!allocated || !released) {
         return false;
     }
-    auto& users = analysis_manager.get<analysis::Users>();
+    auto& users = analysis_manager.get<users::Users>();
     auto lifetime = memory::lifetime(users, *allocated, *released);
-    analysis::UsersView body_users(users, body);
+    users::UsersView body_users(users, body);
     if (!lifetime || !memory::confined(*lifetime, users, body) ||
         users.uses(container).size() != body_users.uses(container).size()) {
         return false;

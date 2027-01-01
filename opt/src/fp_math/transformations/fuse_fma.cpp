@@ -68,7 +68,7 @@ bool FuseFMA::match(builder::StructuredSDFGBuilder& builder, analysis::AnalysisM
             sdfg.scalar_type(product->data()).primitive_type() != precision || !sdfg.is_transient(product->data())) {
             continue;
         }
-        auto& users = analysis_manager.get<analysis::Users>();
+        auto& users = analysis_manager.get<users::Users>();
         bool local = true;
         for (auto* user : users.uses(product->data())) {
             if (user->element() != product) {

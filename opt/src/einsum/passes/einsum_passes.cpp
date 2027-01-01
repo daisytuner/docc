@@ -27,7 +27,7 @@ bool EinsumClusterDetectionPass::
     run_pass(builder::StructuredSDFGBuilder& builder, analysis::AnalysisManager& analysis_manager) {
     EinsumDetection detector;
     detector.run(builder.subject().root());
-    auto& users = analysis_manager.get<analysis::Users>();
+    auto& users = analysis_manager.get<users::Users>();
     std::unordered_set<const EinsumCluster*> shared_intermediates;
     for (auto& found : detector.einsums()) {
         for (auto* consumed : found->consumed_nodes) {

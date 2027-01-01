@@ -16,7 +16,7 @@
 using namespace sdfg;
 
 // Regression: an Array shared buffer written *through* a TileCopyNode's _dst
-// pointer input is classified WRITE by analysis::Users (ungated by element type),
+// pointer input is classified WRITE by users::Users (ungated by element type),
 // but memory::ReachingDefinitions used to gate that classification on Pointer types and
 // fell back to READ for the Array buffer, then called Users::get_user(READ) for a
 // user Users never registered -> std::out_of_range ("unordered_map::at"). This

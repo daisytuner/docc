@@ -102,8 +102,8 @@ void OMPMapDispatcher::dispatch_node(
 ) {
     // Mark written locals as private
     auto& analysis_manager = analysis_manager_;
-    auto& users = analysis_manager.get<analysis::Users>();
-    analysis::UsersView users_view(users, node_.root());
+    auto& users = analysis_manager.get<users::Users>();
+    users::UsersView users_view(users, node_.root());
 
     std::vector<std::string> locals;
     for (auto& entry : users.locals(node_.root())) {

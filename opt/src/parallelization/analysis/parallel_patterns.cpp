@@ -119,9 +119,9 @@ std::optional<StencilNeighborhood> ParallelPatterns::detect(structured_control_f
     result.axes.assign(nest->begin(), nest->end());
     auto* current = nest->back();
 
-    auto& users = analysis_manager_->get<analysis::Users>();
+    auto& users = analysis_manager_->get<users::Users>();
     auto locals = users.locals(map.root());
-    analysis::UsersView body_users(users, map.root());
+    users::UsersView body_users(users, map.root());
     auto& layout = analysis_manager_->get<memory::LayoutAnalysis>();
     struct Access {
         std::string container;
@@ -302,8 +302,8 @@ std::optional<CopyPattern> ParallelPatterns::detect_copy(structured_control_flow
     }
 
     // Each index is affine in the counters, offset by symbols the nest does not write.
-    auto& users = analysis_manager_->get<analysis::Users>();
-    analysis::UsersView inside(users, map);
+    auto& users = analysis_manager_->get<users::Users>();
+    users::UsersView inside(users, map);
     symbolic::MultiExpression shape;
     for (auto* axis : *nest) {
         auto count = symbolic::expand(axis->num_iterations());

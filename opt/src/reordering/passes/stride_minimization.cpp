@@ -87,8 +87,8 @@ std::pair<bool, std::vector<std::string>> StrideMinimization::can_be_applied(
     } else {
         assert(false);
     }
-    auto& all_users = analysis_manager.get<analysis::Users>();
-    analysis::UsersView users(all_users, *nested_root);
+    auto& all_users = analysis_manager.get<users::Users>();
+    users::UsersView users(all_users, *nested_root);
 
     // Collect all memory accesses
     std::vector<data_flow::Subset> subsets;

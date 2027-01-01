@@ -121,8 +121,8 @@ bool reads_source_once(tiles::TileCopyNode& node, const Function& function, anal
     }
     // The origin must be fixed for the launch: arguments or indvars of host loops around the kernel,
     // none of them reassigned inside the kernel.
-    auto& users = analysis_manager.get<analysis::Users>();
-    analysis::UsersView kernel_users(users, *loops[kernel_depth - 1]);
+    auto& users = analysis_manager.get<users::Users>();
+    users::UsersView kernel_users(users, *loops[kernel_depth - 1]);
     for (const auto& atom : symbolic::atoms(base)) {
         const auto& name = atom->get_name();
         bool uniform = function.is_argument(name);

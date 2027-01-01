@@ -43,7 +43,7 @@ namespace passes {
 
 namespace {
 
-analysis::User* user_at(analysis::Users& users, const data_flow::AccessNode* access) {
+users::User* user_at(users::Users& users, const data_flow::AccessNode* access) {
     if (!access) {
         return nullptr;
     }
@@ -76,7 +76,7 @@ const data_flow::LibraryNode* memory_node(const data_flow::AccessNode& access) {
 }
 
 /// Whether @p use only reads its container's data: a kernel reading it, or a transfer copying it elsewhere.
-bool reads_only(StructuredSDFG& sdfg, analysis::User& use) {
+bool reads_only(StructuredSDFG& sdfg, users::User& use) {
     auto* access = dynamic_cast<const data_flow::AccessNode*>(use.element());
     if (!access) {
         return false;
@@ -93,7 +93,7 @@ bool reads_only(StructuredSDFG& sdfg, analysis::User& use) {
         }
         return true;
     }
-    auto* scope = analysis::Users::scope(&use);
+    auto* scope = users::Users::scope(&use);
     if (!scope) {
         return false;
     }
@@ -103,13 +103,13 @@ bool reads_only(StructuredSDFG& sdfg, analysis::User& use) {
 
 /// Whether @p container may be written under another name, which Users does not attribute to it: a reference views
 /// it or assigns it another pointer. A library node capturing it is trusted, as by the transfer analysis.
-bool aliased(analysis::Users& users, const std::string& container) {
+bool aliased(users::Users& users, const std::string& container) {
     return !users.views(container).empty() || !users.moves(container).empty();
 }
 
 /// Whether @p from precedes @p to on every path, and @p container is only read in between.
 bool only_read_between(
-    StructuredSDFG& sdfg, analysis::Users& users, analysis::User& from, analysis::User& to, const std::string& container
+    StructuredSDFG& sdfg, users::Users& users, users::User& from, users::User& to, const std::string& container
 ) {
     if (!users.dominates(from, to)) {
         return false;
@@ -129,7 +129,7 @@ bool only_read_between(
  * after the copy in but its release.
  */
 bool reusable(
-    StructuredSDFG& sdfg, analysis::Users& users, analysis::OffloadHolder& copy_out, analysis::OffloadHolder& copy_in
+    StructuredSDFG& sdfg, users::Users& users, analysis::OffloadHolder& copy_out, analysis::OffloadHolder& copy_in
 ) {
     auto* out = user_at(users, copy_out.dev_data);
     auto* in = user_at(users, copy_in.dev_data);
@@ -548,7 +548,7 @@ bool DataTransferMinimizationPass::
 
     // Decided on the program as it is: the eliminations below change it.
     auto& sdfg = builder.subject();
-    auto& users = analysis_manager.get<analysis::Users>();
+    auto& users = analysis_manager.get<users::Users>();
     std::vector<bool> redundant;
     for (auto& [h2d_cand, d2h] : transfer_analysis.redundant_d2h_candidates()) {
         // The copy back overwrites the host's data: only redundant if the host did not change it meanwhile.

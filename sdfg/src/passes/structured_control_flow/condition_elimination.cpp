@@ -18,8 +18,8 @@ bool ConditionElimination::
     auto loop_condition = loop.condition();
 
     // indvar shall not be read afterwards directly since loop init overrides it
-    analysis::Users& users = this->analysis_manager_.get<analysis::Users>();
-    analysis::UsersView loop_users(users, branch_root);
+    users::Users& users = this->analysis_manager_.get<users::Users>();
+    users::UsersView loop_users(users, branch_root);
     if (users.num_reads(loop_indvar->get_name()) > loop_users.reads(loop_indvar->get_name()).size()) {
         return false;
     }
