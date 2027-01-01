@@ -1,7 +1,6 @@
 #include "sdfg/code_motion/transformations/hoist_child.h"
 
 #include "sdfg/analysis/assumptions_analysis.h"
-#include "sdfg/analysis/users.h"
 #include "sdfg/code_motion/movable.h"
 #include "sdfg/data_flow/library_node.h"
 #include "sdfg/memory/accesses.h"
@@ -10,6 +9,7 @@
 #include "sdfg/structured_control_flow/sequence.h"
 #include "sdfg/symbolic/extreme_values.h"
 #include "sdfg/tiles/library_nodes/tile_copy_node.h"
+#include "sdfg/users/users.h"
 #include "sdfg/visitor/for_each.h"
 
 namespace sdfg {
@@ -79,7 +79,7 @@ bool HoistChild::can_be_applied(builder::StructuredSDFGBuilder& builder, analysi
     }
 
     // Every iteration runs the child alike, and running it again changes nothing.
-    analysis::UsersView child_users(analysis_manager.get<analysis::Users>(), child_);
+    users::UsersView child_users(analysis_manager.get<users::Users>(), child_);
     if (!child_users.uses(loop_.indvar()->get_name()).empty()) {
         return false;
     }

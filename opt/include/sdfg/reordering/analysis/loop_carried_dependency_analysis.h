@@ -7,12 +7,12 @@
 
 #include "sdfg/analysis/analysis.h"
 #include "sdfg/analysis/assumptions_analysis.h"
-#include "sdfg/analysis/users.h"
 #include "sdfg/memory/reaching_definitions.h"
 #include "sdfg/structured_control_flow/reduce.h"
 #include "sdfg/structured_control_flow/structured_loop.h"
 #include "sdfg/structured_sdfg.h"
 #include "sdfg/symbolic/maps.h"
+#include "sdfg/users/users.h"
 
 namespace sdfg {
 namespace reordering {
@@ -43,8 +43,8 @@ struct LoopCarriedDependencyInfo {
  * later write in program order, respectively).
  */
 struct LoopCarriedDependencyPair {
-    analysis::User* writer;
-    analysis::User* reader;
+    users::User* writer;
+    users::User* reader;
     LoopCarriedDependency type;
     symbolic::maps::DependenceDeltas deltas;
 };
@@ -130,7 +130,7 @@ public:
 
     /// Whether two users may access the same element in different iterations, in the given order.
     bool may_overlap_across_iterations(
-        structured_control_flow::StructuredLoop& loop, analysis::User& first, analysis::User& second
+        structured_control_flow::StructuredLoop& loop, users::User& first, users::User& second
     );
 
     /**

@@ -8,7 +8,6 @@
 #include <vector>
 
 #include "sdfg/analysis/type_analysis.h"
-#include "sdfg/analysis/users.h"
 #include "sdfg/data_flow/access_node.h"
 #include "sdfg/data_flow/code_node.h"
 #include "sdfg/data_flow/data_flow_graph.h"
@@ -21,12 +20,13 @@
 #include "sdfg/symbolic/symbolic.h"
 #include "sdfg/targets/offloading/data_offloading_node.h"
 #include "sdfg/types/scalar.h"
+#include "sdfg/users/users.h"
 
 namespace sdfg {
 namespace passes {
 
 BufferReuseMarker::BufferReuseMarker(
-    builder::StructuredSDFGBuilder& builder, analysis::AnalysisManager& analysis_manager, analysis::Users& users
+    builder::StructuredSDFGBuilder& builder, analysis::AnalysisManager& analysis_manager, users::Users& users
 )
     : visitor::StructuredSDFGVisitor(builder, analysis_manager), users_(users), sdfg_(builder.subject()) {
 }
@@ -201,7 +201,7 @@ void add_edge(std::vector<std::unordered_set<size_t>>& adjacency, size_t a, size
 
 // Control-flow ordering of two buffers: 1 if `a` is entirely before `b` (a's free dominates b's
 // alloc), 2 if `b` is entirely before `a`, 0 if they are not totally ordered (overlap/divergent).
-int ordering(const Candidate& a, const Candidate& b, analysis::Users& users) {
+int ordering(const Candidate& a, const Candidate& b, users::Users& users) {
     if (!a.lifetime || !b.lifetime) {
         return 0;
     }
@@ -215,13 +215,13 @@ int ordering(const Candidate& a, const Candidate& b, analysis::Users& users) {
 }
 
 // Whether a user lies within a candidate's live range [alloc, free].
-bool in_range(const Candidate& c, analysis::User* user, analysis::Users& users) {
+bool in_range(const Candidate& c, users::User* user, users::Users& users) {
     return memory::spans(*c.lifetime, *user, users);
 };
 
 // For a control-flow-ordered pair, decide whether a data dependency forces the later buffer's
 // use to happen-after the earlier's. If so, the two are not independent dataflow branches.
-bool data_serialized(const Candidate& earlier, const Candidate& later, analysis::Users& users) {
+bool data_serialized(const Candidate& earlier, const Candidate& later, users::Users& users) {
     std::unordered_set<std::string> produced;
     for (auto* w : users.writes()) {
         const std::string& c = w->container();
@@ -248,7 +248,7 @@ bool data_serialized(const Candidate& earlier, const Candidate& later, analysis:
 };
 
 bool DeviceBufferReusePass::run_pass(builder::StructuredSDFGBuilder& builder, analysis::AnalysisManager& analysis_manager) {
-    auto& users = analysis_manager.get<analysis::Users>();
+    auto& users = analysis_manager.get<users::Users>();
 
     // =======================================================================================
     // MARK: build candidates and the interference graph in a single visitor traversal.

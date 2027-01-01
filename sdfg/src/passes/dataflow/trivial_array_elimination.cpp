@@ -1,7 +1,7 @@
 #include "sdfg/passes/dataflow/trivial_array_elimination.h"
 
-#include "sdfg/analysis/users.h"
 #include "sdfg/types/utils.h"
+#include "sdfg/users/users.h"
 
 namespace sdfg {
 namespace passes {
@@ -24,7 +24,7 @@ bool TrivialArrayElimination::
     bool applied = false;
 
     auto& sdfg = builder.subject();
-    auto& users = analysis_manager.get<analysis::Users>();
+    auto& users = analysis_manager.get<users::Users>();
     for (auto& name : sdfg.containers()) {
         // Criterion: Only transients
         if (!sdfg.is_transient(name)) {

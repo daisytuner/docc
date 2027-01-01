@@ -898,8 +898,8 @@ void TenstorrentMapDispatcher::dispatch_node(
     }
 
     // Remap the offsets onto the managed memory buffers (need to local to each tile)
-    auto& users = analysis_manager_.get<analysis::Users>();
-    analysis::UsersView scope_users(users, inner_map);
+    auto& users = analysis_manager_.get<users::Users>();
+    users::UsersView scope_users(users, inner_map);
     auto& inner_seq = inner_map.root();
     auto& indvar = inner_map.indvar();
     auto local_indvar = symbolic::symbol(TT_IDX_WITHIN_BLOCK);

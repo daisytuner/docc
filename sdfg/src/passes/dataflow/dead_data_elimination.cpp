@@ -474,7 +474,7 @@ bool DeadDataElimination::run_pass(builder::StructuredSDFGBuilder& builder, anal
 
         // slightly expensive, because for fully_owned_areas we already looked for uses. But classified differently and
         // did not look at, whether the entire container can be removed
-        auto& users = analysis_manager.get<analysis::Users>();
+        auto& users = analysis_manager.get<users::Users>();
         auto& data_dependency_analysis = analysis_manager.get<memory::ReachingDefinitions>();
 
         for (auto& name : sdfg.containers()) {

@@ -126,8 +126,8 @@ bool LoopInterchange::can_be_applied(builder::StructuredSDFGBuilder& builder, an
         return reduction_buffers_supported(analysis_manager);
     }
 
-    auto& users_analysis = analysis_manager.get<analysis::Users>();
-    analysis::UsersView body_users(users_analysis, inner_loop_.root());
+    auto& users_analysis = analysis_manager.get<users::Users>();
+    users::UsersView body_users(users_analysis, inner_loop_.root());
     if (!body_users.views().empty() || !body_users.moves().empty()) {
         // Views and moves may have complex semantics that we don't handle yet
         return false;

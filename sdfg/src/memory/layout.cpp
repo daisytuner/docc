@@ -1,6 +1,6 @@
 #include "sdfg/memory/layout.h"
 
-#include "sdfg/analysis/users.h"
+#include "sdfg/users/users.h"
 
 #include <algorithm>
 #include <optional>
@@ -1297,7 +1297,7 @@ std::pair<symbolic::Expression, symbolic::Expression> Access::contiguous_range()
     return {first, last};
 }
 
-std::vector<data_flow::Subset> indices(analysis::User& user, const LayoutAnalysis& mla) {
+std::vector<data_flow::Subset> indices(users::User& user, const LayoutAnalysis& mla) {
     std::vector<data_flow::Subset> result;
     auto* access_node = dynamic_cast<data_flow::AccessNode*>(user.element());
     if (access_node == nullptr) {
@@ -1307,7 +1307,7 @@ std::vector<data_flow::Subset> indices(analysis::User& user, const LayoutAnalysi
         return result;
     }
     auto& graph = access_node->get_parent();
-    if (user.use() == analysis::Use::READ || user.use() == analysis::Use::VIEW) {
+    if (user.use() == users::Use::READ || user.use() == users::Use::VIEW) {
         for (auto& edge : graph.out_edges(*access_node)) {
             if (auto* acc = mla.access(edge)) {
                 result.push_back(acc->min_subset);
@@ -1315,7 +1315,7 @@ std::vector<data_flow::Subset> indices(analysis::User& user, const LayoutAnalysi
                 result.push_back(edge.subset());
             }
         }
-    } else if (user.use() == analysis::Use::WRITE || user.use() == analysis::Use::MOVE) {
+    } else if (user.use() == users::Use::WRITE || user.use() == users::Use::MOVE) {
         for (auto& edge : graph.in_edges(*access_node)) {
             if (auto* acc = mla.access(edge)) {
                 result.push_back(acc->min_subset);
@@ -1329,7 +1329,7 @@ std::vector<data_flow::Subset> indices(analysis::User& user, const LayoutAnalysi
 
 bool mixed_widths(const Function& function, analysis::AnalysisManager& analysis_manager, const std::string& container) {
     const types::IType* first = nullptr;
-    for (auto* user : analysis_manager.get<analysis::Users>().uses(container)) {
+    for (auto* user : analysis_manager.get<users::Users>().uses(container)) {
         auto* node = dynamic_cast<data_flow::AccessNode*>(user->element());
         if (node == nullptr) {
             continue;

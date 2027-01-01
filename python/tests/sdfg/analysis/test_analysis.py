@@ -69,4 +69,4 @@ def test_users():
     analysis = AnalysisManager(sdfg)
     users = analysis.users()
 
-    assert str(users) == "<Users>"
+    assert str(users) == "<users::Users>"

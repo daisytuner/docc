@@ -6,7 +6,6 @@
 #include <unordered_map>
 #include <vector>
 
-#include "sdfg/analysis/users.h"
 #include "sdfg/serializer/json_serializer.h"
 #include "sdfg/structured_control_flow/block.h"
 #include "sdfg/structured_control_flow/if_else.h"
@@ -17,6 +16,7 @@
 #include "sdfg/targets/gpu/gpu_offload_schedule_type.h"
 #include "sdfg/targets/gpu/gpu_reduce_layout.h"
 #include "sdfg/tiles/library_nodes/tile_copy_node.h"
+#include "sdfg/users/users.h"
 
 namespace sdfg {
 namespace transformations {
@@ -121,8 +121,8 @@ bool reads_source_once(tiles::TileCopyNode& node, const Function& function, anal
     }
     // The origin must be fixed for the launch: arguments or indvars of host loops around the kernel,
     // none of them reassigned inside the kernel.
-    auto& users = analysis_manager.get<analysis::Users>();
-    analysis::UsersView kernel_users(users, *loops[kernel_depth - 1]);
+    auto& users = analysis_manager.get<users::Users>();
+    users::UsersView kernel_users(users, *loops[kernel_depth - 1]);
     for (const auto& atom : symbolic::atoms(base)) {
         const auto& name = atom->get_name();
         bool uniform = function.is_argument(name);

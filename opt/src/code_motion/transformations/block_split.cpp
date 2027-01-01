@@ -4,12 +4,12 @@
 #include <unordered_map>
 #include <unordered_set>
 
-#include "sdfg/analysis/users.h"
 #include "sdfg/data_flow/library_node.h"
 #include "sdfg/data_flow/tasklet.h"
 #include "sdfg/serializer/json_serializer.h"
 #include "sdfg/structured_control_flow/sequence.h"
 #include "sdfg/types/scalar.h"
+#include "sdfg/users/users.h"
 
 namespace sdfg {
 namespace code_motion {
@@ -40,7 +40,7 @@ bool is_scalar(const Function& function, const std::string& name) {
 
 /// Whether @p user, outside the dataflow @p of, may read the value @p of writes, i.e. it does not write the container
 /// first.
-bool reads_from_before(analysis::User& user, const data_flow::DataFlowGraph& of) {
+bool reads_from_before(users::User& user, const data_flow::DataFlowGraph& of) {
     auto* element = dynamic_cast<data_flow::AccessNode*>(user.element());
     if (!element) {
         return true;
@@ -96,7 +96,7 @@ bool BlockSplit::can_be_applied(builder::StructuredSDFGBuilder& builder, analysi
         }
     }
 
-    auto& users = analysis_manager.get<analysis::Users>();
+    auto& users = analysis_manager.get<users::Users>();
     for (auto* node : cone) {
         if (dynamic_cast<const data_flow::Tasklet*>(node)) {
             continue;
@@ -129,7 +129,7 @@ bool BlockSplit::can_be_applied(builder::StructuredSDFGBuilder& builder, analysi
 void BlockSplit::apply(builder::StructuredSDFGBuilder& builder, analysis::AnalysisManager& analysis_manager) {
     auto& sdfg = builder.subject();
     auto& dataflow = block_.dataflow();
-    auto& users = analysis_manager.get<analysis::Users>();
+    auto& users = analysis_manager.get<users::Users>();
 
     // Scalars other blocks read, which the block keeps computing.
     std::unordered_set<std::string> read_elsewhere;

@@ -3,7 +3,6 @@
 #include <unordered_set>
 
 #include "sdfg/analysis/analysis.h"
-#include "sdfg/analysis/users.h"
 #include "sdfg/builder/structured_sdfg_builder.h"
 #include "sdfg/data_flow/access_node.h"
 #include "sdfg/data_flow/data_flow_graph.h"
@@ -16,6 +15,7 @@
 #include "sdfg/structured_control_flow/sequence.h"
 #include "sdfg/structured_control_flow/structured_loop.h"
 #include "sdfg/types/type.h"
+#include "sdfg/users/users.h"
 #include "sdfg/visitor/structured_sdfg_visitor.h"
 
 namespace sdfg {
@@ -23,7 +23,7 @@ namespace passes {
 
 bool TaskletFusion::container_allowed_accesses(const std::string& container, const Element* allowed_read_and_writes) {
     for (auto* user : this->users_analysis_.uses(container)) {
-        if ((user->use() == analysis::Use::READ || user->use() == analysis::Use::WRITE) &&
+        if ((user->use() == users::Use::READ || user->use() == users::Use::WRITE) &&
             user->element() != allowed_read_and_writes) {
             return false;
         }
@@ -33,7 +33,7 @@ bool TaskletFusion::container_allowed_accesses(const std::string& container, con
 
 TaskletFusion::TaskletFusion(builder::StructuredSDFGBuilder& builder, analysis::AnalysisManager& analysis_manager)
     : visitor::NonStoppingStructuredSDFGVisitor(builder, analysis_manager),
-      users_analysis_(analysis_manager.get<analysis::Users>()) {};
+      users_analysis_(analysis_manager.get<users::Users>()) {};
 
 bool TaskletFusion::accept(structured_control_flow::Block& block) {
     bool applied = false;

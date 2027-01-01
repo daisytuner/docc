@@ -3,10 +3,10 @@
 #include <cassert>
 
 #include "sdfg/analysis/arguments_analysis.h"
-#include "sdfg/analysis/users.h"
 #include "sdfg/builder/structured_sdfg_builder.h"
 #include "sdfg/codegen/utils.h"
 #include "sdfg/types/utils.h"
+#include "sdfg/users/users.h"
 
 
 #include "symengine/expression.h"
@@ -41,8 +41,8 @@ nlohmann::json CutoutSerializer::serialize(
         j["structures"].push_back(structure_json);
     }
 
-    auto& users_analysis = analysis_manager->get<analysis::Users>();
-    sdfg::analysis::UsersView node_users(users_analysis, *cutout_root);
+    auto& users_analysis = analysis_manager->get<users::Users>();
+    sdfg::users::UsersView node_users(users_analysis, *cutout_root);
 
     // Get region arguments
     auto& arguments_analysis = analysis_manager->get<analysis::ArgumentsAnalysis>();

@@ -4,13 +4,13 @@
 #include <string>
 #include <unordered_map>
 
-#include "sdfg/analysis/users.h"
 #include "sdfg/data_flow/access_node.h"
 #include "sdfg/deepcopy/structured_sdfg_deep_copy.h"
 #include "sdfg/memory/reaching_definitions.h"
 #include "sdfg/serializer/json_serializer.h"
 #include "sdfg/structured_control_flow/if_else.h"
 #include "sdfg/structured_control_flow/while.h"
+#include "sdfg/users/users.h"
 #include "sdfg/visitor/for_each.h"
 
 namespace sdfg {
@@ -68,9 +68,9 @@ void LoopUnroll::apply(builder::StructuredSDFGBuilder& builder, analysis::Analys
     auto& parent = static_cast<structured_control_flow::Sequence&>(*loop_.get_parent());
     auto count = *trip_count(loop_);
     auto indvar = loop_.indvar();
-    auto& users = analysis_manager.get<analysis::Users>();
-    analysis::UsersView body(users, loop_.root());
-    analysis::UsersView whole(users, loop_);
+    auto& users = analysis_manager.get<users::Users>();
+    users::UsersView body(users, loop_.root());
+    users::UsersView whole(users, loop_);
 
     // Containers every copy but the first gets a fresh one of: the counters of loops inside, and, with privatize_,
     // the transients each iteration defines before it reads them.

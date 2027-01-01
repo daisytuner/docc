@@ -9,7 +9,6 @@
 
 #include "sdfg/types/utils.h"
 
-#include "sdfg/analysis/users.h"
 #include "sdfg/builder/structured_sdfg_builder.h"
 #include "sdfg/data_flow/access_node.h"
 #include "sdfg/data_flow/data_flow_graph.h"
@@ -22,6 +21,7 @@
 #include "sdfg/targets/offloading/data_offloading_node.h"
 #include "sdfg/types/pointer.h"
 #include "sdfg/types/type.h"
+#include "sdfg/users/users.h"
 #include "sdfg/visitor/immutable_structured_sdfg_visitor.h"
 
 namespace sdfg {
@@ -165,7 +165,7 @@ public:
 
 
 /// The user Users records at @p access.
-analysis::User* user_at(analysis::Users& users, const data_flow::AccessNode& access) {
+users::User* user_at(users::Users& users, const data_flow::AccessNode& access) {
     for (auto* user : users.uses(access.data())) {
         if (user->element() == &access) {
             return user;
@@ -197,10 +197,10 @@ void keep_faithful(
     const std::vector<OffloadRecord>& records,
     std::unordered_map<std::string, std::string>& eligible
 ) {
-    auto& users = analysis_manager.get<analysis::Users>();
+    auto& users = analysis_manager.get<users::Users>();
     struct Staging {
-        std::vector<analysis::User*> writes;
-        std::vector<analysis::User*> copies_out;
+        std::vector<users::User*> writes;
+        std::vector<users::User*> copies_out;
         const data_flow::AccessNode* allocation = nullptr;
         const data_flow::AccessNode* release = nullptr;
         bool unresolved = false;
@@ -224,7 +224,7 @@ void keep_faithful(
                 continue;
             }
             // A kernel's use: a write if its block writes the buffer or lets the pointer reach other names.
-            auto* scope = analysis::Users::scope(use);
+            auto* scope = users::Users::scope(use);
             auto pointer = scope ? memory::uses(sdfg, *scope, dev) : memory::PointerUse{};
             if (!access || !scope || pointer.writes || pointer.aliased()) {
                 staging.writes.push_back(use);

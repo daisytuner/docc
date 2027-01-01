@@ -753,7 +753,7 @@ TEST(ReductionBufferAnalysisTest, OriginalTargetSurvivesCloneAndReplacement) {
     auto& cloned = static_cast<structured_control_flow::Reduce&>(clone->root().at(0));
     EXPECT_TRUE(symbolic::eq(cloned.reductions().front().original_index, symbolic::symbol("offset")));
     analysis::AnalysisManager manager(*clone);
-    auto& users = manager.get<analysis::Users>();
+    auto& users = manager.get<users::Users>();
     EXPECT_EQ(users.reads("acc").size(), 1);
     EXPECT_EQ(users.writes("acc").size(), 1);
     EXPECT_TRUE(symbolic::eq(users.reads("acc").front()->subsets().front().front(), symbolic::symbol("offset")));
@@ -772,9 +772,9 @@ TEST(ReductionBufferAnalysisTest, OriginalTargetSurvivesCloneAndReplacement) {
     );
     following.original_index("acc", symbolic::integer(7));
     manager.invalidate_all();
-    auto& current_users = manager.get<analysis::Users>();
-    auto* readback = current_users.get_user("acc", &following, analysis::Use::READ);
-    auto* writeback = current_users.get_user("acc", &cloned, analysis::Use::WRITE);
+    auto& current_users = manager.get<users::Users>();
+    auto* readback = current_users.get_user("acc", &following, users::Use::READ);
+    auto* writeback = current_users.get_user("acc", &cloned, users::Use::WRITE);
     EXPECT_TRUE(manager.get<memory::ReachingDefinitions>().defined_by(*readback).contains(writeback));
     cloned.original_index("acc", symbolic::symbol("missing"));
     EXPECT_THROW(cloned.validate(*clone), InvalidSDFGException);

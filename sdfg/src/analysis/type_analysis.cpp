@@ -6,7 +6,6 @@
 
 #include <symengine/integer.h>
 
-#include "sdfg/analysis/users.h"
 #include "sdfg/data_flow/access_node.h"
 #include "sdfg/data_flow/library_node.h"
 #include "sdfg/exceptions.h"
@@ -14,6 +13,7 @@
 #include "sdfg/types/pointer.h"
 #include "sdfg/types/structure.h"
 #include "sdfg/types/utils.h"
+#include "sdfg/users/users.h"
 #include "sdfg/visitor/for_each.h"
 
 namespace sdfg {
@@ -129,12 +129,12 @@ void TypeAnalysis::run(analysis::AnalysisManager& analysis_manager) {
         }
     }
 
-    auto& users = analysis_manager.get<Users>();
+    auto& users = analysis_manager.get<::sdfg::users::Users>();
     structured_control_flow::ControlFlowNode* node = &sdfg_.root();
     if (node_) {
         node = node_;
     }
-    UsersView users_view(users, *node);
+    ::sdfg::users::UsersView users_view(users, *node);
 
     for (auto container : containers) {
         // iterate over writes

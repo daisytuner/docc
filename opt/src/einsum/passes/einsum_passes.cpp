@@ -1,7 +1,6 @@
 #include "sdfg/einsum/passes/einsum_passes.h"
 
 #include "sdfg/analysis/analysis.h"
-#include "sdfg/analysis/users.h"
 #include "sdfg/builder/structured_sdfg_builder.h"
 #include "sdfg/data_flow/library_node.h"
 #include "sdfg/einsum/einsum_detection.h"
@@ -18,6 +17,7 @@
 #include "sdfg/structured_control_flow/block.h"
 #include "sdfg/structured_control_flow/sequence.h"
 #include "sdfg/types/scalar.h"
+#include "sdfg/users/users.h"
 #include "sdfg/visitor/structured_sdfg_visitor.h"
 
 namespace sdfg {
@@ -27,7 +27,7 @@ bool EinsumClusterDetectionPass::
     run_pass(builder::StructuredSDFGBuilder& builder, analysis::AnalysisManager& analysis_manager) {
     EinsumDetection detector;
     detector.run(builder.subject().root());
-    auto& users = analysis_manager.get<analysis::Users>();
+    auto& users = analysis_manager.get<users::Users>();
     std::unordered_set<const EinsumCluster*> shared_intermediates;
     for (auto& found : detector.einsums()) {
         for (auto* consumed : found->consumed_nodes) {

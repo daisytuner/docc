@@ -1,7 +1,7 @@
 #include "sdfg/passes/dataflow/byte_reference_elimination.h"
 
-#include "sdfg/analysis/users.h"
 #include "sdfg/types/utils.h"
+#include "sdfg/users/users.h"
 
 namespace sdfg {
 namespace passes {
@@ -20,7 +20,7 @@ bool ByteReferenceElimination::
     bool applied = false;
 
     auto& sdfg = builder.subject();
-    auto& users_analysis = analysis_manager.get<analysis::Users>();
+    auto& users_analysis = analysis_manager.get<users::Users>();
 
     std::unordered_set<data_flow::AccessNode*> replaced_nodes;
     for (auto& name : sdfg.containers()) {
@@ -75,8 +75,7 @@ bool ByteReferenceElimination::
         // Replace uses of byte-offseted pointer
         auto uses = users_analysis.uses(name);
         for (auto& use : uses) {
-            if (use->use() != analysis::Use::VIEW && use->use() != analysis::Use::READ &&
-                use->use() != analysis::Use::WRITE) {
+            if (use->use() != users::Use::VIEW && use->use() != users::Use::READ && use->use() != users::Use::WRITE) {
                 continue;
             }
 
@@ -111,7 +110,7 @@ bool ByteReferenceElimination::
                 auto uses_between = users_analysis.all_uses_between(*move, *use);
                 bool unsafe = false;
                 for (auto& use : uses_between) {
-                    if (use->use() != analysis::Use::MOVE) {
+                    if (use->use() != users::Use::MOVE) {
                         continue;
                     }
                     // Pointer is not constant

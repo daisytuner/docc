@@ -2,12 +2,12 @@
 
 #include <nlohmann/json.hpp>
 
-#include "sdfg/analysis/users.h"
 #include "sdfg/data_flow/access_node.h"
 #include "sdfg/data_flow/data_flow_graph.h"
 #include "sdfg/structured_control_flow/block.h"
 #include "sdfg/types/scalar.h"
 #include "sdfg/types/type.h"
+#include "sdfg/users/users.h"
 
 namespace sdfg {
 namespace fp_math {
@@ -68,7 +68,7 @@ bool FuseFMA::match(builder::StructuredSDFGBuilder& builder, analysis::AnalysisM
             sdfg.scalar_type(product->data()).primitive_type() != precision || !sdfg.is_transient(product->data())) {
             continue;
         }
-        auto& users = analysis_manager.get<analysis::Users>();
+        auto& users = analysis_manager.get<users::Users>();
         bool local = true;
         for (auto* user : users.uses(product->data())) {
             if (user->element() != product) {

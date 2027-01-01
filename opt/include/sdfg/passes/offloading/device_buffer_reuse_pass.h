@@ -7,11 +7,11 @@
 #include <string>
 
 #include "sdfg/analysis/analysis.h"
-#include "sdfg/analysis/users.h"
 #include "sdfg/builder/structured_sdfg_builder.h"
 #include "sdfg/passes/pass.h"
 #include "sdfg/targets/offloading/data_offloading_node.h"
 #include "sdfg/types/type.h"
+#include "sdfg/users/users.h"
 #include "sdfg/visitor/structured_sdfg_visitor.h"
 
 namespace sdfg {
@@ -92,7 +92,7 @@ struct AllocRec {
 class BufferReuseMarker : public visitor::StructuredSDFGVisitor {
 public:
     BufferReuseMarker(
-        builder::StructuredSDFGBuilder& builder, analysis::AnalysisManager& analysis_manager, analysis::Users& users
+        builder::StructuredSDFGBuilder& builder, analysis::AnalysisManager& analysis_manager, users::Users& users
     );
 
     std::vector<Candidate> candidates;
@@ -102,7 +102,7 @@ protected:
     bool visit_internal(structured_control_flow::Sequence& parent) override;
 
 private:
-    analysis::Users& users_;
+    users::Users& users_;
     StructuredSDFG& sdfg_;
     std::unordered_map<std::string, AllocRec> unassigned_;
     std::unordered_set<std::string> disqualified_;

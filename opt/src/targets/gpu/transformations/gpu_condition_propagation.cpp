@@ -4,7 +4,6 @@
 #include <vector>
 #include "sdfg/analysis/assumptions_analysis.h"
 #include "sdfg/analysis/loop_analysis.h"
-#include "sdfg/analysis/users.h"
 #include "sdfg/data_flow/library_nodes/barrier_local_node.h"
 #include "sdfg/element.h"
 #include "sdfg/structured_control_flow/control_flow_node.h"
@@ -13,6 +12,7 @@
 #include "sdfg/symbolic/extreme_values.h"
 #include "sdfg/targets/gpu/gpu_map_utils.h"
 #include "sdfg/targets/gpu/gpu_schedule_type.h"
+#include "sdfg/users/users.h"
 #include "sdfg/visitor/structured_sdfg_visitor.h"
 
 namespace sdfg {
@@ -101,14 +101,14 @@ void GPUConditionPropagation::apply(builder::StructuredSDFGBuilder& builder, ana
     nodes_to_visit.push_back(&map_.root());
     BarrierFinder barrier_finder(builder, analysis_manager);
 
-    auto& users = analysis_manager.get<analysis::Users>();
+    auto& users = analysis_manager.get<users::Users>();
 
     while (!nodes_to_visit.empty()) {
         auto current_node = nodes_to_visit.back();
         nodes_to_visit.pop_back();
         auto parent_scope = current_node->get_parent();
         auto parent_sequence = dyn_cast<structured_control_flow::Sequence*>(parent_scope);
-        analysis::UsersView current_users(users, *current_node);
+        users::UsersView current_users(users, *current_node);
         auto uses = current_users.uses(map_.indvar()->get_name());
         if (uses.empty()) {
             // Node does not use the map indvar, skip

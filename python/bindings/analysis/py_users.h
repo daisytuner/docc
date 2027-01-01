@@ -16,14 +16,14 @@ namespace py = pybind11;
 class PyUsers {
 private:
     sdfg::analysis::AnalysisManager& manager_;
-    sdfg::analysis::Users& analysis_;
+    sdfg::users::Users& analysis_;
 
 public:
     PyUsers(sdfg::analysis::AnalysisManager& manager)
-        : manager_(manager), analysis_(manager.get<sdfg::analysis::Users>()) {
+        : manager_(manager), analysis_(manager.get<sdfg::users::Users>()) {
     }
 
-    sdfg::analysis::Users& analysis() {
+    sdfg::users::Users& analysis() {
         return analysis_;
     }
 

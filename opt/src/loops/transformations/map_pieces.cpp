@@ -3,7 +3,6 @@
 #include "docc/symbolic/expressions/pieces.h"
 #include "docc/symbolic/loops/pieces.h"
 #include "sdfg/analysis/analysis.h"
-#include "sdfg/analysis/users.h"
 #include "sdfg/builder/structured_sdfg_builder.h"
 #include "sdfg/deepcopy/structured_sdfg_deep_copy.h"
 #include "sdfg/loops/transformations/loop_shift.h"
@@ -11,6 +10,7 @@
 #include "sdfg/structured_control_flow/sequence.h"
 #include "sdfg/structured_control_flow/structured_loop.h"
 #include "sdfg/symbolic/symbolic.h"
+#include "sdfg/users/users.h"
 
 namespace sdfg {
 namespace loops {
@@ -36,7 +36,7 @@ void nested_loops(
     }
 }
 
-bool unmodified(const analysis::UsersView& users, const std::string& name) {
+bool unmodified(const users::UsersView& users, const std::string& name) {
     return users.writes(name).empty() && users.views(name).empty() && users.moves(name).empty();
 }
 
@@ -67,8 +67,8 @@ bool MapPieces::can_be_applied(builder::StructuredSDFGBuilder& builder, analysis
     if (map_.root().size() == 0) {
         return false;
     }
-    auto& users = analysis_manager.get<analysis::Users>();
-    analysis::UsersView body_users(users, map_.root());
+    auto& users = analysis_manager.get<users::Users>();
+    users::UsersView body_users(users, map_.root());
     const auto& counter_name = map_.indvar()->get_name();
     if (!unmodified(body_users, counter_name)) {
         return false;
@@ -82,7 +82,7 @@ bool MapPieces::can_be_applied(builder::StructuredSDFGBuilder& builder, analysis
     for (auto* loop : loops) {
         expressions.push_back(loop->init());
         auto stride = loop->stride();
-        analysis::UsersView loop_users(users, loop->root());
+        users::UsersView loop_users(users, loop->root());
         bool invariant = true;
         for (const auto& atom : symbolic::atoms(loop->condition())) {
             if (!symbolic::eq(atom, loop->indvar()) && !unmodified(loop_users, atom->get_name())) {
@@ -127,12 +127,12 @@ void MapPieces::apply(builder::StructuredSDFGBuilder& builder, analysis::Analysi
     size_t children = root.size();
     // The transients only the body uses, which each piece's copy takes containers of its own for.
     auto& sdfg = builder.subject();
-    auto& users = analysis_manager.get<analysis::Users>();
+    auto& users = analysis_manager.get<users::Users>();
     std::vector<structured_control_flow::StructuredLoop*> original_loops;
     nested_loops(root, original_loops);
     std::vector<bool> shift_safe;
     for (auto* loop : original_loops) {
-        analysis::UsersView body_users(users, loop->root());
+        users::UsersView body_users(users, loop->root());
         bool invariant = unmodified(body_users, loop->indvar()->get_name());
         for (const auto& atom : symbolic::atoms(loop->init())) {
             invariant = invariant && !symbolic::eq(atom, loop->indvar()) && unmodified(body_users, atom->get_name());

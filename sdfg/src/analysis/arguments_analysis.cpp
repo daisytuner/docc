@@ -1,11 +1,11 @@
 #include "sdfg/analysis/arguments_analysis.h"
 #include "sdfg/analysis/type_analysis.h"
-#include "sdfg/analysis/users.h"
 #include "sdfg/codegen/utils.h"
 #include "sdfg/data_flow/library_nodes/stdlib/malloc.h"
 #include "sdfg/helpers/helpers.h"
 #include "sdfg/memory/layout.h"
 #include "sdfg/types/utils.h"
+#include "sdfg/users/users.h"
 
 namespace sdfg {
 namespace analysis {
@@ -25,8 +25,8 @@ symbolic::Expression element_size(
 void ArgumentsAnalysis::find_arguments_and_locals(
     analysis::AnalysisManager& analysis_manager, structured_control_flow::ControlFlowNode& node
 ) {
-    auto& users = analysis_manager.get<analysis::Users>();
-    analysis::UsersView scope_users(users, node);
+    auto& users = analysis_manager.get<users::Users>();
+    users::UsersView scope_users(users, node);
 
     auto& type_analysis = analysis_manager.get<TypeAnalysis>();
 
@@ -41,14 +41,14 @@ void ArgumentsAnalysis::find_arguments_and_locals(
 
         DataRwFlags meta;
         switch (user->use()) {
-            case analysis::READ:
+            case users::Use::READ:
                 meta.found_explicit_read();
                 break;
-            case analysis::WRITE:
+            case users::Use::WRITE:
                 meta.found_explicit_write();
                 break;
-            case analysis::MOVE:
-            case analysis::VIEW:
+            case users::Use::MOVE:
+            case users::Use::VIEW:
             default:
                 meta.found_analysis_escape();
         }
@@ -114,7 +114,7 @@ void ArgumentsAnalysis::collect_arg_sizes(
     argument_element_sizes_.insert({&node, {}});
 
     auto& memory_layout_analysis = analysis_manager.get<memory::LayoutAnalysis>();
-    auto& users = analysis_manager.get<analysis::Users>();
+    auto& users = analysis_manager.get<users::Users>();
 
     auto arguments = this->arguments(analysis_manager, node);
     auto locals = this->locals(analysis_manager, node);

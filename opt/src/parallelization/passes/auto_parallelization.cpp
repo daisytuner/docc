@@ -4,9 +4,9 @@
 #include <vector>
 
 #include "sdfg/analysis/loop_analysis.h"
-#include "sdfg/analysis/users.h"
 #include "sdfg/passes/pipeline.h"
 #include "sdfg/reordering/analysis/loop_carried_dependency_analysis.h"
+#include "sdfg/users/users.h"
 
 namespace sdfg {
 namespace parallelization {
@@ -97,8 +97,8 @@ AutoParallelization::Classification AutoParallelization::classify(
     // b. False dependencies (WAW) are limited to loop-local variables. Reduction
     //    accumulators are exempt: their cross-iteration writes are handled by
     //    the reduction itself.
-    auto& users = analysis_manager.get<analysis::Users>();
-    analysis::UsersView body_users(users, for_stmt.root());
+    auto& users = analysis_manager.get<users::Users>();
+    users::UsersView body_users(users, for_stmt.root());
     auto locals = users.locals(for_stmt.root());
     for (auto& dep : dependencies) {
         auto& container = dep.first;

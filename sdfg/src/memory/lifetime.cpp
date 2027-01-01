@@ -32,7 +32,7 @@ const data_flow::AccessNode* read(const data_flow::DataFlowGraph& graph, const d
 }
 
 /// The user Users records at @p access.
-analysis::User* user_at(analysis::Users& users, const data_flow::AccessNode& access) {
+users::User* user_at(users::Users& users, const data_flow::AccessNode& access) {
     for (auto* user : users.uses(access.data())) {
         if (user->element() == &access) {
             return user;
@@ -67,7 +67,7 @@ const data_flow::AccessNode* released(const data_flow::DataFlowGraph& graph, con
 }
 
 std::optional<Lifetime>
-lifetime(analysis::Users& users, const data_flow::AccessNode& allocation, const data_flow::AccessNode& release) {
+lifetime(users::Users& users, const data_flow::AccessNode& allocation, const data_flow::AccessNode& release) {
     Lifetime result{allocation.data(), user_at(users, allocation), user_at(users, release)};
     if (!result.allocation || !result.release || release.data() != allocation.data()) {
         return std::nullopt;
@@ -75,20 +75,20 @@ lifetime(analysis::Users& users, const data_flow::AccessNode& allocation, const 
     return result;
 }
 
-bool before(const Lifetime& first, const Lifetime& second, analysis::Users& users) {
+bool before(const Lifetime& first, const Lifetime& second, users::Users& users) {
     return users.dominates(*first.release, *second.allocation);
 }
 
-bool interferes(const Lifetime& first, const Lifetime& second, analysis::Users& users) {
+bool interferes(const Lifetime& first, const Lifetime& second, users::Users& users) {
     return !before(first, second, users) && !before(second, first, users);
 }
 
-bool spans(const Lifetime& lifetime, analysis::User& use, analysis::Users& users) {
+bool spans(const Lifetime& lifetime, users::User& use, users::Users& users) {
     return users.dominates(*lifetime.allocation, use) && users.post_dominates(*lifetime.release, use);
 }
 
-bool confined(const Lifetime& lifetime, analysis::Users& users, structured_control_flow::ControlFlowNode& scope) {
-    analysis::UsersView view(users, scope);
+bool confined(const Lifetime& lifetime, users::Users& users, structured_control_flow::ControlFlowNode& scope) {
+    users::UsersView view(users, scope);
     for (auto* use : view.uses(lifetime.container)) {
         if (use == lifetime.allocation || use == lifetime.release) {
             continue;

@@ -17,7 +17,6 @@
 #include "sdfg/analysis/analysis.h"
 #include "sdfg/analysis/assumptions_analysis.h"
 #include "sdfg/analysis/loop_analysis.h"
-#include "sdfg/analysis/users.h"
 #include "sdfg/data_flow/access_node.h"
 #include "sdfg/data_flow/library_nodes/math/cmath/cmath_node.h"
 #include "sdfg/data_flow/memlet.h"
@@ -33,6 +32,7 @@
 #include "sdfg/symbolic/polyhedral.h"
 #include "sdfg/symbolic/symbolic.h"
 #include "sdfg/types/scalar.h"
+#include "sdfg/users/users.h"
 
 namespace sdfg {
 namespace reordering {
@@ -90,7 +90,7 @@ const LoopCarriedDependencyAnalysis::LoopResult& LoopCarriedDependencyAnalysis::
 
 namespace {
 
-bool is_undefined_user(analysis::User& user) {
+bool is_undefined_user(users::User& user) {
     // Mirror DDA::is_undefined_user — undefined users have a null vertex.
     return user.element() == nullptr;
 }
@@ -150,8 +150,8 @@ symbolic::AssumptionsBounds& scope_bounds(
 
 symbolic::maps::DependenceDeltas pair_deltas(
     StructuredSDFG& sdfg,
-    analysis::User& previous,
-    analysis::User& current,
+    users::User& previous,
+    users::User& current,
     analysis::AnalysisManager& analysis_manager,
     analysis::AssumptionsAnalysis& assumptions_analysis,
     structured_control_flow::StructuredLoop& loop,
@@ -185,9 +185,9 @@ symbolic::maps::DependenceDeltas pair_deltas(
     auto current_subsets = memory::indices(current, mla);
 
     auto& previous_bounds =
-        scope_bounds(bounds_cache, *analysis::Users::scope(&previous), analysis_manager, assumptions_analysis, loop);
+        scope_bounds(bounds_cache, *users::Users::scope(&previous), analysis_manager, assumptions_analysis, loop);
     auto& current_bounds =
-        scope_bounds(bounds_cache, *analysis::Users::scope(&current), analysis_manager, assumptions_analysis, loop);
+        scope_bounds(bounds_cache, *users::Users::scope(&current), analysis_manager, assumptions_analysis, loop);
 
     return memory::distances(previous_subsets, previous_bounds, current_subsets, current_bounds, loop.indvar());
 }
@@ -234,11 +234,11 @@ void merge_deltas(LoopCarriedDependencyInfo& info, const symbolic::maps::Depende
     isl_ctx_free(ctx);
 }
 
-bool user_in_subtree(analysis::User& user, const structured_control_flow::ControlFlowNode& subtree) {
+bool user_in_subtree(users::User& user, const structured_control_flow::ControlFlowNode& subtree) {
     if (user.element() == nullptr) {
         return false;
     }
-    auto* scope = analysis::Users::scope(&user);
+    auto* scope = users::Users::scope(&user);
     while (scope != nullptr) {
         if (scope == &subtree) {
             return true;
@@ -355,7 +355,7 @@ bool address_invariant_in_indvar(const data_flow::Subset& subset, const symbolic
 } // namespace
 
 bool LoopCarriedDependencyAnalysis::may_overlap_across_iterations(
-    structured_control_flow::StructuredLoop& loop, analysis::User& first, analysis::User& second
+    structured_control_flow::StructuredLoop& loop, users::User& first, users::User& second
 ) {
     if (first.container() != second.container()) {
         return false;
@@ -391,9 +391,9 @@ bool LoopCarriedDependencyAnalysis::may_overlap_across_iterations(
     ScopeBoundsCache bounds_cache;
     auto& assumptions = detailed_assumptions();
     auto& first_bounds =
-        scope_bounds(bounds_cache, *analysis::Users::scope(&first), *analysis_manager_, assumptions, loop);
+        scope_bounds(bounds_cache, *users::Users::scope(&first), *analysis_manager_, assumptions, loop);
     auto& second_bounds =
-        scope_bounds(bounds_cache, *analysis::Users::scope(&second), *analysis_manager_, assumptions, loop);
+        scope_bounds(bounds_cache, *users::Users::scope(&second), *analysis_manager_, assumptions, loop);
     return !memory::distances(first_indices, first_bounds, second_indices, second_bounds, loop.indvar()).empty;
 }
 

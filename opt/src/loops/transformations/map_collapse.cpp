@@ -5,13 +5,13 @@
 #include <vector>
 
 #include "sdfg/analysis/arguments_analysis.h"
-#include "sdfg/analysis/users.h"
 #include "sdfg/builder/structured_sdfg_builder.h"
 #include "sdfg/structured_control_flow/if_else.h"
 #include "sdfg/structured_control_flow/map.h"
 #include "sdfg/structured_control_flow/sequence.h"
 #include "sdfg/structured_control_flow/structured_loop.h"
 #include "sdfg/symbolic/symbolic.h"
+#include "sdfg/users/users.h"
 
 namespace sdfg {
 namespace loops {
@@ -190,7 +190,7 @@ bool MapCollapse::check_imperfect(analysis::AnalysisManager& analysis_manager) {
     //     without synchronization (covers RAW, WAR, WAW against collapsible maps).
     //   * A write-write conflict between two different body elements on the same
     //     container: ordering across threads is no longer guaranteed.
-    auto& users = analysis_manager.get<analysis::Users>();
+    auto& users = analysis_manager.get<users::Users>();
 
     // Containers whose entire lifetime is confined to the outer map are locals: they
     // are not function arguments/externals and are not used outside this region, so
@@ -206,7 +206,7 @@ bool MapCollapse::check_imperfect(analysis::AnalysisManager& analysis_manager) {
     std::vector<std::unordered_set<std::string>> writes(n);
     std::vector<std::unordered_set<std::string>> reads(n);
     for (size_t idx = 0; idx < n; ++idx) {
-        analysis::UsersView view(users, body.at(idx));
+        users::UsersView view(users, body.at(idx));
         for (auto* u : view.writes()) {
             writes[idx].insert(u->container());
         }

@@ -1,6 +1,6 @@
 #include "sdfg/passes/dataflow/dead_reference_elimination.h"
 
-#include "sdfg/analysis/users.h"
+#include "sdfg/users/users.h"
 
 namespace sdfg {
 namespace passes {
@@ -19,7 +19,7 @@ bool DeadReferenceElimination::
     bool applied = false;
 
     auto& sdfg = builder.subject();
-    auto& users = analysis_manager.get<analysis::Users>();
+    auto& users = analysis_manager.get<users::Users>();
 
     std::list<std::string> to_delete;
     for (auto& name : sdfg.containers()) {

@@ -48,8 +48,8 @@ void CUDAMapDispatcher::dispatch_node(
 ) {
     // Mark written locals as private
     auto& analysis_manager = analysis_manager_;
-    auto& users = analysis_manager.get<analysis::Users>();
-    analysis::UsersView body_users(users, node_.root());
+    auto& users = analysis_manager.get<users::Users>();
+    users::UsersView body_users(users, node_.root());
     analysis::ArgumentsAnalysis& arguments_analysis = analysis_manager.get<analysis::ArgumentsAnalysis>();
 
     auto& used_arguments = arguments_analysis.arguments(analysis_manager, node_);

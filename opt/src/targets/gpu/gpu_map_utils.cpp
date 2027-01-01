@@ -6,7 +6,6 @@
 #include "sdfg/analysis/arguments_analysis.h"
 #include "sdfg/analysis/assumptions_analysis.h"
 #include "sdfg/analysis/loop_analysis.h"
-#include "sdfg/analysis/users.h"
 #include "sdfg/structured_control_flow/if_else.h"
 #include "sdfg/structured_control_flow/reduce.h"
 #include "sdfg/structured_control_flow/sequence.h"
@@ -15,6 +14,7 @@
 #include "sdfg/targets/gpu/gpu_arch.h"
 #include "sdfg/targets/gpu/gpu_offload_schedule_type.h"
 #include "sdfg/targets/rocm/rocm.h"
+#include "sdfg/users/users.h"
 
 namespace sdfg {
 namespace gpu {
@@ -197,7 +197,7 @@ bool nested_parallelization_is_unsafe(
         return false;
     }
 
-    auto& users = analysis_manager.get<analysis::Users>();
+    auto& users = analysis_manager.get<users::Users>();
     auto& arguments_analysis = analysis_manager.get<analysis::ArgumentsAnalysis>();
     // Containers whose entire lifetime is confined to the kernel are privatized per
     // thread (registers/stack, per-thread allocation), so they race nothing. Only a
@@ -214,7 +214,7 @@ bool nested_parallelization_is_unsafe(
     auto collect = [&](structured_control_flow::ControlFlowNode& node,
                        std::unordered_set<std::string>& writes,
                        std::unordered_set<std::string>& reads) {
-        analysis::UsersView view(users, node);
+        users::UsersView view(users, node);
         for (auto* u : view.writes()) {
             writes.insert(u->container());
         }
@@ -327,7 +327,7 @@ NestedFoldPlan analyze_nested_fold(
         return plan;
     }
 
-    auto& users = analysis_manager.get<analysis::Users>();
+    auto& users = analysis_manager.get<users::Users>();
     auto& arguments_analysis = analysis_manager.get<analysis::ArgumentsAnalysis>();
     const auto& locals = arguments_analysis.locals(analysis_manager, *outermost);
     auto is_local = [&locals](const std::string& container) {
@@ -337,7 +337,7 @@ NestedFoldPlan analyze_nested_fold(
     auto collect = [&](structured_control_flow::ControlFlowNode& node,
                        std::unordered_set<std::string>& writes,
                        std::unordered_set<std::string>& reads) {
-        analysis::UsersView view(users, node);
+        users::UsersView view(users, node);
         for (auto* u : view.writes()) {
             writes.insert(u->container());
         }
@@ -697,8 +697,8 @@ bool is_wave_converged(
 
     // Symbols known to hold the same value in every lane of a wave: kernel-invariant
     // containers (never written inside the kernel) and indvars proven uniform below.
-    auto& users = analysis_manager.get<analysis::Users>();
-    analysis::UsersView kernel_users(users, *kernel);
+    auto& users = analysis_manager.get<users::Users>();
+    users::UsersView kernel_users(users, *kernel);
     symbolic::SymbolSet uniform;
     auto is_uniform = [&](const symbolic::Expression& expr, const symbolic::Symbol& self) {
         for (auto& atom : symbolic::atoms(expr)) {

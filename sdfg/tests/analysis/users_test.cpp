@@ -1,4 +1,4 @@
-#include "sdfg/analysis/users.h"
+#include "sdfg/users/users.h"
 
 #include <gtest/gtest.h>
 
@@ -21,14 +21,14 @@ TEST(UsersTest, Transition_WAR) {
     // Run analysis
     builder::StructuredSDFGBuilder builder_opt(sdfg);
     analysis::AnalysisManager analysis_manager(builder_opt.subject());
-    auto& users = analysis_manager.get<analysis::Users>();
+    auto& users = analysis_manager.get<users::Users>();
 
     // Check result
     auto reads = users.reads("A");
     EXPECT_EQ(reads.size(), 1);
 
     auto& read = *reads.begin();
-    EXPECT_EQ(read->use(), analysis::Use::READ);
+    EXPECT_EQ(read->use(), users::Use::READ);
     EXPECT_EQ(read->container(), "A");
     EXPECT_EQ(read->element(), &transition1);
     EXPECT_EQ(read->subsets().size(), 1);
@@ -38,7 +38,7 @@ TEST(UsersTest, Transition_WAR) {
     EXPECT_EQ(writes.size(), 1);
 
     auto& write = *writes.begin();
-    EXPECT_EQ(write->use(), analysis::Use::WRITE);
+    EXPECT_EQ(write->use(), users::Use::WRITE);
     EXPECT_EQ(write->container(), "A");
     EXPECT_EQ(write->element(), &transition1);
     EXPECT_EQ(write->subsets().size(), 1);
@@ -60,7 +60,7 @@ TEST(UsersTest, Transition_WAW) {
     // Run analysis
     builder::StructuredSDFGBuilder builder_opt(sdfg);
     analysis::AnalysisManager analysis_manager(builder_opt.subject());
-    auto& users = analysis_manager.get<analysis::Users>();
+    auto& users = analysis_manager.get<users::Users>();
 
     // Check result
     auto reads = users.reads("A");
@@ -75,13 +75,13 @@ TEST(UsersTest, Transition_WAW) {
         std::swap(write1, write2);
     }
 
-    EXPECT_EQ(write1->use(), analysis::Use::WRITE);
+    EXPECT_EQ(write1->use(), users::Use::WRITE);
     EXPECT_EQ(write1->container(), "A");
     EXPECT_EQ(write1->element(), &transition1);
     EXPECT_EQ(write1->subsets().size(), 1);
     EXPECT_TRUE(write1->subsets().at(0).empty());
 
-    EXPECT_EQ(write2->use(), analysis::Use::WRITE);
+    EXPECT_EQ(write2->use(), users::Use::WRITE);
     EXPECT_EQ(write2->container(), "A");
     EXPECT_EQ(write2->element(), &transition2);
     EXPECT_EQ(write2->subsets().size(), 1);
@@ -105,14 +105,14 @@ TEST(UsersTest, Transition_RAW) {
     // Run analysis
     builder::StructuredSDFGBuilder builder_opt(sdfg);
     analysis::AnalysisManager analysis_manager(builder_opt.subject());
-    auto& users = analysis_manager.get<analysis::Users>();
+    auto& users = analysis_manager.get<users::Users>();
 
     // Check result
     auto reads = users.reads("A");
     EXPECT_EQ(reads.size(), 1);
 
     auto& read = *reads.begin();
-    EXPECT_EQ(read->use(), analysis::Use::READ);
+    EXPECT_EQ(read->use(), users::Use::READ);
     EXPECT_EQ(read->container(), "A");
     EXPECT_EQ(read->element(), &transition2);
     EXPECT_EQ(read->subsets().size(), 1);
@@ -122,7 +122,7 @@ TEST(UsersTest, Transition_RAW) {
     EXPECT_EQ(writes.size(), 1);
 
     auto& write = *writes.begin();
-    EXPECT_EQ(write->use(), analysis::Use::WRITE);
+    EXPECT_EQ(write->use(), users::Use::WRITE);
     EXPECT_EQ(write->container(), "A");
     EXPECT_EQ(write->element(), &transition1);
     EXPECT_EQ(write->subsets().size(), 1);
@@ -147,14 +147,14 @@ TEST(UsersTest, AccessNode_Scalar_WAR) {
     // Run analysis
     builder::StructuredSDFGBuilder builder_opt(sdfg);
     analysis::AnalysisManager analysis_manager(builder_opt.subject());
-    auto& users = analysis_manager.get<analysis::Users>();
+    auto& users = analysis_manager.get<users::Users>();
 
     auto reads = users.reads("A");
     EXPECT_EQ(reads.size(), 1);
 
     auto& read = *reads.begin();
     EXPECT_EQ(read->container(), "A");
-    EXPECT_EQ(read->use(), analysis::Use::READ);
+    EXPECT_EQ(read->use(), users::Use::READ);
     EXPECT_EQ(read->element(), &input_node);
 
     auto& read_subsets = read->subsets();
@@ -166,7 +166,7 @@ TEST(UsersTest, AccessNode_Scalar_WAR) {
 
     auto& write = *writes.begin();
     EXPECT_EQ(write->container(), "A");
-    EXPECT_EQ(write->use(), analysis::Use::WRITE);
+    EXPECT_EQ(write->use(), users::Use::WRITE);
     EXPECT_EQ(write->element(), &output_node);
 
     auto& write_subsets = write->subsets();
@@ -199,7 +199,7 @@ TEST(UsersTest, AccessNode_Scalar_WAW) {
     // Run analysis
     builder::StructuredSDFGBuilder builder_opt(sdfg);
     analysis::AnalysisManager analysis_manager(builder_opt.subject());
-    auto& users = analysis_manager.get<analysis::Users>();
+    auto& users = analysis_manager.get<users::Users>();
 
     // Check result
     auto reads = users.reads("A");
@@ -214,13 +214,13 @@ TEST(UsersTest, AccessNode_Scalar_WAW) {
         std::swap(write1, write2);
     }
 
-    EXPECT_EQ(write1->use(), analysis::Use::WRITE);
+    EXPECT_EQ(write1->use(), users::Use::WRITE);
     EXPECT_EQ(write1->container(), "A");
     EXPECT_EQ(write1->element(), &output_node);
     EXPECT_EQ(write1->subsets().size(), 1);
     EXPECT_TRUE(write1->subsets().at(0).empty());
 
-    EXPECT_EQ(write2->use(), analysis::Use::WRITE);
+    EXPECT_EQ(write2->use(), users::Use::WRITE);
     EXPECT_EQ(write2->container(), "A");
     EXPECT_EQ(write2->element(), &output_node2);
     EXPECT_EQ(write2->subsets().size(), 1);
@@ -251,14 +251,14 @@ TEST(UsersTest, AccessNode_Scalar_RAW) {
     // Run analysis
     builder::StructuredSDFGBuilder builder_opt(sdfg);
     analysis::AnalysisManager analysis_manager(builder_opt.subject());
-    auto& users = analysis_manager.get<analysis::Users>();
+    auto& users = analysis_manager.get<users::Users>();
 
     // Check result
     auto reads = users.reads("A");
     EXPECT_EQ(reads.size(), 1);
 
     auto& read = *reads.begin();
-    EXPECT_EQ(read->use(), analysis::Use::READ);
+    EXPECT_EQ(read->use(), users::Use::READ);
     EXPECT_EQ(read->container(), "A");
     EXPECT_EQ(read->element(), &output_node);
     EXPECT_EQ(read->subsets().size(), 1);
@@ -268,7 +268,7 @@ TEST(UsersTest, AccessNode_Scalar_RAW) {
     EXPECT_EQ(writes.size(), 1);
 
     auto& write = *writes.begin();
-    EXPECT_EQ(write->use(), analysis::Use::WRITE);
+    EXPECT_EQ(write->use(), users::Use::WRITE);
     EXPECT_EQ(write->container(), "A");
     EXPECT_EQ(write->element(), &output_node);
     EXPECT_EQ(write->subsets().size(), 1);
@@ -293,7 +293,7 @@ TEST(UsersTest, For_Definition) {
     // Run analysis
     builder::StructuredSDFGBuilder builder_opt(sdfg);
     analysis::AnalysisManager analysis_manager(builder_opt.subject());
-    auto& users = analysis_manager.get<analysis::Users>();
+    auto& users = analysis_manager.get<users::Users>();
 
     // Check result
     auto reads = users.reads("A");
@@ -302,10 +302,10 @@ TEST(UsersTest, For_Definition) {
     EXPECT_EQ(reads.size(), 2);
     EXPECT_EQ(writes.size(), 2);
 
-    auto read1 = dynamic_cast<analysis::ForUser*>(*reads.begin());
-    auto read2 = dynamic_cast<analysis::ForUser*>(*(++reads.begin()));
-    auto write1 = dynamic_cast<analysis::ForUser*>(*writes.begin());
-    auto write2 = dynamic_cast<analysis::ForUser*>(*(++writes.begin()));
+    auto read1 = dynamic_cast<users::ForUser*>(*reads.begin());
+    auto read2 = dynamic_cast<users::ForUser*>(*(++reads.begin()));
+    auto write1 = dynamic_cast<users::ForUser*>(*writes.begin());
+    auto write2 = dynamic_cast<users::ForUser*>(*(++writes.begin()));
 
     if (read1->is_update()) {
         std::swap(read1, read2);
@@ -315,19 +315,19 @@ TEST(UsersTest, For_Definition) {
     }
 
     EXPECT_TRUE(write1->is_init());
-    EXPECT_EQ(write1->use(), analysis::Use::WRITE);
+    EXPECT_EQ(write1->use(), users::Use::WRITE);
     EXPECT_EQ(write1->container(), "A");
 
     EXPECT_TRUE(write2->is_update());
-    EXPECT_EQ(write2->use(), analysis::Use::WRITE);
+    EXPECT_EQ(write2->use(), users::Use::WRITE);
     EXPECT_EQ(write2->container(), "A");
 
     EXPECT_TRUE(read1->is_condition());
-    EXPECT_EQ(read1->use(), analysis::Use::READ);
+    EXPECT_EQ(read1->use(), users::Use::READ);
     EXPECT_EQ(read1->container(), "A");
 
     EXPECT_TRUE(read2->is_update());
-    EXPECT_EQ(read2->use(), analysis::Use::READ);
+    EXPECT_EQ(read2->use(), users::Use::READ);
     EXPECT_EQ(read2->container(), "A");
 }
 
@@ -350,7 +350,7 @@ TEST(UsersTest, Returns_Diverging) {
     // Run analysis
     builder::StructuredSDFGBuilder builder_opt(sdfg);
     analysis::AnalysisManager analysis_manager(builder_opt.subject());
-    auto& users = analysis_manager.get<analysis::Users>();
+    auto& users = analysis_manager.get<users::Users>();
 
     // Check result
     auto reads_A = users.reads("A");
@@ -360,9 +360,9 @@ TEST(UsersTest, Returns_Diverging) {
     EXPECT_EQ(users.uses("A").size(), 1);
     EXPECT_EQ(users.uses("B").size(), 1);
 
-    auto read1 = dynamic_cast<analysis::User*>(*reads_A.begin());
+    auto read1 = dynamic_cast<users::User*>(*reads_A.begin());
     EXPECT_TRUE(dynamic_cast<const structured_control_flow::Return*>(read1->element()) != nullptr);
-    auto read2 = dynamic_cast<analysis::User*>(*reads_B.begin());
+    auto read2 = dynamic_cast<users::User*>(*reads_B.begin());
     EXPECT_TRUE(dynamic_cast<const structured_control_flow::Return*>(read2->element()) != nullptr);
 }
 
@@ -375,7 +375,7 @@ TEST(UsersTest, Locals_Argument) {
     auto& block = builder.add_assignments(root, {{symbolic::symbol("a"), symbolic::integer(0)}});
 
     analysis::AnalysisManager analysis_manager(builder.subject());
-    auto& users = analysis_manager.get<analysis::Users>();
+    auto& users = analysis_manager.get<users::Users>();
 
     auto locals = users.locals(root);
     EXPECT_EQ(locals.size(), 0);
@@ -390,7 +390,7 @@ TEST(UsersTest, Locals_External) {
     auto& block = builder.add_assignments(root, {{symbolic::symbol("a"), symbolic::integer(0)}});
 
     analysis::AnalysisManager analysis_manager(builder.subject());
-    auto& users = analysis_manager.get<analysis::Users>();
+    auto& users = analysis_manager.get<users::Users>();
 
     auto locals = users.locals(root);
     EXPECT_EQ(locals.size(), 0);
@@ -409,7 +409,7 @@ TEST(UsersTest, Locals_Transient) {
     auto& block_2 = builder.add_assignments(sequence_2, {{symbolic::symbol("a"), symbolic::integer(0)}});
 
     analysis::AnalysisManager analysis_manager(builder.subject());
-    auto& users = analysis_manager.get<analysis::Users>();
+    auto& users = analysis_manager.get<users::Users>();
 
     auto sequence_1_locals = users.locals(sequence_1);
     EXPECT_EQ(sequence_1_locals.size(), 0);
@@ -436,7 +436,7 @@ TEST(UsersTest, Locals_Transient2) {
     auto& block_2 = builder.add_assignments(sequence_2, {{symbolic::symbol("a"), symbolic::integer(0)}});
 
     analysis::AnalysisManager analysis_manager(builder.subject());
-    auto& users = analysis_manager.get<analysis::Users>();
+    auto& users = analysis_manager.get<users::Users>();
 
     auto sequence_1_locals = users.locals(sequence_1);
     EXPECT_EQ(sequence_1_locals.size(), 0);

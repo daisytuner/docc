@@ -8,7 +8,6 @@
 #include "sdfg/analysis/analysis.h"
 #include "sdfg/analysis/arguments_analysis.h"
 #include "sdfg/analysis/loop_analysis.h"
-#include "sdfg/analysis/users.h"
 #include "sdfg/builder/structured_sdfg_builder.h"
 #include "sdfg/codegen/utils.h"
 #include "sdfg/cutouts/cutout_serializer.h"
@@ -18,6 +17,7 @@
 #include "sdfg/structured_control_flow/sequence.h"
 #include "sdfg/structured_sdfg.h"
 #include "sdfg/types/type.h"
+#include "sdfg/users/users.h"
 
 namespace sdfg {
 namespace util {

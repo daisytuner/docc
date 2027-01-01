@@ -5,11 +5,11 @@
 #include <unordered_map>
 #include <unordered_set>
 
-#include "sdfg/analysis/users.h"
 #include "sdfg/builder/structured_sdfg_builder.h"
 #include "sdfg/element.h"
 #include "sdfg/structured_control_flow/reduce.h"
 #include "sdfg/symbolic/symbolic.h"
+#include "sdfg/users/users.h"
 
 using namespace sdfg;
 
@@ -30,11 +30,11 @@ TEST(ReachingDefinitionsTest, Block_Define_Scalar) {
     // Run analysis
     analysis::AnalysisManager analysis_manager(builder.subject());
     memory::ReachingDefinitions analysis(builder.subject());
-    auto& users = analysis_manager.get<analysis::Users>();
+    auto& users = analysis_manager.get<users::Users>();
 
-    std::unordered_set<analysis::User*> undefined;
-    std::unordered_map<analysis::User*, std::unordered_set<analysis::User*>> open_definitions;
-    std::unordered_map<analysis::User*, std::unordered_set<analysis::User*>> closed_definitions;
+    std::unordered_set<users::User*> undefined;
+    std::unordered_map<users::User*, std::unordered_set<users::User*>> open_definitions;
+    std::unordered_map<users::User*, std::unordered_set<users::User*>> closed_definitions;
     analysis.visit_block(analysis_manager, block, undefined, open_definitions, closed_definitions);
 
     // Check result
@@ -43,7 +43,7 @@ TEST(ReachingDefinitionsTest, Block_Define_Scalar) {
     EXPECT_EQ(closed_definitions.size(), 0);
 
     auto& write_A = *open_definitions.begin();
-    EXPECT_EQ(write_A.first->use(), analysis::Use::WRITE);
+    EXPECT_EQ(write_A.first->use(), users::Use::WRITE);
     EXPECT_EQ(write_A.first->container(), "A");
     EXPECT_EQ(write_A.first->element(), &output_node);
     EXPECT_EQ(write_A.second.size(), 0);
@@ -67,11 +67,11 @@ TEST(ReachingDefinitionsTest, Block_Define_Array) {
     // Run analysis
     analysis::AnalysisManager analysis_manager(builder.subject());
     memory::ReachingDefinitions analysis(builder.subject());
-    auto& users = analysis_manager.get<analysis::Users>();
+    auto& users = analysis_manager.get<users::Users>();
 
-    std::unordered_set<analysis::User*> undefined;
-    std::unordered_map<analysis::User*, std::unordered_set<analysis::User*>> open_definitions;
-    std::unordered_map<analysis::User*, std::unordered_set<analysis::User*>> closed_definitions;
+    std::unordered_set<users::User*> undefined;
+    std::unordered_map<users::User*, std::unordered_set<users::User*>> open_definitions;
+    std::unordered_map<users::User*, std::unordered_set<users::User*>> closed_definitions;
     analysis.visit_block(analysis_manager, block, undefined, open_definitions, closed_definitions);
 
     // Check result
@@ -80,7 +80,7 @@ TEST(ReachingDefinitionsTest, Block_Define_Array) {
     EXPECT_EQ(closed_definitions.size(), 0);
 
     auto& write_A = *open_definitions.begin();
-    EXPECT_EQ(write_A.first->use(), analysis::Use::WRITE);
+    EXPECT_EQ(write_A.first->use(), users::Use::WRITE);
     EXPECT_EQ(write_A.first->container(), "A");
     EXPECT_EQ(write_A.first->element(), &output_node);
     EXPECT_EQ(write_A.second.size(), 0);
@@ -104,11 +104,11 @@ TEST(ReachingDefinitionsTest, Block_Undefined_Scalar) {
     // Run analysis
     analysis::AnalysisManager analysis_manager(builder.subject());
     memory::ReachingDefinitions analysis(builder.subject());
-    auto& users = analysis_manager.get<analysis::Users>();
+    auto& users = analysis_manager.get<users::Users>();
 
-    std::unordered_set<analysis::User*> undefined;
-    std::unordered_map<analysis::User*, std::unordered_set<analysis::User*>> open_definitions;
-    std::unordered_map<analysis::User*, std::unordered_set<analysis::User*>> closed_definitions;
+    std::unordered_set<users::User*> undefined;
+    std::unordered_map<users::User*, std::unordered_set<users::User*>> open_definitions;
+    std::unordered_map<users::User*, std::unordered_set<users::User*>> closed_definitions;
     analysis.visit_block(analysis_manager, block, undefined, open_definitions, closed_definitions);
 
     // Check result
@@ -117,13 +117,13 @@ TEST(ReachingDefinitionsTest, Block_Undefined_Scalar) {
     EXPECT_EQ(closed_definitions.size(), 0);
 
     auto& write_B = *open_definitions.begin();
-    EXPECT_EQ(write_B.first->use(), analysis::Use::WRITE);
+    EXPECT_EQ(write_B.first->use(), users::Use::WRITE);
     EXPECT_EQ(write_B.first->container(), "B");
     EXPECT_EQ(write_B.first->element(), &output_node);
     EXPECT_EQ(write_B.second.size(), 0);
 
     auto& read_A = *undefined.begin();
-    EXPECT_EQ(read_A->use(), analysis::Use::READ);
+    EXPECT_EQ(read_A->use(), users::Use::READ);
     EXPECT_EQ(read_A->container(), "A");
     EXPECT_EQ(read_A->element(), &input_node);
 }
@@ -147,11 +147,11 @@ TEST(ReachingDefinitionsTest, Block_Undefined_Array) {
     // Run analysis
     analysis::AnalysisManager analysis_manager(builder.subject());
     memory::ReachingDefinitions analysis(builder.subject());
-    auto& users = analysis_manager.get<analysis::Users>();
+    auto& users = analysis_manager.get<users::Users>();
 
-    std::unordered_set<analysis::User*> undefined;
-    std::unordered_map<analysis::User*, std::unordered_set<analysis::User*>> open_definitions;
-    std::unordered_map<analysis::User*, std::unordered_set<analysis::User*>> closed_definitions;
+    std::unordered_set<users::User*> undefined;
+    std::unordered_map<users::User*, std::unordered_set<users::User*>> open_definitions;
+    std::unordered_map<users::User*, std::unordered_set<users::User*>> closed_definitions;
     analysis.visit_block(analysis_manager, block, undefined, open_definitions, closed_definitions);
 
     // Check result
@@ -160,13 +160,13 @@ TEST(ReachingDefinitionsTest, Block_Undefined_Array) {
     EXPECT_EQ(closed_definitions.size(), 0);
 
     auto& write_B = *open_definitions.begin();
-    EXPECT_EQ(write_B.first->use(), analysis::Use::WRITE);
+    EXPECT_EQ(write_B.first->use(), users::Use::WRITE);
     EXPECT_EQ(write_B.first->container(), "B");
     EXPECT_EQ(write_B.first->element(), &output_node);
     EXPECT_EQ(write_B.second.size(), 0);
 
     auto& read_A = *undefined.begin();
-    EXPECT_EQ(read_A->use(), analysis::Use::READ);
+    EXPECT_EQ(read_A->use(), users::Use::READ);
     EXPECT_EQ(read_A->container(), "A");
     EXPECT_EQ(read_A->element(), &input_node);
 }
@@ -197,11 +197,11 @@ TEST(ReachingDefinitionsTest, Block_Undefined_Array_Subset) {
     analysis::AnalysisManager analysis_manager(builder.subject());
     memory::ReachingDefinitions analysis(builder.subject());
     analysis.set_detailed(true);
-    auto& users = analysis_manager.get<analysis::Users>();
+    auto& users = analysis_manager.get<users::Users>();
 
-    std::unordered_set<analysis::User*> undefined;
-    std::unordered_map<analysis::User*, std::unordered_set<analysis::User*>> open_definitions;
-    std::unordered_map<analysis::User*, std::unordered_set<analysis::User*>> closed_definitions;
+    std::unordered_set<users::User*> undefined;
+    std::unordered_map<users::User*, std::unordered_set<users::User*>> open_definitions;
+    std::unordered_map<users::User*, std::unordered_set<users::User*>> closed_definitions;
     analysis.visit_block(analysis_manager, block, undefined, open_definitions, closed_definitions);
 
     // Check result
@@ -209,19 +209,19 @@ TEST(ReachingDefinitionsTest, Block_Undefined_Array_Subset) {
     EXPECT_EQ(open_definitions.size(), 2);
     EXPECT_EQ(closed_definitions.size(), 0);
 
-    auto read_A = users.get_user("A", &input_node, analysis::Use::READ);
+    auto read_A = users.get_user("A", &input_node, users::Use::READ);
     auto undefined_A = undefined.find(read_A);
     EXPECT_NE(undefined_A, undefined.end());
 
-    auto read_B = users.get_user("B", &output_node, analysis::Use::READ);
+    auto read_B = users.get_user("B", &output_node, users::Use::READ);
     auto undefined_B = undefined.find(read_B);
     EXPECT_NE(undefined_B, undefined.end());
 
-    auto write_B = users.get_user("B", &output_node, analysis::Use::WRITE);
+    auto write_B = users.get_user("B", &output_node, users::Use::WRITE);
     auto& definition_B = open_definitions.at(write_B);
     EXPECT_EQ(definition_B.size(), 0);
 
-    auto write_C = users.get_user("C", &output_node2, analysis::Use::WRITE);
+    auto write_C = users.get_user("C", &output_node2, users::Use::WRITE);
     auto& definition_C = open_definitions.at(write_C);
     EXPECT_EQ(definition_C.size(), 0);
 }
@@ -243,11 +243,11 @@ TEST(ReachingDefinitionsTest, Block_Undefined_Symbol) {
     // Run analysis
     analysis::AnalysisManager analysis_manager(builder.subject());
     memory::ReachingDefinitions analysis(builder.subject());
-    auto& users = analysis_manager.get<analysis::Users>();
+    auto& users = analysis_manager.get<users::Users>();
 
-    std::unordered_set<analysis::User*> undefined;
-    std::unordered_map<analysis::User*, std::unordered_set<analysis::User*>> open_definitions;
-    std::unordered_map<analysis::User*, std::unordered_set<analysis::User*>> closed_definitions;
+    std::unordered_set<users::User*> undefined;
+    std::unordered_map<users::User*, std::unordered_set<users::User*>> open_definitions;
+    std::unordered_map<users::User*, std::unordered_set<users::User*>> closed_definitions;
     analysis.visit_block(analysis_manager, block, undefined, open_definitions, closed_definitions);
 
     // Check result
@@ -256,12 +256,12 @@ TEST(ReachingDefinitionsTest, Block_Undefined_Symbol) {
     EXPECT_EQ(closed_definitions.size(), 0);
 
     auto& read_i = *undefined.begin();
-    EXPECT_EQ(read_i->use(), analysis::Use::READ);
+    EXPECT_EQ(read_i->use(), users::Use::READ);
     EXPECT_EQ(read_i->container(), "i");
     EXPECT_EQ(read_i->element(), &memlet);
 
     auto& write_A = *open_definitions.begin();
-    EXPECT_EQ(write_A.first->use(), analysis::Use::WRITE);
+    EXPECT_EQ(write_A.first->use(), users::Use::WRITE);
     EXPECT_EQ(write_A.first->container(), "A");
     EXPECT_EQ(write_A.first->element(), &output_node);
     EXPECT_EQ(write_A.second.size(), 0);
@@ -291,11 +291,11 @@ TEST(ReachingDefinitionsTest, Block_Use_Scalar) {
     // Run analysis
     analysis::AnalysisManager analysis_manager(builder.subject());
     memory::ReachingDefinitions analysis(builder.subject());
-    auto& users = analysis_manager.get<analysis::Users>();
+    auto& users = analysis_manager.get<users::Users>();
 
-    std::unordered_set<analysis::User*> undefined;
-    std::unordered_map<analysis::User*, std::unordered_set<analysis::User*>> open_definitions;
-    std::unordered_map<analysis::User*, std::unordered_set<analysis::User*>> closed_definitions;
+    std::unordered_set<users::User*> undefined;
+    std::unordered_map<users::User*, std::unordered_set<users::User*>> open_definitions;
+    std::unordered_map<users::User*, std::unordered_set<users::User*>> closed_definitions;
     analysis.visit_block(analysis_manager, block, undefined, open_definitions, closed_definitions);
 
     // Check result
@@ -304,18 +304,18 @@ TEST(ReachingDefinitionsTest, Block_Use_Scalar) {
     EXPECT_EQ(closed_definitions.size(), 0);
 
     auto& read_A = *undefined.begin();
-    EXPECT_EQ(read_A->use(), analysis::Use::READ);
+    EXPECT_EQ(read_A->use(), users::Use::READ);
     EXPECT_EQ(read_A->container(), "A");
     EXPECT_EQ(read_A->element(), &input_node);
 
-    auto write_B = users.get_user("B", &output_node, analysis::Use::WRITE);
+    auto write_B = users.get_user("B", &output_node, users::Use::WRITE);
     auto& definition_B = open_definitions.at(write_B);
     EXPECT_EQ(definition_B.size(), 1);
-    EXPECT_EQ((*definition_B.begin())->use(), analysis::Use::READ);
+    EXPECT_EQ((*definition_B.begin())->use(), users::Use::READ);
     EXPECT_EQ((*definition_B.begin())->container(), "B");
     EXPECT_EQ((*definition_B.begin())->element(), &output_node);
 
-    auto write_C = users.get_user("C", &output_node2, analysis::Use::WRITE);
+    auto write_C = users.get_user("C", &output_node2, users::Use::WRITE);
     auto& definition_C = open_definitions.at(write_C);
     EXPECT_EQ(definition_C.size(), 0);
 }
@@ -345,11 +345,11 @@ TEST(ReachingDefinitionsTest, Block_Use_Array) {
     // Run analysis
     analysis::AnalysisManager analysis_manager(builder.subject());
     memory::ReachingDefinitions analysis(builder.subject());
-    auto& users = analysis_manager.get<analysis::Users>();
+    auto& users = analysis_manager.get<users::Users>();
 
-    std::unordered_set<analysis::User*> undefined;
-    std::unordered_map<analysis::User*, std::unordered_set<analysis::User*>> open_definitions;
-    std::unordered_map<analysis::User*, std::unordered_set<analysis::User*>> closed_definitions;
+    std::unordered_set<users::User*> undefined;
+    std::unordered_map<users::User*, std::unordered_set<users::User*>> open_definitions;
+    std::unordered_map<users::User*, std::unordered_set<users::User*>> closed_definitions;
     analysis.visit_block(analysis_manager, block, undefined, open_definitions, closed_definitions);
 
     // Check result
@@ -358,18 +358,18 @@ TEST(ReachingDefinitionsTest, Block_Use_Array) {
     EXPECT_EQ(closed_definitions.size(), 0);
 
     auto& read_A = *undefined.begin();
-    EXPECT_EQ(read_A->use(), analysis::Use::READ);
+    EXPECT_EQ(read_A->use(), users::Use::READ);
     EXPECT_EQ(read_A->container(), "A");
     EXPECT_EQ(read_A->element(), &input_node);
 
-    auto write_B = users.get_user("B", &output_node, analysis::Use::WRITE);
+    auto write_B = users.get_user("B", &output_node, users::Use::WRITE);
     auto& definition_B = open_definitions.at(write_B);
     EXPECT_EQ(definition_B.size(), 1);
-    EXPECT_EQ((*definition_B.begin())->use(), analysis::Use::READ);
+    EXPECT_EQ((*definition_B.begin())->use(), users::Use::READ);
     EXPECT_EQ((*definition_B.begin())->container(), "B");
     EXPECT_EQ((*definition_B.begin())->element(), &output_node);
 
-    auto write_C = users.get_user("C", &output_node2, analysis::Use::WRITE);
+    auto write_C = users.get_user("C", &output_node2, users::Use::WRITE);
     auto& definition_C = open_definitions.at(write_C);
     EXPECT_EQ(definition_C.size(), 0);
 }
@@ -386,11 +386,11 @@ TEST(ReachingDefinitionsTest, Sequence_Define_Scalar) {
     // Run analysis
     analysis::AnalysisManager analysis_manager(builder.subject());
     memory::ReachingDefinitions analysis(builder.subject());
-    auto& users = analysis_manager.get<analysis::Users>();
+    auto& users = analysis_manager.get<users::Users>();
 
-    std::unordered_set<analysis::User*> undefined;
-    std::unordered_map<analysis::User*, std::unordered_set<analysis::User*>> open_definitions;
-    std::unordered_map<analysis::User*, std::unordered_set<analysis::User*>> closed_definitions;
+    std::unordered_set<users::User*> undefined;
+    std::unordered_map<users::User*, std::unordered_set<users::User*>> open_definitions;
+    std::unordered_map<users::User*, std::unordered_set<users::User*>> closed_definitions;
     analysis.visit_sequence(analysis_manager, root, undefined, open_definitions, closed_definitions);
 
     // Check result
@@ -399,7 +399,7 @@ TEST(ReachingDefinitionsTest, Sequence_Define_Scalar) {
     EXPECT_EQ(closed_definitions.size(), 0);
 
     auto& write_A = *open_definitions.begin();
-    EXPECT_EQ(write_A.first->use(), analysis::Use::WRITE);
+    EXPECT_EQ(write_A.first->use(), users::Use::WRITE);
     EXPECT_EQ(write_A.first->container(), "A");
     EXPECT_EQ(write_A.first->element(), &transition1);
     EXPECT_EQ(write_A.second.size(), 0);
@@ -419,11 +419,11 @@ TEST(ReachingDefinitionsTest, Sequence_Use_Scalar) {
     // Run analysis
     analysis::AnalysisManager analysis_manager(builder.subject());
     memory::ReachingDefinitions analysis(builder.subject());
-    auto& users = analysis_manager.get<analysis::Users>();
+    auto& users = analysis_manager.get<users::Users>();
 
-    std::unordered_set<analysis::User*> undefined;
-    std::unordered_map<analysis::User*, std::unordered_set<analysis::User*>> open_definitions;
-    std::unordered_map<analysis::User*, std::unordered_set<analysis::User*>> closed_definitions;
+    std::unordered_set<users::User*> undefined;
+    std::unordered_map<users::User*, std::unordered_set<users::User*>> open_definitions;
+    std::unordered_map<users::User*, std::unordered_set<users::User*>> closed_definitions;
     analysis.visit_sequence(analysis_manager, root, undefined, open_definitions, closed_definitions);
 
     // Check result
@@ -431,12 +431,12 @@ TEST(ReachingDefinitionsTest, Sequence_Use_Scalar) {
     EXPECT_EQ(open_definitions.size(), 2);
     EXPECT_EQ(closed_definitions.size(), 0);
 
-    auto write_A = users.get_user("A", &transition1, analysis::Use::WRITE);
-    auto write_B = users.get_user("B", &transition2, analysis::Use::WRITE);
+    auto write_A = users.get_user("A", &transition1, users::Use::WRITE);
+    auto write_B = users.get_user("B", &transition2, users::Use::WRITE);
 
     auto& definition_A = open_definitions.at(write_A);
     EXPECT_EQ(definition_A.size(), 1);
-    EXPECT_EQ((*definition_A.begin())->use(), analysis::Use::READ);
+    EXPECT_EQ((*definition_A.begin())->use(), users::Use::READ);
     EXPECT_EQ((*definition_A.begin())->container(), "A");
     EXPECT_EQ((*definition_A.begin())->element(), &transition2);
 
@@ -457,11 +457,11 @@ TEST(ReachingDefinitionsTest, Sequence_Close_Scalar) {
     // Run analysis
     analysis::AnalysisManager analysis_manager(builder.subject());
     memory::ReachingDefinitions analysis(builder.subject());
-    auto& users = analysis_manager.get<analysis::Users>();
+    auto& users = analysis_manager.get<users::Users>();
 
-    std::unordered_set<analysis::User*> undefined;
-    std::unordered_map<analysis::User*, std::unordered_set<analysis::User*>> open_definitions;
-    std::unordered_map<analysis::User*, std::unordered_set<analysis::User*>> closed_definitions;
+    std::unordered_set<users::User*> undefined;
+    std::unordered_map<users::User*, std::unordered_set<users::User*>> open_definitions;
+    std::unordered_map<users::User*, std::unordered_set<users::User*>> closed_definitions;
     analysis.visit_sequence(analysis_manager, root, undefined, open_definitions, closed_definitions);
 
     // Check result
@@ -469,8 +469,8 @@ TEST(ReachingDefinitionsTest, Sequence_Close_Scalar) {
     EXPECT_EQ(open_definitions.size(), 1);
     EXPECT_EQ(closed_definitions.size(), 1);
 
-    auto write_A_1 = users.get_user("A", &transition1, analysis::Use::WRITE);
-    auto write_A_2 = users.get_user("A", &transition2, analysis::Use::WRITE);
+    auto write_A_1 = users.get_user("A", &transition1, users::Use::WRITE);
+    auto write_A_2 = users.get_user("A", &transition2, users::Use::WRITE);
 
     auto& definition_A_1 = closed_definitions.at(write_A_1);
     EXPECT_EQ(definition_A_1.size(), 0);
@@ -505,11 +505,11 @@ TEST(ReachingDefinitionsTest, Sequence_Close_Array) {
     analysis::AnalysisManager analysis_manager(builder.subject());
     memory::ReachingDefinitions analysis(builder.subject());
     analysis.set_detailed(true);
-    auto& users = analysis_manager.get<analysis::Users>();
+    auto& users = analysis_manager.get<users::Users>();
 
-    std::unordered_set<analysis::User*> undefined;
-    std::unordered_map<analysis::User*, std::unordered_set<analysis::User*>> open_definitions;
-    std::unordered_map<analysis::User*, std::unordered_set<analysis::User*>> closed_definitions;
+    std::unordered_set<users::User*> undefined;
+    std::unordered_map<users::User*, std::unordered_set<users::User*>> open_definitions;
+    std::unordered_map<users::User*, std::unordered_set<users::User*>> closed_definitions;
     analysis.visit_sequence(analysis_manager, root, undefined, open_definitions, closed_definitions);
 
     // Check result
@@ -517,8 +517,8 @@ TEST(ReachingDefinitionsTest, Sequence_Close_Array) {
     EXPECT_EQ(open_definitions.size(), 1);
     EXPECT_EQ(closed_definitions.size(), 1);
 
-    auto write_A_1 = users.get_user("A", &output_node, analysis::Use::WRITE);
-    auto write_A_2 = users.get_user("A", &output_node2, analysis::Use::WRITE);
+    auto write_A_1 = users.get_user("A", &output_node, users::Use::WRITE);
+    auto write_A_2 = users.get_user("A", &output_node2, users::Use::WRITE);
 
     auto& definition_A_1 = closed_definitions.at(write_A_1);
     EXPECT_EQ(definition_A_1.size(), 0);
@@ -548,11 +548,11 @@ TEST(ReachingDefinitionsTest, Sequence_Define_Array_Subsets) {
     // Run analysis
     analysis::AnalysisManager analysis_manager(builder.subject());
     memory::ReachingDefinitions analysis(builder.subject());
-    auto& users = analysis_manager.get<analysis::Users>();
+    auto& users = analysis_manager.get<users::Users>();
 
-    std::unordered_set<analysis::User*> undefined;
-    std::unordered_map<analysis::User*, std::unordered_set<analysis::User*>> open_definitions;
-    std::unordered_map<analysis::User*, std::unordered_set<analysis::User*>> closed_definitions;
+    std::unordered_set<users::User*> undefined;
+    std::unordered_map<users::User*, std::unordered_set<users::User*>> open_definitions;
+    std::unordered_map<users::User*, std::unordered_set<users::User*>> closed_definitions;
     analysis.visit_sequence(analysis_manager, root, undefined, open_definitions, closed_definitions);
 
     // Check result
@@ -560,8 +560,8 @@ TEST(ReachingDefinitionsTest, Sequence_Define_Array_Subsets) {
     EXPECT_EQ(open_definitions.size(), 2);
     EXPECT_EQ(closed_definitions.size(), 0);
 
-    auto write_A_1 = users.get_user("A", &output_node, analysis::Use::WRITE);
-    auto write_A_2 = users.get_user("A", &output_node2, analysis::Use::WRITE);
+    auto write_A_1 = users.get_user("A", &output_node, users::Use::WRITE);
+    auto write_A_2 = users.get_user("A", &output_node2, users::Use::WRITE);
 
     auto& definition_A_1 = open_definitions.at(write_A_1);
     EXPECT_EQ(definition_A_1.size(), 0);
@@ -583,11 +583,11 @@ TEST(ReachingDefinitionsTest, IfElse_Condition_Undefined) {
     // Run analysis
     analysis::AnalysisManager analysis_manager(builder.subject());
     memory::ReachingDefinitions analysis(builder.subject());
-    auto& users = analysis_manager.get<analysis::Users>();
+    auto& users = analysis_manager.get<users::Users>();
 
-    std::unordered_set<analysis::User*> undefined;
-    std::unordered_map<analysis::User*, std::unordered_set<analysis::User*>> open_definitions;
-    std::unordered_map<analysis::User*, std::unordered_set<analysis::User*>> closed_definitions;
+    std::unordered_set<users::User*> undefined;
+    std::unordered_map<users::User*, std::unordered_set<users::User*>> open_definitions;
+    std::unordered_map<users::User*, std::unordered_set<users::User*>> closed_definitions;
     analysis.visit_sequence(analysis_manager, root, undefined, open_definitions, closed_definitions);
 
     // Check result
@@ -595,7 +595,7 @@ TEST(ReachingDefinitionsTest, IfElse_Condition_Undefined) {
     EXPECT_EQ(open_definitions.size(), 0);
     EXPECT_EQ(closed_definitions.size(), 0);
 
-    auto read_A = users.get_user("A", &if_else, analysis::Use::READ);
+    auto read_A = users.get_user("A", &if_else, users::Use::READ);
     auto undefined_A = undefined.find(read_A);
     EXPECT_NE(undefined_A, undefined.end());
 }
@@ -614,11 +614,11 @@ TEST(ReachingDefinitionsTest, IfElse_Condition_Use) {
     // Run analysis
     analysis::AnalysisManager analysis_manager(builder.subject());
     memory::ReachingDefinitions analysis(builder.subject());
-    auto& users = analysis_manager.get<analysis::Users>();
+    auto& users = analysis_manager.get<users::Users>();
 
-    std::unordered_set<analysis::User*> undefined;
-    std::unordered_map<analysis::User*, std::unordered_set<analysis::User*>> open_definitions;
-    std::unordered_map<analysis::User*, std::unordered_set<analysis::User*>> closed_definitions;
+    std::unordered_set<users::User*> undefined;
+    std::unordered_map<users::User*, std::unordered_set<users::User*>> open_definitions;
+    std::unordered_map<users::User*, std::unordered_set<users::User*>> closed_definitions;
     analysis.visit_sequence(analysis_manager, root, undefined, open_definitions, closed_definitions);
 
     // Check result
@@ -626,10 +626,10 @@ TEST(ReachingDefinitionsTest, IfElse_Condition_Use) {
     EXPECT_EQ(open_definitions.size(), 1);
     EXPECT_EQ(closed_definitions.size(), 0);
 
-    auto write_A = users.get_user("A", &transition1, analysis::Use::WRITE);
+    auto write_A = users.get_user("A", &transition1, users::Use::WRITE);
     auto& definition_A = open_definitions.at(write_A);
     EXPECT_EQ(definition_A.size(), 1);
-    EXPECT_EQ((*definition_A.begin())->use(), analysis::Use::READ);
+    EXPECT_EQ((*definition_A.begin())->use(), users::Use::READ);
     EXPECT_EQ((*definition_A.begin())->container(), "A");
     EXPECT_EQ((*definition_A.begin())->element(), &if_else);
 }
@@ -652,11 +652,11 @@ TEST(ReachingDefinitionsTest, IfElse_Define_Complete_Scalar) {
     // Run analysis
     analysis::AnalysisManager analysis_manager(builder.subject());
     memory::ReachingDefinitions analysis(builder.subject());
-    auto& users = analysis_manager.get<analysis::Users>();
+    auto& users = analysis_manager.get<users::Users>();
 
-    std::unordered_set<analysis::User*> undefined;
-    std::unordered_map<analysis::User*, std::unordered_set<analysis::User*>> open_definitions;
-    std::unordered_map<analysis::User*, std::unordered_set<analysis::User*>> closed_definitions;
+    std::unordered_set<users::User*> undefined;
+    std::unordered_map<users::User*, std::unordered_set<users::User*>> open_definitions;
+    std::unordered_map<users::User*, std::unordered_set<users::User*>> closed_definitions;
     analysis.visit_sequence(analysis_manager, root, undefined, open_definitions, closed_definitions);
 
     // Check result
@@ -664,11 +664,11 @@ TEST(ReachingDefinitionsTest, IfElse_Define_Complete_Scalar) {
     EXPECT_EQ(open_definitions.size(), 3);
     EXPECT_EQ(closed_definitions.size(), 1);
 
-    auto write_A_0 = users.get_user("A", &transition0, analysis::Use::WRITE);
-    auto write_A_1 = users.get_user("A", &transition1, analysis::Use::WRITE);
-    auto write_A_2 = users.get_user("A", &transition2, analysis::Use::WRITE);
-    auto write_B = users.get_user("B", &transition3, analysis::Use::WRITE);
-    auto read_A = users.get_user("A", &transition3, analysis::Use::READ);
+    auto write_A_0 = users.get_user("A", &transition0, users::Use::WRITE);
+    auto write_A_1 = users.get_user("A", &transition1, users::Use::WRITE);
+    auto write_A_2 = users.get_user("A", &transition2, users::Use::WRITE);
+    auto write_B = users.get_user("B", &transition3, users::Use::WRITE);
+    auto read_A = users.get_user("A", &transition3, users::Use::READ);
 
     auto& definition_A_0 = closed_definitions.at(write_A_0);
     EXPECT_EQ(definition_A_0.size(), 0);
@@ -702,11 +702,11 @@ TEST(ReachingDefinitionsTest, IfElse_Define_Incomplete_Scalar) {
     // Run analysis
     analysis::AnalysisManager analysis_manager(builder.subject());
     memory::ReachingDefinitions analysis(builder.subject());
-    auto& users = analysis_manager.get<analysis::Users>();
+    auto& users = analysis_manager.get<users::Users>();
 
-    std::unordered_set<analysis::User*> undefined;
-    std::unordered_map<analysis::User*, std::unordered_set<analysis::User*>> open_definitions;
-    std::unordered_map<analysis::User*, std::unordered_set<analysis::User*>> closed_definitions;
+    std::unordered_set<users::User*> undefined;
+    std::unordered_map<users::User*, std::unordered_set<users::User*>> open_definitions;
+    std::unordered_map<users::User*, std::unordered_set<users::User*>> closed_definitions;
     analysis.visit_sequence(analysis_manager, root, undefined, open_definitions, closed_definitions);
 
     // Check result
@@ -714,10 +714,10 @@ TEST(ReachingDefinitionsTest, IfElse_Define_Incomplete_Scalar) {
     EXPECT_EQ(open_definitions.size(), 4);
     EXPECT_EQ(closed_definitions.size(), 0);
 
-    auto write_A_0 = users.get_user("A", &transition0, analysis::Use::WRITE);
-    auto write_A_1 = users.get_user("A", &transition1, analysis::Use::WRITE);
-    auto write_B = users.get_user("B", &transition3, analysis::Use::WRITE);
-    auto read_A = users.get_user("A", &transition3, analysis::Use::READ);
+    auto write_A_0 = users.get_user("A", &transition0, users::Use::WRITE);
+    auto write_A_1 = users.get_user("A", &transition1, users::Use::WRITE);
+    auto write_B = users.get_user("B", &transition3, users::Use::WRITE);
+    auto read_A = users.get_user("A", &transition3, users::Use::READ);
 
     auto& definition_A_0 = open_definitions.at(write_A_0);
     EXPECT_EQ(definition_A_0.size(), 1);
@@ -762,11 +762,11 @@ TEST(ReachingDefinitionsTest, IfElse_Define_Array) {
     analysis::AnalysisManager analysis_manager(builder.subject());
     memory::ReachingDefinitions analysis(builder.subject());
     analysis.set_detailed(true);
-    auto& users = analysis_manager.get<analysis::Users>();
+    auto& users = analysis_manager.get<users::Users>();
 
-    std::unordered_set<analysis::User*> undefined;
-    std::unordered_map<analysis::User*, std::unordered_set<analysis::User*>> open_definitions;
-    std::unordered_map<analysis::User*, std::unordered_set<analysis::User*>> closed_definitions;
+    std::unordered_set<users::User*> undefined;
+    std::unordered_map<users::User*, std::unordered_set<users::User*>> open_definitions;
+    std::unordered_map<users::User*, std::unordered_set<users::User*>> closed_definitions;
     analysis.visit_sequence(analysis_manager, root, undefined, open_definitions, closed_definitions);
 
     // Check result
@@ -774,9 +774,9 @@ TEST(ReachingDefinitionsTest, IfElse_Define_Array) {
     EXPECT_EQ(open_definitions.size(), 1);
     EXPECT_EQ(closed_definitions.size(), 2);
 
-    auto write_A_1 = users.get_user("A", &output_node, analysis::Use::WRITE);
-    auto write_A_2 = users.get_user("A", &output_node2, analysis::Use::WRITE);
-    auto write_A_3 = users.get_user("A", &output_node3, analysis::Use::WRITE);
+    auto write_A_1 = users.get_user("A", &output_node, users::Use::WRITE);
+    auto write_A_2 = users.get_user("A", &output_node2, users::Use::WRITE);
+    auto write_A_3 = users.get_user("A", &output_node3, users::Use::WRITE);
 
     auto& definition_A_1 = closed_definitions.at(write_A_1);
     EXPECT_EQ(definition_A_1.size(), 0);
@@ -818,11 +818,11 @@ TEST(ReachingDefinitionsTest, IfElse_Define_Array_Subsets) {
     // Run analysis
     analysis::AnalysisManager analysis_manager(builder.subject());
     memory::ReachingDefinitions analysis(builder.subject());
-    auto& users = analysis_manager.get<analysis::Users>();
+    auto& users = analysis_manager.get<users::Users>();
 
-    std::unordered_set<analysis::User*> undefined;
-    std::unordered_map<analysis::User*, std::unordered_set<analysis::User*>> open_definitions;
-    std::unordered_map<analysis::User*, std::unordered_set<analysis::User*>> closed_definitions;
+    std::unordered_set<users::User*> undefined;
+    std::unordered_map<users::User*, std::unordered_set<users::User*>> open_definitions;
+    std::unordered_map<users::User*, std::unordered_set<users::User*>> closed_definitions;
     analysis.visit_sequence(analysis_manager, root, undefined, open_definitions, closed_definitions);
 
     // Check result
@@ -830,9 +830,9 @@ TEST(ReachingDefinitionsTest, IfElse_Define_Array_Subsets) {
     EXPECT_EQ(open_definitions.size(), 3);
     EXPECT_EQ(closed_definitions.size(), 0);
 
-    auto write_A_1 = users.get_user("A", &output_node, analysis::Use::WRITE);
-    auto write_A_2 = users.get_user("A", &output_node2, analysis::Use::WRITE);
-    auto write_A_3 = users.get_user("A", &output_node3, analysis::Use::WRITE);
+    auto write_A_1 = users.get_user("A", &output_node, users::Use::WRITE);
+    auto write_A_2 = users.get_user("A", &output_node2, users::Use::WRITE);
+    auto write_A_3 = users.get_user("A", &output_node3, users::Use::WRITE);
 
     auto& definition_A_1 = open_definitions.at(write_A_1);
     EXPECT_EQ(definition_A_1.size(), 0);
@@ -875,11 +875,11 @@ TEST(ReachingDefinitionsTest, IfElse_Close_Array) {
     analysis::AnalysisManager analysis_manager(builder.subject());
     memory::ReachingDefinitions analysis(builder.subject());
     analysis.set_detailed(true);
-    auto& users = analysis_manager.get<analysis::Users>();
+    auto& users = analysis_manager.get<users::Users>();
 
-    std::unordered_set<analysis::User*> undefined;
-    std::unordered_map<analysis::User*, std::unordered_set<analysis::User*>> open_definitions;
-    std::unordered_map<analysis::User*, std::unordered_set<analysis::User*>> closed_definitions;
+    std::unordered_set<users::User*> undefined;
+    std::unordered_map<users::User*, std::unordered_set<users::User*>> open_definitions;
+    std::unordered_map<users::User*, std::unordered_set<users::User*>> closed_definitions;
     analysis.visit_sequence(analysis_manager, root, undefined, open_definitions, closed_definitions);
 
     // Check result
@@ -887,9 +887,9 @@ TEST(ReachingDefinitionsTest, IfElse_Close_Array) {
     EXPECT_EQ(open_definitions.size(), 2);
     EXPECT_EQ(closed_definitions.size(), 1);
 
-    auto write_A_1 = users.get_user("A", &output_node, analysis::Use::WRITE);
-    auto write_A_2 = users.get_user("A", &output_node2, analysis::Use::WRITE);
-    auto write_A_3 = users.get_user("A", &output_node3, analysis::Use::WRITE);
+    auto write_A_1 = users.get_user("A", &output_node, users::Use::WRITE);
+    auto write_A_2 = users.get_user("A", &output_node2, users::Use::WRITE);
+    auto write_A_3 = users.get_user("A", &output_node3, users::Use::WRITE);
 
     auto& definition_A_1 = closed_definitions.at(write_A_1);
     EXPECT_EQ(definition_A_1.size(), 0);
@@ -918,11 +918,11 @@ TEST(ReachingDefinitionsTest, For_Indvar) {
 
     analysis::AnalysisManager analysis_manager(builder.subject());
     memory::ReachingDefinitions analysis(builder.subject());
-    auto& users = analysis_manager.get<analysis::Users>();
+    auto& users = analysis_manager.get<users::Users>();
 
-    std::unordered_set<analysis::User*> undefined;
-    std::unordered_map<analysis::User*, std::unordered_set<analysis::User*>> open_definitions;
-    std::unordered_map<analysis::User*, std::unordered_set<analysis::User*>> closed_definitions;
+    std::unordered_set<users::User*> undefined;
+    std::unordered_map<users::User*, std::unordered_set<users::User*>> open_definitions;
+    std::unordered_map<users::User*, std::unordered_set<users::User*>> closed_definitions;
     analysis.visit_sequence(analysis_manager, root, undefined, open_definitions, closed_definitions);
 
     // Check result
@@ -930,10 +930,10 @@ TEST(ReachingDefinitionsTest, For_Indvar) {
     EXPECT_EQ(open_definitions.size(), 2);
     EXPECT_EQ(closed_definitions.size(), 0);
 
-    auto init_i = users.get_user("i", &for_loop, analysis::Use::WRITE, true, false, false);
-    auto update_i_write = users.get_user("i", &for_loop, analysis::Use::WRITE, false, false, true);
-    auto update_i_read = users.get_user("i", &for_loop, analysis::Use::READ, false, false, true);
-    auto condition_i = users.get_user("i", &for_loop, analysis::Use::READ, false, true, false);
+    auto init_i = users.get_user("i", &for_loop, users::Use::WRITE, true, false, false);
+    auto update_i_write = users.get_user("i", &for_loop, users::Use::WRITE, false, false, true);
+    auto update_i_read = users.get_user("i", &for_loop, users::Use::READ, false, false, true);
+    auto condition_i = users.get_user("i", &for_loop, users::Use::READ, false, true, false);
 
     auto& definition_init_i = open_definitions.at(init_i);
     EXPECT_EQ(definition_init_i.size(), 2);
@@ -976,11 +976,11 @@ TEST(ReachingDefinitionsTest, For_Close_Scalar) {
 
     analysis::AnalysisManager analysis_manager(builder.subject());
     memory::ReachingDefinitions analysis(builder.subject());
-    auto& users = analysis_manager.get<analysis::Users>();
+    auto& users = analysis_manager.get<users::Users>();
 
-    std::unordered_set<analysis::User*> undefined;
-    std::unordered_map<analysis::User*, std::unordered_set<analysis::User*>> open_definitions;
-    std::unordered_map<analysis::User*, std::unordered_set<analysis::User*>> closed_definitions;
+    std::unordered_set<users::User*> undefined;
+    std::unordered_map<users::User*, std::unordered_set<users::User*>> open_definitions;
+    std::unordered_map<users::User*, std::unordered_set<users::User*>> closed_definitions;
     analysis.visit_sequence(analysis_manager, root, undefined, open_definitions, closed_definitions);
 
     // Check result
@@ -988,8 +988,8 @@ TEST(ReachingDefinitionsTest, For_Close_Scalar) {
     EXPECT_EQ(open_definitions.size(), 3);
     EXPECT_EQ(closed_definitions.size(), 1);
 
-    auto write_A_body = users.get_user("A", &output_node, analysis::Use::WRITE);
-    auto write_A_after = users.get_user("A", &output_node2, analysis::Use::WRITE);
+    auto write_A_body = users.get_user("A", &output_node, users::Use::WRITE);
+    auto write_A_after = users.get_user("A", &output_node2, users::Use::WRITE);
 
     auto& definition_A_body = closed_definitions.at(write_A_body);
     EXPECT_EQ(definition_A_body.size(), 0);
@@ -1041,11 +1041,11 @@ TEST(ReachingDefinitionsTest, For_Open_Array) {
 
     analysis::AnalysisManager analysis_manager(builder.subject());
     memory::ReachingDefinitions analysis(builder.subject());
-    auto& users = analysis_manager.get<analysis::Users>();
+    auto& users = analysis_manager.get<users::Users>();
 
-    std::unordered_set<analysis::User*> undefined;
-    std::unordered_map<analysis::User*, std::unordered_set<analysis::User*>> open_definitions;
-    std::unordered_map<analysis::User*, std::unordered_set<analysis::User*>> closed_definitions;
+    std::unordered_set<users::User*> undefined;
+    std::unordered_map<users::User*, std::unordered_set<users::User*>> open_definitions;
+    std::unordered_map<users::User*, std::unordered_set<users::User*>> closed_definitions;
     analysis.visit_sequence(analysis_manager, root, undefined, open_definitions, closed_definitions);
 
     // Check result
@@ -1093,11 +1093,11 @@ TEST(ReachingDefinitionsTest, For_Open_Array_Subsets) {
 
     analysis::AnalysisManager analysis_manager(builder.subject());
     memory::ReachingDefinitions analysis(builder.subject());
-    auto& users = analysis_manager.get<analysis::Users>();
+    auto& users = analysis_manager.get<users::Users>();
 
-    std::unordered_set<analysis::User*> undefined;
-    std::unordered_map<analysis::User*, std::unordered_set<analysis::User*>> open_definitions;
-    std::unordered_map<analysis::User*, std::unordered_set<analysis::User*>> closed_definitions;
+    std::unordered_set<users::User*> undefined;
+    std::unordered_map<users::User*, std::unordered_set<users::User*>> open_definitions;
+    std::unordered_map<users::User*, std::unordered_set<users::User*>> closed_definitions;
     analysis.visit_sequence(analysis_manager, root, undefined, open_definitions, closed_definitions);
 
     // Check result
@@ -1105,8 +1105,8 @@ TEST(ReachingDefinitionsTest, For_Open_Array_Subsets) {
     EXPECT_EQ(open_definitions.size(), 6);
     EXPECT_EQ(closed_definitions.size(), 0);
 
-    auto write_A_body = users.get_user("A", &output_node, analysis::Use::WRITE);
-    auto write_A_after = users.get_user("A", &output_node2, analysis::Use::WRITE);
+    auto write_A_body = users.get_user("A", &output_node, users::Use::WRITE);
+    auto write_A_after = users.get_user("A", &output_node2, users::Use::WRITE);
 
     auto& definition_A_body = open_definitions.at(write_A_body);
     EXPECT_EQ(definition_A_body.size(), 0);
@@ -1175,16 +1175,16 @@ TEST(ReachingDefinitionsTest, Reduce_Materialized_Writeback_And_Partial_Dependen
         memory::ReachingDefinitions dependencies(builder.subject());
         dependencies.set_detailed(detailed);
         dependencies.run(manager);
-        auto& users = manager.get<analysis::Users>();
-        auto* initial_write = users.get_user("acc", &initial_acc, analysis::Use::WRITE);
-        auto* writeback_read = users.get_user("acc", &reduction, analysis::Use::READ);
-        auto* writeback_write = users.get_user("acc", &reduction, analysis::Use::WRITE);
-        auto* final_read = users.get_user("acc", &final_acc, analysis::Use::READ);
-        auto* partial_initial_write = users.get_user("partial", &initial_partial, analysis::Use::WRITE);
-        auto* partial_body_read = users.get_user("partial", &partial_read, analysis::Use::READ);
-        auto* partial_body_write = users.get_user("partial", &partial_write, analysis::Use::WRITE);
+        auto& users = manager.get<users::Users>();
+        auto* initial_write = users.get_user("acc", &initial_acc, users::Use::WRITE);
+        auto* writeback_read = users.get_user("acc", &reduction, users::Use::READ);
+        auto* writeback_write = users.get_user("acc", &reduction, users::Use::WRITE);
+        auto* final_read = users.get_user("acc", &final_acc, users::Use::READ);
+        auto* partial_initial_write = users.get_user("partial", &initial_partial, users::Use::WRITE);
+        auto* partial_body_read = users.get_user("partial", &partial_read, users::Use::READ);
+        auto* partial_body_write = users.get_user("partial", &partial_write, users::Use::WRITE);
 
-        EXPECT_EQ(dependencies.defined_by(*writeback_read), (std::unordered_set<analysis::User*>{initial_write}));
+        EXPECT_EQ(dependencies.defined_by(*writeback_read), (std::unordered_set<users::User*>{initial_write}));
         EXPECT_TRUE(dependencies.defines(*initial_write).contains(writeback_read));
         EXPECT_TRUE(dependencies.defined_by(*final_read).contains(writeback_write));
         EXPECT_TRUE(dependencies.defines(*writeback_write).contains(final_read));
@@ -1231,12 +1231,12 @@ TEST(ReachingDefinitionsTest, Reduce_Materialized_Chained_And_Disjoint_Writeback
         memory::ReachingDefinitions dependencies(builder.subject());
         dependencies.set_detailed(detailed);
         dependencies.run(manager);
-        auto& users = manager.get<analysis::Users>();
-        auto* first_read = users.get_user("acc", &first, analysis::Use::READ);
-        auto* first_write = users.get_user("acc", &first, analysis::Use::WRITE);
-        auto* second_read = users.get_user("acc", &second, analysis::Use::READ);
-        auto* second_write = users.get_user("acc", &second, analysis::Use::WRITE);
-        auto* disjoint_read = users.get_user("acc", &disjoint, analysis::Use::READ);
+        auto& users = manager.get<users::Users>();
+        auto* first_read = users.get_user("acc", &first, users::Use::READ);
+        auto* first_write = users.get_user("acc", &first, users::Use::WRITE);
+        auto* second_read = users.get_user("acc", &second, users::Use::READ);
+        auto* second_write = users.get_user("acc", &second, users::Use::WRITE);
+        auto* disjoint_read = users.get_user("acc", &disjoint, users::Use::READ);
 
         EXPECT_TRUE(dependencies.defined_by(*first_read).empty());
         EXPECT_TRUE(dependencies.defined_by(*second_read).contains(first_write));
@@ -1245,8 +1245,8 @@ TEST(ReachingDefinitionsTest, Reduce_Materialized_Chained_And_Disjoint_Writeback
         EXPECT_EQ(dependencies.defined_by(*disjoint_read).contains(second_write), !detailed);
         EXPECT_FALSE(dependencies.defined_by(*first_read).contains(second_write));
         for (auto* reduction : {&first, &second, &disjoint}) {
-            auto* read = users.get_user("acc", reduction, analysis::Use::READ);
-            auto* write = users.get_user("acc", reduction, analysis::Use::WRITE);
+            auto* read = users.get_user("acc", reduction, users::Use::READ);
+            auto* write = users.get_user("acc", reduction, users::Use::WRITE);
             EXPECT_TRUE(dependencies.upward_exposed_reads(*reduction).contains(read));
             EXPECT_TRUE(dependencies.escaping_definitions(*reduction).contains(write));
         }
@@ -1302,25 +1302,25 @@ TEST(ReachingDefinitionsTest, Reduce_Materialized_Nested_Multiple_Accumulators_A
             memory::ReachingDefinitions dependencies(builder.subject());
             dependencies.set_detailed(detailed);
             dependencies.run(manager);
-            auto& users = manager.get<analysis::Users>();
-            auto* offset_read = users.get_user("offset", &reduction, analysis::Use::READ);
-            auto* row_read = users.get_user("row", &reduction, analysis::Use::READ);
-            auto* row_init = users.get_user("row", &outer, analysis::Use::WRITE, true);
-            auto* row_update = users.get_user("row", &outer, analysis::Use::WRITE, false, false, true);
+            auto& users = manager.get<users::Users>();
+            auto* offset_read = users.get_user("offset", &reduction, users::Use::READ);
+            auto* row_read = users.get_user("row", &reduction, users::Use::READ);
+            auto* row_init = users.get_user("row", &outer, users::Use::WRITE, true);
+            auto* row_update = users.get_user("row", &outer, users::Use::WRITE, false, false, true);
             EXPECT_TRUE(dependencies.upward_exposed_reads(reduction).contains(offset_read));
             EXPECT_TRUE(dependencies.upward_exposed_reads(outer).contains(offset_read));
             EXPECT_TRUE(dependencies.upward_exposed_reads(reduction).contains(row_read));
-            EXPECT_EQ(dependencies.defined_by(*row_read), (std::unordered_set<analysis::User*>{row_init, row_update}));
+            EXPECT_EQ(dependencies.defined_by(*row_read), (std::unordered_set<users::User*>{row_init, row_update}));
             if (initialize_offset) {
-                auto* offset_write = users.get_user("offset", offset_output, analysis::Use::WRITE);
-                EXPECT_EQ(dependencies.defined_by(*offset_read), (std::unordered_set<analysis::User*>{offset_write}));
+                auto* offset_write = users.get_user("offset", offset_output, users::Use::WRITE);
+                EXPECT_EQ(dependencies.defined_by(*offset_read), (std::unordered_set<users::User*>{offset_write}));
                 EXPECT_TRUE(dependencies.defines(*offset_write).contains(offset_read));
             } else {
                 EXPECT_TRUE(dependencies.defined_by(*offset_read).empty());
             }
             for (const auto* container : {"acc", "other"}) {
-                auto* read = users.get_user(container, &reduction, analysis::Use::READ);
-                auto* write = users.get_user(container, &reduction, analysis::Use::WRITE);
+                auto* read = users.get_user(container, &reduction, users::Use::READ);
+                auto* write = users.get_user(container, &reduction, users::Use::WRITE);
                 EXPECT_TRUE(dependencies.upward_exposed_reads(reduction).contains(read));
                 EXPECT_TRUE(dependencies.upward_exposed_reads(outer).contains(read));
                 EXPECT_TRUE(dependencies.escaping_definitions(reduction).contains(write));
@@ -1364,9 +1364,9 @@ TEST(ReachingDefinitionsTest, Reduce_Unmaterialized_Uses_Body_Accesses) {
         memory::ReachingDefinitions dependencies(builder.subject());
         dependencies.set_detailed(detailed);
         dependencies.run(manager);
-        auto& users = manager.get<analysis::Users>();
-        auto* read = users.get_user("acc", &input, analysis::Use::READ);
-        auto* write = users.get_user("acc", &output, analysis::Use::WRITE);
+        auto& users = manager.get<users::Users>();
+        auto* read = users.get_user("acc", &input, users::Use::READ);
+        auto* write = users.get_user("acc", &output, users::Use::WRITE);
         EXPECT_TRUE(reduction.reductions().front().original_index.is_null());
         EXPECT_EQ(users.reads("acc").size(), 1);
         EXPECT_EQ(users.writes("acc").size(), 1);
@@ -1420,11 +1420,11 @@ TEST(ReachingDefinitionsTest, For_Open_Array_Subsets_Trivial) {
 
     analysis::AnalysisManager analysis_manager(builder.subject());
     memory::ReachingDefinitions analysis(builder.subject());
-    auto& users = analysis_manager.get<analysis::Users>();
+    auto& users = analysis_manager.get<users::Users>();
 
-    std::unordered_set<analysis::User*> undefined;
-    std::unordered_map<analysis::User*, std::unordered_set<analysis::User*>> open_definitions;
-    std::unordered_map<analysis::User*, std::unordered_set<analysis::User*>> closed_definitions;
+    std::unordered_set<users::User*> undefined;
+    std::unordered_map<users::User*, std::unordered_set<users::User*>> open_definitions;
+    std::unordered_map<users::User*, std::unordered_set<users::User*>> closed_definitions;
     analysis.visit_sequence(analysis_manager, root, undefined, open_definitions, closed_definitions);
 
     // Check result
@@ -1486,9 +1486,9 @@ TEST(ReachingDefinitionsTest, Detailed_MixedWidth_ReadSeesWiderWrite) {
     memory::ReachingDefinitions definitions(builder.subject());
     definitions.set_detailed(true);
     definitions.run(analysis_manager);
-    auto& users = analysis_manager.get<analysis::Users>();
-    auto* write_user = users.get_user("p", &written, analysis::Use::WRITE);
-    auto* read_user = users.get_user("p", &read, analysis::Use::READ);
+    auto& users = analysis_manager.get<users::Users>();
+    auto* write_user = users.get_user("p", &written, users::Use::WRITE);
+    auto* read_user = users.get_user("p", &read, users::Use::READ);
     ASSERT_NE(write_user, nullptr);
     ASSERT_NE(read_user, nullptr);
     EXPECT_TRUE(definitions.defined_by(*read_user).contains(write_user));
@@ -1507,10 +1507,10 @@ TEST(ReachingDefinitionsTest, Detailed_MixedWidth_NarrowWriteDoesNotClose) {
     memory::ReachingDefinitions definitions(builder.subject());
     definitions.set_detailed(true);
     definitions.run(analysis_manager);
-    auto& users = analysis_manager.get<analysis::Users>();
-    auto* wide_user = users.get_user("p", &wide, analysis::Use::WRITE);
-    auto* narrow_user = users.get_user("p", &narrow, analysis::Use::WRITE);
-    auto* read_user = users.get_user("p", &read, analysis::Use::READ);
+    auto& users = analysis_manager.get<users::Users>();
+    auto* wide_user = users.get_user("p", &wide, users::Use::WRITE);
+    auto* narrow_user = users.get_user("p", &narrow, users::Use::WRITE);
+    auto* read_user = users.get_user("p", &read, users::Use::READ);
     ASSERT_NE(wide_user, nullptr);
     ASSERT_NE(narrow_user, nullptr);
     ASSERT_NE(read_user, nullptr);
@@ -1539,7 +1539,7 @@ TEST(ReachingDefinitionsTest, Detailed_MixedWidth_PartialCoverIsUpwardExposed) {
     memory::ReachingDefinitions definitions(builder.subject());
     definitions.set_detailed(true);
     definitions.run(analysis_manager);
-    auto* read_user = analysis_manager.get<analysis::Users>().get_user("p", &read, analysis::Use::READ);
+    auto* read_user = analysis_manager.get<users::Users>().get_user("p", &read, users::Use::READ);
     ASSERT_NE(read_user, nullptr);
     ASSERT_TRUE(definitions.has_loop_boundary(loop));
     EXPECT_TRUE(definitions.upward_exposed_reads(loop).contains(read_user));

@@ -4,7 +4,6 @@
 #include <string>
 
 #include "sdfg/analysis/assumptions_analysis.h"
-#include "sdfg/analysis/users.h"
 #include "sdfg/code_motion/movable.h"
 #include "sdfg/data_flow/library_nodes/stdlib/free.h"
 #include "sdfg/data_flow/library_nodes/stdlib/malloc.h"
@@ -15,6 +14,7 @@
 #include "sdfg/structured_control_flow/sequence.h"
 #include "sdfg/symbolic/extreme_values.h"
 #include "sdfg/types/pointer.h"
+#include "sdfg/users/users.h"
 
 namespace sdfg::code_motion::transformations {
 
@@ -88,9 +88,9 @@ bool HoistAllocation::can_be_applied(builder::StructuredSDFGBuilder& builder, an
     if (!allocated || !released) {
         return false;
     }
-    auto& users = analysis_manager.get<analysis::Users>();
+    auto& users = analysis_manager.get<users::Users>();
     auto lifetime = memory::lifetime(users, *allocated, *released);
-    analysis::UsersView body_users(users, body);
+    users::UsersView body_users(users, body);
     if (!lifetime || !memory::confined(*lifetime, users, body) ||
         users.uses(container).size() != body_users.uses(container).size()) {
         return false;

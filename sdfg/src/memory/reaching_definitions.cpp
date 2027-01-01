@@ -26,19 +26,19 @@ namespace memory {
 
 using analysis::AnalysisManager;
 using analysis::AssumptionsAnalysis;
-using analysis::ForUser;
+using users::ForUser;
 
 namespace {
 
 /// The subsets @p user addresses, delinearized as LayoutAnalysis does for the dependence distances of loops.
-std::vector<data_flow::Subset> subsets(analysis::User& user, analysis::AnalysisManager& analysis_manager) {
+std::vector<data_flow::Subset> subsets(users::User& user, analysis::AnalysisManager& analysis_manager) {
     return memory::indices(user, analysis_manager.get<LayoutAnalysis>());
 }
 
 } // namespace
-using analysis::User;
-using analysis::Users;
-using analysis::UsersView;
+using users::User;
+using users::Users;
+using users::UsersView;
 
 
 ReachingDefinitions::ReachingDefinitions(StructuredSDFG& sdfg) : analysis::Analysis(sdfg), node_(sdfg.root()) {};
@@ -153,7 +153,7 @@ void ReachingDefinitions::visit_block_impl(
     OpenDefinitions& open_definitions,
     Definitions& closed_definitions
 ) {
-    auto& users = analysis_manager.get<analysis::Users>();
+    auto& users = analysis_manager.get<users::Users>();
 
     auto& dataflow = block.dataflow();
 
@@ -183,16 +183,16 @@ void ReachingDefinitions::visit_block_impl(
             auto access_node_kind = sdfg_.kind(access_node->data());
             if (!symbolic::is_pointer(symbolic::symbol(access_node->data()))) {
                 if (dataflow.in_degree(*node) > 0) {
-                    analysis::Use use = analysis::Use::WRITE;
+                    users::Use use = users::Use::WRITE;
                     for (auto& iedge : dataflow.in_edges(*access_node)) {
                         if (iedge.type() == data_flow::MemletType::Reference ||
                             iedge.type() == data_flow::MemletType::Dereference_Src) {
-                            use = analysis::Use::MOVE;
+                            use = users::Use::MOVE;
                             break;
                         }
                     }
 
-                    if (use == analysis::Use::WRITE) {
+                    if (use == users::Use::WRITE) {
                         auto current_user = users.get_user(access_node->data(), access_node, use);
 
                         // Close open definitions if possible
@@ -213,42 +213,42 @@ void ReachingDefinitions::visit_block_impl(
                     }
                 }
                 if (dataflow.out_degree(*access_node) > 0) {
-                    analysis::Use use = analysis::Use::READ;
+                    users::Use use = users::Use::READ;
                     for (auto& oedge : dataflow.out_edges(*access_node)) {
                         if (access_node_kind == types::TypeID::Pointer && oedge.is_src_pointed_to_address_leak(true)) {
                             if (auto* libConsumer = dynamic_cast<data_flow::LibraryNode*>(&oedge.dst())) {
                                 auto access = libConsumer->pointer_access_type(oedge);
                                 if (!access || !access->no_capture()) {
-                                    use = analysis::Use::MOVE; // we know nothing and cannot say anything reliable.
-                                                               // Consider the libNode having side effects
+                                    use = users::Use::MOVE; // we know nothing and cannot say anything reliable.
+                                                            // Consider the libNode having side effects
                                     break;
                                 } else {
                                     if (access->may_contain_reads()) {
                                         // TODO let handle as a normal read
-                                        use = analysis::Use::VIEW;
+                                        use = users::Use::VIEW;
                                     } else if (access->may_contain_writes()) {
                                         // handle as a normal write
-                                        use = analysis::Use::WRITE;
+                                        use = users::Use::WRITE;
                                         break;
                                     }
                                 }
                             } else {
-                                use = analysis::Use::VIEW;
+                                use = users::Use::VIEW;
                                 break;
                             }
                         } else if (oedge.type() == data_flow::MemletType::Reference ||
                                    oedge.type() == data_flow::MemletType::Dereference_Dst) {
-                            use = analysis::Use::VIEW;
+                            use = users::Use::VIEW;
                             break;
                         }
                     }
 
                     // A container feeding a library node's write-only pointer input is written
-                    // *through* that pointer. analysis::Users applies this regardless of the access
+                    // *through* that pointer. users::Users applies this regardless of the access
                     // node's element type (e.g. an Array shared buffer staged by a TileCopyNode's
                     // _dst); mirror it here so the get_user(READ) lookup below never diverges from
                     // what Users registered (a divergence throws std::out_of_range).
-                    if (use == analysis::Use::READ) {
+                    if (use == users::Use::READ) {
                         for (auto& oedge : dataflow.out_edges(*access_node)) {
                             auto* lib = dynamic_cast<data_flow::LibraryNode*>(&oedge.dst());
                             if (lib == nullptr) {
@@ -256,13 +256,13 @@ void ReachingDefinitions::visit_block_impl(
                             }
                             auto meta = lib->pointer_access_type(oedge);
                             if (meta && meta->may_contain_writes() && !meta->may_contain_reads()) {
-                                use = analysis::Use::WRITE;
+                                use = users::Use::WRITE;
                                 break;
                             }
                         }
                     }
 
-                    if (use == analysis::Use::READ) {
+                    if (use == users::Use::READ) {
                         auto current_user = users.get_user(access_node->data(), access_node, use);
 
                         auto [found_user, found_undefined_user] = assign_read(*current_user, false);
@@ -286,7 +286,7 @@ void ReachingDefinitions::visit_block_impl(
             }
         } else if (auto library_node = dynamic_cast<data_flow::LibraryNode*>(node)) {
             for (auto& symbol : library_node->symbols()) {
-                auto current_user = users.get_user(symbol->get_name(), library_node, analysis::Use::READ);
+                auto current_user = users.get_user(symbol->get_name(), library_node, users::Use::READ);
 
                 auto [found_user, found_undefined_user] = assign_read(*current_user, true);
                 // If no definition found or undefined user found, mark as undefined
@@ -304,7 +304,7 @@ void ReachingDefinitions::visit_block_impl(
                 }
             }
             for (auto& atom : used) {
-                auto current_user = users.get_user(atom, &oedge, analysis::Use::READ);
+                auto current_user = users.get_user(atom, &oedge, users::Use::READ);
 
                 auto [found_user, found_undefined_user] = assign_read(*current_user, false);
                 // If no definition found or undefined user found, mark as undefined
@@ -323,7 +323,7 @@ void ReachingDefinitions::visit_assignment_block_impl(
     OpenDefinitions& open_definitions,
     Definitions& closed_definitions
 ) {
-    auto& users = analysis_manager.get<analysis::Users>();
+    auto& users = analysis_manager.get<users::Users>();
 
     // handle transitions read
     for (auto& entry : assignments.assignments()) {
@@ -331,7 +331,7 @@ void ReachingDefinitions::visit_assignment_block_impl(
             if (symbolic::is_pointer(atom)) {
                 continue;
             }
-            auto current_user = users.get_user(atom->get_name(), &assignments, analysis::Use::READ);
+            auto current_user = users.get_user(atom->get_name(), &assignments, users::Use::READ);
 
             bool found = false;
             if (auto* group = find_group(open_definitions, atom->get_name())) {
@@ -348,7 +348,7 @@ void ReachingDefinitions::visit_assignment_block_impl(
 
     // handle transitions write
     for (auto& entry : assignments.assignments()) {
-        auto current_user = users.get_user(entry.first->get_name(), &assignments, analysis::Use::WRITE);
+        auto current_user = users.get_user(entry.first->get_name(), &assignments, users::Use::WRITE);
 
         auto& group = open_definitions[current_user->container()];
         std::unordered_set<User*> to_close;
@@ -372,7 +372,7 @@ void ReachingDefinitions::visit_for_impl(
     OpenDefinitions& open_definitions,
     Definitions& closed_definitions
 ) {
-    auto& users = analysis_manager.get<analysis::Users>();
+    auto& users = analysis_manager.get<users::Users>();
 
     // Assign a read to the matching definitions of `open`; marks it undefined in `undefined_target` if unmatched.
     auto assign_read = [&](User* current_user, OpenDefinitions& open, std::unordered_set<User*>& undefined_target) {
@@ -395,13 +395,13 @@ void ReachingDefinitions::visit_for_impl(
 
     // Init - Read
     for (auto atom : symbolic::atoms(for_loop.init())) {
-        assign_read(users.get_user(atom->get_name(), &for_loop, analysis::Use::READ, true), open_definitions, undefined);
+        assign_read(users.get_user(atom->get_name(), &for_loop, users::Use::READ, true), open_definitions, undefined);
     }
 
     // Init - Write
     {
         // Write Induction Variable
-        auto current_user = users.get_user(for_loop.indvar()->get_name(), &for_loop, analysis::Use::WRITE, true);
+        auto current_user = users.get_user(for_loop.indvar()->get_name(), &for_loop, users::Use::WRITE, true);
 
         // Close open definitions if possible
         auto& group = open_definitions[current_user->container()];
@@ -423,14 +423,14 @@ void ReachingDefinitions::visit_for_impl(
     // Update - Write
     {
         auto current_user =
-            users.get_user(for_loop.indvar()->get_name(), &for_loop, analysis::Use::WRITE, false, false, true);
+            users.get_user(for_loop.indvar()->get_name(), &for_loop, users::Use::WRITE, false, false, true);
         open_definitions[current_user->container()].insert({current_user, {}});
     }
 
     // Condition - Read
     for (auto atom : symbolic::atoms(for_loop.condition())) {
         assign_read(
-            users.get_user(atom->get_name(), &for_loop, analysis::Use::READ, false, true), open_definitions, undefined
+            users.get_user(atom->get_name(), &for_loop, users::Use::READ, false, true), open_definitions, undefined
         );
     }
 
@@ -444,11 +444,11 @@ void ReachingDefinitions::visit_for_impl(
             if (entry.original_index.is_null()) {
                 continue;
             }
-            undefined_for.insert(users.get_user(entry.container, reduction, analysis::Use::READ));
+            undefined_for.insert(users.get_user(entry.container, reduction, users::Use::READ));
             open_definitions_for[entry.container]
-                .emplace(users.get_user(entry.container, reduction, analysis::Use::WRITE), std::unordered_set<User*>{});
+                .emplace(users.get_user(entry.container, reduction, users::Use::WRITE), std::unordered_set<User*>{});
             for (const auto& symbol : symbolic::atoms(entry.original_index)) {
-                undefined_for.insert(users.get_user(symbol->get_name(), reduction, analysis::Use::READ));
+                undefined_for.insert(users.get_user(symbol->get_name(), reduction, users::Use::READ));
             }
         }
     }
@@ -459,7 +459,7 @@ void ReachingDefinitions::visit_for_impl(
     // Update - Read
     for (auto atom : symbolic::atoms(for_loop.update())) {
         assign_read(
-            users.get_user(atom->get_name(), &for_loop, analysis::Use::READ, false, false, true),
+            users.get_user(atom->get_name(), &for_loop, users::Use::READ, false, false, true),
             open_definitions_for,
             undefined_for
         );
@@ -589,7 +589,7 @@ void ReachingDefinitions::visit_if_else_impl(
     OpenDefinitions& open_definitions,
     Definitions& closed_definitions
 ) {
-    auto& users = analysis_manager.get<analysis::Users>();
+    auto& users = analysis_manager.get<users::Users>();
 
     auto assign_read = [&](User* current_user) {
         bool found_user = false;
@@ -613,7 +613,7 @@ void ReachingDefinitions::visit_if_else_impl(
     for (size_t i = 0; i < if_else.size(); i++) {
         auto child = if_else.at(i).second;
         for (auto atom : symbolic::atoms(child)) {
-            assign_read(users.get_user(atom->get_name(), &if_else, analysis::Use::READ));
+            assign_read(users.get_user(atom->get_name(), &if_else, users::Use::READ));
         }
     }
 
@@ -698,7 +698,7 @@ void ReachingDefinitions::visit_if_else_impl(
         for (auto& branch : open_definitions_branches) {
             for (auto& [container, group] : branch) {
                 for (size_t k = 0; k < group.size(); k++) {
-                    auto artificial_user = std::make_unique<User>(container, nullptr, analysis::Use::WRITE);
+                    auto artificial_user = std::make_unique<User>(container, nullptr, users::Use::WRITE);
                     this->undefined_users_.push_back(std::move(artificial_user));
                     open_definitions[container].insert({this->undefined_users_.back().get(), {}});
                 }
@@ -774,10 +774,10 @@ void ReachingDefinitions::visit_return_impl(
     OpenDefinitions& open_definitions,
     Definitions& closed_definitions
 ) {
-    auto& users = analysis_manager.get<analysis::Users>();
+    auto& users = analysis_manager.get<users::Users>();
 
     if (return_statement.is_data() && !return_statement.data().empty()) {
-        auto current_user = users.get_user(return_statement.data(), &return_statement, analysis::Use::READ);
+        auto current_user = users.get_user(return_statement.data(), &return_statement, users::Use::READ);
 
         bool found = false;
         if (auto* group = find_group(open_definitions, return_statement.data())) {
@@ -1006,7 +1006,7 @@ bool ReachingDefinitions::
 
     // Check dominance
     if (requires_dominance) {
-        if (!analysis_manager.get<analysis::Users>().post_dominates(current, previous)) {
+        if (!analysis_manager.get<users::Users>().post_dominates(current, previous)) {
             return false;
         }
     }
@@ -1076,7 +1076,7 @@ bool ReachingDefinitions::depends(analysis::AnalysisManager& analysis_manager, U
 /****** Public API ******/
 
 std::unordered_set<User*> ReachingDefinitions::defines(User& write) {
-    assert(write.use() == analysis::Use::WRITE);
+    assert(write.use() == users::Use::WRITE);
     if (results_.find(write.container()) == results_.end()) {
         return {};
     }
@@ -1116,7 +1116,7 @@ std::unordered_map<User*, std::unordered_set<User*>> ReachingDefinitions::define
 };
 
 std::unordered_set<User*> ReachingDefinitions::defined_by(User& read) {
-    assert(read.use() == analysis::Use::READ);
+    assert(read.use() == users::Use::READ);
     auto definitions = this->definitions(read.container());
 
     std::unordered_set<User*> writes;
