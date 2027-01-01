@@ -41,14 +41,14 @@ void ArgumentsAnalysis::find_arguments_and_locals(
 
         DataRwFlags meta;
         switch (user->use()) {
-            case analysis::READ:
+            case users::Use::READ:
                 meta.found_explicit_read();
                 break;
-            case analysis::WRITE:
+            case users::Use::WRITE:
                 meta.found_explicit_write();
                 break;
-            case analysis::MOVE:
-            case analysis::VIEW:
+            case users::Use::MOVE:
+            case users::Use::VIEW:
             default:
                 meta.found_analysis_escape();
         }

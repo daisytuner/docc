@@ -203,8 +203,8 @@ std::unique_ptr<TransformPlan> TenstorrentTransform::
                                                    // the various options for tile-sizes etc.
                 for (auto* user : scope_users.uses(arg)) {
                     switch (user->use()) {
-                        case analysis::MOVE:
-                        case analysis::VIEW:
+                        case users::Use::MOVE:
+                        case users::Use::VIEW:
                             if (report_) {
                                 report_->transform_impossible(this, "use of arg " + arg + " too complex");
                             }

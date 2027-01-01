@@ -1307,7 +1307,7 @@ std::vector<data_flow::Subset> indices(users::User& user, const LayoutAnalysis& 
         return result;
     }
     auto& graph = access_node->get_parent();
-    if (user.use() == analysis::Use::READ || user.use() == analysis::Use::VIEW) {
+    if (user.use() == users::Use::READ || user.use() == users::Use::VIEW) {
         for (auto& edge : graph.out_edges(*access_node)) {
             if (auto* acc = mla.access(edge)) {
                 result.push_back(acc->min_subset);
@@ -1315,7 +1315,7 @@ std::vector<data_flow::Subset> indices(users::User& user, const LayoutAnalysis& 
                 result.push_back(edge.subset());
             }
         }
-    } else if (user.use() == analysis::Use::WRITE || user.use() == analysis::Use::MOVE) {
+    } else if (user.use() == users::Use::WRITE || user.use() == users::Use::MOVE) {
         for (auto& edge : graph.in_edges(*access_node)) {
             if (auto* acc = mla.access(edge)) {
                 result.push_back(acc->min_subset);
