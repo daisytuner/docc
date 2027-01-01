@@ -19,7 +19,7 @@ bool LoopSchedulingPass::run_pass_target(
     scheduler.set_recorder(recorder_);
 
     ::sdfg::passes::UniqueLoopIndvars unique_indvar_pass;
-    unique_indvar_pass.run_pass(builder, analysis_manager);
+    unique_indvar_pass.run(builder, analysis_manager);
 
     // ===== Phase 1: Find all applicable loops =====
     auto& loop_analysis = analysis_manager.get<analysis::LoopAnalysis>();

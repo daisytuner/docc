@@ -103,7 +103,7 @@ DoccTarget et_target = {
         DEBUG_PRINTLN("Running etsoc sched-time mapping...");
         std::vector<std::shared_ptr<sdfg::plugins::TargetMapper>> mappers{std::make_shared<EtLibNodeMapper>()};
         sdfg::passes::TargetMappingPass mappingPass(mappers);
-        return mappingPass.run_pass(builder, analysis_manager);
+        return mappingPass.run(builder, analysis_manager);
     },
     .scheduling =
         {.create_sdfg_scheduler = [](const TargetOptions&) -> std::unique_ptr<sdfg::passes::scheduler::SDFGScheduler> {

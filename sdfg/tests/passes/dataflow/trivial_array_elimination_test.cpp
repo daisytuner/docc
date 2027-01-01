@@ -44,7 +44,7 @@ TEST(TrivialArrayElimination, ReadArrayLate) {
     builder::StructuredSDFGBuilder builder_opt(sdfg);
     analysis::AnalysisManager analysis_manager(builder_opt.subject());
     passes::TrivialArrayElimination pass;
-    EXPECT_TRUE(pass.run_pass(builder_opt, analysis_manager));
+    EXPECT_TRUE(pass.run(builder_opt, analysis_manager));
     sdfg = builder_opt.move();
 
     EXPECT_TRUE(sdfg->containers().size() == 2);
@@ -104,7 +104,7 @@ TEST(TrivialArrayElimination, ReadArrayEarly) {
     builder::StructuredSDFGBuilder builder_opt(sdfg);
     analysis::AnalysisManager analysis_manager(builder_opt.subject());
     passes::TrivialArrayElimination pass;
-    EXPECT_TRUE(pass.run_pass(builder_opt, analysis_manager));
+    EXPECT_TRUE(pass.run(builder_opt, analysis_manager));
     sdfg = builder_opt.move();
 
     EXPECT_TRUE(sdfg->containers().size() == 2);
@@ -164,7 +164,7 @@ TEST(TrivialArrayElimination, ReadArrayMiddle) {
     builder::StructuredSDFGBuilder builder_opt(sdfg);
     analysis::AnalysisManager analysis_manager(builder_opt.subject());
     passes::TrivialArrayElimination pass;
-    EXPECT_TRUE(pass.run_pass(builder_opt, analysis_manager));
+    EXPECT_TRUE(pass.run(builder_opt, analysis_manager));
     sdfg = builder_opt.move();
 
     EXPECT_TRUE(sdfg->containers().size() == 2);
@@ -224,7 +224,7 @@ TEST(TrivialArrayElimination, WriteArrayLate) {
     builder::StructuredSDFGBuilder builder_opt(sdfg);
     analysis::AnalysisManager analysis_manager(builder_opt.subject());
     passes::TrivialArrayElimination pass;
-    EXPECT_TRUE(pass.run_pass(builder_opt, analysis_manager));
+    EXPECT_TRUE(pass.run(builder_opt, analysis_manager));
     sdfg = builder_opt.move();
 
     EXPECT_TRUE(sdfg->containers().size() == 2);
@@ -284,7 +284,7 @@ TEST(TrivialArrayElimination, WriteArrayEarly) {
     builder::StructuredSDFGBuilder builder_opt(sdfg);
     analysis::AnalysisManager analysis_manager(builder_opt.subject());
     passes::TrivialArrayElimination pass;
-    EXPECT_TRUE(pass.run_pass(builder_opt, analysis_manager));
+    EXPECT_TRUE(pass.run(builder_opt, analysis_manager));
     sdfg = builder_opt.move();
 
     EXPECT_TRUE(sdfg->containers().size() == 2);
@@ -344,7 +344,7 @@ TEST(TrivialArrayElimination, WriteArrayMiddle) {
     builder::StructuredSDFGBuilder builder_opt(sdfg);
     analysis::AnalysisManager analysis_manager(builder_opt.subject());
     passes::TrivialArrayElimination pass;
-    EXPECT_TRUE(pass.run_pass(builder_opt, analysis_manager));
+    EXPECT_TRUE(pass.run(builder_opt, analysis_manager));
     sdfg = builder_opt.move();
 
     EXPECT_TRUE(sdfg->containers().size() == 2);

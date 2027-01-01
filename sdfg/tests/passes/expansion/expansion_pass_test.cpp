@@ -194,7 +194,7 @@ TEST(ExpansionPassTest, StdNode_1D_Recursive_Expansion) {
     sdfg.validate();
     passes::LibraryNodeExpansionPass pass;
     analysis::AnalysisManager analysis_manager(builder.subject());
-    EXPECT_TRUE(pass.run_pass(builder, analysis_manager));
+    EXPECT_TRUE(pass.run(builder, analysis_manager));
 
     dump_sdfg(builder.subject(), "1.expanded");
 

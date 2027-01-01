@@ -39,6 +39,7 @@ public:
 
     std::string name() override;
 
+protected:
     bool run_pass(builder::StructuredSDFGBuilder& builder, analysis::AnalysisManager& analysis_manager) override;
 };
 
