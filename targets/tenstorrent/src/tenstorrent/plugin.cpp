@@ -78,14 +78,14 @@ docc::target::DoccTarget tenstorrent_target = {
         passes::TargetMappingPass mapping(
             {std::make_shared<docc::target::tenstorrent::ttnn::TTNNMapper>(), std::make_shared<TTLibNodeMapper>()}
         );
-        return mapping.run_pass(builder, analysis_manager);
+        return mapping.run(builder, analysis_manager);
     },
     .apply_sched_time_mapping = [](sdfg::builder::StructuredSDFGBuilder& builder,
                                    sdfg::analysis::AnalysisManager& analysis_manager,
                                    const docc::target::TargetOptions& options) -> bool {
         std::vector<std::shared_ptr<plugins::TargetMapper>> mappers{std::make_shared<TTLibNodeMapper>()};
         passes::TargetMappingPass mappingPass(mappers);
-        bool changed = mappingPass.run_pass(builder, analysis_manager);
+        bool changed = mappingPass.run(builder, analysis_manager);
         analysis_manager.invalidate_all();
         passes::OffloadingCleanupPass cleanup;
         return cleanup.run(builder, analysis_manager) || changed;

@@ -78,7 +78,7 @@ static DoccTarget cuda_target = {
 
         sdfg::passes::LibraryNodeExpansionPass
             exp_pass(std::make_shared<sdfg::math::tensor::MatMulBlasExpander>(true), *options.options);
-        changed |= exp_pass.run_pass(builder, analysis_manager);
+        changed |= exp_pass.run(builder, analysis_manager);
 
         return changed;
     },
@@ -151,7 +151,7 @@ static DoccTarget rocm_target = {
 
         sdfg::passes::LibraryNodeExpansionPass
             exp_pass(std::make_shared<sdfg::math::tensor::MatMulBlasExpander>(true, true), *options.options);
-        changed |= exp_pass.run_pass(builder, analysis_manager);
+        changed |= exp_pass.run(builder, analysis_manager);
 
         return changed;
     },

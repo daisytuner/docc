@@ -154,7 +154,7 @@ bool ScalarPromotionPass::run_pass(builder::StructuredSDFGBuilder& builder, anal
     if (promoted.empty()) {
         return false;
     }
-    TrivialArrayElimination(promoted).run_pass(builder, analysis_manager);
+    TrivialArrayElimination(promoted).run(builder, analysis_manager);
     analysis_manager.invalidate_all();
     return true;
 }

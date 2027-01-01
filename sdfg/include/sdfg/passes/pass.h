@@ -30,13 +30,13 @@ public:
         builder::StructuredSDFGBuilder& builder, analysis::AnalysisManager& analysis_manager, bool create_report = false
     );
 
+    virtual void invalidates(analysis::AnalysisManager& analysis_manager, bool applied);
+
+protected:
     virtual bool run_pass(builder::SDFGBuilder& builder);
 
     virtual bool run_pass(builder::StructuredSDFGBuilder& builder, analysis::AnalysisManager& analysis_manager);
 
-    virtual void invalidates(analysis::AnalysisManager& analysis_manager, bool applied);
-
-protected:
     template<class T>
     T option(const OptionKey<T>& key, T fallback = T{}) const {
         return options_->get(key, fallback);

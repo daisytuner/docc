@@ -290,6 +290,7 @@ public:
         };
     }
 
+protected:
     bool run_pass(builder::StructuredSDFGBuilder& builder, analysis::AnalysisManager& analysis_manager) override {
         LibNodeExpansionVisitor<Holder>
             v(builder, analysis_manager, Holder(holder_options_), this->option(FORCE_EXPAND));

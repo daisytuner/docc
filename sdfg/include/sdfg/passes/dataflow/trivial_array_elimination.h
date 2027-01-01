@@ -19,7 +19,8 @@ public:
 
     virtual std::string name() override;
 
-    virtual bool run_pass(builder::StructuredSDFGBuilder& builder, analysis::AnalysisManager& analysis_manager) override;
+protected:
+    bool run_pass(builder::StructuredSDFGBuilder& builder, analysis::AnalysisManager& analysis_manager) override;
 };
 
 } // namespace passes
