@@ -307,7 +307,7 @@ std::pair<bool, llvm::Value*> FunctionToSDFG::can_be_applied(llvm::Region& regio
 
             // Constant expressions
             for (const llvm::Use& U : inst.operands()) {
-                if (llvm::isa<llvm::ConstantExpr>(U.get())) {
+                if (llvm::isa<llvm::ConstantExpr>(U.get()) && !FunctionLifting::mpi_pointer_literal(U)) {
                     return {false, &inst};
                 }
             }
@@ -352,6 +352,12 @@ std::pair<bool, llvm::Value*> FunctionToSDFG::can_be_applied(llvm::Region& regio
 
 std::pair<bool, llvm::Value*> FunctionToSDFG::can_be_applied() {
     auto& TLI = this->FAM_.getResult<llvm::TargetLibraryAnalysis>(this->function_);
+
+    // The generated C/C++ signature cannot return an LLVM array by value.
+    // Independent regions remain eligible for extraction.
+    if (this->function_.getReturnType()->isArrayTy()) {
+        return {false, &this->function_};
+    }
 
     // Criterion: No unsupported globals' initializers
     std::unordered_set<llvm::GlobalObject*> globals;
@@ -437,7 +443,7 @@ std::pair<bool, llvm::Value*> FunctionToSDFG::can_be_applied() {
 
             // Constant expressions
             for (const llvm::Use& U : inst.operands()) {
-                if (llvm::isa<llvm::ConstantExpr>(U.get())) {
+                if (llvm::isa<llvm::ConstantExpr>(U.get()) && !FunctionLifting::mpi_pointer_literal(U)) {
                     return {false, &inst};
                 }
             }

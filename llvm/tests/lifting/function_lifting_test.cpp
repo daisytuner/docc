@@ -1,5 +1,12 @@
 #include <gtest/gtest.h>
+#include <sdfg/codegen/code_generators/c_code_generator.h>
+#include <sdfg/data_flow/library_nodes/mpi_node.h>
+#include <sdfg/passes/pass.h>
+#include <sdfg/visitor/for_each.h>
+#include <set>
+#include "docc/docc.h"
 
+#include "docc/lifting/functions/function_lifting.h"
 #include "docc/lifting/lifting.h"
 #include "lifting/test_utils.h"
 
@@ -458,4 +465,144 @@ entry:
         EXPECT_EQ(iedge.base_type().type_id(), sdfg::types::TypeID::Pointer);
     }
     EXPECT_TRUE(found_call);
+}
+
+TEST(FunctionLiftingTest, BlockingMPI) {
+    register_sdfg_dispatchers();
+    llvm::LLVMContext context;
+    auto module = loadModuleFromIR(
+        R"(
+target datalayout = "e-m:e-i64:64-f80:128-n8:16:32:64-S128"
+target triple = "x86_64-unknown-linux-gnu"
+declare i32 @MPI_Send(ptr, i32, ptr, i32, i32, ptr)
+declare i32 @PMPI_Barrier(ptr)
+define i32 @foo(ptr %buf, ptr %dtype, ptr %comm) {
+entry:
+  %send = call i32 @MPI_Send(ptr %buf, i32 1, ptr %dtype, i32 2, i32 3, ptr %comm)
+  %rc = call i32 @PMPI_Barrier(ptr %comm)
+  ret i32 %rc
+}
+)",
+        context
+    );
+    ASSERT_NE(module, nullptr);
+    llvm::TargetLibraryInfoImpl impl(llvm::Triple(module->getTargetTriple()));
+    llvm::TargetLibraryInfo tli(impl);
+    lifting::Lifting lifting(tli, *module->getFunction("foo"), sdfg::FunctionType_CPU);
+    auto graph = lifting.run();
+    ASSERT_NE(graph, nullptr);
+    sdfg::builder::StructuredSDFGBuilder builder(*graph);
+    auto copy = builder.subject().clone();
+    copy->validate();
+    std::vector<std::string> calls;
+    sdfg::visitor::for_each_block(copy->root(), [&](sdfg::structured_control_flow::Block& block) {
+        for (auto* lib : block.dataflow().library_nodes()) {
+            auto* mpi = dynamic_cast<sdfg::data_flow::MPINode*>(lib);
+            ASSERT_NE(mpi, nullptr);
+            EXPECT_TRUE(mpi->side_effect());
+            EXPECT_EQ(mpi->inputs().size(), calls.empty() ? 6u : 1u);
+            calls.push_back(mpi->callee_name());
+        }
+    });
+    EXPECT_EQ(calls, (std::vector<std::string>{"MPI_Send", "PMPI_Barrier"}));
+
+    sdfg::analysis::AnalysisManager copy_analyses(*copy);
+    auto instrumentation = sdfg::codegen::InstrumentationPlan::none(*copy);
+    auto capture = sdfg::codegen::ArgCapturePlan::none(*copy);
+    sdfg::codegen::CCodeGenerator generator(*copy, copy_analyses, *instrumentation, *capture);
+    generator.generate();
+    const auto code = generator.main().str();
+    const auto send = code.find("MPI_Send(");
+    const auto barrier = code.find("PMPI_Barrier(");
+    ASSERT_NE(barrier, std::string::npos) << code;
+    ASSERT_LT(send, barrier) << code;
+    EXPECT_EQ(code.find("MPI_Send(", send + 1), std::string::npos);
+    EXPECT_EQ(code.find("PMPI_Barrier(", barrier + 1), std::string::npos);
+
+    struct Probe : sdfg::passes::Pass {
+        std::string name() override {
+            return "Probe";
+        }
+        bool run_pass(sdfg::builder::StructuredSDFGBuilder&, sdfg::analysis::AnalysisManager&) override {
+            ADD_FAILURE() << "Pass crossed a blocking MPI region";
+            return true;
+        }
+    } probe;
+    sdfg::analysis::AnalysisManager analyses(builder.subject());
+    EXPECT_FALSE(probe.run(builder, analyses));
+}
+
+TEST(FunctionLiftingTest, BlockingMPIRecognition) {
+    using sdfg::data_flow::is_blocking_mpi;
+    EXPECT_TRUE(is_blocking_mpi("MPI_Recv"));
+    EXPECT_TRUE(is_blocking_mpi("PMPI_Allreduce_c"));
+    EXPECT_TRUE(is_blocking_mpi("MPI_Sendrecv_replace"));
+    for (auto name : {"MPI_Isend", "MPI_Irecv", "MPI_Wait", "MPI_Ibarrier", "MPI_Send_init", "my_MPI_Send"}) {
+        EXPECT_FALSE(is_blocking_mpi(name));
+    }
+}
+
+TEST(FunctionLiftingTest, AArch64ArrayReturnStaysInLLVM) {
+    llvm::LLVMContext context;
+    auto module = loadModuleFromIR(
+        R"(
+target triple = "aarch64-unknown-linux-gnu"
+declare [2 x i64] @insert(ptr, ptr)
+declare i32 @MPI_Barrier(ptr)
+define void @caller(ptr %map, ptr %entry, ptr %comm) {
+  call [2 x i64] @insert(ptr %map, ptr %entry)
+  call i32 @MPI_Barrier(ptr %comm)
+  ret void
+}
+)",
+        context
+    );
+    ASSERT_NE(module, nullptr);
+    llvm::TargetLibraryInfoImpl impl(llvm::Triple(module->getTargetTriple()));
+    llvm::TargetLibraryInfo tli(impl);
+    auto& block = module->getFunction("caller")->getEntryBlock();
+    auto inst = block.begin();
+    EXPECT_FALSE(lifting::FunctionLifting::is_supported(tli, llvm::cast<llvm::CallBase>(&*inst)));
+    ++inst;
+    EXPECT_TRUE(lifting::FunctionLifting::is_supported(tli, llvm::cast<llvm::CallBase>(&*inst)));
+}
+
+TEST(FunctionLiftingTest, AggregateLiteralsInCallAndInvoke) {
+    llvm::LLVMContext context;
+    auto module = loadModuleFromIR(
+        R"(
+target datalayout = "e-m:e-i64:64-f80:128-n8:16:32:64-S128"
+target triple = "x86_64-unknown-linux-gnu"
+%Pair = type { i32, i32 }
+declare void @consume(%Pair)
+declare i32 @__gxx_personality_v0(...)
+define void @foo() personality ptr @__gxx_personality_v0 {
+entry:
+  call void @consume(%Pair { i32 1, i32 2 })
+  invoke void @consume(%Pair { i32 3, i32 4 })
+          to label %normal unwind label %exception
+normal:
+  ret void
+exception:
+  ret void
+}
+)",
+        context
+    );
+    ASSERT_NE(module, nullptr);
+    llvm::TargetLibraryInfoImpl impl(llvm::Triple(module->getTargetTriple()));
+    llvm::TargetLibraryInfo tli(impl);
+    lifting::Lifting lifting(tli, *module->getFunction("foo"), sdfg::FunctionType_CPU);
+    auto graph = lifting.run();
+    ASSERT_NE(graph, nullptr);
+    std::set<std::string> constants;
+    for (auto& state : graph->states()) {
+        for (auto& node : state.dataflow().nodes()) {
+            if (auto* literal = dynamic_cast<const sdfg::data_flow::ConstantNode*>(&node)) {
+                constants.insert(literal->data());
+            }
+        }
+    }
+    EXPECT_TRUE(constants.contains("{1, 2}"));
+    EXPECT_TRUE(constants.contains("{3, 4}"));
 }

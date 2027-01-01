@@ -98,6 +98,19 @@ jobs:
           pytest -v -rx rodinia_sequential_test.py
           pytest -v -rx rodinia_openmp_test.py
 
+      - name: LLVM Tests - MPI
+        if: github.event_name == 'pull_request' || github.event_name == 'schedule'
+        working-directory: llvm/integration
+        env:
+          # The job container runs as root.
+          OMPI_ALLOW_RUN_AS_ROOT: "1"
+          OMPI_ALLOW_RUN_AS_ROOT_CONFIRM: "1"
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends openmpi-bin libopenmpi-dev
+          test -f tests/apps/miniFE/src/main.cpp
+          pytest -v -rx mpi_test.py
+
       - name: LLVM Tests - Apps (nightly only)
         if: github.event_name == 'schedule'
         run: |
@@ -204,6 +217,19 @@ jobs:
           pytest -n 16 --dist=worksteal -v -rx rodinia_none_test.py
           pytest -n 16 --dist=worksteal -v -rx rodinia_sequential_test.py
           pytest -n 16 --dist=worksteal -v -rx rodinia_openmp_test.py
+
+      - name: LLVM Tests - MPI
+        if: github.event_name == 'pull_request' || github.event_name == 'schedule'
+        working-directory: llvm/integration
+        env:
+          # The job container runs as root.
+          OMPI_ALLOW_RUN_AS_ROOT: "1"
+          OMPI_ALLOW_RUN_AS_ROOT_CONFIRM: "1"
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends openmpi-bin libopenmpi-dev
+          test -f tests/apps/miniFE/src/main.cpp
+          pytest -v -rx mpi_test.py
 
       - name: LLVM Tests - Apps (nightly only)
         if: github.event_name == 'schedule'

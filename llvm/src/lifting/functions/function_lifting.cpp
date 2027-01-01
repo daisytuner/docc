@@ -1,4 +1,5 @@
 #include "docc/lifting/functions/function_lifting.h"
+#include "sdfg/data_flow/library_nodes/mpi_node.h"
 
 #include "docc/lifting/functions/blas_lifting.h"
 #include "docc/lifting/functions/intrinsic_lifting.h"
@@ -13,6 +14,20 @@ namespace lifting {
 
 static const std::unordered_set<std::string> BLACKLISTED_FUNCTIONS = {};
 
+const llvm::ConstantInt* FunctionLifting::mpi_pointer_literal(const llvm::Use& operand) {
+    auto* expr = llvm::dyn_cast<llvm::ConstantExpr>(operand.get());
+    if (!expr || expr->getOpcode() != llvm::Instruction::IntToPtr || expr->getType()->getPointerAddressSpace() != 0) {
+        return nullptr;
+    }
+    auto* call = llvm::dyn_cast<llvm::CallBase>(operand.getUser());
+    if (!call || !call->isArgOperand(&operand) || !call->getCalledFunction() ||
+        !sdfg::data_flow::is_blocking_mpi(call->getCalledFunction()->getName().str())) {
+        return nullptr;
+    }
+    auto* value = llvm::dyn_cast<llvm::ConstantInt>(expr->getOperand(0));
+    return value && value->getBitWidth() <= 64 ? value : nullptr;
+}
+
 bool FunctionLifting::is_supported(llvm::TargetLibraryInfo& TLI, const llvm::CallBase* instruction) {
     if (!llvm::isa<llvm::CallInst>(instruction) && !llvm::isa<llvm::InvokeInst>(instruction)) {
         LiftingReport::add_failed_lift(
@@ -21,6 +36,17 @@ bool FunctionLifting::is_supported(llvm::TargetLibraryInfo& TLI, const llvm::Cal
             docc::utils::toIRString(*instruction)
         );
         LLVM_DEBUG_PRINTLN("Unsupported call base type: " << docc::utils::toIRString(*instruction));
+        return false;
+    }
+
+    // AArch64 can lower small aggregate results to LLVM arrays. Even
+    // discarded results need a declaration, and C/C++ cannot return arrays.
+    if (instruction->getType()->isArrayTy()) {
+        LiftingReport::add_failed_lift(
+            docc::utils::get_debug_info(*instruction),
+            "Unsupported array return type",
+            docc::utils::toIRString(*instruction)
+        );
         return false;
     }
 
@@ -217,8 +243,10 @@ sdfg::control_flow::State& FunctionLifting::visit_call(
             op->getType(),
             utils::get_storage_type(this->target_type_, 0)
         );
-        if (utils::is_literal(op)) {
-            std::string value = utils::as_initializer(llvm::dyn_cast<const llvm::ConstantData>(op));
+        auto* sentinel = mpi_pointer_literal(op);
+        if (sentinel || utils::is_literal(op)) {
+            std::string value = sentinel ? "((void*)" + std::to_string(sentinel->getZExtValue()) + "ULL)"
+                                         : utils::as_initializer(llvm::cast<const llvm::Constant>(op));
             auto& const_node = this->builder_.add_constant(current_state, value, *op_type, dbg_info);
 
             inputs.push_back(conn);
@@ -262,8 +290,11 @@ sdfg::control_flow::State& FunctionLifting::visit_call(
 
     // Define library node
     auto& lib_node =
-        this->builder_
-            .add_library_node<sdfg::data_flow::CallNode>(current_state, dbg_info, callee_name, outputs, inputs);
+        sdfg::data_flow::is_blocking_mpi(callee_name)
+            ? this->builder_
+                  .add_library_node<sdfg::data_flow::MPINode>(current_state, dbg_info, callee_name, outputs, inputs)
+            : this->builder_
+                  .add_library_node<sdfg::data_flow::CallNode>(current_state, dbg_info, callee_name, outputs, inputs);
 
     // Define in connectors
     for (auto& [in_conn, in_node] : in_conns) {
@@ -351,8 +382,10 @@ sdfg::control_flow::State& FunctionLifting::visit_invoke(
             op->getType(),
             utils::get_storage_type(this->target_type_, 0)
         );
-        if (utils::is_literal(op)) {
-            std::string value = utils::as_initializer(llvm::dyn_cast<const llvm::ConstantData>(op));
+        auto* sentinel = mpi_pointer_literal(op);
+        if (sentinel || utils::is_literal(op)) {
+            std::string value = sentinel ? "((void*)" + std::to_string(sentinel->getZExtValue()) + "ULL)"
+                                         : utils::as_initializer(llvm::cast<const llvm::Constant>(op));
             auto& const_node = this->builder_.add_constant(current_state, value, *op_type, dbg_info);
 
             inputs.push_back(conn);
@@ -392,8 +425,11 @@ sdfg::control_flow::State& FunctionLifting::visit_invoke(
 
     // Define library node
     auto& lib_node =
-        this->builder_
-            .add_library_node<sdfg::data_flow::InvokeNode>(current_state, dbg_info, callee_name, outputs, inputs);
+        sdfg::data_flow::is_blocking_mpi(callee_name)
+            ? this->builder_.add_library_node<
+                  sdfg::data_flow::MPIInvokeNode>(current_state, dbg_info, callee_name, outputs, inputs)
+            : this->builder_
+                  .add_library_node<sdfg::data_flow::InvokeNode>(current_state, dbg_info, callee_name, outputs, inputs);
 
     // Define in connectors
     for (auto& [in_conn, in_node] : in_conns) {

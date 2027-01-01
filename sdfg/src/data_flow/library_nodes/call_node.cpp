@@ -1,10 +1,111 @@
 #include "sdfg/data_flow/library_nodes/call_node.h"
+#include "sdfg/data_flow/library_nodes/mpi_node.h"
 
 #include "sdfg/data_flow/access_node.h"
+
+#include "sdfg/visitor/for_each.h"
 
 namespace sdfg {
 namespace data_flow {
 
+
+PointerAccessType blocking_mpi_access(std::string_view name, int index) {
+    if (!is_blocking_mpi(name) || index < 0) {
+        return nullptr;
+    }
+    name.remove_prefix(name.starts_with("PMPI_") ? 5 : 4);
+    if (name.ends_with("_c")) {
+        name.remove_suffix(2);
+    }
+
+    auto read = [] {
+        return PointerAccessMeta::create_read_only(SymEngine::null, true);
+    };
+    auto write = [] {
+        return PointerAccessMeta::create_generic(NoAccessPattern::instance(), nullptr, true);
+    };
+    auto update = [] {
+        return PointerAccessMeta::create_generic(nullptr, nullptr, true);
+    };
+
+    if (name == "Recv" && (index == 0 || index == 6)) {
+        return write();
+    }
+    if (name == "Probe" && index == 3) {
+        return write();
+    }
+    if (name == "Mprobe" && (index == 3 || index == 4)) {
+        return write();
+    }
+    if (name == "Mrecv") {
+        if (index == 0 || index == 4) {
+            return write();
+        }
+        if (index == 3) {
+            return update();
+        }
+    }
+    if (name == "Sendrecv" && (index == 5 || index == 11)) {
+        return write();
+    }
+    if (name == "Sendrecv_replace" && index == 8) {
+        return write();
+    }
+    if (name == "Barrier" || name == "Probe" || name == "Mprobe" || name == "Mrecv" || name == "Recv") {
+        return nullptr;
+    }
+
+    // Root-dependent roles and MPI_IN_PLACE require preserving incoming data.
+    if (index == 0) {
+        if (name == "Bcast" || name == "Sendrecv_replace") {
+            return update();
+        }
+        return read();
+    }
+    if (index == 1 && (name == "Reduce" || name == "Allreduce" || name == "Scan" || name == "Exscan" ||
+                       name == "Reduce_scatter" || name == "Reduce_scatter_block")) {
+        return update();
+    }
+    if (index == 3 &&
+        (name == "Gather" || name == "Gatherv" || name == "Allgather" || name == "Allgatherv" || name == "Alltoall" ||
+         name == "Neighbor_allgather" || name == "Neighbor_allgatherv" || name == "Neighbor_alltoall")) {
+        return update();
+    }
+    if (index == 4 &&
+        (name == "Alltoallv" || name == "Alltoallw" || name == "Neighbor_alltoallv" || name == "Neighbor_alltoallw")) {
+        return update();
+    }
+    if ((name == "Scatter" && index == 3) || (name == "Scatterv" && index == 4)) {
+        return write();
+    }
+    // Unknown handle representations and auxiliary arrays remain conservative.
+    return nullptr;
+}
+
+bool contains_blocking_mpi(StructuredSDFG& function) {
+    // A pointer-valued callee need not appear in externals().
+    return contains_blocking_mpi(function.root());
+}
+
+bool contains_blocking_mpi(structured_control_flow::ControlFlowNode& region) {
+    bool found = false;
+    visitor::for_each_block(
+        region,
+        [&](structured_control_flow::Block& block) {
+            if (found) {
+                return;
+            }
+            for (auto& node : block.dataflow().nodes()) {
+                if (dynamic_cast<MPINode*>(&node) || dynamic_cast<MPIInvokeNode*>(&node)) {
+                    found = true;
+                    return;
+                }
+            }
+        },
+        true
+    );
+    return found;
+}
 
 CallNode::CallNode(
     size_t element_id,
@@ -147,7 +248,7 @@ data_flow::LibraryNode& CallNodeSerializer::deserialize(
     assert(j.contains("debug_info"));
 
     auto code = j["code"].get<std::string>();
-    if (code != LibraryNodeType_Call.value()) {
+    if (code != LibraryNodeType_Call.value() && code != MPINode::Code.value()) {
         throw InvalidSDFGException("Invalid library node code");
     }
 
@@ -157,6 +258,9 @@ data_flow::LibraryNode& CallNodeSerializer::deserialize(
     std::string callee_name = j["callee_name"].get<std::string>();
     auto outputs = j["outputs"].get<std::vector<std::string>>();
     auto inputs = j["inputs"].get<std::vector<std::string>>();
+    if (code == MPINode::Code.value()) {
+        return builder.add_library_node<MPINode>(parent, debug_info, callee_name, outputs, inputs);
+    }
     auto ptr_access_meta = PointerAccessMetaSerializer::deserialize_list(j.find("ptr_access_meta"), j);
 
     return builder

@@ -1,4 +1,5 @@
 #include "sdfg/serializer/json_serializer.h"
+#include "sdfg/data_flow/library_nodes/mpi_node.h"
 
 #include <cassert>
 #include <map>
@@ -1634,14 +1635,16 @@ void register_default_serializers() {
         });
 
     // Call Node
-    LibraryNodeSerializerRegistry::instance()
-        .register_library_node_serializer(data_flow::LibraryNodeType_Call.value(), []() {
+    for (const auto& code : {data_flow::LibraryNodeType_Call, data_flow::MPINode::Code}) {
+        LibraryNodeSerializerRegistry::instance().register_library_node_serializer(code.value(), []() {
             return std::make_unique<data_flow::CallNodeSerializer>();
         });
-    LibraryNodeSerializerRegistry::instance()
-        .register_library_node_serializer(data_flow::LibraryNodeType_Invoke.value(), []() {
+    }
+    for (const auto& code : {data_flow::LibraryNodeType_Invoke, data_flow::MPIInvokeNode::Code}) {
+        LibraryNodeSerializerRegistry::instance().register_library_node_serializer(code.value(), []() {
             return std::make_unique<data_flow::InvokeNodeSerializer>();
         });
+    }
 
     // LoadConst
     LibraryNodeSerializerRegistry::instance()
