@@ -20,6 +20,7 @@
 #include "sdfg/reordering/passes/stride_minimization.h"
 #include "sdfg/reordering/transformations/loop_distribute.h"
 #include "sdfg/reordering/transformations/loop_interchange.h"
+#include "sdfg/reordering/transformations/scalar_expansion.h"
 
 namespace sdfg {
 namespace reordering {
@@ -28,6 +29,7 @@ inline void register_reordering_plugin(plugins::Context& context) {
     auto& registry = context.transformation_registry();
     registry.add<transformations::LoopDistribute>("LoopDistribute");
     registry.add<transformations::LoopInterchange>("LoopInterchange");
+    registry.add<transformations::ScalarExpansion>("ScalarExpansion");
 }
 
 inline passes::Pipeline map_fusion(bool allow_init_hoist = true, bool allow_prod_into_cons = true) {

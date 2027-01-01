@@ -75,9 +75,11 @@ set(TEST_FILES
     reordering/passes/map_fusion_test.cpp
     reordering/passes/component_distribution_test.cpp
     reordering/passes/perfect_loop_distribution_test.cpp
+    reordering/passes/scalar_expansion_test.cpp
     reordering/passes/stride_minimization_test.cpp
     reordering/transformations/map_fusion_test.cpp
     reordering/transformations/loop_distribute_test.cpp
+    reordering/transformations/scalar_expansion_test.cpp
     reordering/transformations/loop_interchange_test.cpp
     scop/scop_test.cpp
     scop/scop_builder_test.cpp
