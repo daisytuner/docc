@@ -2,11 +2,11 @@
 
 #include <sdfg/analysis/analysis.h>
 #include <sdfg/analysis/arguments_analysis.h>
-#include <sdfg/analysis/users.h>
 #include <sdfg/codegen/dispatchers/sequence_dispatcher.h>
 #include <sdfg/helpers/helpers.h>
 #include <sdfg/structured_control_flow/map.h>
 #include <sdfg/symbolic/symbolic.h>
+#include <sdfg/users/users.h>
 #include <string>
 #include <vector>
 #include "printf_target.h"
@@ -23,7 +23,8 @@ PrintfMapDispatcher::PrintfMapDispatcher(
     codegen::ArgCapturePlan& arg_capture_plan
 )
     : codegen::NodeDispatcher(language_extension, sdfg, analysis_manager, node, instrumentation_plan, arg_capture_plan),
-      node_(node) {}
+      node_(node) {
+}
 
 void PrintfMapDispatcher::dispatch_node(
     codegen::PrettyPrinter& main_stream,

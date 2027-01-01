@@ -4,8 +4,8 @@
 #include <llvm/Transforms/Utils/ModuleUtils.h>
 
 #include <sdfg/analysis/analysis.h>
-#include <sdfg/analysis/users.h>
 #include <sdfg/structured_sdfg.h>
+#include <sdfg/users/users.h>
 #include <string>
 
 #include "docc/analysis/analysis.h"

@@ -12,7 +12,6 @@
 #include <docc/target/tenstorrent/math_node_implementation_override_pass.h>
 #include <docc/target/tenstorrent/tenstorrent_transform.h>
 #include <sdfg/analysis/analysis.h>
-#include <sdfg/analysis/users.h>
 #include <sdfg/builder/sdfg_builder.h>
 #include <sdfg/code_motion/code_motion.h>
 #include <sdfg/helpers/helpers.h>
@@ -26,6 +25,7 @@
 #include <sdfg/passes/structured_control_flow/unify_loop_exits.h>
 #include <sdfg/passes/structured_control_flow/while_to_for_conversion.h>
 #include <sdfg/passes/symbolic/symbol_promotion.h>
+#include <sdfg/users/users.h>
 
 #include "docc/analysis/sdfg_registry.h"
 #include "docc/cmd_args.h"

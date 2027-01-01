@@ -9,13 +9,13 @@
 
 #include <sdfg/analysis/analysis.h>
 #include <sdfg/analysis/loop_analysis.h>
-#include <sdfg/analysis/users.h>
 #include <sdfg/codegen/dispatchers/sequence_dispatcher.h>
 #include <sdfg/exceptions.h>
 #include <sdfg/helpers/helpers.h>
 #include <sdfg/structured_control_flow/control_flow_node.h>
 #include <sdfg/symbolic/symbolic.h>
 #include <sdfg/types/type.h>
+#include <sdfg/users/users.h>
 
 #include "sdfg/analysis/arguments_analysis.h"
 #include "sdfg/structured_control_flow/structured_loop.h"

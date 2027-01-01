@@ -4,7 +4,6 @@
 #include <iostream>
 #include <sdfg/analysis/analysis.h>
 #include <sdfg/analysis/loop_analysis.h>
-#include <sdfg/analysis/users.h>
 #include <sdfg/builder/structured_sdfg_builder.h>
 #include <sdfg/codegen/dispatchers/sequence_dispatcher.h>
 #include <sdfg/exceptions.h>
@@ -17,6 +16,7 @@
 #include <sdfg/symbolic/extreme_values.h>
 #include <sdfg/symbolic/symbolic.h>
 #include <sdfg/types/type.h>
+#include <sdfg/users/users.h>
 #include <sdfg/visitor/structured_sdfg_visitor.h>
 #include <string>
 #include <unordered_set>

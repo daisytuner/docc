@@ -6,7 +6,7 @@
 #include <pybind11/pybind11.h>
 #include <pybind11/stl.h>
 
-#include <sdfg/analysis/users.h>
+#include <sdfg/users/users.h>
 
 namespace py = pybind11;
 
