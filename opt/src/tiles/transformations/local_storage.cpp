@@ -9,7 +9,6 @@
 #include "sdfg/analysis/assumptions_analysis.h"
 #include "sdfg/analysis/loop_analysis.h"
 #include "sdfg/analysis/type_analysis.h"
-#include "sdfg/analysis/users.h"
 #include "sdfg/data_flow/library_node.h"
 #include "sdfg/data_flow/library_nodes/atomic_op_node.h"
 #include "sdfg/data_flow/library_nodes/barrier_local_node.h"
@@ -38,6 +37,7 @@
 #include "sdfg/types/scalar.h"
 #include "sdfg/types/type.h"
 #include "sdfg/types/utils.h"
+#include "sdfg/users/users.h"
 #include "sdfg/visitor/for_each.h"
 
 namespace sdfg {

@@ -2,12 +2,12 @@
 
 #include <nlohmann/json.hpp>
 
-#include "sdfg/analysis/users.h"
 #include "sdfg/data_flow/access_node.h"
 #include "sdfg/data_flow/data_flow_graph.h"
 #include "sdfg/structured_control_flow/block.h"
 #include "sdfg/types/scalar.h"
 #include "sdfg/types/type.h"
+#include "sdfg/users/users.h"
 
 namespace sdfg {
 namespace fp_math {

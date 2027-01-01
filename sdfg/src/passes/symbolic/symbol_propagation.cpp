@@ -1,7 +1,7 @@
 #include "sdfg/passes/symbolic/symbol_propagation.h"
 
-#include "sdfg/analysis/users.h"
 #include "sdfg/memory/reaching_definitions.h"
+#include "sdfg/users/users.h"
 
 namespace sdfg {
 namespace passes {

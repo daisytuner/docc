@@ -7,7 +7,6 @@
 #include <string>
 #include <vector>
 
-#include "sdfg/analysis/users.h"
 #include "sdfg/data_flow/access_node.h"
 #include "sdfg/data_flow/library_node.h"
 #include "sdfg/memory/layout.h"
@@ -17,6 +16,7 @@
 #include "sdfg/structured_control_flow/sequence.h"
 #include "sdfg/structured_control_flow/structured_loop.h"
 #include "sdfg/structured_control_flow/while.h"
+#include "sdfg/users/users.h"
 
 namespace sdfg {
 namespace memory {

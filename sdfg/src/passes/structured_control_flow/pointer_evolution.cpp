@@ -2,9 +2,9 @@
 
 #include "sdfg/analysis/assumptions_analysis.h"
 #include "sdfg/analysis/loop_analysis.h"
-#include "sdfg/analysis/users.h"
 #include "sdfg/symbolic/conjunctive_normal_form.h"
 #include "sdfg/symbolic/polynomials.h"
+#include "sdfg/users/users.h"
 
 namespace sdfg {
 namespace passes {

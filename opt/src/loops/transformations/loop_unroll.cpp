@@ -4,13 +4,13 @@
 #include <string>
 #include <unordered_map>
 
-#include "sdfg/analysis/users.h"
 #include "sdfg/data_flow/access_node.h"
 #include "sdfg/deepcopy/structured_sdfg_deep_copy.h"
 #include "sdfg/memory/reaching_definitions.h"
 #include "sdfg/serializer/json_serializer.h"
 #include "sdfg/structured_control_flow/if_else.h"
 #include "sdfg/structured_control_flow/while.h"
+#include "sdfg/users/users.h"
 #include "sdfg/visitor/for_each.h"
 
 namespace sdfg {

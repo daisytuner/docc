@@ -4,9 +4,9 @@
 #include <vector>
 
 #include "sdfg/analysis/loop_analysis.h"
-#include "sdfg/analysis/users.h"
 #include "sdfg/passes/pipeline.h"
 #include "sdfg/reordering/analysis/loop_carried_dependency_analysis.h"
+#include "sdfg/users/users.h"
 
 namespace sdfg {
 namespace parallelization {

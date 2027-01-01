@@ -6,7 +6,6 @@
 #include <unordered_map>
 #include <vector>
 
-#include "sdfg/analysis/users.h"
 #include "sdfg/serializer/json_serializer.h"
 #include "sdfg/structured_control_flow/block.h"
 #include "sdfg/structured_control_flow/if_else.h"
@@ -17,6 +16,7 @@
 #include "sdfg/targets/gpu/gpu_offload_schedule_type.h"
 #include "sdfg/targets/gpu/gpu_reduce_layout.h"
 #include "sdfg/tiles/library_nodes/tile_copy_node.h"
+#include "sdfg/users/users.h"
 
 namespace sdfg {
 namespace transformations {

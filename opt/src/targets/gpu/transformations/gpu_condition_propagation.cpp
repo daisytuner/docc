@@ -4,7 +4,6 @@
 #include <vector>
 #include "sdfg/analysis/assumptions_analysis.h"
 #include "sdfg/analysis/loop_analysis.h"
-#include "sdfg/analysis/users.h"
 #include "sdfg/data_flow/library_nodes/barrier_local_node.h"
 #include "sdfg/element.h"
 #include "sdfg/structured_control_flow/control_flow_node.h"
@@ -13,6 +12,7 @@
 #include "sdfg/symbolic/extreme_values.h"
 #include "sdfg/targets/gpu/gpu_map_utils.h"
 #include "sdfg/targets/gpu/gpu_schedule_type.h"
+#include "sdfg/users/users.h"
 #include "sdfg/visitor/structured_sdfg_visitor.h"
 
 namespace sdfg {

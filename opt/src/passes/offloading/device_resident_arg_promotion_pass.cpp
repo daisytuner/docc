@@ -9,7 +9,6 @@
 
 #include "sdfg/types/utils.h"
 
-#include "sdfg/analysis/users.h"
 #include "sdfg/builder/structured_sdfg_builder.h"
 #include "sdfg/data_flow/access_node.h"
 #include "sdfg/data_flow/data_flow_graph.h"
@@ -22,6 +21,7 @@
 #include "sdfg/targets/offloading/data_offloading_node.h"
 #include "sdfg/types/pointer.h"
 #include "sdfg/types/type.h"
+#include "sdfg/users/users.h"
 #include "sdfg/visitor/immutable_structured_sdfg_visitor.h"
 
 namespace sdfg {

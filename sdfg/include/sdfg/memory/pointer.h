@@ -4,8 +4,8 @@
 #include <string>
 #include <vector>
 
-#include "sdfg/analysis/users.h"
 #include "sdfg/structured_control_flow/control_flow_node.h"
+#include "sdfg/users/users.h"
 
 namespace sdfg {
 

@@ -1,4 +1,4 @@
-#include "sdfg/analysis/users.h"
+#include "sdfg/users/users.h"
 
 #include <gtest/gtest.h>
 

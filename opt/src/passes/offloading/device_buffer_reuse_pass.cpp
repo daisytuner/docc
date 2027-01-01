@@ -8,7 +8,6 @@
 #include <vector>
 
 #include "sdfg/analysis/type_analysis.h"
-#include "sdfg/analysis/users.h"
 #include "sdfg/data_flow/access_node.h"
 #include "sdfg/data_flow/code_node.h"
 #include "sdfg/data_flow/data_flow_graph.h"
@@ -21,6 +20,7 @@
 #include "sdfg/symbolic/symbolic.h"
 #include "sdfg/targets/offloading/data_offloading_node.h"
 #include "sdfg/types/scalar.h"
+#include "sdfg/users/users.h"
 
 namespace sdfg {
 namespace passes {

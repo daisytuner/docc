@@ -1,7 +1,7 @@
 #include "sdfg/passes/dataflow/trivial_array_elimination.h"
 
-#include "sdfg/analysis/users.h"
 #include "sdfg/types/utils.h"
+#include "sdfg/users/users.h"
 
 namespace sdfg {
 namespace passes {

@@ -17,7 +17,6 @@
 #include "sdfg/analysis/analysis.h"
 #include "sdfg/analysis/assumptions_analysis.h"
 #include "sdfg/analysis/loop_analysis.h"
-#include "sdfg/analysis/users.h"
 #include "sdfg/data_flow/access_node.h"
 #include "sdfg/data_flow/library_nodes/math/cmath/cmath_node.h"
 #include "sdfg/data_flow/memlet.h"
@@ -33,6 +32,7 @@
 #include "sdfg/symbolic/polyhedral.h"
 #include "sdfg/symbolic/symbolic.h"
 #include "sdfg/types/scalar.h"
+#include "sdfg/users/users.h"
 
 namespace sdfg {
 namespace reordering {

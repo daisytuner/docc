@@ -4,7 +4,6 @@
 #include <string>
 
 #include "sdfg/analysis/assumptions_analysis.h"
-#include "sdfg/analysis/users.h"
 #include "sdfg/code_motion/movable.h"
 #include "sdfg/data_flow/access_node.h"
 #include "sdfg/memory/accesses.h"
@@ -12,6 +11,7 @@
 #include "sdfg/serializer/json_serializer.h"
 #include "sdfg/structured_control_flow/sequence.h"
 #include "sdfg/tiles/library_nodes/tile_copy_node.h"
+#include "sdfg/users/users.h"
 
 namespace sdfg {
 namespace transformations {

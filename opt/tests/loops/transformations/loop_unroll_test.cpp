@@ -5,7 +5,6 @@
 #include <set>
 
 #include "sdfg/analysis/analysis.h"
-#include "sdfg/analysis/users.h"
 #include "sdfg/builder/structured_sdfg_builder.h"
 #include "sdfg/data_flow/access_node.h"
 #include "sdfg/data_flow/tasklet.h"
@@ -15,6 +14,7 @@
 #include "sdfg/symbolic/symbolic.h"
 #include "sdfg/types/pointer.h"
 #include "sdfg/types/scalar.h"
+#include "sdfg/users/users.h"
 #include "sdfg/visitor/for_each.h"
 
 using namespace sdfg;

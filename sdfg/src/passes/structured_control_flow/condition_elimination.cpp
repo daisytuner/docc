@@ -1,7 +1,7 @@
 #include "sdfg/passes/structured_control_flow/condition_elimination.h"
 
-#include "sdfg/analysis/users.h"
 #include "sdfg/deepcopy/structured_sdfg_deep_copy.h"
+#include "sdfg/users/users.h"
 
 namespace sdfg {
 namespace passes {

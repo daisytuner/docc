@@ -6,7 +6,6 @@
 #include "sdfg/analysis/arguments_analysis.h"
 #include "sdfg/analysis/assumptions_analysis.h"
 #include "sdfg/analysis/loop_analysis.h"
-#include "sdfg/analysis/users.h"
 #include "sdfg/structured_control_flow/if_else.h"
 #include "sdfg/structured_control_flow/reduce.h"
 #include "sdfg/structured_control_flow/sequence.h"
@@ -15,6 +14,7 @@
 #include "sdfg/targets/gpu/gpu_arch.h"
 #include "sdfg/targets/gpu/gpu_offload_schedule_type.h"
 #include "sdfg/targets/rocm/rocm.h"
+#include "sdfg/users/users.h"
 
 namespace sdfg {
 namespace gpu {

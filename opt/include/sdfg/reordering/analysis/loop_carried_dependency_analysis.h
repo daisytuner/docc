@@ -7,12 +7,12 @@
 
 #include "sdfg/analysis/analysis.h"
 #include "sdfg/analysis/assumptions_analysis.h"
-#include "sdfg/analysis/users.h"
 #include "sdfg/memory/reaching_definitions.h"
 #include "sdfg/structured_control_flow/reduce.h"
 #include "sdfg/structured_control_flow/structured_loop.h"
 #include "sdfg/structured_sdfg.h"
 #include "sdfg/symbolic/maps.h"
+#include "sdfg/users/users.h"
 
 namespace sdfg {
 namespace reordering {

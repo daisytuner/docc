@@ -3,11 +3,11 @@
 #include <string>
 
 #include "sdfg/analysis/analysis.h"
-#include "sdfg/analysis/users.h"
 #include "sdfg/builder/structured_sdfg_builder.h"
 #include "sdfg/element.h"
 #include "sdfg/passes/pass.h"
 #include "sdfg/structured_control_flow/block.h"
+#include "sdfg/users/users.h"
 #include "sdfg/visitor/structured_sdfg_visitor.h"
 
 namespace sdfg {

@@ -1,6 +1,6 @@
 #include "sdfg/memory/layout.h"
 
-#include "sdfg/analysis/users.h"
+#include "sdfg/users/users.h"
 
 #include <algorithm>
 #include <optional>

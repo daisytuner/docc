@@ -4,7 +4,6 @@
 #include <cassert>
 #include <limits>
 
-#include "sdfg/analysis/users.h"
 #include "sdfg/data_flow/access_node.h"
 #include "sdfg/data_flow/tasklet.h"
 #include "sdfg/memory/layout.h"
@@ -13,6 +12,7 @@
 #include "sdfg/types/pointer.h"
 #include "sdfg/types/scalar.h"
 #include "sdfg/types/utils.h"
+#include "sdfg/users/users.h"
 
 namespace sdfg::parallelization {
 

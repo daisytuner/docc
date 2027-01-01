@@ -5,8 +5,8 @@
 
 #include "sdfg/analysis/analysis.h"
 #include "sdfg/analysis/assumptions_analysis.h"
-#include "sdfg/analysis/users.h"
 #include "sdfg/structured_sdfg.h"
+#include "sdfg/users/users.h"
 
 namespace sdfg {
 namespace memory {

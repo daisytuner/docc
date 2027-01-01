@@ -20,7 +20,6 @@
 #include "sdfg/data_flow/library_nodes/metadata_node.h"
 #include "sdfg/data_flow/library_nodes/stdlib/stdlib.h"
 
-#include "sdfg/analysis/users.h"
 #include "sdfg/builder/structured_sdfg_builder.h"
 #include "sdfg/data_flow/library_node.h"
 #include "sdfg/data_flow/library_nodes/math/tensor/batchnorm_node.h"
@@ -40,6 +39,7 @@
 #include "sdfg/types/scalar.h"
 #include "sdfg/types/type.h"
 #include "sdfg/types/utils.h"
+#include "sdfg/users/users.h"
 #include "symengine/expression.h"
 #include "symengine/logic.h"
 #include "symengine/symengine_rcp.h"

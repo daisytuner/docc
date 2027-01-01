@@ -4,7 +4,6 @@
 #include <string>
 
 #include "sdfg/analysis/assumptions_analysis.h"
-#include "sdfg/analysis/users.h"
 #include "sdfg/code_motion/movable.h"
 #include "sdfg/data_flow/library_nodes/stdlib/free.h"
 #include "sdfg/data_flow/library_nodes/stdlib/malloc.h"
@@ -15,6 +14,7 @@
 #include "sdfg/structured_control_flow/sequence.h"
 #include "sdfg/symbolic/extreme_values.h"
 #include "sdfg/types/pointer.h"
+#include "sdfg/users/users.h"
 
 namespace sdfg::code_motion::transformations {
 

@@ -1,9 +1,9 @@
 #include "sdfg/reordering/transformations/loop_distribute.h"
 
-#include "sdfg/analysis/users.h"
 #include "sdfg/deepcopy/structured_sdfg_deep_copy.h"
 #include "sdfg/reordering/analysis/loop_carried_dependency_analysis.h"
 #include "sdfg/types/scalar.h"
+#include "sdfg/users/users.h"
 
 namespace sdfg {
 namespace reordering {

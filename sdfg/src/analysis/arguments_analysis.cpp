@@ -1,11 +1,11 @@
 #include "sdfg/analysis/arguments_analysis.h"
 #include "sdfg/analysis/type_analysis.h"
-#include "sdfg/analysis/users.h"
 #include "sdfg/codegen/utils.h"
 #include "sdfg/data_flow/library_nodes/stdlib/malloc.h"
 #include "sdfg/helpers/helpers.h"
 #include "sdfg/memory/layout.h"
 #include "sdfg/types/utils.h"
+#include "sdfg/users/users.h"
 
 namespace sdfg {
 namespace analysis {

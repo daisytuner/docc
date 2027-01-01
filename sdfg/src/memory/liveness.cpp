@@ -1,6 +1,5 @@
 #include "sdfg/memory/liveness.h"
 
-#include "sdfg/analysis/users.h"
 #include "sdfg/data_flow/access_node.h"
 #include "sdfg/data_flow/library_node.h"
 #include "sdfg/data_flow/library_nodes/math/tensor/tensor_layout.h"
@@ -9,6 +8,7 @@
 #include "sdfg/structured_control_flow/map.h"
 #include "sdfg/structured_control_flow/reduce.h"
 #include "sdfg/types/array.h"
+#include "sdfg/users/users.h"
 
 namespace sdfg {
 namespace memory {

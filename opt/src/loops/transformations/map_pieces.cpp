@@ -3,7 +3,6 @@
 #include "docc/symbolic/expressions/pieces.h"
 #include "docc/symbolic/loops/pieces.h"
 #include "sdfg/analysis/analysis.h"
-#include "sdfg/analysis/users.h"
 #include "sdfg/builder/structured_sdfg_builder.h"
 #include "sdfg/deepcopy/structured_sdfg_deep_copy.h"
 #include "sdfg/loops/transformations/loop_shift.h"
@@ -11,6 +10,7 @@
 #include "sdfg/structured_control_flow/sequence.h"
 #include "sdfg/structured_control_flow/structured_loop.h"
 #include "sdfg/symbolic/symbolic.h"
+#include "sdfg/users/users.h"
 
 namespace sdfg {
 namespace loops {

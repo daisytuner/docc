@@ -6,7 +6,6 @@
 
 #include <symengine/integer.h>
 
-#include "sdfg/analysis/users.h"
 #include "sdfg/data_flow/access_node.h"
 #include "sdfg/data_flow/library_node.h"
 #include "sdfg/exceptions.h"
@@ -14,6 +13,7 @@
 #include "sdfg/types/pointer.h"
 #include "sdfg/types/structure.h"
 #include "sdfg/types/utils.h"
+#include "sdfg/users/users.h"
 #include "sdfg/visitor/for_each.h"
 
 namespace sdfg {

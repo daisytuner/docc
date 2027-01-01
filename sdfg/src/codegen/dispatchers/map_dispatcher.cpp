@@ -1,11 +1,11 @@
 #include "sdfg/codegen/dispatchers/map_dispatcher.h"
 
 #include "sdfg/analysis/loop_analysis.h"
-#include "sdfg/analysis/users.h"
 #include "sdfg/codegen/dispatchers/node_dispatcher_registry.h"
 #include "sdfg/codegen/dispatchers/sequence_dispatcher.h"
 #include "sdfg/codegen/instrumentation/instrumentation_info.h"
 #include "sdfg/structured_control_flow/map.h"
+#include "sdfg/users/users.h"
 
 namespace sdfg {
 namespace codegen {

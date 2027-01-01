@@ -1,8 +1,8 @@
 #include "sdfg/passes/symbolic/symbol_evolution.h"
 
-#include "sdfg/analysis/users.h"
 #include "sdfg/symbolic/polynomials.h"
 #include "sdfg/symbolic/symbolic.h"
+#include "sdfg/users/users.h"
 
 namespace sdfg {
 namespace passes {

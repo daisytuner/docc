@@ -4,10 +4,10 @@
 #include <nlohmann/json_fwd.hpp>
 #include <string>
 #include <variant>
-#include "sdfg/analysis/users.h"
 #include "sdfg/passes/rpc/rpc_responses.h"
 #include "sdfg/structured_control_flow/control_flow_node.h"
 #include "sdfg/structured_sdfg.h"
+#include "sdfg/users/users.h"
 
 #include "sdfg/analysis/loop_analysis.h"
 #include "sdfg/passes/rpc/rpc_context.h"

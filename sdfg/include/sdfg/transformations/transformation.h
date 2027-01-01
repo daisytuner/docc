@@ -3,9 +3,9 @@
 #include <exception>
 
 #include "sdfg/analysis/analysis.h"
-#include "sdfg/analysis/users.h"
 #include "sdfg/builder/structured_sdfg_builder.h"
 #include "sdfg/serializer/json_serializer.h"
+#include "sdfg/users/users.h"
 
 namespace sdfg {
 
