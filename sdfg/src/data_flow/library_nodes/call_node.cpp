@@ -83,11 +83,7 @@ PointerAccessType blocking_mpi_access(std::string_view name, int index) {
 }
 
 bool contains_blocking_mpi(StructuredSDFG& function) {
-    // A direct call must declare its callee. Avoid walking ordinary functions
-    // on every pass invocation.
-    if (!std::ranges::any_of(function.externals(), is_blocking_mpi)) {
-        return false;
-    }
+    // A pointer-valued callee need not appear in externals().
     return contains_blocking_mpi(function.root());
 }
 
@@ -99,8 +95,8 @@ bool contains_blocking_mpi(structured_control_flow::ControlFlowNode& region) {
             if (found) {
                 return;
             }
-            for (auto* node : block.dataflow().library_nodes()) {
-                if (dynamic_cast<MPINode*>(node) || dynamic_cast<MPIInvokeNode*>(node)) {
+            for (auto& node : block.dataflow().nodes()) {
+                if (dynamic_cast<MPINode*>(&node) || dynamic_cast<MPIInvokeNode*>(&node)) {
                     found = true;
                     return;
                 }

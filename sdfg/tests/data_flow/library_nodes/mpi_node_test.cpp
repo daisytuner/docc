@@ -6,6 +6,7 @@
 #include "sdfg/passes/dataflow/dead_data_elimination.h"
 #include "sdfg/passes/structured_control_flow/block_fusion.h"
 #include "sdfg/types/function.h"
+#include "sdfg/types/pointer.h"
 #include "sdfg/visitor/for_each.h"
 
 using namespace sdfg;
@@ -55,6 +56,25 @@ TEST_F(MPINodeTest, RoundTripPreservesCallAndEffects) {
         }
     });
     EXPECT_EQ(count, 1u);
+}
+
+TEST(MPIBarrierDetectionTest, PointerCalleeNeedsNoExternalDeclaration) {
+    builder::StructuredSDFGBuilder builder("caller", FunctionType_CPU);
+    types::Scalar integer(types::PrimitiveType::Int32);
+    builder.add_container("MPI_Barrier", types::Pointer(), true, false);
+    builder.add_container("comm", integer, true, false);
+    builder.add_container("rc", integer);
+    auto& block = builder.add_block(builder.subject().root());
+    auto& comm = builder.add_access(block, "comm");
+    auto& rc = builder.add_access(block, "rc");
+    auto& node = builder.add_library_node<
+        data_flow::MPINode>(block, {}, "MPI_Barrier", std::vector<std::string>{"out"}, std::vector<std::string>{"in"});
+    builder.add_computational_memlet(block, comm, node, "in", {}, integer);
+    builder.add_computational_memlet(block, node, "out", rc, {}, integer);
+    builder.subject().validate();
+    ASSERT_TRUE(builder.subject().externals().empty());
+    EXPECT_TRUE(data_flow::contains_blocking_mpi(builder.subject()));
+    EXPECT_TRUE(data_flow::contains_blocking_mpi(*builder.subject().clone()));
 }
 
 TEST_F(MPINodeTest, UnusedDeclarationAllowsDeadDataElimination) {

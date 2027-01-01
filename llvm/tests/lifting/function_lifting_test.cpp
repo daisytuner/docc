@@ -5,6 +5,7 @@
 #include <sdfg/visitor/for_each.h>
 #include "docc/docc.h"
 
+#include "docc/lifting/functions/function_lifting.h"
 #include "docc/lifting/lifting.h"
 #include "lifting/test_utils.h"
 
@@ -538,4 +539,29 @@ TEST(FunctionLiftingTest, BlockingMPIRecognition) {
     for (auto name : {"MPI_Isend", "MPI_Irecv", "MPI_Wait", "MPI_Ibarrier", "MPI_Send_init", "my_MPI_Send"}) {
         EXPECT_FALSE(is_blocking_mpi(name));
     }
+}
+
+TEST(FunctionLiftingTest, AArch64ArrayReturnStaysInLLVM) {
+    llvm::LLVMContext context;
+    auto module = loadModuleFromIR(
+        R"(
+target triple = "aarch64-unknown-linux-gnu"
+declare [2 x i64] @insert(ptr, ptr)
+declare i32 @MPI_Barrier(ptr)
+define void @caller(ptr %map, ptr %entry, ptr %comm) {
+  call [2 x i64] @insert(ptr %map, ptr %entry)
+  call i32 @MPI_Barrier(ptr %comm)
+  ret void
+}
+)",
+        context
+    );
+    ASSERT_NE(module, nullptr);
+    llvm::TargetLibraryInfoImpl impl(llvm::Triple(module->getTargetTriple()));
+    llvm::TargetLibraryInfo tli(impl);
+    auto& block = module->getFunction("caller")->getEntryBlock();
+    auto inst = block.begin();
+    EXPECT_FALSE(lifting::FunctionLifting::is_supported(tli, llvm::cast<llvm::CallBase>(&*inst)));
+    ++inst;
+    EXPECT_TRUE(lifting::FunctionLifting::is_supported(tli, llvm::cast<llvm::CallBase>(&*inst)));
 }

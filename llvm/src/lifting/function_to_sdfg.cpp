@@ -353,6 +353,12 @@ std::pair<bool, llvm::Value*> FunctionToSDFG::can_be_applied(llvm::Region& regio
 std::pair<bool, llvm::Value*> FunctionToSDFG::can_be_applied() {
     auto& TLI = this->FAM_.getResult<llvm::TargetLibraryAnalysis>(this->function_);
 
+    // The generated C/C++ signature cannot return an LLVM array by value.
+    // Independent regions remain eligible for extraction.
+    if (this->function_.getReturnType()->isArrayTy()) {
+        return {false, &this->function_};
+    }
+
     // Criterion: No unsupported globals' initializers
     std::unordered_set<llvm::GlobalObject*> globals;
     Lifting::collect_globals(this->function_, globals);

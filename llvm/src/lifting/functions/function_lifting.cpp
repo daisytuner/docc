@@ -39,6 +39,17 @@ bool FunctionLifting::is_supported(llvm::TargetLibraryInfo& TLI, const llvm::Cal
         return false;
     }
 
+    // AArch64 can lower small aggregate results to LLVM arrays. Even
+    // discarded results need a declaration, and C/C++ cannot return arrays.
+    if (instruction->getType()->isArrayTy()) {
+        LiftingReport::add_failed_lift(
+            docc::utils::get_debug_info(*instruction),
+            "Unsupported array return type",
+            docc::utils::toIRString(*instruction)
+        );
+        return false;
+    }
+
     // Intrinsic functions
     if (auto intrinsic_inst = llvm::dyn_cast<const llvm::IntrinsicInst>(instruction)) {
         auto iid = intrinsic_inst->getIntrinsicID();
