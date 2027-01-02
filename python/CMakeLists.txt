@@ -67,6 +67,11 @@ if(TARGET docc::target::tenstorrent)
     target_link_libraries(sdfg-py PRIVATE docc::target::tenstorrent)
 endif()
 
+if(TARGET docc::target::axelera)
+    target_sources(sdfg-py PRIVATE bindings/targets/py_axelera.cpp)
+    target_link_libraries(sdfg-py PRIVATE docc::target::axelera)
+endif()
+
 # Install artifacts for the Python wheel
 install(TARGETS sdfg-py DESTINATION docc/sdfg COMPONENT docc_python)
 
