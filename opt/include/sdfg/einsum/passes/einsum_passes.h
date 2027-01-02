@@ -12,16 +12,8 @@
 namespace sdfg {
 namespace einsum {
 
-class EinsumDetectionPass : public passes::Pass {
-public:
-    virtual std::string name() override {
-        return "EinsumDetectionPass";
-    }
-
-    virtual bool run_pass(builder::StructuredSDFGBuilder& builder, analysis::AnalysisManager& analysis_manager) override;
-};
-
-/// Detect clusters without rewriting the graph, then materialize them for the existing node converters.
+/// Replaces the contractions einsum detection finds, in loops or EinsumNodes, with tensor nodes (Einsum2Tensor); the
+/// others stay as they are.
 class EinsumClusterDetectionPass : public passes::Pass {
 public:
     std::string name() override {
@@ -31,45 +23,12 @@ public:
     bool run_pass(builder::StructuredSDFGBuilder& builder, analysis::AnalysisManager& analysis_manager) override;
 };
 
-class EinsumConversion : public visitor::NonStoppingStructuredSDFGVisitor {
-private:
-    PassReportConsumer* report_;
-
-public:
-    EinsumConversion(
-        builder::StructuredSDFGBuilder& builder,
-        analysis::AnalysisManager& analysis_manager,
-        PassReportConsumer* report = nullptr
-    );
-
-    static std::string name() {
-        return "EinsumConversion";
-    }
-
-    virtual bool accept(structured_control_flow::Block& block) override;
-};
-
-typedef passes::VisitorPass<EinsumConversion> EinsumConversionPass;
-
-class EinsumLower : public visitor::StructuredSDFGVisitor {
-public:
-    EinsumLower(builder::StructuredSDFGBuilder& builder, analysis::AnalysisManager& analysis_manager);
-
-    static std::string name() {
-        return "EinsumLower";
-    }
-
-    virtual bool accept(structured_control_flow::Block& block) override;
-};
-
-typedef passes::VisitorPass<EinsumLower> EinsumLowerPass;
-
 /**
  * @brief Lifts the contractions of an SDFG into library nodes, as every frontend does before choosing their precision.
  *
- * Promotes tasklets into symbolic assignments, simplifies the dataflow (library nodes aside), lifts read-only clusters
- * into EinsumNodes (EinsumClusterDetectionPass) and converts those it can into BLAS nodes (EinsumConversionPass). Other
- * EinsumNodes remain.
+ * Promotes tasklets into symbolic assignments, simplifies the dataflow (library nodes aside) and replaces the
+ * contractions it finds with tensor nodes (EinsumClusterDetectionPass), which targets lower further, as MatMuls into
+ * GEMM or DOT calls. Other loops and EinsumNodes remain.
  *
  * @return whether the SDFG changed
  */

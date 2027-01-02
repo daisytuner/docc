@@ -14,12 +14,9 @@ set(SOURCE_FILES
     src/einsum/einsum_detection.cpp
     src/einsum/einsum_replacer.cpp
     src/einsum/replacers/einsum2matmul.cpp
+    src/einsum/replacers/einsum_result.cpp
+    src/einsum/replacers/einsum2tensor.cpp
     src/einsum/passes/einsum_passes.cpp
-    src/einsum/transformations/einsum_extend.cpp
-    src/einsum/transformations/einsum_lift.cpp
-    src/einsum/transformations/einsum_promotion.cpp
-    src/einsum/transformations/einsum2dot.cpp
-    src/einsum/transformations/einsum2gemm.cpp
     src/fp_math/contractions/contraction_kernels.cpp
     src/fp_math/contractions/kernel_builder.cpp
     src/fp_math/contractions/row_major_operand.cpp

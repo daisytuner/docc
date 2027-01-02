@@ -205,13 +205,14 @@ void generate_kernel_batched_gemm(
         second_dim = node.m();
         first_mat = b_name;
         second_mat = a_name;
-        ldc = node.n();
+        // The column-major view of a row-major matrix is its transpose, with the same leading dimension.
+        ldc = node.ldc();
         stride_first = node.stride_b();
         stride_second = node.stride_a();
         trans_first = node.trans_b();
         trans_second = node.trans_a();
-        ld_first = (trans_first == sdfg::math::blas::BLAS_Transpose::No) ? node.n() : node.k();
-        ld_second = (trans_second == sdfg::math::blas::BLAS_Transpose::No) ? node.k() : node.m();
+        ld_first = node.ldb();
+        ld_second = node.lda();
     }
 
     std::string trans_first_str = (trans_first == sdfg::math::blas::BLAS_Transpose::No) ? "CUBLAS_OP_N" : "CUBLAS_OP_T";

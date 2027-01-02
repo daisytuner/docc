@@ -13,31 +13,30 @@
 namespace sdfg::einsum {
 
 /**
- * @brief Proof-of-concept replacer that turns a matmul-shaped EinsumCluster into a MatMulNode.
+ * @brief Replaces a contraction of two operands, `Y[b, m, n] += A[b, m, k] * B[b, k, n]`, with a MatMulNode.
  *
- * Mirrors the applicability check of the Einsum2Gemm transformation, but operates on the
- * non-destructive EinsumCluster and materializes a math::tensor::MatMulNode in a fresh
- * sequence + block after the original computation.
+ * Each dim of the cluster takes the role its operands give it: a batch dim indexes A, B and Y, an M dim A and Y, an N
+ * dim B and Y, and a K dim A and B. Each role holds at most one dim. A missing M or N becomes a dim of extent 1, so
+ * matrix-vector products, vector-matrix products and dot products are MatMuls as well; targets decide how far they
+ * lower them, as CPUs a dot product into loops again. Without a batch dim the operands are matrices, otherwise they
+ * carry a leading batch dim.
  *
- * POC limitations: only the canonical, non-transposed form C[i,j] += A[i,k] * B[k,j] with
- * exactly two multiplicand inputs of one element type and zero initialization is supported. Operands widened before
- * they multiply, as an Int8 x Int8 contraction summed in Int32, become the MatMul's ContractionTypes.
+ * Operands are read through their linear accesses (EinsumCluster::linear_access), so any strides and offsets the
+ * loops address them with carry over into the layouts. If Y's N dim is not contiguous but its M dim is, A and B swap,
+ * so Y stays row-major where possible. Both operands share an element type; operands widened before they multiply,
+ * as an Int8 x Int8 contraction summed in Int32, become the MatMul's ContractionTypes.
+ *
+ * Inputs the dims do not index are scalar factors, as alpha or the -1 of a subtraction: the MatMul then writes a dense
+ * buffer, which a map over Y scales into it.
+ *
+ * The MatMul accumulates into Y like the loops do, unless a fill zeroing exactly Y directly precedes them
+ * (find_output_zero_fill): then the fill is removed and the MatMul overwrites Y.
  */
 class Einsum2MatMul : public EinsumReplacer {
 public:
     std::string name() const override {
         return "Einsum2MatMul";
     }
-
-    math::tensor::TensorLayout build_tensor_layout(
-        const EinsumIndexing& indexing,
-        bool swapped,
-        const symbolic::Expression& outer_dim,
-        const symbolic::Expression& inner_dim,
-        const symbolic::Expression& outer_offset,
-        const symbolic::Expression& inner_offset,
-        const symbolic::Expression& external_offset
-    ) const;
 
     ReplaceOutcome replace(EinsumReplacementContext& context, const EinsumCluster& cluster) const override;
 
@@ -50,33 +49,38 @@ public:
 
     /// Results of the applicability analysis that are reused by the replacement step.
     struct MatMulAnalysis {
+        /// The dim of each role: batch, M, N and K; null if the role has none.
+        symbolic::Symbol indvar_batch = SymEngine::null;
         symbolic::Symbol indvar_outer_1 = SymEngine::null;
         symbolic::Symbol indvar_outer_2 = SymEngine::null;
         symbolic::Symbol indvar_inner = SymEngine::null;
+        /// The extent of each role, 1 if it has no dim.
+        symbolic::Expression batch = SymEngine::null;
         symbolic::Expression m = SymEngine::null;
         symbolic::Expression n = SymEngine::null;
         symbolic::Expression k = SymEngine::null;
-        symbolic::Expression m_init = SymEngine::null;
-        symbolic::Expression n_init = SymEngine::null;
-        symbolic::Expression k_init = SymEngine::null;
+        /// The cluster inputs that are A and B.
         int a_idx = -1;
         int b_idx = -1;
+        /// The cluster inputs that scale the sum, which index no dim: as alpha, or the -1 of a subtraction.
+        std::vector<int> factors;
+        /// [M, K], [K, N] and [M, N], each led by the batch dim if there is one.
         std::optional<math::tensor::TensorLayout> layout_a;
         std::optional<math::tensor::TensorLayout> layout_b;
         std::optional<math::tensor::TensorLayout> layout_y;
-        /// whether the indices in our contributors array are swapped to how we canonically name them
-        /// this is not "transposed" as that will simply depend on the strides associated with the respective indices.
-        /// This is just so we use the stride matching the indvars
         types::PrimitiveType input_type = types::PrimitiveType::Void;
         types::PrimitiveType output_type = types::PrimitiveType::Void;
         /// The type the products are summed in if the operands are widened first (EinsumCluster::compute_type), the
         /// output's; Void if they are multiplied as they are read.
         types::PrimitiveType accumulator_type = types::PrimitiveType::Void;
+
+        /// The type the MatMul writes and the factors scale in.
+        types::PrimitiveType element_type() const {
+            return accumulator_type == types::PrimitiveType::Void ? input_type : output_type;
+        }
     };
 
-    /**
-     * @brief Runs the applicability analysis for the canonical MatMul form.
-     */
+    /// Assigns the cluster's dims their roles and derives the MatMul's layouts and types; false if it is no MatMul.
     bool analyze(const EinsumCluster& cluster, MatMulAnalysis& result) const;
 };
 

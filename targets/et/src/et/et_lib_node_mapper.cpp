@@ -14,8 +14,11 @@ bool EtLibNodeMapper::try_map(
         auto* gemm_node = dynamic_cast<math::blas::GEMMNode*>(&node);
 
         auto data_type = gemm_node->scalar_primitive();
+        // The device kernel overwrites C: it computes C = alpha A B.
+        auto* beta = node.get_parent().in_edge_for_connector(node, "__beta");
         if (data_type == types::PrimitiveType::Float && gemm_node->trans_a() == math::blas::No &&
-            gemm_node->trans_b() == math::blas::No && gemm_node->layout() == math::blas::RowMajor) {
+            gemm_node->trans_b() == math::blas::No && gemm_node->layout() == math::blas::RowMajor && beta &&
+            beta->is_src_constant(0.0)) {
             gemm_node->implementation_type() = ImplementationType_ETSOC_WithTransfers;
             return true;
         }

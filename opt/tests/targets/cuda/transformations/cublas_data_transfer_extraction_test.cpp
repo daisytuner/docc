@@ -10,6 +10,7 @@
 #include "sdfg/targets/cuda/cuda.h"
 #include "sdfg/targets/cuda/cuda_data_offloading_node.h"
 #include "sdfg/targets/cuda/transformations/cublas_data_transfer_extraction.h"
+#include "sdfg/types/pointer.h"
 
 using namespace sdfg;
 
@@ -253,6 +254,51 @@ TEST(CUBLASDataTransferExtractionTest, GemmApply) {
     // copy_A_to_device, copy_B_to_device, copy_C_to_device, blas_block,
     // copy_C_from_device, dealloc_A, dealloc_B
     EXPECT_EQ(sdfg.root().size(), 7);
+}
+
+TEST(CUBLASDataTransferExtractionTest, GemmCopiesAllRowsOfStridedOperands) {
+    // A is the left half of a 10 x 60 matrix: its rows are 60 apart, so its copy spans 9 * 60 + 30 elements.
+    builder::StructuredSDFGBuilder builder("sdfg_gemm", FunctionType_CPU);
+    auto& sdfg = builder.subject();
+
+    types::Scalar desc(types::PrimitiveType::Float);
+    types::Pointer pointer(desc);
+    for (auto name : {"arr_a", "arr_b", "arr_c"}) {
+        builder.add_container(name, pointer, true);
+    }
+    auto& block = builder.add_block(sdfg.root());
+    auto& gemm_node = static_cast<math::blas::GEMMNode&>(builder.add_library_node<math::blas::GEMMNode>(
+        block,
+        DebugInfo(),
+        cuda::ImplementationType_CUDAWithTransfers,
+        math::blas::BLAS_Precision::s,
+        math::blas::BLAS_Layout::RowMajor,
+        math::blas::BLAS_Transpose::No,
+        math::blas::BLAS_Transpose::No,
+        symbolic::integer(10),
+        symbolic::integer(20),
+        symbolic::integer(30),
+        symbolic::integer(60),
+        symbolic::integer(20),
+        symbolic::integer(20)
+    ));
+    builder.add_computational_memlet(block, builder.add_access(block, "arr_a"), gemm_node, "__A", {}, pointer);
+    builder.add_computational_memlet(block, builder.add_access(block, "arr_b"), gemm_node, "__B", {}, pointer);
+    builder.add_computational_memlet(block, builder.add_access(block, "arr_c"), gemm_node, "__C", {}, pointer);
+    builder.add_computational_memlet(block, builder.add_constant(block, "1.0", desc), gemm_node, "__alpha", {}, desc);
+    builder.add_computational_memlet(block, builder.add_constant(block, "0.0", desc), gemm_node, "__beta", {}, desc);
+
+    analysis::AnalysisManager analysis_manager(sdfg);
+    cuda::CUBLASDataTransferExtraction expansion(gemm_node);
+    ASSERT_TRUE(expansion.can_be_applied(builder, analysis_manager));
+    expansion.apply(builder, analysis_manager);
+
+    auto& copy_a = static_cast<structured_control_flow::Block&>(sdfg.root().at(0));
+    auto nodes = copy_a.dataflow().library_nodes();
+    ASSERT_EQ(nodes.size(), 1);
+    auto* copy = dynamic_cast<cuda::CUDADataOffloadingNode*>(*nodes.begin());
+    ASSERT_NE(copy, nullptr);
+    EXPECT_TRUE(symbolic::eq(copy->size(), symbolic::integer((9 * 60 + 30) * 4))) << copy->size()->__str__();
 }
 
 TEST(CUBLASDataTransferExtractionTest, GemmWrongImplType) {

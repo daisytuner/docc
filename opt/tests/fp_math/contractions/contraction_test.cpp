@@ -1631,3 +1631,31 @@ TEST(LowerPrecisionTest, RejectsUncoveredContractionsInWhileLoops) {
     builder.add_computational_memlet(block, dot, "__out", builder.add_access(block, "out"), {}, f64);
     EXPECT_THROW(lower_for(builder, PrecisionTestTargets::INT8), std::runtime_error);
 }
+
+TEST(OzakiContractionTest, AccumulatingMatMulAddsToY) {
+    builder::StructuredSDFGBuilder builder("ozaki_accumulate", FunctionType_CPU);
+    auto& matmul =
+        add_matmul(builder, PrimitiveType::Double, symbolic::integer(M), symbolic::integer(N), symbolic::integer(K));
+    matmul.set_accumulate(symbolic::__true__());
+    applying<fp_math::OzakiContraction>(fp_math::OzakiVariant::Slicing, 0)(matmul, builder);
+    auto function = reinterpret_cast<void (*)(double*, double*, double*)>(test::compile_and_load(builder));
+
+    std::vector<double> a, b, y(M * N);
+    fill(a, b);
+    for (size_t i = 0; i < y.size(); ++i) {
+        y[i] = 0.25 * static_cast<double>(i);
+    }
+    auto start = y;
+    function(a.data(), b.data(), y.data());
+    // Relative to the magnitudes summed, as the start of Y is one of them.
+    for (int64_t i = 0; i < M; ++i) {
+        for (int64_t j = 0; j < N; ++j) {
+            long double exact = start[i * N + j], magnitude = std::abs(start[i * N + j]);
+            for (int64_t k = 0; k < K; ++k) {
+                exact += static_cast<long double>(a[i * K + k]) * b[k * N + j];
+                magnitude += std::abs(static_cast<long double>(a[i * K + k]) * b[k * N + j]);
+            }
+            EXPECT_LE(std::abs(y[i * N + j] - exact), 5e-16 * magnitude) << i << ", " << j;
+        }
+    }
+}

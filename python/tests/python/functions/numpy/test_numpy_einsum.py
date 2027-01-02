@@ -51,15 +51,17 @@ def test_cluster_detection_preserves_scaled_gemm_accumulation(precision):
     sdfg = accumulate.to_sdfg(1.5, a, b, out)
     sdfg.einsum()
     sdfg.validate()
-    assert "GEMM" in list(_library_codes(json.loads(sdfg.to_json())))
+    # The product goes into a buffer, which alpha scales into out after.
+    codes = [
+        c for c in _library_codes(json.loads(sdfg.to_json())) if isinstance(c, str)
+    ]
+    assert codes == ["Malloc", "ml::MatMul", "Free"]
     sdfg.einsum()
     sdfg.validate()
-    assert list(_library_codes(json.loads(sdfg.to_json()))) == ["GEMM"]
-    if precision != "native":
-        # Emulations need constant coefficients; a precision that cannot apply fails rather than staying native.
-        with pytest.raises(RuntimeError, match="alpha and beta must be constants"):
-            accumulate(1.5, a, b, out)
-        return
+    assert [
+        c for c in _library_codes(json.loads(sdfg.to_json())) if isinstance(c, str)
+    ] == codes
+    # alpha scales outside the contraction, so emulations apply to the MatMul as to any other.
     accumulate(1.5, a, b, out)
     np.testing.assert_allclose(out, 2.5 + 1.5 * (a @ b))
 
@@ -306,3 +308,23 @@ def test_einsum_batched_matvec_reserved_indices_transpose_back():
     es_ej(hg.copy(), hxx.copy(), out)
     expected = np.einsum("eji,ei->ej", hg, hxx)
     assert np.allclose(out, expected)
+
+
+def test_einsum_option_builds_its_own_binary():
+    # Lifting changes the program, so toggling it must not reuse the other binary.
+    def matvec(A, x, y):
+        for i in range(A.shape[0]):
+            for k in range(A.shape[1]):
+                y[i] += A[i, k] * x[k]
+
+    A = np.arange(12.0).reshape(3, 4)
+    x = np.arange(4.0)
+    folders = set()
+    for einsum in (False, True):
+        kernel = native(matvec, einsum=einsum)
+        y = np.ones(3)
+        kernel(A, x, y)
+        np.testing.assert_allclose(y, 1 + A @ x)
+        assert kernel.last_sdfg is not None
+        folders.add(kernel.last_sdfg.metadata("output_dir"))
+    assert len(folders) == 2

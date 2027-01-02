@@ -21,6 +21,7 @@ namespace sdfg::auto_util {
 class OffloadingTypeCollector : public sdfg::visitor::StructuredSDFGVisitor {
 private:
     ScheduleType schedule_type_;
+    bool uses_ttnn_ = false;
 
 public:
     OffloadingTypeCollector(
@@ -34,6 +35,9 @@ public:
     bool accept(sdfg::structured_control_flow::Map& map) override;
 
     const ScheduleType& schedule_type() const;
+
+    /// Whether a library node calls TT-NN, which the Tenstorrent runtime links only on demand.
+    bool uses_ttnn() const;
 
 private:
     void found_schedule_type(const ScheduleType& sched_type);

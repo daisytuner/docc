@@ -9,7 +9,6 @@
 #include "sdfg/einsum/einsum_replacer.h"
 #include "sdfg/einsum/passes/einsum_passes.h"
 #include "sdfg/einsum/replacers/einsum2matmul.h"
-#include "sdfg/einsum/transformations/einsum_lift.h"
 #include "sdfg/passes/expansion/library_node_expansion_pass.h"
 #include "sdfg/serializer/json_serializer.h"
 #include "sdfg/targets/gpu/gpu_mma_expander.h"
@@ -97,18 +96,18 @@ bool GpuMmaEinsumReplacer::matches_possible_mma_pattern(EinsumMmaAnalysis& analy
 }
 
 bool GpuMmaEinsumReplacer::analyze(const einsum::EinsumCluster& cluster, EinsumMmaAnalysis& result) const {
-    if (Einsum2MatMul::analyze(cluster, result)) {
-        return matches_possible_mma_pattern(result);
-    } else {
+    // MMA tiles whole matrices: every role but the batch has a dim.
+    if (!Einsum2MatMul::analyze(cluster, result) || !result.indvar_batch.is_null() || result.indvar_outer_1.is_null() ||
+        result.indvar_outer_2.is_null()) {
         return false;
     }
+    return matches_possible_mma_pattern(result);
 }
 
 einsum::ReplaceOutcome GpuMmaEinsumReplacer::
     replace(einsum::EinsumReplacementContext& context, const einsum::EinsumCluster& cluster) const {
     using Dir = passes::LibNodeExpander::InputUse;
 
-    // --- Applicability (mirrors Einsum2Gemm, restricted to the canonical MatMul form) ---
 
     EinsumMmaAnalysis analysis;
     if (!this->analyze(cluster, analysis)) {
@@ -169,7 +168,7 @@ bool GpuMmaEinsumTransform::run_internal(
         }
     }
 
-    einsum::EinsumDetection detector;
+    einsum::EinsumDetection detector(analysis_manager);
     detector.run(outermost_mma_loop_);
 
     std::vector<einsum::EinsumNode*> mapped_einsums;

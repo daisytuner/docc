@@ -27,11 +27,6 @@ set(TEST_FILES
     einsum/einsum_detection_test.cpp
     einsum/einsum_node_test.cpp
     einsum/einsum_replacement_test.cpp
-    einsum/passes/einsum_passes_test.cpp
-    einsum/transformations/einsum2gemm_test.cpp
-    einsum/transformations/einsum_extend_test.cpp
-    einsum/transformations/einsum_lift_test.cpp
-    einsum/transformations/einsum_promotion_test.cpp
     fp_math/contractions/contraction_test.cpp
     fp_math/passes/approximate_math_test.cpp
     fp_math/passes/fma_fusion_test.cpp
@@ -96,6 +91,7 @@ set(TEST_FILES
     passes/scalar_promotion_pass_test.cpp
     scheduling/target_scheduling_test.cpp
     targets/cuda/blas/cublas_test.cpp
+    targets/cuda/math/batched_matmul_expander_test.cpp
     targets/cuda/cuda_graph_capture_test.cpp
     targets/cuda/cuda_kernel_test.cpp
     targets/cuda/cuda_language_extension_test.cpp

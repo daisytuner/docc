@@ -29,9 +29,10 @@ def verify(
     stdout, stderr = process.communicate()
     assert process.returncode == 0
 
+    # Libraries may warn on stderr before the dump, as OpenBLAS called from many threads.
     data = stderr.splitlines()
-    header = data.pop(0)
-    assert header == "==BEGIN DUMP_ARRAYS=="
+    assert "==BEGIN DUMP_ARRAYS==" in data
+    data = data[data.index("==BEGIN DUMP_ARRAYS==") + 1 :]
 
     dtype_ = dtype
     reference_arrays = {}
@@ -69,9 +70,10 @@ def verify(
     stdout, stderr = process.communicate()
     assert process.returncode == 0
 
+    # Libraries may warn on stderr before the dump, as OpenBLAS called from many threads.
     data = stderr.splitlines()
-    header = data.pop(0)
-    assert header == "==BEGIN DUMP_ARRAYS=="
+    assert "==BEGIN DUMP_ARRAYS==" in data
+    data = data[data.index("==BEGIN DUMP_ARRAYS==") + 1 :]
 
     test_arrays = {}
     current_array = None
@@ -222,9 +224,9 @@ def test_gemm(datatype, compiler="clang-21", size="MEDIUM_DATASET"):
         verification={
             "sdfgs": 8,
             "FOR": 0,
-            "MAP": 8,
-            "SEQUENTIAL": 11,
-            "GEMM": 1,
+            "MAP": 10,
+            "SEQUENTIAL": 13,
+            "ml::MatMul": 1,
             "TTOffloading": 6,
         },
     )

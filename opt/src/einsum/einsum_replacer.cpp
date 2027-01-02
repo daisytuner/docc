@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <stdexcept>
+#include <unordered_set>
 
 #include "sdfg/data_flow/access_node.h"
 #include "sdfg/structured_control_flow/control_flow_node.h"
@@ -205,17 +206,36 @@ void EinsumReplacementContextImpl::cleanup() {
         return;
     }
 
-    // Otherwise remove the reduction core nodes from the block, dropping the block if it empties.
+    // Otherwise remove the reduction core nodes from the block, and the accesses only they used, dropping the block if
+    // it empties.
     auto& block = *cluster_.block;
     auto& dfg = block.dataflow();
+    std::unordered_set<data_flow::DataFlowNode*>
+        consumed(cluster_.consumed_nodes.begin(), cluster_.consumed_nodes.end());
+    std::unordered_set<data_flow::AccessNode*> accesses;
     for (auto* node : cluster_.consumed_nodes) {
         while (dfg.in_edges(*node).begin() != dfg.in_edges(*node).end()) {
-            builder_.remove_memlet(block, *dfg.in_edges(*node).begin());
+            auto& edge = *dfg.in_edges(*node).begin();
+            if (auto* access = dynamic_cast<data_flow::AccessNode*>(&edge.src());
+                access && !consumed.contains(access)) {
+                accesses.insert(access);
+            }
+            builder_.remove_memlet(block, edge);
         }
         while (dfg.out_edges(*node).begin() != dfg.out_edges(*node).end()) {
-            builder_.remove_memlet(block, *dfg.out_edges(*node).begin());
+            auto& edge = *dfg.out_edges(*node).begin();
+            if (auto* access = dynamic_cast<data_flow::AccessNode*>(&edge.dst());
+                access && !consumed.contains(access)) {
+                accesses.insert(access);
+            }
+            builder_.remove_memlet(block, edge);
         }
         builder_.remove_node(block, *node);
+    }
+    for (auto* access : accesses) {
+        if (dfg.in_degree(*access) == 0 && dfg.out_degree(*access) == 0) {
+            builder_.remove_node(block, *access);
+        }
     }
     if (dfg.nodes().empty()) {
         builder_.remove_child(*parent_, static_cast<size_t>(parent_->index(block)));

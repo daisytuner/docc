@@ -13,6 +13,7 @@
 #include "sdfg/data_flow/library_nodes/math/blas/dot_node.h"
 #include "sdfg/data_flow/library_nodes/math/blas/gemm_node.h"
 #include "sdfg/data_flow/library_nodes/math/math.h"
+#include "sdfg/data_flow/pointer_metadata.h"
 #include "sdfg/element.h"
 #include "sdfg/exceptions.h"
 #include "sdfg/structured_control_flow/block.h"
@@ -27,6 +28,25 @@
 
 namespace sdfg {
 namespace rocm {
+
+namespace {
+
+/// The elements a copy of @p node's pointer input @p input_idx must hold, from its metadata: operands may be rows of
+/// larger matrices, and batches lie strides apart.
+symbolic::Expression accessed_extent(const math::blas::BLASNode& node, int input_idx, bool written) {
+    auto meta = node.pointer_access_type(input_idx);
+    auto pattern = written ? meta->access_write_pattern() : meta->access_read_pattern();
+    if (auto* layout = pattern->layout()) {
+        // Expanded, as the sizes of the other transfers, which transfer optimization matches symbolically.
+        return symbolic::expand(layout->memory_span());
+    }
+    if (auto* convex = dynamic_cast<const data_flow::ConvexAccessPattern*>(pattern.get())) {
+        return convex->size();
+    }
+    throw InvalidSDFGException("No extent for the accesses of " + node.toStr());
+}
+
+} // namespace
 
 std::string ROCBLASDataTransferExtraction::create_device_container(
     builder::StructuredSDFGBuilder& builder, const types::Pointer& type, const symbolic::Expression& size
@@ -284,9 +304,9 @@ void ROCBLASDataTransferExtraction::
         in_access.at("__y").data(dy);
     } else if (auto* gemm_node = dynamic_cast<math::blas::GEMMNode*>(&this->blas_node_)) {
         auto elem_size = types::get_contiguous_element_size(type, true);
-        auto a_size = symbolic::mul(symbolic::mul(gemm_node->m(), gemm_node->k()), elem_size);
-        auto b_size = symbolic::mul(symbolic::mul(gemm_node->k(), gemm_node->n()), elem_size);
-        auto c_size = symbolic::mul(symbolic::mul(gemm_node->m(), gemm_node->n()), elem_size);
+        auto a_size = symbolic::mul(accessed_extent(*gemm_node, math::blas::GEMMNode::A_INPUT_IDX, false), elem_size);
+        auto b_size = symbolic::mul(accessed_extent(*gemm_node, math::blas::GEMMNode::B_INPUT_IDX, false), elem_size);
+        auto c_size = symbolic::mul(accessed_extent(*gemm_node, math::blas::GEMMNode::C_INPUT_IDX, true), elem_size);
 
         auto dA = this->create_device_container(builder, type, a_size);
         auto dB = this->create_device_container(builder, type, b_size);
@@ -310,12 +330,9 @@ void ROCBLASDataTransferExtraction::
         in_access.at("__C").data(dC);
     } else if (auto* batched_gemm_node = dynamic_cast<math::blas::BatchedGEMMNode*>(&this->blas_node_)) {
         auto elem_size = types::get_contiguous_element_size(type, true);
-        auto a_size =
-            symbolic::mul(symbolic::mul(batched_gemm_node->batch_count(), batched_gemm_node->stride_a()), elem_size);
-        auto b_size =
-            symbolic::mul(symbolic::mul(batched_gemm_node->batch_count(), batched_gemm_node->stride_b()), elem_size);
-        auto c_size =
-            symbolic::mul(symbolic::mul(batched_gemm_node->batch_count(), batched_gemm_node->stride_c()), elem_size);
+        auto a_size = symbolic::mul(accessed_extent(*batched_gemm_node, 0, false), elem_size);
+        auto b_size = symbolic::mul(accessed_extent(*batched_gemm_node, 1, false), elem_size);
+        auto c_size = symbolic::mul(accessed_extent(*batched_gemm_node, 2, true), elem_size);
 
         auto dA = this->create_device_container(builder, type, a_size);
         auto dB = this->create_device_container(builder, type, b_size);

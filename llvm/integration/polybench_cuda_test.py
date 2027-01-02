@@ -12,7 +12,7 @@ from functools import partial
 from test_runner import TestRunner, SDFGVerification
 
 
-def verify(reference_file: Path, test_file: Path, dtype, max_ulps):
+def verify(reference_file: Path, test_file: Path, dtype, max_ulps, atol=0.0):
     cmd = [reference_file]
     process = subprocess.Popen(
         cmd,
@@ -23,9 +23,10 @@ def verify(reference_file: Path, test_file: Path, dtype, max_ulps):
     stdout, stderr = process.communicate()
     assert process.returncode == 0
 
+    # Libraries may warn on stderr before the dump, as OpenBLAS called from many threads.
     data = stderr.splitlines()
-    header = data.pop(0)
-    assert header == "==BEGIN DUMP_ARRAYS=="
+    assert "==BEGIN DUMP_ARRAYS==" in data
+    data = data[data.index("==BEGIN DUMP_ARRAYS==") + 1 :]
 
     dtype_ = dtype
     reference_arrays = {}
@@ -63,9 +64,10 @@ def verify(reference_file: Path, test_file: Path, dtype, max_ulps):
     stdout, stderr = process.communicate()
     assert process.returncode == 0
 
+    # Libraries may warn on stderr before the dump, as OpenBLAS called from many threads.
     data = stderr.splitlines()
-    header = data.pop(0)
-    assert header == "==BEGIN DUMP_ARRAYS=="
+    assert "==BEGIN DUMP_ARRAYS==" in data
+    data = data[data.index("==BEGIN DUMP_ARRAYS==") + 1 :]
 
     test_arrays = {}
     current_array = None
@@ -90,7 +92,7 @@ def verify(reference_file: Path, test_file: Path, dtype, max_ulps):
             test_arrays[current_array].append(row)
 
     for array in reference_arrays:
-        tol = max_ulps * np.abs(np.spacing(reference_arrays[array]))
+        tol = max_ulps * np.abs(np.spacing(reference_arrays[array])) + atol
         assert np.all(np.abs(test_arrays[array] - reference_arrays[array]) <= tol)
 
 
@@ -280,12 +282,13 @@ def test_gemver(datatype, compiler="clang-21", size="MEDIUM_DATASET"):
     verifier = SDFGVerification(
         verification={
             "sdfgs": 8,
-            "REDUCE": 5,
-            "CUDAOffloading": 31,
-            "MAP": 10,
-            "CUDA_Offload": 9,
+            "REDUCE": 3,
+            "CUDAOffloading": 45,
+            "MAP": 12,
+            "CUDA_Offload": 11,
             "FOR": 0,
-            "SEQUENTIAL": 6,
+            "SEQUENTIAL": 4,
+            "GEMM": 2,
         },
     )
     test_case = benchmark_path / "gemver.c"
@@ -517,11 +520,12 @@ def test_syrk(datatype, compiler="clang-21", size="MEDIUM_DATASET"):
         verification={
             "sdfgs": 8,
             "REDUCE": 3,
-            "CUDAOffloading": 8,
-            "MAP": 9,
-            "CUDA_Offload": 7,
-            "SEQUENTIAL": 6,
-            "FOR": 1,
+            "CUDAOffloading": 12,
+            "MAP": 10,
+            "CUDA_Offload": 5,
+            "SEQUENTIAL": 8,
+            "FOR": 0,
+            "GEMM": 1,
         },
     )
     test_case = benchmark_path / "syrk.c"
@@ -753,12 +757,12 @@ def test_atax(datatype, compiler="clang-21", size="MEDIUM_DATASET"):
     verifier = SDFGVerification(
         verification={
             "sdfgs": 8,
-            "REDUCE": 4,
-            "CUDAOffloading": 8,
-            "MAP": 8,
-            "CUDA_Offload": 7,
-            "SEQUENTIAL": 6,
-            "FOR": 1,
+            "REDUCE": 3,
+            "CUDAOffloading": 17,
+            "MAP": 11,
+            "CUDA_Offload": 11,
+            "SEQUENTIAL": 5,
+            "FOR": 2,
         },
     )
     test_case = benchmark_path / "atax.c"
@@ -933,12 +937,13 @@ def test_mvt(datatype, compiler="clang-21", size="MEDIUM_DATASET"):
     verifier = SDFGVerification(
         verification={
             "sdfgs": 8,
-            "REDUCE": 5,
-            "CUDAOffloading": 15,
-            "MAP": 6,
-            "CUDA_Offload": 5,
-            "SEQUENTIAL": 6,
+            "REDUCE": 3,
+            "CUDAOffloading": 24,
+            "MAP": 4,
+            "CUDA_Offload": 3,
+            "SEQUENTIAL": 4,
             "FOR": 0,
+            "GEMM": 2,
         },
     )
     test_case = benchmark_path / "mvt.c"
@@ -993,11 +998,12 @@ def test_cholesky(datatype, compiler="clang-21", size="MEDIUM_DATASET"):
         verification={
             "sdfgs": 8,
             "REDUCE": 5,
-            "SEQUENTIAL": 10,
-            "CUDAOffloading": 8,
-            "MAP": 9,
-            "CUDA_Offload": 7,
-            "FOR": 3,
+            "SEQUENTIAL": 9,
+            "CUDAOffloading": 14,
+            "MAP": 7,
+            "CUDA_Offload": 5,
+            "FOR": 2,
+            "GEMM": 1,
         },
     )
     test_case = benchmark_path / "cholesky.c"
@@ -1167,11 +1173,12 @@ def test_lu(datatype, compiler="clang-21", size="MEDIUM_DATASET"):
         verification={
             "sdfgs": 8,
             "REDUCE": 5,
-            "SEQUENTIAL": 11,
-            "CUDAOffloading": 8,
-            "MAP": 10,
-            "CUDA_Offload": 7,
-            "FOR": 3,
+            "SEQUENTIAL": 10,
+            "CUDAOffloading": 14,
+            "MAP": 8,
+            "CUDA_Offload": 5,
+            "FOR": 2,
+            "GEMM": 1,
         },
     )
     test_case = benchmark_path / "lu.c"
@@ -1225,13 +1232,14 @@ def test_ludcmp(datatype, compiler="clang-21", size="MEDIUM_DATASET"):
     verifier = SDFGVerification(
         verification={
             "sdfgs": 8,
-            "REDUCE": 7,
+            "REDUCE": 6,
             "Call": 13,
-            "SEQUENTIAL": 15,
-            "CUDAOffloading": 14,
-            "MAP": 12,
-            "CUDA_Offload": 9,
+            "SEQUENTIAL": 20,
+            "CUDAOffloading": 20,
+            "MAP": 16,
+            "CUDA_Offload": 7,
             "FOR": 5,
+            "GEMM": 1,
         },
     )
     test_case = benchmark_path / "ludcmp.c"
@@ -1258,6 +1266,8 @@ def test_ludcmp(datatype, compiler="clang-21", size="MEDIUM_DATASET"):
             verify,
             dtype=np.float64 if datatype == "-DDATA_TYPE_IS_DOUBLE" else np.float32,
             max_ulps=1e6,
+            # Results near zero cancel: reordering the sums costs ulps there.
+            atol=1e-13 if datatype == "-DDATA_TYPE_IS_DOUBLE" else 0.0,
         ),
         sdfg_verification=verifier,
         docc_flags=["-mllvm", "-docc-einsum"],

@@ -50,11 +50,11 @@ def test_HPCCG():
     verifier = SDFGVerification(
         verification={
             "FOR": 14,
-            "MAP": 7,
+            "MAP": 9,
             "WHILE": 6,
-            "SEQUENTIAL": 16,
-            "TTOffloading": 22,
-            "DOT": 1,
+            "SEQUENTIAL": 18,
+            "TTOffloading": 24,
+            "ml::MatMul": 1,
         },
     )
     runner = TestRunner(

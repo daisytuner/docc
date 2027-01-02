@@ -22,9 +22,10 @@ def verify(reference_file: Path, test_file: Path, dtype, max_ulps=None):
     stdout, stderr = process.communicate()
     assert process.returncode == 0
 
+    # Libraries may warn on stderr before the dump, as OpenBLAS called from many threads.
     data = stderr.splitlines()
-    header = data.pop(0)
-    assert header == "==BEGIN DUMP_ARRAYS=="
+    assert "==BEGIN DUMP_ARRAYS==" in data
+    data = data[data.index("==BEGIN DUMP_ARRAYS==") + 1 :]
 
     dtype_ = dtype
     reference_arrays = {}
@@ -59,9 +60,10 @@ def verify(reference_file: Path, test_file: Path, dtype, max_ulps=None):
     stdout, stderr = process.communicate()
     assert process.returncode == 0
 
+    # Libraries may warn on stderr before the dump, as OpenBLAS called from many threads.
     data = stderr.splitlines()
-    header = data.pop(0)
-    assert header == "==BEGIN DUMP_ARRAYS=="
+    assert "==BEGIN DUMP_ARRAYS==" in data
+    data = data[data.index("==BEGIN DUMP_ARRAYS==") + 1 :]
 
     test_arrays = {}
     current_array = None
@@ -216,10 +218,10 @@ def test_gemm(datatype, compiler="clang-21", size="MEDIUM_DATASET"):
         verification={
             "sdfgs": 8,
             "REDUCE": 3,
-            "SEQUENTIAL": 14,
+            "SEQUENTIAL": 13,
             "MAP": 10,
-            "FOR": 1,
-            "GEMM": 0,
+            "FOR": 0,
+            "GEMM": 1,
         },
     )
     test_case = benchmark_path / "gemm.c"
@@ -272,7 +274,14 @@ def test_gemver(datatype, compiler="clang-21", size="MEDIUM_DATASET"):
     )
 
     verifier = SDFGVerification(
-        verification={"sdfgs": 8, "REDUCE": 5, "MAP": 7, "SEQUENTIAL": 12, "FOR": 0},
+        verification={
+            "sdfgs": 8,
+            "REDUCE": 3,
+            "MAP": 9,
+            "SEQUENTIAL": 12,
+            "FOR": 0,
+            "GEMM": 2,
+        },
     )
     test_case = benchmark_path / "gemver.c"
     runner = TestRunner(
@@ -473,7 +482,14 @@ def test_syrk(datatype, compiler="clang-21", size="MEDIUM_DATASET"):
     )
 
     verifier = SDFGVerification(
-        verification={"sdfgs": 8, "REDUCE": 3, "MAP": 8, "SEQUENTIAL": 12, "FOR": 1},
+        verification={
+            "sdfgs": 8,
+            "REDUCE": 3,
+            "MAP": 8,
+            "SEQUENTIAL": 11,
+            "FOR": 0,
+            "GEMM": 1,
+        },
     )
     test_case = benchmark_path / "syrk.c"
     runner = TestRunner(
@@ -691,7 +707,7 @@ def test_atax(datatype, compiler="clang-21", size="MEDIUM_DATASET"):
     )
 
     verifier = SDFGVerification(
-        verification={"sdfgs": 8, "REDUCE": 4, "MAP": 5, "SEQUENTIAL": 12, "FOR": 3},
+        verification={"sdfgs": 8, "REDUCE": 3, "MAP": 7, "SEQUENTIAL": 12, "FOR": 2},
     )
     test_case = benchmark_path / "atax.c"
     runner = TestRunner(
@@ -841,7 +857,14 @@ def test_mvt(datatype, compiler="clang-21", size="MEDIUM_DATASET"):
     )
 
     verifier = SDFGVerification(
-        verification={"sdfgs": 8, "REDUCE": 5, "MAP": 4, "SEQUENTIAL": 9, "FOR": 0},
+        verification={
+            "sdfgs": 8,
+            "REDUCE": 3,
+            "MAP": 2,
+            "SEQUENTIAL": 5,
+            "FOR": 0,
+            "GEMM": 2,
+        },
     )
     test_case = benchmark_path / "mvt.c"
     runner = TestRunner(
@@ -891,7 +914,14 @@ def test_cholesky(datatype, compiler="clang-21", size="MEDIUM_DATASET"):
     )
 
     verifier = SDFGVerification(
-        verification={"sdfgs": 8, "REDUCE": 5, "SEQUENTIAL": 19, "MAP": 11, "FOR": 3},
+        verification={
+            "sdfgs": 8,
+            "REDUCE": 5,
+            "SEQUENTIAL": 14,
+            "MAP": 7,
+            "FOR": 2,
+            "GEMM": 1,
+        },
     )
     test_case = benchmark_path / "cholesky.c"
     runner = TestRunner(
@@ -916,6 +946,8 @@ def test_cholesky(datatype, compiler="clang-21", size="MEDIUM_DATASET"):
         partial(
             verify,
             dtype=np.float64 if datatype == "-DDATA_TYPE_IS_DOUBLE" else np.float32,
+            # BLAS sums init_array's A A^T in its own order, which the factorization amplifies.
+            max_ulps=1e5,
         ),
         sdfg_verification=verifier,
         docc_flags=["-mllvm", "-docc-einsum"],
@@ -1041,7 +1073,14 @@ def test_lu(datatype, compiler="clang-21", size="MEDIUM_DATASET"):
     )
 
     verifier = SDFGVerification(
-        verification={"sdfgs": 8, "REDUCE": 5, "SEQUENTIAL": 20, "MAP": 12, "FOR": 3},
+        verification={
+            "sdfgs": 8,
+            "REDUCE": 5,
+            "SEQUENTIAL": 15,
+            "MAP": 8,
+            "FOR": 2,
+            "GEMM": 1,
+        },
     )
     test_case = benchmark_path / "lu.c"
     runner = TestRunner(
@@ -1066,6 +1105,8 @@ def test_lu(datatype, compiler="clang-21", size="MEDIUM_DATASET"):
         partial(
             verify,
             dtype=np.float64 if datatype == "-DDATA_TYPE_IS_DOUBLE" else np.float32,
+            # BLAS sums init_array's A A^T in its own order, which the factorization amplifies.
+            max_ulps=1e5,
         ),
         sdfg_verification=verifier,
         docc_flags=["-mllvm", "-docc-einsum"],
@@ -1091,7 +1132,14 @@ def test_ludcmp(datatype, compiler="clang-21", size="MEDIUM_DATASET"):
     )
 
     verifier = SDFGVerification(
-        verification={"sdfgs": 8, "REDUCE": 7, "SEQUENTIAL": 25, "MAP": 13, "FOR": 5},
+        verification={
+            "sdfgs": 8,
+            "REDUCE": 6,
+            "SEQUENTIAL": 26,
+            "MAP": 15,
+            "FOR": 5,
+            "GEMM": 1,
+        },
     )
     test_case = benchmark_path / "ludcmp.c"
     runner = TestRunner(

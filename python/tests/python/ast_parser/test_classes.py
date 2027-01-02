@@ -1,5 +1,6 @@
 from docc.python import native
 import numpy as np
+import numpy.typing as npt
 
 
 class Point2D:
@@ -18,7 +19,7 @@ class Point3D:
 class Vec:
     """A struct with a single 1D array member plus a scalar length."""
 
-    def __init__(self, a):
+    def __init__(self, a: npt.NDArray[np.float64]):
         self.a = a
         self.n = a.shape[0]
 

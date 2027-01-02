@@ -2,6 +2,7 @@
 
 #include "sdfg/analysis/analysis.h"
 #include "sdfg/builder/structured_sdfg_builder.h"
+#include "sdfg/data_flow/library_nodes/math/blas/dot_node.h"
 #include "sdfg/data_flow/library_nodes/math/blas/gemm_node.h"
 #include "sdfg/data_flow/library_nodes/math/tensor/matmul_node.h"
 #include "sdfg/data_flow/library_nodes/stdlib/free.h"
@@ -979,4 +980,171 @@ TEST(MatMulTest, MatMul_Accumulate_WiderAccumulatorStartsFromY) {
         }
     }
     EXPECT_EQ(read, std::set<std::string>{"y"});
+}
+
+namespace {
+
+/// A double MatMul of a, b into y with the given layouts, expanded for BLAS, lowering dot products if @p lower_dots;
+/// the library nodes left, which @p expands tells whether the expander replaced.
+std::vector<data_flow::LibraryNode*> expand_for_blas(
+    builder::StructuredSDFGBuilder& builder,
+    const math::tensor::TensorLayout& a,
+    const math::tensor::TensorLayout& b,
+    const math::tensor::TensorLayout& y,
+    bool accumulate = false,
+    bool lower_dots = false,
+    bool expands = true
+) {
+    auto& sdfg = builder.subject();
+    types::Pointer pointer{types::Scalar(types::PrimitiveType::Double)};
+    for (auto name : {"a", "b", "y"}) {
+        builder.add_container(name, pointer, true);
+    }
+    auto& block = builder.add_block(sdfg.root());
+    auto& matmul = static_cast<
+        math::tensor::MatMulNode&>(builder.add_library_node<
+                                   math::tensor::MatMulNode>(block, DebugInfo(), a, b, types::PrimitiveType::Double, &y));
+    if (accumulate) {
+        matmul.set_accumulate(symbolic::__true__());
+    }
+    builder.add_computational_memlet(block, builder.add_access(block, "a"), matmul, "A", {}, pointer);
+    builder.add_computational_memlet(block, builder.add_access(block, "b"), matmul, "B", {}, pointer);
+    builder.add_computational_memlet(block, builder.add_access(block, "y"), matmul, "Y", {}, pointer);
+
+    analysis::AnalysisManager analysis_manager(sdfg);
+    math::tensor::MatMulBlasExpander expander(false, false, lower_dots);
+    EXPECT_EQ(passes::expansion::expand_single_node(builder, analysis_manager, block, matmul, expander).expanded, expands);
+    EXPECT_NO_THROW(sdfg.validate());
+
+    std::vector<data_flow::LibraryNode*> nodes;
+    std::function<void(structured_control_flow::ControlFlowNode&)> collect =
+        [&](structured_control_flow::ControlFlowNode& node) {
+            if (auto* found = dynamic_cast<structured_control_flow::Block*>(&node)) {
+                for (auto* library_node : found->dataflow().library_nodes()) {
+                    nodes.push_back(library_node);
+                }
+            } else if (auto* sequence = dynamic_cast<structured_control_flow::Sequence*>(&node)) {
+                for (size_t i = 0; i < sequence->size(); i++) {
+                    collect(sequence->at(i));
+                }
+            }
+        };
+    collect(sdfg.root());
+    return nodes;
+}
+
+/// The subset of the reference memlet viewing @p container.
+data_flow::Subset view_of(builder::StructuredSDFGBuilder& builder, const std::string& container) {
+    auto& sequence = dyn_cast<structured_control_flow::Sequence&>(builder.subject().root().at(0));
+    auto& refs = dyn_cast<structured_control_flow::Block&>(sequence.at(0));
+    for (auto& memlet : refs.dataflow().edges()) {
+        if (static_cast<const data_flow::AccessNode&>(memlet.src()).data() == container) {
+            return memlet.subset();
+        }
+    }
+    return {};
+}
+
+} // namespace
+
+TEST(MatMulTest, MatMulBlas_AccumulateIsBetaOne) {
+    builder::StructuredSDFGBuilder builder("sdfg_matmul_blas_accumulate", FunctionType_CPU);
+    auto c4 = symbolic::integer(4), c6 = symbolic::integer(6), c8 = symbolic::integer(8);
+    auto nodes = expand_for_blas(
+        builder,
+        math::tensor::TensorLayout({c4, c8}),
+        math::tensor::TensorLayout({c8, c6}),
+        math::tensor::TensorLayout({c4, c6}),
+        true
+    );
+    ASSERT_EQ(nodes.size(), 1);
+    auto* gemm = dynamic_cast<math::blas::GEMMNode*>(nodes[0]);
+    ASSERT_TRUE(gemm);
+    auto& dataflow = gemm->get_parent();
+    auto* beta = dataflow.in_edge_for_connector(*gemm, "__beta");
+    ASSERT_TRUE(beta);
+    EXPECT_TRUE(beta->is_src_constant(1.0));
+}
+
+TEST(MatMulTest, MatMulBlas_StridedOperandsKeepTheirOffsetsAndLeadingDims) {
+    // a is a 4 x 8 block of rows 12 apart, b a transposed 8 x 6 block, y a 4 x 6 block of rows 7 apart.
+    builder::StructuredSDFGBuilder builder("sdfg_matmul_blas_strided", FunctionType_CPU);
+    auto c4 = symbolic::integer(4), c6 = symbolic::integer(6), c8 = symbolic::integer(8), one = symbolic::one();
+    auto nodes = expand_for_blas(
+        builder,
+        math::tensor::TensorLayout({c4, c8}, {symbolic::integer(12), one}, symbolic::integer(2)),
+        math::tensor::TensorLayout({c8, c6}, {one, symbolic::integer(10)}),
+        math::tensor::TensorLayout({c4, c6}, {symbolic::integer(7), one}, symbolic::integer(5))
+    );
+    ASSERT_EQ(nodes.size(), 1);
+    auto* gemm = dynamic_cast<math::blas::GEMMNode*>(nodes[0]);
+    ASSERT_TRUE(gemm);
+    EXPECT_EQ(gemm->trans_a(), math::blas::BLAS_Transpose::No);
+    EXPECT_EQ(gemm->trans_b(), math::blas::BLAS_Transpose::Trans);
+    EXPECT_TRUE(symbolic::eq(gemm->lda(), symbolic::integer(12)));
+    EXPECT_TRUE(symbolic::eq(gemm->ldb(), symbolic::integer(10)));
+    EXPECT_TRUE(symbolic::eq(gemm->ldc(), symbolic::integer(7)));
+    auto a_view = view_of(builder, "a"), y_view = view_of(builder, "y");
+    ASSERT_EQ(a_view.size(), 1);
+    ASSERT_EQ(y_view.size(), 1);
+    EXPECT_TRUE(symbolic::eq(a_view[0], symbolic::integer(2)));
+    EXPECT_TRUE(symbolic::eq(y_view[0], symbolic::integer(5)));
+}
+
+TEST(MatMulTest, MatMulBlas_MatrixTimesStridedVectorIsAGemmWithOneColumn) {
+    builder::StructuredSDFGBuilder builder("sdfg_matmul_blas_gemv", FunctionType_CPU);
+    auto c4 = symbolic::integer(4), c8 = symbolic::integer(8), one = symbolic::one();
+    auto nodes = expand_for_blas(
+        builder,
+        math::tensor::TensorLayout({c4, c8}),
+        math::tensor::TensorLayout({c8, one}, {symbolic::integer(5), one}),
+        math::tensor::TensorLayout({c4, one}, {one, one})
+    );
+    ASSERT_EQ(nodes.size(), 1);
+    auto* gemm = dynamic_cast<math::blas::GEMMNode*>(nodes[0]);
+    ASSERT_TRUE(gemm);
+    EXPECT_TRUE(symbolic::eq(gemm->n(), one));
+    EXPECT_EQ(gemm->trans_b(), math::blas::BLAS_Transpose::No);
+    EXPECT_TRUE(symbolic::eq(gemm->ldb(), symbolic::integer(5)));
+    EXPECT_TRUE(symbolic::eq(gemm->ldc(), one));
+}
+
+TEST(MatMulTest, MatMulBlas_RowTimesColumnIsADotAddedToY) {
+    builder::StructuredSDFGBuilder builder("sdfg_matmul_blas_dot", FunctionType_CPU);
+    auto c8 = symbolic::integer(8), one = symbolic::one();
+    auto nodes = expand_for_blas(
+        builder,
+        math::tensor::TensorLayout({one, c8}, {symbolic::integer(16), symbolic::integer(2)}),
+        math::tensor::TensorLayout({c8, one}, {symbolic::integer(3), one}),
+        math::tensor::TensorLayout({one, one}, {one, one}, symbolic::integer(4)),
+        true,
+        true
+    );
+    ASSERT_EQ(nodes.size(), 1);
+    auto* dot = dynamic_cast<math::blas::DotNode*>(nodes[0]);
+    ASSERT_TRUE(dot);
+    EXPECT_TRUE(symbolic::eq(dot->n(), c8));
+    EXPECT_TRUE(symbolic::eq(dot->incx(), symbolic::integer(2)));
+    EXPECT_TRUE(symbolic::eq(dot->incy(), symbolic::integer(3)));
+    EXPECT_TRUE(has_tasklet(builder.subject().root(), data_flow::TaskletCode::fp_add));
+    auto y_view = view_of(builder, "y");
+    ASSERT_EQ(y_view.size(), 1);
+    EXPECT_TRUE(symbolic::eq(y_view[0], symbolic::integer(4)));
+}
+
+TEST(MatMulTest, MatMulBlas_DotProductsStayMatMulsUnlessLowered) {
+    // A call per dot product rarely beats the loop: only targets that ask for it get DOT nodes.
+    builder::StructuredSDFGBuilder builder("sdfg_matmul_blas_no_dot", FunctionType_CPU);
+    auto c8 = symbolic::integer(8), one = symbolic::one();
+    auto nodes = expand_for_blas(
+        builder,
+        math::tensor::TensorLayout({one, c8}, {c8, one}),
+        math::tensor::TensorLayout({c8, one}, {one, one}),
+        math::tensor::TensorLayout({one, one}, {one, one}),
+        false,
+        false,
+        false
+    );
+    ASSERT_EQ(nodes.size(), 1);
+    EXPECT_TRUE(dynamic_cast<math::tensor::MatMulNode*>(nodes[0]));
 }

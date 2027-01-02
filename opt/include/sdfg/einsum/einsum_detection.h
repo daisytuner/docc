@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <list>
 #include <memory>
+#include <optional>
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
@@ -13,6 +14,7 @@
 #include <sdfg/data_flow/memlet.h>
 #include <sdfg/data_flow/tasklet.h>
 #include <sdfg/einsum/einsum_node.h>
+#include <sdfg/memory/layout.h>
 #include <sdfg/structured_control_flow/block.h>
 #include <sdfg/structured_control_flow/structured_loop.h>
 #include <sdfg/symbolic/conjunctive_normal_form.h>
@@ -52,19 +54,20 @@ struct EinsumIndexing {
     std::vector<EinsumIndexContribution> contributions;
     /// Number of innermost original index positions fully covered by the dimensions.
     size_t covered = 0;
+};
 
-    /**
-     * Compute all strides for `shape`, given this indexing's contributions reordered so that
-     * ordered_contributions[d] corresponds to shape dimension d (outer -> inner).
-     *
-     * Walks the subset positions from innermost outward (like TensorLayout::linear_strides):
-     * dimensions sharing a subset position are linearized, so their relative stride comes from the
-     * contribution factor; crossing into an outer subset position advances by that position's extent.
-     */
-    std::vector<symbolic::Expression> get_strides(
-        const std::vector<EinsumIndexContribution>& ordered_contributions,
-        const std::vector<symbolic::Expression>& shape
-    ) const;
+/**
+ * @brief An operand's access as a linear function of the cluster's dimensions.
+ *
+ * The element accessed is `offset + sum_d strides[d] * (dims[d].indvar - dims[d].init)`, in elements of the operand's
+ * base type: `offset` is the element of the first iteration, and `strides[d]` is zero for dimensions the operand does
+ * not use.
+ */
+struct LinearAccess {
+    symbolic::Expression offset;
+    std::vector<symbolic::Expression> strides;
+
+    bool uses(size_t dim) const;
 };
 
 /**
@@ -97,16 +100,38 @@ class EinsumEdge {
 public:
     virtual ~EinsumEdge() = default;
 
+    /// The subset the edge accesses its container at, in its base type.
     virtual const data_flow::Subset& subset() const = 0;
     virtual const types::IType& base_type() const = 0;
     virtual data_flow::Memlet* original_edge() const = 0;
+
+    /// The indices detection reasons with: the subset, or its delinearization into layout() if there is one.
+    virtual const data_flow::Subset& indices() const {
+        return subset();
+    }
+    /// The layout indices() address the container through, if they are delinearized.
+    virtual const math::tensor::TensorLayout* layout() const {
+        return nullptr;
+    }
 };
 
 class EinsumEdgeOriginal : public EinsumEdge {
     data_flow::Memlet* edge;
+    /// The access LayoutAnalysis delinearized the memlet into, if any.
+    std::optional<std::pair<data_flow::Subset, math::tensor::TensorLayout>> delinearized_;
 
 public:
     EinsumEdgeOriginal(data_flow::Memlet* edge) : edge(edge) {
+    }
+
+    void delinearize(const data_flow::Subset& indices, const math::tensor::TensorLayout& layout) {
+        delinearized_.emplace(indices, layout);
+    }
+    const data_flow::Subset& indices() const override {
+        return delinearized_ ? delinearized_->first : edge->subset();
+    }
+    const math::tensor::TensorLayout* layout() const override {
+        return delinearized_ ? &delinearized_->second : nullptr;
     }
 
     const data_flow::Subset& subset() const override {
@@ -189,9 +214,14 @@ public:
 
     const EinsumIndexing& get_output_indexing() const;
 
-    symbolic::Expression get_linearized_outer_offset(int input_idx) const;
+    /// The linear access of input @p input_idx, or of the output for -1; nullopt if its element is no linear function
+    /// of the dims or its base type has no element layout.
+    std::optional<LinearAccess> linear_access(int input_idx) const;
 
     const data_flow::Subset& out_indices() const;
+
+    /// The indices detection reasons with of the output: out_indices(), or their delinearization (EinsumEdge::indices).
+    const data_flow::Subset& output_indices() const;
 };
 
 /**
@@ -201,6 +231,9 @@ public:
  * and tries to represent each Block of dataflow with a single EinsumCluster. If
  * a loop scope only contains a single EinsumCluster and no other operation, the
  * loop is folded into that cluster on the way out of the scope.
+ *
+ * Accesses are read as LayoutAnalysis delinearizes them (EinsumEdge::indices), so loops striding through flat
+ * memory by a symbol fold in like any other.
  *
  * The SDFG is never modified.
  */
@@ -236,7 +269,6 @@ protected:
     /// Try to fold a multiplication feeding an input into the cluster. Returns true if applied.
     static bool try_extend(BlockState& state, EinsumCluster& cluster);
 
-    static symbolic::Expression cnf_to_upper_bound(const symbolic::CNF& cnf, const symbolic::Symbol indvar);
     static bool subset_contains_symbol(const data_flow::Subset& subset, const symbolic::Symbol& symbol);
 
     /// Verify the loop can be folded and return the new dimension's per-operand contributions.
@@ -249,8 +281,19 @@ protected:
     bool block_fully_consumed(BlockState& state, structured_control_flow::Block& block);
     void register_cluster_in_scope(EinsumCluster* cluster);
 
+    analysis::AnalysisManager& analysis_manager_;
+    /// Delinearizes accesses, so that loops striding by symbols fold in, as over `a[i * N + j]`; set by run().
+    memory::LayoutAnalysis* layouts_ = nullptr;
+
+    /// Delinearizes the edges of the clusters of @p state.
+    void delinearize(BlockState& state);
+
 public:
-    EinsumDetection() = default;
+    /// Detection reading accesses as @p analysis_manager's LayoutAnalysis delinearizes them.
+    explicit EinsumDetection(analysis::AnalysisManager& analysis_manager);
+
+    /// Exclusive upper bound of @p indvar in a loop condition, or null if the condition has none.
+    static symbolic::Expression cnf_to_upper_bound(const symbolic::CNF& cnf, const symbolic::Symbol indvar);
 
     /// Loop for operations (reductions) that can form the core of einsum clusters.
     void find_einsum_core_ops(BlockState& state, structured_control_flow::Block& block);
@@ -286,5 +329,17 @@ public:
     bool visit(structured_control_flow::Return& node) override;
     bool handleStructuredLoop(structured_control_flow::StructuredLoop& loop) override;
 };
+
+/**
+ * @brief The loop nest that zeroes exactly the elements @p cluster accumulates into, right before it.
+ *
+ * The cluster's loops compute `Y += ...`; with such a fill in front, they compute `Y = ...`. A match is the sibling
+ * directly before the cluster's outermost consumed loop: a perfect nest of unit-stride loops around a single
+ * `constant 0 -> assign -> Y` block, whose loops iterate the cluster's output dimensions and whose store hits the
+ * cluster's output element. The output must not be one of the cluster's inputs.
+ *
+ * @return the outermost loop of the fill, or nullptr if there is none
+ */
+structured_control_flow::StructuredLoop* find_output_zero_fill(const EinsumCluster& cluster);
 
 } // namespace sdfg::einsum

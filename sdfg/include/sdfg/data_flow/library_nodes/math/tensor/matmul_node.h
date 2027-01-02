@@ -299,11 +299,12 @@ class MatMulBlasExpander : public passes::CodeLibNodeExpander<MatMulNode> {
 private:
     bool supports_half_; //< Not all BLAS implementations support half precision (hgemm)
     bool supports_bf16_; //< Not all BLAS implementations support bfloat16 precision (gemm_ex)
+    bool lower_dots_; //< Whether dot products become DOT calls; a call per dot product rarely beats the loop
 
 public:
-    MatMulBlasExpander(bool supports_half = false, bool supports_bf16 = false)
+    MatMulBlasExpander(bool supports_half = false, bool supports_bf16 = false, bool lower_dots = false)
         : passes::CodeLibNodeExpander<MatMulNode>(LibraryNodeType_MatMul), supports_half_(supports_half),
-          supports_bf16_(supports_bf16) {
+          supports_bf16_(supports_bf16), lower_dots_(lower_dots) {
     }
 
 

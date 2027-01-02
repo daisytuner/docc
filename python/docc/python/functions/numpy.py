@@ -3331,18 +3331,13 @@ class NumPyHandler:
         # Determine element type (promote from inputs)
         dtype = self._ev.type_system.promote_many(operand_names)
 
-        # Create output container
-        if output_shape:
-            output_strides = self._compute_strides(output_shape, "C")
-            tmp_name = self._create_array_temp(
-                output_shape, dtype, strides=output_strides, zero_init=True
-            )
-        else:
-            # Scalar output
-            tmp_name = f"_tmp_{self._get_unique_id()}"
-            self.builder.add_container(tmp_name, dtype, False)
-            self.container_table[tmp_name] = dtype
-            self.tensor_table[tmp_name] = Tensor(dtype, [])
+        # Create the output container, zeroed as the einsum adds to it
+        output_strides = (
+            self._compute_strides(output_shape, "C") if output_shape else None
+        )
+        tmp_name = self._create_array_temp(
+            output_shape, dtype, strides=output_strides, zero_init=True
+        )
 
         # Get tensor types for builder call
         input_types = [self.tensor_table[name] for name in operand_names]

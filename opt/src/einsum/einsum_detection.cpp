@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <functional>
+#include <numeric>
 #include <optional>
 #include <set>
 #include <string>
@@ -20,6 +21,7 @@
 #include "sdfg/symbolic/polynomials.h"
 #include "sdfg/symbolic/symbolic.h"
 #include "sdfg/types/array.h"
+#include "sdfg/types/pointer.h"
 #include "sdfg/types/type.h"
 #include "symengine/logic.h"
 #include "symengine/symengine_rcp.h"
@@ -126,7 +128,9 @@ size_t compute_covered(const data_flow::Subset& subset, const std::vector<Einsum
                 acc = symbolic::add(acc, symbolic::mul(symbolic::integer(c.factor), c.indvar));
             }
         }
-        if (any && symbolic::eq(acc, subset.at(p))) {
+        // A position the dims reach up to a constant offset, as `1 + i`, is theirs.
+        auto rest = any ? symbolic::expand(symbolic::sub(subset.at(p), acc)) : SymEngine::null;
+        if (any && SymEngine::is_a<SymEngine::Integer>(*rest)) {
             covered++;
         } else {
             break;
@@ -174,43 +178,6 @@ symbolic::Expression EinsumIndexContribution::factor_expr() const {
     return symbolic::integer(this->factor);
 }
 
-std::vector<symbolic::Expression> EinsumIndexing::get_strides(
-    const std::vector<EinsumIndexContribution>& ordered_contributions, const std::vector<symbolic::Expression>& shape
-) const {
-    size_t n = shape.size();
-    std::vector<symbolic::Expression> strides(n, symbolic::zero());
-
-    // Distinct subset positions, innermost (largest index) first.
-    std::set<size_t, std::greater<size_t>> positions;
-    for (const auto& c : ordered_contributions) {
-        positions.insert(c.index);
-    }
-
-    symbolic::Expression running = symbolic::one();
-    for (size_t pos : positions) {
-        // Dimensions sharing this subset position are linearized: they all use the current memory
-        // stride (`running`) scaled by their own factor.
-        int64_t extent_factor = 0;
-        size_t extent_dim = 0;
-        bool found = false;
-        for (size_t d = 0; d < n; d++) {
-            if (ordered_contributions.at(d).index != pos) {
-                continue;
-            }
-            strides[d] = symbolic::mul(running, ordered_contributions.at(d).factor_expr());
-            if (!found || ordered_contributions.at(d).factor > extent_factor) {
-                extent_factor = ordered_contributions.at(d).factor;
-                extent_dim = d;
-                found = true;
-            }
-        }
-        // The outermost contributor (largest factor) spans the whole position; advance by its extent.
-        running = symbolic::
-            mul(running, symbolic::mul(ordered_contributions.at(extent_dim).factor_expr(), shape.at(extent_dim)));
-    }
-    return strides;
-}
-
 std::pair<data_flow::AccessNode*, const data_flow::Subset&> EinsumCluster::get_input_for(size_t input_idx) {
     auto* input_src = dyn_cast<data_flow::AccessNode*>(input_nodes.at(inputs.at(input_idx)));
     return {input_src, get_input_subset(input_idx)};
@@ -219,7 +186,7 @@ std::pair<data_flow::AccessNode*, const data_flow::Subset&> EinsumCluster::get_i
 const data_flow::Subset& EinsumCluster::get_input_subset(size_t input_idx) const {
     static const data_flow::Subset scalar_indices;
     auto& edge = in_edges.at(input_idx);
-    return edge ? edge->subset() : scalar_indices;
+    return edge ? edge->indices() : scalar_indices;
 }
 
 const EinsumIndexing& EinsumCluster::get_output_indexing() const {
@@ -251,25 +218,97 @@ std::optional<math::tensor::TensorLayout> try_infer_tensor_layout(const types::I
     return std::nullopt;
 }
 
-symbolic::Expression EinsumCluster::get_linearized_outer_offset(int input_idx) const {
-    auto& indexing = input_idx >= 0 ? einsum_in_indices.at(input_idx) : einsum_out_indices;
-    auto& edge = input_idx >= 0 ? *in_edges.at(input_idx) : *output_edge;
-    auto rem_dims = edge.subset().size() - indexing.covered;
-    if (rem_dims == 0) {
-        return symbolic::zero();
-    }
+namespace {
 
-    data_flow::Subset rem_subset(edge.subset().begin(), edge.subset().begin() + rem_dims);
-
-    auto layout = try_infer_tensor_layout(edge.base_type());
-    if (!layout) {
-        throw std::invalid_argument("EinsumCluster::get_linearized_outer_offset: invalid layout");
+/// The element of @p type that @p subset addresses, counted from the start of the container; null if the type has no
+/// element layout.
+symbolic::Expression flat_index(const types::IType& type, const data_flow::Subset& subset) {
+    if (type.type_id() == types::TypeID::Scalar) {
+        return subset.empty() ? symbolic::zero() : SymEngine::null;
     }
-    return layout->resolve_element(rem_subset, false);
+    if (type.type_id() == types::TypeID::Pointer) {
+        auto& pointer = static_cast<const types::Pointer&>(type);
+        if (subset.empty() || !pointer.has_pointee_type()) {
+            return SymEngine::null;
+        }
+        data_flow::Subset rest(subset.begin() + 1, subset.end());
+        auto& pointee = pointer.pointee_type();
+        if (pointee.type_id() == types::TypeID::Scalar) {
+            return rest.empty() ? subset.at(0) : SymEngine::null;
+        }
+        auto layout = try_infer_tensor_layout(pointee);
+        if (!layout || rest.size() != layout->shape().size()) {
+            return SymEngine::null;
+        }
+        return symbolic::add(symbolic::mul(subset.at(0), layout->total_elements()), layout->resolve_element(rest));
+    }
+    auto layout = try_infer_tensor_layout(type);
+    if (!layout || subset.size() != layout->shape().size()) {
+        return SymEngine::null;
+    }
+    return layout->resolve_element(subset);
+}
+
+} // namespace
+
+bool LinearAccess::uses(size_t dim) const {
+    return !symbolic::eq(strides.at(dim), symbolic::zero());
+}
+
+std::optional<LinearAccess> EinsumCluster::linear_access(int input_idx) const {
+    auto& edge = input_idx >= 0 ? in_edges.at(input_idx) : output_edge;
+    symbolic::Expression element = symbolic::zero();
+    if (edge && edge->layout()) {
+        if (edge->indices().size() != edge->layout()->shape().size()) {
+            return std::nullopt;
+        }
+        element = edge->layout()->resolve_element(edge->indices());
+    } else if (edge) {
+        element = flat_index(edge->base_type(), edge->subset());
+    }
+    if (element.is_null()) {
+        return std::nullopt;
+    }
+    element = symbolic::expand(element);
+
+    LinearAccess access;
+    symbolic::ExpressionMapping first;
+    for (auto& dim : dims) {
+        first[dim.indvar] = dim.init;
+    }
+    // The element must be affine in the dims, with strides independent of them.
+    symbolic::Expression rest = element;
+    for (auto& dim : dims) {
+        symbolic::Expression stride;
+        try {
+            stride = symbolic::expand(element->diff(dim.indvar));
+        } catch (const SymEngine::SymEngineException&) {
+            return std::nullopt;
+        }
+        for (auto& other : dims) {
+            if (symbolic::uses(stride, other.indvar)) {
+                return std::nullopt;
+            }
+        }
+        access.strides.push_back(stride);
+        rest = symbolic::sub(rest, symbolic::mul(stride, dim.indvar));
+    }
+    rest = symbolic::expand(rest);
+    for (auto& dim : dims) {
+        if (symbolic::uses(rest, dim.indvar)) {
+            return std::nullopt;
+        }
+    }
+    access.offset = symbolic::expand(symbolic::subs(element, first));
+    return access;
 }
 
 const data_flow::Subset& EinsumCluster::out_indices() const {
     return output_edge->subset();
+}
+
+const data_flow::Subset& EinsumCluster::output_indices() const {
+    return output_edge->indices();
 }
 
 
@@ -290,7 +329,7 @@ std::string EinsumCluster::toStr() const {
         }
     };
 
-    print_subset(this->out_indices(), this->einsum_out_indices.covered);
+    print_subset(this->output_indices(), this->einsum_out_indices.covered);
     stream << " = ";
     size_t num_inputs = this->inputs.size();
     if (num_inputs > 1) {
@@ -300,14 +339,14 @@ std::string EinsumCluster::toStr() const {
             }
             stream << this->inputs.at(i);
             auto& edge = this->in_edges.at(i);
-            print_subset(edge->subset(), i < this->einsum_in_indices.size() ? this->einsum_in_indices.at(i).covered : 0);
+            print_subset(edge->indices(), i < this->einsum_in_indices.size() ? this->einsum_in_indices.at(i).covered : 0);
         }
         stream << " + ";
     }
     stream << this->inputs.at(num_inputs - 1);
     if (auto& edge = this->in_edges.at(num_inputs - 1)) {
         size_t last = num_inputs - 1;
-        print_subset(edge->subset(), last < this->einsum_in_indices.size() ? this->einsum_in_indices.at(last).covered : 0);
+        print_subset(edge->indices(), last < this->einsum_in_indices.size() ? this->einsum_in_indices.at(last).covered : 0);
     }
 
     for (auto& dim : this->dims) {
@@ -672,7 +711,7 @@ PromotionCheck EinsumDetection::can_promote(EinsumCluster& cluster, structured_c
 
     // Output contribution: must match the integer-affine index pattern if the indvar appears.
     {
-        auto contrib = contribution_of(cluster.out_indices(), indvar);
+        auto contrib = contribution_of(cluster.output_indices(), indvar);
         if (contrib.kind == Contribution::Kind::Invalid) {
             return {};
         }
@@ -734,7 +773,7 @@ void EinsumDetection::
     }
     if (check.output.contributes) {
         add_contribution(
-            cluster.einsum_out_indices, cluster.out_indices(), {indvar, check.output.index, check.output.factor}
+            cluster.einsum_out_indices, cluster.output_indices(), {indvar, check.output.index, check.output.factor}
         );
     }
 }
@@ -744,10 +783,10 @@ void EinsumDetection::recompute_einsum_indices(EinsumCluster& cluster) {
     cluster.einsum_in_indices.reserve(cluster.in_edges.size());
     data_flow::Subset empty_subset;
     for (auto& edge : cluster.in_edges) {
-        const data_flow::Subset& subset = edge ? edge->subset() : empty_subset;
+        const data_flow::Subset& subset = edge ? edge->indices() : empty_subset;
         cluster.einsum_in_indices.push_back(compute_indexing(subset, cluster.dims));
     }
-    cluster.einsum_out_indices = compute_indexing(cluster.out_indices(), cluster.dims);
+    cluster.einsum_out_indices = compute_indexing(cluster.output_indices(), cluster.dims);
 }
 
 bool EinsumDetection::try_to_consume_loop(EinsumCluster& cluster, structured_control_flow::StructuredLoop& loop) {
@@ -814,6 +853,7 @@ bool EinsumDetection::visit(structured_control_flow::Block& node) {
     BlockState state;
     this->find_einsum_core_ops(state, node);
     this->consume_input_operations(state);
+    this->delinearize(state);
 
     bool has_ops = !node.dataflow().tasklets().empty() || !node.dataflow().library_nodes().empty();
     if (!this->loop_stack_.empty() && has_ops) {
@@ -881,12 +921,141 @@ bool EinsumDetection::handleStructuredLoop(structured_control_flow::StructuredLo
     return true;
 }
 
+EinsumDetection::EinsumDetection(analysis::AnalysisManager& analysis_manager) : analysis_manager_(analysis_manager) {
+}
+
+void EinsumDetection::delinearize(BlockState& state) {
+    auto apply = [&](EinsumEdge* edge) {
+        auto* original = dynamic_cast<EinsumEdgeOriginal*>(edge);
+        if (!original) {
+            return;
+        }
+        auto* access = layouts_->access(*original->original_edge());
+        if (access && access->is_point() && access->min_subset.size() == access->layout.shape().size()) {
+            original->delinearize(access->min_subset, access->layout);
+        }
+    };
+    for (auto* cluster : state.clusters) {
+        for (auto& edge : cluster->in_edges) {
+            apply(edge.get());
+        }
+        apply(cluster->output_edge.get());
+    }
+}
+
 size_t EinsumDetection::run(structured_control_flow::ControlFlowNode& start) {
     this->all_einsums_.clear();
     this->loop_stack_.clear();
+    this->layouts_ = &this->analysis_manager_.get<memory::LayoutAnalysis>();
     this->visit(start);
     this->filter_for_coverage();
     return this->all_einsums_.size();
+}
+
+structured_control_flow::StructuredLoop* find_output_zero_fill(const EinsumCluster& cluster) {
+    if (cluster.consumed_loops.empty() || !cluster.output_node || !cluster.output_edge) {
+        return nullptr;
+    }
+    const auto& container = cluster.output_node->data();
+    for (auto& [conn, node] : cluster.input_nodes) {
+        auto* access = dynamic_cast<const data_flow::AccessNode*>(node);
+        if (access && !is_constant(access) && access->data() == container) {
+            return nullptr;
+        }
+    }
+
+    auto& site = *cluster.consumed_loops.front();
+    auto* parent = dynamic_cast<structured_control_flow::Sequence*>(site.get_parent());
+    if (!parent || parent->index(site) < 1) {
+        return nullptr;
+    }
+    auto* fill = dynamic_cast<structured_control_flow::StructuredLoop*>(&parent->at(parent->index(site) - 1));
+    if (!fill) {
+        return nullptr;
+    }
+
+    // A perfect nest of unit-stride loops around a single block.
+    std::vector<EinsumDimension> fill_dims;
+    structured_control_flow::ControlFlowNode* body = fill;
+    while (auto* loop = dynamic_cast<structured_control_flow::StructuredLoop*>(body)) {
+        if (loop->root().size() != 1 || !symbolic::eq(loop->update(), symbolic::add(loop->indvar(), symbolic::one()))) {
+            return nullptr;
+        }
+        symbolic::Expression bound = SymEngine::null;
+        try {
+            bound =
+                EinsumDetection::cnf_to_upper_bound(symbolic::conjunctive_normal_form(loop->condition()), loop->indvar());
+        } catch (const symbolic::CNFException&) {
+            return nullptr;
+        }
+        if (bound.is_null()) {
+            return nullptr;
+        }
+        fill_dims.push_back({loop->indvar(), loop->init(), bound});
+        body = &loop->root().at(0);
+    }
+    auto* block = dynamic_cast<structured_control_flow::Block*>(body);
+    if (!block) {
+        return nullptr;
+    }
+
+    // constant 0 -> assign -> output
+    auto& dataflow = block->dataflow();
+    if (dataflow.nodes().size() != 3 || dataflow.tasklets().size() != 1) {
+        return nullptr;
+    }
+    auto* tasklet = *dataflow.tasklets().begin();
+    if (tasklet->code() != data_flow::TaskletCode::assign || dataflow.in_degree(*tasklet) != 1 ||
+        dataflow.out_degree(*tasklet) != 1) {
+        return nullptr;
+    }
+    auto& value = *dataflow.in_edges(*tasklet).begin();
+    if (!value.is_src_constant(0.0)) {
+        return nullptr;
+    }
+    auto& store = *dataflow.out_edges(*tasklet).begin();
+    auto& target = static_cast<const data_flow::AccessNode&>(store.dst());
+    if (target.data() != container || !(store.base_type() == cluster.output_edge->base_type()) ||
+        store.subset().size() != cluster.out_indices().size()) {
+        return nullptr;
+    }
+
+    // The fill's loops iterate the cluster's output dimensions in some order.
+    std::vector<const EinsumDimension*> out_dims;
+    for (auto& dim : cluster.dims) {
+        for (auto& contribution : cluster.get_output_indexing().contributions) {
+            if (symbolic::eq(contribution.indvar, dim.indvar)) {
+                out_dims.push_back(&dim);
+                break;
+            }
+        }
+    }
+    if (out_dims.size() != fill_dims.size()) {
+        return nullptr;
+    }
+    std::vector<size_t> order(out_dims.size());
+    std::iota(order.begin(), order.end(), 0);
+    do {
+        symbolic::ExpressionMapping renaming;
+        for (size_t d = 0; d < order.size(); ++d) {
+            renaming[fill_dims[d].indvar] = out_dims[order[d]]->indvar;
+        }
+        bool matches = true;
+        for (size_t d = 0; d < order.size() && matches; ++d) {
+            auto& dim = *out_dims[order[d]];
+            matches = symbolic::eq(symbolic::subs(fill_dims[d].init, renaming), dim.init) &&
+                      symbolic::eq(symbolic::subs(fill_dims[d].bound, renaming), dim.bound);
+        }
+        for (size_t p = 0; p < store.subset().size() && matches; ++p) {
+            auto difference =
+                symbolic::sub(symbolic::subs(store.subset().at(p), renaming), cluster.out_indices().at(p));
+            matches = symbolic::eq(symbolic::expand(difference), symbolic::zero());
+        }
+        if (matches) {
+            return fill;
+        }
+    } while (std::next_permutation(order.begin(), order.end()));
+    return nullptr;
 }
 
 } // namespace sdfg::einsum
