@@ -1,6 +1,7 @@
 #include "sdfg/reordering/transformations/loop_distribute.h"
 
 #include "sdfg/deepcopy/structured_sdfg_deep_copy.h"
+#include "sdfg/memory/reaching_definitions.h"
 #include "sdfg/reordering/analysis/loop_carried_dependency_analysis.h"
 #include "sdfg/types/scalar.h"
 #include "sdfg/users/users.h"
@@ -179,7 +180,12 @@ bool LoopDistribute::can_be_applied(builder::StructuredSDFGBuilder& builder, ana
 
     // Boundary dependences omit reads satisfied within the same iteration.
     // Distribution can move a later iteration's write ahead of such a read,
-    // or an earlier iteration's write behind it.
+    // or an earlier iteration's write behind it. Only the reads a write
+    // reaches can see it: a piece that writes a temporary before reading it
+    // reads its own value, however the pieces are serialized. The loop's own
+    // reaching definitions answer for its reads, which only code in the loop
+    // defines.
+    std::unique_ptr<memory::ReachingDefinitions> reaching;
     for (auto* writer : body_view.writes()) {
         if (writer->container() == indvar_name) {
             continue;
@@ -188,7 +194,11 @@ bool LoopDistribute::can_be_applied(builder::StructuredSDFGBuilder& builder, ana
         if (w_piece == body.size()) {
             return false;
         }
-        for (auto* reader : body_view.reads(writer->container())) {
+        if (!reaching) {
+            reaching = std::make_unique<memory::ReachingDefinitions>(builder.subject(), this->loop_);
+            reaching->run(analysis_manager);
+        }
+        for (auto* reader : reaching->defines(*writer)) {
             size_t r_piece = piece_of(reader);
             if (r_piece == body.size()) {
                 return false;
