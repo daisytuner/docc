@@ -697,9 +697,13 @@ PromotionCheck EinsumDetection::can_promote(EinsumCluster& cluster, structured_c
         }
     }
 
-    // Check that the index variable does not collide with an existing dimension index
+    // Check that the index variable does not collide with an existing dimension index and that the iteration space
+    // stays rectangular: a triangular loop around a contraction remains a loop around the contraction.
     for (auto& dim : cluster.dims) {
         if (symbolic::eq(indvar, dim.indvar)) {
+            return {};
+        }
+        if (symbolic::uses(dim.init, indvar) || symbolic::uses(dim.bound, indvar)) {
             return {};
         }
     }

@@ -1009,12 +1009,12 @@ def test_particlefilter(compiler="clang-21"):
     verifier = SDFGVerification(
         verification={
             "sdfgs": 17,
-            "REDUCE": 1,
+            "REDUCE": 2,
             "WHILE": 12,
             "Malloc": 13,
             "CPU_PARALLEL": 16,
             "MAP": 19,
-            "FOR": 32,
+            "FOR": 31,
             "SEQUENTIAL": 36,
         }
     )
@@ -1201,7 +1201,7 @@ def test_streamcluster(compiler="clang++-21"):
             "sdfgs": 25,
             "MAP": 2,
             "CPU_PARALLEL": 2,
-            "FOR": 39,
+            "FOR": 38,
             "WHILE": 32,
             "Trap": 1,
             "Memset": 3,

@@ -75,6 +75,7 @@ node. Once the computation is a tensor node, the compiler can:
    added into it. Replacers for targets, as `GpuMmaEinsumReplacer`, refine
    `Einsum2MatMul`.
 3. **Frontends** call `lift_contractions` (`passes/einsum_passes.h`), which
+   distributes loops, so that zero fills leave the nests of contractions, and
    runs `EinsumClusterDetectionPass` with `Einsum2Tensor`, trying the MatMul,
    the sum and the elementwise product in turn: every cluster one of them
    takes is replaced, every other one stays as it is.

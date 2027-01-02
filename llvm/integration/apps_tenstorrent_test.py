@@ -49,7 +49,7 @@ def test_HPCCG():
     test_case = Path(__file__).parent / "tests" / "apps" / "HPCCG" / "main.cpp"
     verifier = SDFGVerification(
         verification={
-            "FOR": 14,
+            "FOR": 15,
             "MAP": 9,
             "WHILE": 6,
             "SEQUENTIAL": 18,

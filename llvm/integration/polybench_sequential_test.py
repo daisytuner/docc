@@ -382,7 +382,7 @@ def test_symm(datatype, compiler="clang-21", size="MEDIUM_DATASET"):
     )
 
     verifier = SDFGVerification(
-        verification={"sdfgs": 8, "REDUCE": 4, "MAP": 7, "SEQUENTIAL": 12, "FOR": 1}
+        verification={"sdfgs": 8, "REDUCE": 3, "MAP": 7, "SEQUENTIAL": 12, "FOR": 2}
     )
     test_case = benchmark_path / "symm.c"
     runner = TestRunner(
@@ -485,8 +485,8 @@ def test_syrk(datatype, compiler="clang-21", size="MEDIUM_DATASET"):
         verification={
             "sdfgs": 8,
             "REDUCE": 3,
-            "MAP": 8,
-            "SEQUENTIAL": 11,
+            "MAP": 9,
+            "SEQUENTIAL": 12,
             "FOR": 0,
             "GEMM": 1,
         },
@@ -591,11 +591,11 @@ def test_2mm(datatype, compiler="clang-21", size="MEDIUM_DATASET"):
     verifier = SDFGVerification(
         verification={
             "sdfgs": 8,
-            "MAP": 16,
-            "SEQUENTIAL": 21,
+            "MAP": 12,
+            "SEQUENTIAL": 15,
             "FOR": 0,
-            "GEMM": 0,
-            "REDUCE": 5,
+            "GEMM": 2,
+            "REDUCE": 3,
         },
     )
     test_case = benchmark_path / "2mm.c"
@@ -650,11 +650,11 @@ def test_3mm(datatype, compiler="clang-21", size="MEDIUM_DATASET"):
     verifier = SDFGVerification(
         verification={
             "sdfgs": 8,
-            "MAP": 20,
-            "SEQUENTIAL": 26,
+            "MAP": 8,
+            "SEQUENTIAL": 11,
             "FOR": 0,
-            "GEMM": 0,
-            "REDUCE": 6,
+            "GEMM": 3,
+            "REDUCE": 3,
         },
     )
     test_case = benchmark_path / "3mm.c"
@@ -707,7 +707,14 @@ def test_atax(datatype, compiler="clang-21", size="MEDIUM_DATASET"):
     )
 
     verifier = SDFGVerification(
-        verification={"sdfgs": 8, "REDUCE": 3, "MAP": 7, "SEQUENTIAL": 12, "FOR": 2},
+        verification={
+            "sdfgs": 8,
+            "REDUCE": 3,
+            "MAP": 4,
+            "SEQUENTIAL": 7,
+            "FOR": 0,
+            "GEMM": 2,
+        },
     )
     test_case = benchmark_path / "atax.c"
     runner = TestRunner(
@@ -757,7 +764,7 @@ def test_bicg(datatype, compiler="clang-21", size="MEDIUM_DATASET"):
     )
 
     verifier = SDFGVerification(
-        verification={"sdfgs": 8, "MAP": 4, "SEQUENTIAL": 10, "FOR": 2, "REDUCE": 4},
+        verification={"sdfgs": 8, "MAP": 4, "SEQUENTIAL": 10, "FOR": 3, "REDUCE": 3},
     )
     test_case = benchmark_path / "bicg.c"
     runner = TestRunner(
@@ -807,7 +814,14 @@ def test_doitgen(datatype, compiler="clang-21", size="MEDIUM_DATASET"):
     )
 
     verifier = SDFGVerification(
-        verification={"sdfgs": 9, "REDUCE": 5, "SEQUENTIAL": 20, "FOR": 4, "MAP": 11},
+        verification={
+            "sdfgs": 9,
+            "REDUCE": 3,
+            "SEQUENTIAL": 19,
+            "FOR": 5,
+            "MAP": 11,
+            "GEMM": 1,
+        },
     )
     test_case = benchmark_path / "doitgen.c"
     runner = TestRunner(
@@ -973,7 +987,7 @@ def test_durbin(datatype, compiler="clang-21", size="MEDIUM_DATASET"):
     )
 
     verifier = SDFGVerification(
-        verification={"sdfgs": 8, "REDUCE": 4, "MAP": 3, "SEQUENTIAL": 8, "FOR": 1},
+        verification={"sdfgs": 8, "REDUCE": 3, "MAP": 3, "SEQUENTIAL": 8, "FOR": 2},
     )
     test_case = benchmark_path / "durbin.c"
     runner = TestRunner(
@@ -1023,7 +1037,7 @@ def test_gramschmidt(datatype, compiler="clang-21", size="MEDIUM_DATASET"):
     )
 
     verifier = SDFGVerification(
-        verification={"sdfgs": 8, "REDUCE": 5, "SEQUENTIAL": 15, "MAP": 9, "FOR": 1},
+        verification={"sdfgs": 8, "REDUCE": 4, "SEQUENTIAL": 15, "MAP": 9, "FOR": 2},
     )
     test_case = benchmark_path / "gramschmidt.c"
     runner = TestRunner(
@@ -1134,10 +1148,10 @@ def test_ludcmp(datatype, compiler="clang-21", size="MEDIUM_DATASET"):
     verifier = SDFGVerification(
         verification={
             "sdfgs": 8,
-            "REDUCE": 6,
+            "REDUCE": 3,
             "SEQUENTIAL": 26,
             "MAP": 15,
-            "FOR": 5,
+            "FOR": 8,
             "GEMM": 1,
         },
     )

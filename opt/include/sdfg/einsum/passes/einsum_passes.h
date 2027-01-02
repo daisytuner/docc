@@ -26,8 +26,9 @@ public:
 /**
  * @brief Lifts the contractions of an SDFG into library nodes, as every frontend does before choosing their precision.
  *
- * Promotes tasklets into symbolic assignments, simplifies the dataflow (library nodes aside) and replaces the
- * contractions it finds with tensor nodes (EinsumClusterDetectionPass), which targets lower further, as MatMuls into
+ * Promotes tasklets into symbolic assignments, simplifies the dataflow (library nodes aside), distributes loops so
+ * that other statements, e.g. zero fills, no longer share a nest with a contraction, and replaces the contractions it
+ * finds with tensor nodes (EinsumClusterDetectionPass), which targets lower further, as MatMuls into
  * GEMM or DOT calls. Other loops and EinsumNodes remain.
  *
  * @return whether the SDFG changed

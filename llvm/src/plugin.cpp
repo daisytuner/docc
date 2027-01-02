@@ -58,7 +58,11 @@ llvm::cl::opt<bool> DOCC_LowerInvoke(
     "docc-lower-invoke", llvm::cl::desc("Lowers invoke instructions before DOCC processing"), llvm::cl::init(false)
 );
 
-llvm::cl::opt<bool> DOCC_Einsum("docc-einsum", llvm::cl::desc("Enables lifting Einstein notation."), llvm::cl::init(false));
+llvm::cl::opt<bool> DOCC_Einsum(
+    "docc-einsum",
+    llvm::cl::desc("Lifts contractions from loops into tensor nodes; on by default for targets that do not opt out."),
+    llvm::cl::init(false)
+);
 
 static docc::analysis::AnalysisManager AM;
 
