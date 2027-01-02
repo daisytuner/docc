@@ -31,6 +31,7 @@
 #include <sdfg/targets/rocm/transformations/rocm_offload_transform.h>
 #include <sdfg/tiles/transformations/local_storage.h>
 #include <sdfg/tiles/transformations/software_pipelining.h>
+#include <sdfg/tiles/transformations/overlapped_tiling.h>
 #include <sdfg/tiles/transformations/tile_fusion.h>
 #include <sdfg/tiles/transformations/tile_streaming_copy.h>
 #include <sdfg/tiles/transformations/tile_vectorizer.h>
@@ -230,6 +231,35 @@ void register_transformations(py::module& m) {
         .def("__repr__", [](const TileFusion& t) {
             std::ostringstream oss;
             oss << "<TileFusion name='" << t.name() << "'>";
+            return oss.str();
+        });
+
+    // OverlappedTiling transformation
+    py::class_<OverlappedTiling, Transformation>(m, "OverlappedTiling")
+        .def(
+            py::init<StructuredLoop&, size_t, size_t, bool>(),
+            py::arg("time_loop"),
+            py::arg("width"),
+            py::arg("height"),
+            py::arg("uniform") = false,
+            "Overlapped (trapezoid) time tiling: bands of `height` time steps run as a map over tiles of `width`\n"
+            "elements of the steps' outer dimension, each recomputing the halo it reads in buffers of its own.\n\n"
+            "Args:\n"
+            "    time_loop: The time loop over the stencil steps\n"
+            "    width: Elements of the tiled dimension per tile\n"
+            "    height: Time steps per band\n"
+            "    uniform: Run every step of a band over the rows of its first, so that they are the same tasks"
+        )
+        .def_property_readonly(
+            "band_loop", &OverlappedTiling::band_loop, py::return_value_policy::reference, "The loop over the bands"
+        )
+        .def_property_readonly(
+            "tile_map", &OverlappedTiling::tile_map, py::return_value_policy::reference, "The map over a band's tiles"
+        )
+        .def_property_readonly("radius", &OverlappedTiling::radius, "The steps' radius per time step")
+        .def("__repr__", [](const OverlappedTiling& t) {
+            std::ostringstream oss;
+            oss << "<OverlappedTiling name='" << t.name() << "'>";
             return oss.str();
         });
 

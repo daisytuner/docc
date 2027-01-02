@@ -4,6 +4,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <functional>
+#include <map>
 #include <unordered_set>
 
 #include "sdfg/analysis/assumptions_analysis.h"
@@ -895,6 +896,105 @@ void LocalStorage::apply_prepared(builder::StructuredSDFGBuilder& builder, analy
     if (storage_type_.is_nv_shared() && buffer.placement != tiles::Placement::Flat) {
         choose_conflict_policy(analysis_manager, buffer, scalar_type.primitive_type());
     }
+    // A dense tile without slots takes the padding its target asks for (see TileTarget::padding), told where the
+    // loop's writes start in it: their indices at the first iteration of the loops around them.
+    if (slot_sizes.empty() && !storage_type_.is_nv_shared() && buffer.placement == tiles::Placement::RowMajor &&
+        buffer.conflict == tiles::ConflictPolicy::None) {
+        const auto* target = enclosing_tile_target(loop_);
+        std::vector<int64_t> extents;
+        for (auto& size : buffer.tile_sizes) {
+            if (auto extent = symbolic::constant(size)) {
+                extents.push_back(*extent);
+            }
+        }
+        if (target && extents.size() == buffer.tile_sizes.size()) {
+            auto& layouts = analysis_manager.get<memory::LayoutAnalysis>();
+            std::optional<std::vector<int64_t>> first_write;
+            bool known = true;
+            // Where the accesses start, read or written: several places are neighbors. A loop that reads any container
+            // at several places is a neighborhood, whose operands all count as read at neighbors.
+            std::set<std::vector<int64_t>> starts_at;
+            std::map<std::string, std::set<std::string>> places;
+            visitor::for_each_block(loop_.root(), [&](structured_control_flow::Block& block) {
+                symbolic::ExpressionMapping starts;
+                // The first iteration of the loop and of the loops inside it.
+                for (auto* node : structured_control_flow::ControlFlowNode::parent_chain(block)) {
+                    if (auto* inner = dynamic_cast<structured_control_flow::StructuredLoop*>(node)) {
+                        starts[inner->indvar()] = inner->init();
+                    }
+                    if (node == &loop_) {
+                        break;
+                    }
+                }
+                for (auto& memlet : block.dataflow().edges()) {
+                    auto* written = dynamic_cast<const data_flow::AccessNode*>(&memlet.dst());
+                    auto* read = dynamic_cast<const data_flow::AccessNode*>(&memlet.src());
+                    if (read && !memlet.subset().empty()) {
+                        std::string place;
+                        for (auto& index : memlet.subset()) {
+                            place += symbolic::expand(symbolic::subs(index, starts))->__str__() + ",";
+                        }
+                        places[read->data()].insert(place);
+                    }
+                    if (read && read->data() == container_ && group_memlets_.count(&memlet) != 0) {
+                        if (auto* access = layouts.access(memlet);
+                            access && access->min_subset.size() == tile_info_.dimensions.size()) {
+                            std::vector<int64_t> at;
+                            for (auto& index : tile_info_.local_index(access->min_subset)) {
+                                if (auto value = symbolic::constant(symbolic::subs(index, starts))) {
+                                    at.push_back(*value);
+                                }
+                            }
+                            if (at.size() == extents.size()) {
+                                starts_at.insert(at);
+                            }
+                        }
+                    }
+                    if (!written || written->data() != container_ || group_memlets_.count(&memlet) == 0) {
+                        continue;
+                    }
+                    auto* access = layouts.access(memlet);
+                    if (!access || access->min_subset.size() != tile_info_.dimensions.size()) {
+                        known = false;
+                        continue;
+                    }
+                    std::vector<int64_t> at;
+                    for (auto& index : tile_info_.local_index(access->min_subset)) {
+                        auto value = symbolic::constant(symbolic::subs(index, starts));
+                        if (!value) {
+                            known = false;
+                            break;
+                        }
+                        at.push_back(*value);
+                    }
+                    if (at.size() != extents.size()) {
+                        continue;
+                    }
+                    starts_at.insert(at);
+                    if (!first_write) {
+                        first_write = at;
+                    }
+                    for (size_t d = 0; d < at.size(); ++d) {
+                        (*first_write)[d] = std::min((*first_write)[d], at[d]);
+                    }
+                }
+            });
+            std::vector<symbolic::Expression> origin;
+            for (auto d : tile_info_.varying_dims()) {
+                origin.push_back(tile_info_.bases.at(d));
+            }
+            bool neighborhood = std::ranges::any_of(places, [](auto& entry) {
+                return entry.second.size() > 1;
+            });
+            auto padding = target->padding(
+                storage_type_, extents, origin, known ? first_write : std::nullopt, starts_at.size() > 1 || neighborhood
+            );
+            if (padding.before.size() == extents.size() && padding.after.size() == extents.size()) {
+                buffer.before = padding.before;
+                buffer.after = padding.after;
+            }
+        }
+    }
     // Multi-dimensional (nested-array) buffer: one array level per [slot ++ tile]
     // axis, so every access is a clean per-axis subset and clang recovers the
     // strides from each level's num_elements (instead of a single collapsed
@@ -1071,7 +1171,9 @@ void LocalStorage::emit_private_copy(
         // Plain copy: the unified dense whole-block TileCopyNode (its reference
         // dispatcher emits a vectorizable per-mode loop). Copy-in stages before the
         // loop, copy-out writes back after it; no barriers on the private path.
+        restricting_ = writeback && write_back_.has_value();
         auto copy = build_tiled_copy(analysis_manager, parent, buffer, pointer_type, {}, {}, {}, {}, {});
+        restricting_ = false;
         emit_copy_node(
             builder,
             parent,
@@ -1326,6 +1428,33 @@ LocalStorage::BuiltCopy LocalStorage::build_tiled_copy(
         plan.dst = buffer.layout().layout;
         plan.dst_swizzle = buffer.layout().swizzle;
         out.guard = tile_boundary_guard(analysis_manager, guard_scope, vsizes);
+        if (restricting_) {
+            // Only the write-back region: the tile's axis over its dimension starts at the region's first index,
+            // spans its extent, and is guarded by its end.
+            auto vdims = tile_info_.varying_dims();
+            auto axis = std::find(vdims.begin(), vdims.end(), write_back_->dimension) - vdims.begin();
+            if (static_cast<size_t>(axis) < vdims.size()) {
+                auto shift = symbolic::sub(write_back_->low, tile_info_.bases.at(write_back_->dimension));
+                auto narrowed = [&](const tiles::Layout& layout) {
+                    auto shape = layout.shape();
+                    shape.at(axis) = write_back_->extent;
+                    return tiles::Layout(
+                        shape,
+                        layout.strides(),
+                        symbolic::add(layout.offset(), symbolic::mul(layout.strides().at(axis), shift))
+                    );
+                };
+                plan.src = narrowed(plan.src);
+                plan.dst = narrowed(plan.dst);
+                out.guard.tile_sizes.at(axis) = write_back_->extent;
+                std::erase_if(out.guard.dims, [&](auto& dim) {
+                    return dim.axis == static_cast<size_t>(axis);
+                });
+                out.guard.dims.push_back(
+                    {static_cast<size_t>(axis), write_back_->low, symbolic::sub(write_back_->high, symbolic::one())}
+                );
+            }
+        }
     }
     // The flat DMA placement fixes lane order to the buffer, so only the other placements reorder.
     if (buffer.placement != tiles::Placement::Flat) {
@@ -1397,8 +1526,9 @@ void LocalStorage::emit_copy_node(
 
     const bool copy_in = direction == tiles::CopyDirection::In;
     auto& copy_block = add_block();
-    // _dst is the write target (In: buffer, Out: global); _src the read source.
-    auto& dst_acc = builder.add_access(copy_block, copy_in ? local_name_ : container_);
+    // _dst is the write target (In: buffer, Out: global, or the write-back region's target); _src the read source.
+    auto global = !copy_in && write_back_ ? write_back_->target : container_;
+    auto& dst_acc = builder.add_access(copy_block, copy_in ? local_name_ : global);
     auto& src_acc = builder.add_access(copy_block, copy_in ? container_ : local_name_);
     const size_t bytes = types::bit_width(pointer_type.primitive_type()) / 8;
     auto& node = builder.add_library_node<tiles::TileCopyNode>(

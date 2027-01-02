@@ -78,6 +78,7 @@ set(SOURCE_FILES
     src/reordering/passes/stride_minimization.cpp
     src/reordering/transformations/loop_interchange.cpp
     src/reordering/transformations/loop_distribute.cpp
+    src/reordering/transformations/map_fission.cpp
     src/reordering/transformations/scalar_expansion.cpp
     src/reordering/transformations/map_fusion.cpp
     src/scop/scop.cpp
@@ -96,6 +97,7 @@ set(SOURCE_FILES
     src/tiles/transformations/software_pipelining.cpp
     src/tiles/transformations/tile_forwarding.cpp
     src/tiles/transformations/tile_fusion.cpp
+    src/tiles/transformations/overlapped_tiling.cpp
     src/tiles/transformations/tile_guard_normalization.cpp
     src/tiles/transformations/tile_streaming_copy.cpp
     src/tiles/transformations/tile_vectorizer.cpp

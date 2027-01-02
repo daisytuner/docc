@@ -1,6 +1,9 @@
 #pragma once
 
+#include <cstdint>
 #include <optional>
+#include <string>
+#include <vector>
 
 #include "sdfg/data_flow/library_node.h"
 #include "sdfg/structured_control_flow/structured_loop.h"
@@ -74,6 +77,35 @@ public:
     /// `Register -> ` a thread-private stack/register block. Replaces the
     /// `Space`-to-`StorageType` switch in `LocalStorage`.
     virtual types::StorageType storage_type(Space space) const = 0;
+
+    /// The buffer for scratchpad tier @p tier (e.g. "l1", or "imc" for a contraction unit's operands), for targets
+    /// that place tiles by tier rather than by the schedule's space; nullopt if the target has none.
+    virtual std::optional<types::StorageType> tier_storage(const std::string& tier) const {
+        return std::nullopt;
+    }
+
+    /// Elements stored before the first and after the last of each dim of a dense, row-major tile staged in
+    /// @p storage (see PackedBuffer::before).
+    struct Padding {
+        std::vector<int64_t> before;
+        std::vector<int64_t> after;
+    };
+
+    /**
+     * The padding of a tile of @p extents staged in @p storage, whose first element is at @p origin of the container
+     * it stages, whose writes start at @p first_write within it if it is written, and which its loop accesses at
+     * neighboring elements if @p neighbors, as a stencil does: such as rows of whole vectors that start the writes at
+     * a vector boundary of the container. None by default.
+     */
+    virtual Padding padding(
+        const types::StorageType& storage,
+        const std::vector<int64_t>& extents,
+        const std::vector<symbolic::Expression>& origin,
+        const std::optional<std::vector<int64_t>>& first_write,
+        bool neighbors
+    ) const {
+        return {};
+    }
 
     /// Whether each iteration of a map scheduled @p sched has its own instance of the containers in @p storage, the
     /// same in every map so scheduled: accesses to them in iterations of different numbers never touch the same

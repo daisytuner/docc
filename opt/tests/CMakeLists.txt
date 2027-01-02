@@ -20,6 +20,7 @@ set(TEST_FILES
     tiles/library_nodes/tile_copy_node_test.cpp
     tiles/transformations/tile_forwarding_test.cpp
     tiles/transformations/tile_fusion_test.cpp
+    tiles/transformations/overlapped_tiling_test.cpp
     tiles/transformations/software_pipelining_test.cpp
     tiles/transformations/tile_streaming_copy_test.cpp
     tiles/transformations/tile_vectorizer_test.cpp
@@ -74,6 +75,7 @@ set(TEST_FILES
     reordering/passes/stride_minimization_test.cpp
     reordering/transformations/map_fusion_test.cpp
     reordering/transformations/loop_distribute_test.cpp
+    reordering/transformations/map_fission_test.cpp
     reordering/transformations/scalar_expansion_test.cpp
     reordering/transformations/loop_interchange_test.cpp
     scop/scop_test.cpp

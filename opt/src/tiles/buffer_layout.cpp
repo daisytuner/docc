@@ -40,9 +40,21 @@ bool flat_block(ConflictPolicy conflict) {
     return conflict == ConflictPolicy::PadSlot || conflict == ConflictPolicy::Swizzle;
 }
 
-// The nested tile dims as allocated: storage order, the innermost row widened by a row pad.
+// Elements of tile dim @p d stored before its first, and after its last (see PackedBuffer::before).
+int64_t padding_of(const std::vector<int64_t>& padding, size_t d) {
+    return d < padding.size() ? padding[d] : 0;
+}
+
+// The nested tile dims as allocated: storage order, each dim widened by its padding, the innermost row by a row pad.
 symbolic::MultiExpression stored_tile(const PackedBuffer& buffer) {
-    auto out = storage_order(buffer.tile_sizes, buffer.placement);
+    auto sizes = buffer.tile_sizes;
+    for (size_t d = 0; d < sizes.size(); ++d) {
+        auto extra = padding_of(buffer.before, d) + padding_of(buffer.after, d);
+        if (extra != 0) {
+            sizes[d] = symbolic::add(sizes[d], symbolic::integer(extra));
+        }
+    }
+    auto out = storage_order(sizes, buffer.placement);
     if (buffer.conflict == ConflictPolicy::PadRow && buffer.pad > 0 && !out.empty()) {
         out.back() = symbolic::add(out.back(), symbolic::integer(static_cast<int64_t>(buffer.pad)));
     }
@@ -77,7 +89,13 @@ ComposedLayout PackedBuffer::layout() const {
         shape.push_back(tile_sizes[j]);
         stride.push_back(product_of(stored, s + 1, n));
     }
-    Layout base(shape, stride, symbolic::integer(0));
+    symbolic::Expression origin = symbolic::integer(0);
+    for (size_t j = 0; j < n && !flat_block(conflict); ++j) {
+        if (auto first = padding_of(before, j)) {
+            origin = symbolic::add(origin, symbolic::mul(symbolic::integer(first), stride[slot_sizes.size() + j]));
+        }
+    }
+    Layout base(shape, stride, origin);
 
     // Swizzle: XOR the low log2(block) bits (the tile index) by the slot index,
     // equivalent to bit_xor(tile_linearize, slot_linearize) when the block is a
@@ -147,7 +165,11 @@ symbolic::MultiExpression PackedBuffer::
         }
         out.push_back(inner);
     } else {
-        out.insert(out.end(), indices.begin(), indices.end());
+        for (size_t s = 0; s < indices.size(); ++s) {
+            auto d = placement == Placement::ColMajor ? indices.size() - 1 - s : s;
+            auto first = padding_of(before, d);
+            out.push_back(first == 0 ? indices[s] : symbolic::add(indices[s], symbolic::integer(first)));
+        }
     }
     // A degenerate (all extent-1, no-slot) buffer is a single [1] element at index 0.
     if (out.empty()) {

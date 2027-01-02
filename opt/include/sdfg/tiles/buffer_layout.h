@@ -1,5 +1,8 @@
 #pragma once
 
+#include <cstdint>
+#include <vector>
+
 #include "sdfg/symbolic/symbolic.h"
 #include "sdfg/tiles/layout.h"
 #include "sdfg/tiles/swizzle.h"
@@ -39,6 +42,10 @@ struct PackedBuffer {
     Placement placement = Placement::RowMajor;
     ConflictPolicy conflict = ConflictPolicy::None;
     size_t pad = 0; ///< padding elements of @ref ConflictPolicy::PadRow / @ref ConflictPolicy::PadSlot
+    /// Per tile dim of a row-major block, elements stored before its first and after its last, e.g. to start rows at a
+    /// vector boundary (see TileTarget::padding); empty for none.
+    std::vector<int64_t> before;
+    std::vector<int64_t> after;
 
     /// Allocated scalar slots, padding included.
     symbolic::Expression total_size() const;
